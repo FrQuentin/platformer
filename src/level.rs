@@ -240,6 +240,12 @@ impl LevelFile {
             .map_or('.', |&c| c as char)
     }
 
+    /// Les pieces du niveau, blocs "?" et gemmes compris.
+    pub fn total_coins(&self) -> u32 {
+        let gems = self.count(&['$']) as u32 + self.count(&['Z']) as u32 * BOSS_GEMS;
+        self.count(&['o', '?']) as u32 + gems * GEM_VALUE
+    }
+
     fn count(&self, symbols: &[char]) -> usize {
         self.lines()
             .flat_map(|line| line.chars())
@@ -283,15 +289,9 @@ impl Levels {
         (1..).zip(self.0.iter().map(|level| level.name()))
     }
 
-    /// Toutes les pieces du jeu, blocs "?" et gemmes compris.
+    /// Toutes les pieces du jeu.
     pub fn total_coins(&self) -> u32 {
-        self.0
-            .iter()
-            .map(|level| {
-                let gems = level.count(&['$']) as u32 + level.count(&['Z']) as u32 * BOSS_GEMS;
-                level.count(&['o', '?']) as u32 + gems * GEM_VALUE
-            })
-            .sum()
+        self.0.iter().map(LevelFile::total_coins).sum()
     }
 }
 

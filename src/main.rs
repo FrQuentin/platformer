@@ -1,6 +1,7 @@
 //! Mini jeu de plateforme type Mario (Bevy 0.20).
 //! Les images sont dans assets/ (voir generate_sprites.py).
 
+mod achievements;
 mod ambience;
 mod art;
 mod background;
@@ -36,6 +37,7 @@ mod ui;
 use bevy::prelude::*;
 
 use crate::{
+    achievements::AchievementsPlugin,
     ambience::{AmbiencePlugin, crusher_impacts},
     art::{animate, load_art},
     background::{Stroll, scroll_background, spawn_background},
@@ -103,7 +105,7 @@ fn main() {
             DisplayPlugin,
             GamepadPlugin,
             SelectPlugin,
-            ShopPlugin,
+            (ShopPlugin, AchievementsPlugin),
             SettingsPlugin,
             (SoundPlugin, AmbiencePlugin),
             TitlePlugin,

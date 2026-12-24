@@ -3,6 +3,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
+    achievements::Feat,
     art::{Animated, Art},
     camera::{SHAKE_TIME, Shake},
     game::{Game, Status},
@@ -214,6 +215,8 @@ pub struct Input {
 #[derive(Default)]
 pub struct Moved {
     pub jumped: bool,
+    /// Ce saut est parti d'un mur.
+    pub off_wall: bool,
     /// Le ressort qui vient de le lancer.
     pub bounced: Option<IVec2>,
     pub dashed: bool,
@@ -314,6 +317,7 @@ pub fn advance(
         player.launched = false;
         beside = None;
         moved.jumped = true;
+        moved.off_wall = true;
     }
     let in_air =
         input.jump_pressed && !moved.jumped && !pounding && player.wings && player.air_jump;
@@ -490,6 +494,7 @@ pub fn player_movement(
     mut sprites: Query<&mut Sprite>,
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
+    mut feats: MessageWriter<Feat>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -552,7 +557,11 @@ pub fn player_movement(
             puff(&mut commands, feet, level.theme, landing);
         }
     }
+    if moved.off_wall {
+        feats.write(Feat::WallJump);
+    }
     if moved.bounced.is_some() {
+        feats.write(Feat::Spring);
         sfx.write(Sfx::Boing);
     } else if moved.jumped {
         sfx.write(Sfx::Jump);
@@ -576,6 +585,7 @@ pub fn player_movement(
             commands.entity(brick).despawn();
             break_apart(&mut commands, (cell.as_vec2() + 0.5) * TILE);
             sfx.write(Sfx::Smash);
+            feats.write(Feat::Brick);
             shake.0 = SHAKE_TIME;
         }
     }

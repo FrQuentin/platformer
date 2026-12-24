@@ -1,0 +1,48 @@
+"""Dessine les images des succes (pip install pillow) : assets/ui/achievements.png,
+une case de 48x48 par succes, avec les images du jeu. A lancer apres les autres."""
+from PIL import Image
+
+def load(name):
+    return Image.open(f"assets/{name}.png").convert("RGBA")
+
+def cell(name, x, size=16, y=0):
+    """Une case de 16 pixels, agrandie trois fois."""
+    return load(name).crop((x, y, x + size, y + size)).resize((size * 3, size * 3), Image.NEAREST)
+
+def boss(kind):
+    # Quatre poses de 48x48 par boss, avec une marge d'un pixel.
+    return load("bosses").crop((kind * 200 + 1, 1, kind * 200 + 49, 49))
+
+def flag():
+    """Le drapeau, avec un mat blanc."""
+    img = Image.new("RGBA", (48, 48))
+    img.paste((255, 255, 255, 255), (6, 3, 10, 48))
+    img.alpha_composite(cell("flag", 0), (10, 0))
+    return img
+
+def small(name):
+    img = load(name)
+    return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
+
+# Meme ordre que ACHIEVEMENTS dans src/achievements.rs.
+ICONS = [
+    flag(), boss(0), boss(1), boss(2), boss(3),
+    small("background/space_orb"),
+    small("ui/heart_full"),
+    cell("objects", 27 * 18 + 1, y=1),   # gemme
+    small("ui/clock"),
+    cell("slime", 0),
+    cell("tiles", 2 * 18 + 1, y=1),      # brique
+    cell("hero", 21 * 16),               # contre un mur
+    cell("springs", 1, y=17),
+    cell("tiles", 3 * 18 + 1, y=1),      # bloc "?"
+    cell("fireball", 0),
+    cell("coin", 0),
+    cell("outfit_icons", 4 * 18 + 1, y=1),  # couronne
+    small("ui/trophy"),
+]
+sheet = Image.new("RGBA", (48 * len(ICONS), 48))
+for i, icon in enumerate(ICONS):
+    sheet.alpha_composite(icon, (48 * i + (48 - icon.width) // 2, (48 - icon.height) // 2))
+sheet.save("assets/ui/achievements.png")
+print(f"{len(ICONS)} images dans assets/ui/achievements.png")

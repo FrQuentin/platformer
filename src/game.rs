@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    achievements::Feat,
     enemy::{Contact, Enemy, Look, squash},
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
@@ -33,6 +34,8 @@ pub struct Game {
     /// Pieces en arrivant dans ce niveau, rendues si on le recommence.
     start_coins: u32,
     pub lives: u32,
+    /// Aucune vie perdue dans ce niveau.
+    pub unhurt: bool,
     /// Partie lancee depuis l'ecran des niveaux : elle ne doit pas faire
     /// reculer la sauvegarde.
     pub free: bool,
@@ -53,6 +56,7 @@ impl Game {
             coins,
             start_coins: coins,
             lives: MAX_LIVES,
+            unhurt: true,
             free: false,
             status: Status::Playing,
         }
@@ -103,6 +107,7 @@ pub fn interactions(
     mut items: Query<(Entity, &Transform, &Item, &mut Sprite), (Without<Player>, Without<Enemy>)>,
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite), Without<Player>>,
     mut sfx: MessageWriter<Sfx>,
+    mut feats: MessageWriter<Feat>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -165,6 +170,7 @@ pub fn interactions(
         let stomp = contact == Contact::Stomp;
         if stomp || (charging && contact == Contact::Body) {
             squash(&mut commands, entity, look, &mut sprite);
+            feats.write(Feat::Enemy);
             if stomp {
                 velocity.0.y = STOMP_BOUNCE;
             }
@@ -207,6 +213,10 @@ pub fn interactions(
 
     if dead || fell {
         game.lives -= 1;
+        game.unhurt = false;
+        if burning && !fell {
+            feats.write(Feat::Burn);
+        }
         // Au dernier coeur, le son de la defaite suffit.
         if game.lives > 0 {
             sfx.write(Sfx::Hurt);

@@ -7,12 +7,13 @@ use bevy::{
 };
 
 use crate::{
+    achievements::Feat,
     display::screen_size,
     game::{Game, Status},
     gamepad::{Hint, Pad},
     hud::spawn_time,
     lang::tr,
-    level::{Levels, spawn_level},
+    level::{LevelFile, Levels, spawn_level},
     save::Save,
     select::{self, move_in_grid},
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
@@ -29,6 +30,7 @@ pub enum AppState {
     MainMenu,
     LevelSelect,
     Shop,
+    Achievements,
     Playing,
     /// Fondu vers le niveau suivant (voir transition.rs).
     Transition,
@@ -55,6 +57,7 @@ pub enum Action {
     OpenLevels,
     StartLevel(usize),
     OpenShop,
+    OpenAchievements,
     /// Achete, met ou enleve un vetement (voir shop.rs).
     Article(usize),
     /// Ferme la pause.
@@ -186,9 +189,23 @@ pub fn add_button(
     text: &str,
     action: Action,
 ) {
+    add_sized_button(panel, art, index, text, action, Vec2::new(320.0, 52.0));
+}
+
+/// Plus bas que les autres : il y en a huit a l'accueil.
+const HOME_BUTTON: Vec2 = Vec2::new(320.0, 46.0);
+
+fn add_sized_button(
+    panel: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    index: usize,
+    text: &str,
+    action: Action,
+    size: Vec2,
+) {
     panel
         .spawn((
-            button(art, index, action, Vec2::new(320.0, 52.0)),
+            button(art, index, action, size),
             children![label(text, BIG, Color::srgb(0.14, 0.10, 0.16))],
         ))
         .observe(
@@ -244,7 +261,7 @@ fn spawn_main_menu(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: Val::Px(18.0),
+                row_gap: Val::Px(10.0),
                 // La place du sol, en bas.
                 padding: UiRect::bottom(Val::Percent(8.0)),
                 ..default()
@@ -279,10 +296,14 @@ fn spawn_main_menu(
             }
             buttons.push((tr("Niveaux", "Levels").into(), Action::OpenLevels));
             buttons.push((tr("Boutique", "Shop").into(), Action::OpenShop));
+            buttons.push((
+                tr("Succès", "Achievements").into(),
+                Action::OpenAchievements,
+            ));
             buttons.push((tr("Réglages", "Settings").into(), Action::OpenSettings));
             buttons.push((tr("Quitter", "Quit").into(), Action::Quit));
             for (index, (text, action)) in buttons.iter().enumerate() {
-                add_button(screen, &art, index, text, *action);
+                add_sized_button(screen, &art, index, text, *action, HOME_BUTTON);
             }
             add_best_times(screen, &art, &levels, &best);
             let hint = Hint {
@@ -537,9 +558,16 @@ fn check_end(
     mut time: ResMut<LevelTime>,
     mut best: ResMut<BestTimes>,
     mut wardrobe: ResMut<Wardrobe>,
+    mut feats: MessageWriter<Feat>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     if game.status == Status::Won {
+        let total = levels.get(game.level).map(LevelFile::total_coins);
+        feats.write(Feat::Finish {
+            coins: game.level_coins(),
+            unhurt: game.unhurt,
+            complete: total.is_some_and(|total| game.level_coins() >= total),
+        });
         wardrobe.earn(game.level_coins());
         time.record = best.improve(game.level, time.tenths());
         if time.record {
@@ -627,7 +655,7 @@ fn menu_navigation(
             AppState::Settings => {
                 actions.write(Action::Back);
             }
-            AppState::LevelSelect | AppState::Shop => {
+            AppState::LevelSelect | AppState::Shop | AppState::Achievements => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -704,6 +732,7 @@ fn apply_action(
         Action::NewGame | Action::Continue | Action::StartLevel(_) | Action::Restart => {}
         Action::Resume => next.set(AppState::Playing),
         Action::Article(_) => {}
+        Action::OpenAchievements => next.set(AppState::Achievements),
         Action::OpenShop => next.set(AppState::Shop),
         Action::OpenLevels => next.set(AppState::LevelSelect),
         Action::Home => next.set(AppState::MainMenu),

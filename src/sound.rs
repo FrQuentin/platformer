@@ -35,11 +35,12 @@ pub enum Sfx {
     Pop,
     Flame,
     Checkpoint,
+    Achievement,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 16] = [
+    const ALL: [(Self, &str); 17] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Smash, "smash"),
@@ -56,6 +57,7 @@ impl Sfx {
         (Self::Pop, "pop"),
         (Self::Flame, "flame"),
         (Self::Checkpoint, "checkpoint"),
+        (Self::Achievement, "achievement"),
     ];
 }
 
@@ -218,6 +220,7 @@ fn update_music(
             AppState::MainMenu
             | AppState::LevelSelect
             | AppState::Shop
+            | AppState::Achievements
             | AppState::Playing
             | AppState::Settings => sink.play(),
             _ => sink.pause(),

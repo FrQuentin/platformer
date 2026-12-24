@@ -154,6 +154,13 @@ impl Wardrobe {
         (slot * COLUMNS..(slot + 1) * COLUMNS).find(|&index| self.wears(index))
     }
 
+    /// Nombre de vetements portes en meme temps.
+    pub fn outfit(&self) -> usize {
+        (0..SLOTS.len())
+            .filter(|&slot| self.worn(slot).is_some())
+            .count()
+    }
+
     /// Achete et enfile l'article, ou l'enfile / l'enleve s'il est deja a
     /// nous. Repond faux s'il manque des pieces.
     fn choose(&mut self, index: usize) -> bool {

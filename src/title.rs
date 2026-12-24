@@ -100,7 +100,9 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
 
 fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
     match state.get() {
-        AppState::MainMenu | AppState::LevelSelect | AppState::Shop => on_title.0 = true,
+        AppState::MainMenu | AppState::LevelSelect | AppState::Shop | AppState::Achievements => {
+            on_title.0 = true
+        }
         // Les reglages gardent le fond de l'ecran d'ou l'on vient.
         AppState::Settings => {}
         _ => on_title.0 = false,

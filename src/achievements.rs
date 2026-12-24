@@ -1,0 +1,680 @@
+//! Les succes : ce qu'on compte, quand ils se debloquent, leur ecran et le
+//! petit panneau qui les annonce.
+
+use std::{
+    collections::{BTreeSet, VecDeque},
+    fs,
+};
+
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    boss::Kind,
+    lang::tr,
+    level::Levels,
+    menu::{Action, AppState, add_button, spawn_screen},
+    player::Player,
+    save::write_json,
+    settings::data_path,
+    shop::Wardrobe,
+    sound::Sfx,
+    times::BestTimes,
+    ui::{MEDIUM, SMALL, UiArt, framed, label},
+};
+
+const FILE: &str = "achievements.json";
+
+/// Un exploit du joueur, annonce par le jeu.
+#[derive(Message, Clone, Copy)]
+pub enum Feat {
+    Enemy,
+    Brick,
+    WallJump,
+    Spring,
+    Burn,
+    Boss(Kind),
+    /// Un niveau fini.
+    Finish {
+        coins: u32,
+        /// Sans perdre une vie.
+        unhurt: bool,
+        /// Avec toutes les pieces.
+        complete: bool,
+    },
+}
+
+/// Tout ce qui est compte, et les succes obtenus : achievements.json.
+#[derive(Resource, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Progress {
+    unlocked: BTreeSet<String>,
+    enemies: u32,
+    bricks: u32,
+    wall_jumps: u32,
+    springs: u32,
+    burns: u32,
+    secrets: u32,
+    coins: u32,
+    unhurt: u32,
+    complete: u32,
+    /// Victoires contre chaque boss, dans l'ordre de `Kind`.
+    bosses: [u32; 4],
+}
+
+impl Progress {
+    fn load() -> Self {
+        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+            return Self::default();
+        };
+        serde_json::from_str(&text).unwrap_or_else(|error| {
+            warn!("Succes illisibles : {error}");
+            // Mis de cote, pour ne pas les ecraser.
+            let _ = fs::rename(data_path(FILE), data_path("achievements.bad.json"));
+            Self::default()
+        })
+    }
+
+    fn store(&self) {
+        if let Err(error) = write_json(FILE, self) {
+            warn!("Impossible d'enregistrer les succes : {error}");
+        }
+    }
+
+    fn count(&mut self, feat: Feat) {
+        match feat {
+            Feat::Enemy => self.enemies += 1,
+            Feat::Brick => self.bricks += 1,
+            Feat::WallJump => self.wall_jumps += 1,
+            Feat::Spring => self.springs += 1,
+            Feat::Burn => self.burns += 1,
+            Feat::Boss(kind) => self.bosses[kind as usize] += 1,
+            Feat::Finish {
+                coins,
+                unhurt,
+                complete,
+            } => {
+                self.coins += coins;
+                self.unhurt += u32::from(unhurt);
+                self.complete += u32::from(complete);
+            }
+        }
+    }
+
+    fn has(&self, achievement: &Achievement) -> bool {
+        self.unlocked.contains(achievement.id)
+    }
+}
+
+/// Ce que regardent les conditions.
+struct Facts<'a> {
+    progress: &'a Progress,
+    best: &'a BestTimes,
+    /// Nombre de niveaux du jeu.
+    levels: usize,
+    /// Nombre de vetements portes en meme temps.
+    outfit: usize,
+}
+
+impl Facts<'_> {
+    fn finished(&self) -> u32 {
+        (1..=self.levels)
+            .filter(|&level| self.best.is_finished(level))
+            .count() as u32
+    }
+}
+
+struct Achievement {
+    /// Ecrit dans la sauvegarde : ne pas le changer.
+    id: &'static str,
+    /// En francais, puis en anglais.
+    names: (&'static str, &'static str),
+    texts: (&'static str, &'static str),
+    /// Il faut que `value` atteigne ce nombre.
+    goal: u32,
+    value: fn(&Facts) -> u32,
+}
+
+/// Temps a battre au niveau 1, en dixiemes de seconde.
+const FAST: u32 = 650;
+const COUNT: usize = 18;
+
+/// Meme ordre que les images de generate_achievements.py.
+const ACHIEVEMENTS: [Achievement; COUNT] = [
+    Achievement {
+        id: "first_level",
+        names: ("Premiers pas", "First steps"),
+        texts: ("Finir un niveau", "Finish a level"),
+        goal: 1,
+        value: |facts| facts.finished(),
+    },
+    Achievement {
+        id: "scarab",
+        names: ("Chasse au scarabée", "Bug hunt"),
+        texts: ("Battre le Roi Scarabée", "Beat the Scarab King"),
+        goal: 1,
+        value: |facts| facts.progress.bosses[Kind::Scarab as usize],
+    },
+    Achievement {
+        id: "queen",
+        names: ("Même pas piqué", "Not even stung"),
+        texts: ("Battre la Reine des abeilles", "Beat the Queen Bee"),
+        goal: 1,
+        value: |facts| facts.progress.bosses[Kind::Queen as usize],
+    },
+    Achievement {
+        id: "jelly",
+        names: ("Dessert géant", "Giant dessert"),
+        texts: ("Battre le Géant de gelée", "Beat the Jelly Giant"),
+        goal: 1,
+        value: |facts| facts.progress.bosses[Kind::Jelly as usize],
+    },
+    Achievement {
+        id: "kuro",
+        names: ("Le plus rusé des deux", "The slyer fox"),
+        texts: ("Battre Kuro, le renard noir", "Beat Kuro, the Black Fox"),
+        goal: 1,
+        value: |facts| facts.progress.bosses[Kind::Kuro as usize],
+    },
+    Achievement {
+        id: "all_levels",
+        names: ("Le tour des mondes", "Around the worlds"),
+        texts: ("Finir les 13 niveaux", "Finish all 13 levels"),
+        goal: 13,
+        value: |facts| facts.finished(),
+    },
+    Achievement {
+        id: "unhurt",
+        names: ("Sans une égratignure", "Not a scratch"),
+        texts: (
+            "Finir un niveau sans perdre de vie",
+            "Finish a level without losing a life",
+        ),
+        goal: 1,
+        value: |facts| facts.progress.unhurt,
+    },
+    Achievement {
+        id: "complete",
+        names: ("Rien ne m'échappe", "Nothing left behind"),
+        texts: (
+            "Prendre toutes les pièces d'un niveau",
+            "Take every coin in a level",
+        ),
+        goal: 1,
+        value: |facts| facts.progress.complete,
+    },
+    Achievement {
+        id: "fast",
+        names: ("Éclair bleu", "Blue lightning"),
+        texts: (
+            "Finir le niveau 1 en 1:05 ou moins",
+            "Finish level 1 in 1:05 or less",
+        ),
+        goal: 1,
+        value: |facts| u32::from(facts.best.get(1).is_some_and(|time| time <= FAST)),
+    },
+    Achievement {
+        id: "enemies",
+        names: ("Saute-mouton", "Leapfrog"),
+        texts: ("Assommer 100 ennemis", "Knock out 100 enemies"),
+        goal: 100,
+        value: |facts| facts.progress.enemies,
+    },
+    Achievement {
+        id: "bricks",
+        names: ("Casse-briques", "Brick breaker"),
+        texts: ("Casser 50 briques", "Break 50 bricks"),
+        goal: 50,
+        value: |facts| facts.progress.bricks,
+    },
+    Achievement {
+        id: "wall_jumps",
+        names: ("Renard ninja", "Ninja fox"),
+        texts: ("Sauter 50 fois contre un mur", "Jump off walls 50 times"),
+        goal: 50,
+        value: |facts| facts.progress.wall_jumps,
+    },
+    Achievement {
+        id: "springs",
+        names: ("Boing !", "Boing!"),
+        texts: (
+            "Rebondir 30 fois sur un ressort",
+            "Bounce on springs 30 times",
+        ),
+        goal: 30,
+        value: |facts| facts.progress.springs,
+    },
+    Achievement {
+        id: "secret",
+        names: ("Petit curieux", "Curious fox"),
+        texts: ("Trouver une salle secrète", "Find a secret room"),
+        goal: 1,
+        value: |facts| facts.progress.secrets,
+    },
+    Achievement {
+        id: "burn",
+        names: ("Renard grillé", "Roasted fox"),
+        texts: ("Prendre feu", "Catch fire"),
+        goal: 1,
+        value: |facts| facts.progress.burns,
+    },
+    Achievement {
+        id: "coins",
+        names: ("Riche comme un renard", "Filthy rich"),
+        texts: ("Gagner 1000 pièces", "Earn 1000 coins"),
+        goal: 1000,
+        value: |facts| facts.progress.coins,
+    },
+    Achievement {
+        id: "outfit",
+        names: ("Sur son 31", "Dressed to impress"),
+        texts: ("Porter une tenue complète", "Wear a full outfit"),
+        goal: 5,
+        value: |facts| facts.outfit as u32,
+    },
+    Achievement {
+        id: "legend",
+        names: ("La légende de Kitsu", "The Legend of Kitsu"),
+        texts: (
+            "Débloquer tous les autres succès",
+            "Unlock every other achievement",
+        ),
+        goal: COUNT as u32 - 1,
+        value: |facts| {
+            let others = &ACHIEVEMENTS[..COUNT - 1];
+            others.iter().filter(|a| facts.progress.has(a)).count() as u32
+        },
+    },
+];
+
+/// Les succes qui viennent d'etre atteints.
+fn newly_reached(facts: &Facts) -> Vec<usize> {
+    (0..COUNT)
+        .filter(|&i| {
+            let achievement = &ACHIEVEMENTS[i];
+            !facts.progress.has(achievement) && (achievement.value)(facts) >= achievement.goal
+        })
+        .collect()
+}
+
+/// Les succes a annoncer, l'un apres l'autre.
+#[derive(Resource, Default)]
+struct Announced(VecDeque<usize>);
+
+/// Le panneau d'annonce, et son temps restant.
+#[derive(Component)]
+struct Toast(f32);
+
+const TOAST_TIME: f32 = 3.5;
+/// Duree de son arrivee et de son depart.
+const TOAST_SLIDE: f32 = 0.25;
+
+/// Une image par succes, de 48x48.
+#[derive(Resource)]
+struct Icons(Handle<Image>);
+
+const ICON: f32 = 48.0;
+
+pub struct AchievementsPlugin;
+
+impl Plugin for AchievementsPlugin {
+    fn build(&self, app: &mut App) {
+        let icons = app
+            .world()
+            .resource::<AssetServer>()
+            .load("ui/achievements.png");
+        app.insert_resource(Icons(icons))
+            .insert_resource(Progress::load())
+            .init_resource::<Announced>()
+            .add_message::<Feat>()
+            .add_systems(OnEnter(AppState::Achievements), spawn_achievements)
+            .add_systems(OnExit(AppState::Playing), store_progress)
+            .add_systems(
+                Update,
+                (
+                    find_secrets.run_if(in_state(AppState::Playing)),
+                    count_feats,
+                    unlock.run_if(
+                        resource_changed::<Progress>
+                            .or_else(resource_changed::<BestTimes>)
+                            .or_else(resource_changed::<Wardrobe>),
+                    ),
+                    announce,
+                )
+                    .chain(),
+            );
+    }
+}
+
+fn count_feats(mut feats: MessageReader<Feat>, mut progress: ResMut<Progress>) {
+    for &feat in feats.read() {
+        progress.count(feat);
+    }
+}
+
+/// Il n'y a de sol sous terre que dans les salles secretes.
+fn find_secrets(player: Single<(&Transform, &Player)>, mut progress: ResMut<Progress>) {
+    let (transform, player) = player.into_inner();
+    // Une fois suffit : `progress` n'est pas modifie pour rien.
+    if progress.secrets == 0 && player.grounded && transform.translation.y < 0.0 {
+        progress.secrets = 1;
+    }
+}
+
+fn store_progress(progress: Res<Progress>) {
+    progress.store();
+}
+
+fn unlock(
+    mut progress: ResMut<Progress>,
+    best: Res<BestTimes>,
+    wardrobe: Res<Wardrobe>,
+    levels: Res<Levels>,
+    mut announced: ResMut<Announced>,
+) {
+    let reached = newly_reached(&Facts {
+        progress: &progress,
+        best: &best,
+        levels: levels.names().count(),
+        outfit: wardrobe.outfit(),
+    });
+    if reached.is_empty() {
+        return;
+    }
+    for &i in &reached {
+        progress.unlocked.insert(ACHIEVEMENTS[i].id.into());
+    }
+    announced.0.extend(reached);
+    progress.store();
+}
+
+fn icon(icons: &Icons, index: usize) -> ImageNode {
+    let corner = Vec2::new(index as f32 * ICON, 0.0);
+    ImageNode::new(icons.0.clone()).with_rect(Rect::from_corners(corner, corner + ICON))
+}
+
+const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
+
+/// Un panneau descend en haut de l'ecran, reste un peu, puis remonte.
+fn announce(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    art: Res<UiArt>,
+    icons: Res<Icons>,
+    mut announced: ResMut<Announced>,
+    toast: Option<Single<(Entity, &mut Toast, &mut Node)>>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    if let Some(toast) = toast {
+        let (entity, mut toast, mut node) = toast.into_inner();
+        // Une longue image (chargement) ne doit pas le faire disparaitre.
+        toast.0 -= time.delta_secs().min(0.1);
+        if toast.0 <= 0.0 {
+            commands.entity(entity).despawn();
+        }
+        node.top = Val::Px(toast_top(toast.0));
+        return;
+    }
+    if announced.0.is_empty() {
+        return;
+    }
+    let Some(index) = announced.0.pop_front() else {
+        return;
+    };
+    let (french, english) = ACHIEVEMENTS[index].names;
+    sfx.write(Sfx::Achievement);
+    commands
+        .spawn((
+            Toast(TOAST_TIME),
+            // Devant tout, le fondu entre les niveaux compris.
+            GlobalZIndex(20),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(toast_top(TOAST_TIME)),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            // Il ne doit pas bloquer les clics sur un menu.
+            Pickable::IGNORE,
+        ))
+        .with_children(|line| {
+            line.spawn((framed(art.panel.clone()), Pickable::IGNORE))
+                .with_children(|frame| {
+                    frame
+                        .spawn((
+                            Node {
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(16.0),
+                                padding: UiRect::axes(Val::Px(24.0), Val::Px(16.0)),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|panel| {
+                            panel.spawn((
+                                icon(&icons, index),
+                                Node {
+                                    width: Val::Px(ICON),
+                                    height: Val::Px(ICON),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                            panel.spawn((
+                                Node {
+                                    flex_direction: FlexDirection::Column,
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                                children![
+                                    label(
+                                        tr("Succès débloqué !", "Achievement unlocked!"),
+                                        SMALL,
+                                        GOLD
+                                    ),
+                                    label(tr(french, english), MEDIUM, Color::WHITE),
+                                ],
+                            ));
+                        });
+                });
+        });
+}
+
+/// Sa hauteur a l'ecran selon le temps restant.
+fn toast_top(left: f32) -> f32 {
+    let shown = (left.min(TOAST_TIME - left) / TOAST_SLIDE).clamp(0.0, 1.0);
+    -100.0 + 112.0 * shown
+}
+
+const COLUMNS: usize = 3;
+const CARD: Vec2 = Vec2::new(352.0, 58.0);
+
+fn spawn_achievements(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    icons: Res<Icons>,
+    progress: Res<Progress>,
+    best: Res<BestTimes>,
+    wardrobe: Res<Wardrobe>,
+    levels: Res<Levels>,
+) {
+    let facts = Facts {
+        progress: &progress,
+        best: &best,
+        levels: levels.names().count(),
+        outfit: wardrobe.outfit(),
+    };
+    let done = ACHIEVEMENTS.iter().filter(|a| progress.has(a)).count();
+    spawn_screen(
+        &mut commands,
+        &art,
+        AppState::Achievements,
+        art.title_achievements.image(),
+        |panel| {
+            panel
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    for row in 0..COUNT.div_ceil(COLUMNS) {
+                        grid.spawn(Node {
+                            column_gap: Val::Px(10.0),
+                            ..default()
+                        })
+                        .with_children(|line| {
+                            for index in row * COLUMNS..((row + 1) * COLUMNS).min(COUNT) {
+                                add_card(line, &icons, index, &facts);
+                            }
+                        });
+                    }
+                });
+            let total = format!("{done} / {COUNT}");
+            panel.spawn(label(&total, MEDIUM, GOLD));
+            add_button(panel, &art, 0, tr("Retour", "Back"), Action::Home);
+        },
+    );
+}
+
+fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts: &Facts) {
+    let achievement = &ACHIEVEMENTS[index];
+    let done = facts.progress.has(achievement);
+    let (name_color, text_color, border) = if done {
+        (GOLD, Color::WHITE, Color::srgb(0.92, 0.49, 0.14))
+    } else {
+        let gray = Color::srgb(0.62, 0.57, 0.72);
+        (gray, gray, Color::srgb(0.30, 0.24, 0.40))
+    };
+    line.spawn((
+        Node {
+            width: Val::Px(CARD.x),
+            height: Val::Px(CARD.y),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(10.0),
+            padding: UiRect::horizontal(Val::Px(6.0)),
+            border: UiRect::all(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
+        BorderColor::all(border),
+    ))
+    .with_children(|card| {
+        let mut image = icon(icons, index);
+        if !done {
+            image.color = Color::srgb(0.28, 0.25, 0.36);
+        }
+        card.spawn((
+            image,
+            Node {
+                width: Val::Px(ICON),
+                height: Val::Px(ICON),
+                flex_shrink: 0.0,
+                ..default()
+            },
+        ));
+        card.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            flex_grow: 1.0,
+            ..default()
+        })
+        .with_children(|texts| {
+            texts
+                .spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..default()
+                })
+                .with_children(|top| {
+                    let (french, english) = achievement.names;
+                    top.spawn(label(tr(french, english), SMALL, name_color));
+                    if !done && achievement.goal > 1 {
+                        let value = (achievement.value)(facts).min(achievement.goal);
+                        let count = format!("{value}/{}", achievement.goal);
+                        top.spawn(label(&count, SMALL, GOLD));
+                    }
+                });
+            let (french, english) = achievement.texts;
+            texts.spawn(label(tr(french, english), SMALL, text_color));
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LEVELS: usize = 13;
+
+    fn reached(progress: &Progress, best: &BestTimes, outfit: usize) -> Vec<&'static str> {
+        let facts = Facts {
+            progress,
+            best,
+            levels: LEVELS,
+            outfit,
+        };
+        let new = newly_reached(&facts);
+        new.into_iter().map(|i| ACHIEVEMENTS[i].id).collect()
+    }
+
+    #[test]
+    fn a_new_player_has_nothing() {
+        assert!(reached(&Progress::default(), &BestTimes::default(), 0).is_empty());
+        let ids: BTreeSet<_> = ACHIEVEMENTS.iter().map(|a| a.id).collect();
+        assert_eq!(ids.len(), COUNT);
+        // Le succes "tous les niveaux" suit le vrai nombre de niveaux.
+        assert_eq!(Levels::load().names().count(), LEVELS);
+    }
+
+    /// Chaque succes est possible, et le dernier vient apres tous les autres.
+    #[test]
+    fn everything_can_be_unlocked() {
+        let (mut progress, mut best) = (Progress::default(), BestTimes::default());
+        for (feat, times) in [
+            (Feat::Enemy, 100),
+            (Feat::Brick, 50),
+            (Feat::WallJump, 50),
+            (Feat::Spring, 30),
+            (Feat::Burn, 1),
+            (Feat::Boss(Kind::Scarab), 1),
+            (Feat::Boss(Kind::Queen), 1),
+            (Feat::Boss(Kind::Jelly), 1),
+            (Feat::Boss(Kind::Kuro), 1),
+        ] {
+            (0..times).for_each(|_| progress.count(feat));
+        }
+        progress.count(Feat::Finish {
+            coins: 1000,
+            unhurt: true,
+            complete: true,
+        });
+        progress.secrets = 1;
+        (1..=LEVELS).for_each(|level| {
+            best.improve(level, FAST);
+        });
+        let first = reached(&progress, &best, 5);
+        assert_eq!(first.len(), COUNT - 1, "{first:?}");
+        progress
+            .unlocked
+            .extend(first.iter().map(|id| id.to_string()));
+        assert_eq!(reached(&progress, &best, 5), ["legend"]);
+        // Deja obtenus : ils ne reviennent pas, meme sans la tenue.
+        progress.unlocked.insert("legend".into());
+        assert!(reached(&progress, &best, 0).is_empty());
+    }
+
+    #[test]
+    fn counters_need_the_exact_goal() {
+        let (mut progress, best) = (Progress::default(), BestTimes::default());
+        (0..99).for_each(|_| progress.count(Feat::Enemy));
+        assert!(reached(&progress, &best, 4).is_empty());
+        progress.count(Feat::Enemy);
+        assert_eq!(reached(&progress, &best, 4), ["enemies"]);
+        // La sauvegarde garde tout, et une ancienne peut avoir moins de champs.
+        let text = serde_json::to_string(&progress).unwrap();
+        let read: Progress = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.enemies, 100);
+        let old: Progress = serde_json::from_str(r#"{"bricks": 3}"#).unwrap();
+        assert_eq!((old.bricks, old.enemies), (3, 0));
+    }
+}

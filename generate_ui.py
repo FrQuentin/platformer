@@ -28,6 +28,7 @@ save(frame(GOLD, (30, 165, 170, 255), (150, 235, 235, 255), (20, 100, 110, 255))
 FONT = {
     "A": "01110 10001 10001 11111 10001 10001 10001",
     "B": "11110 10001 10001 11110 10001 10001 11110",
+    "C": "01110 10001 10000 10000 10000 10001 01110",
     "D": "11110 10001 10001 10001 10001 10001 11110",
     "E": "11111 10000 10000 11110 10000 10000 11111",
     "F": "11111 10000 10000 11110 10000 10000 10000",
@@ -57,11 +58,13 @@ def title(name, text, color):
     img = Image.new("RGBA", (len(text) * 6 + 2, 12))
     pixels = []
     for i, letter in enumerate(text):
-        glyph = FONT["E" if letter == "É" else letter].split()
+        glyph = FONT["E" if letter in "ÉÈ" else letter].split()
         for y, row in enumerate(glyph):
             pixels += [(i * 6 + x + 1, y + 3, y) for x, c in enumerate(row) if c == "1"]
         if letter == "É":  # accent
             pixels += [(i * 6 + 4, 0, 0), (i * 6 + 3, 1, 0)]
+        if letter == "È":
+            pixels += [(i * 6 + 2, 0, 0), (i * 6 + 3, 1, 0)]
     for x, y, _ in pixels:  # contour puis ombre
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1, 2):
@@ -77,12 +80,14 @@ title("title_pause", "PAUSE", (80, 200, 205, 255))
 title("title_settings", "RÉGLAGES", (80, 200, 205, 255))
 title("title_levels", "NIVEAUX", (80, 200, 205, 255))
 title("title_shop", "BOUTIQUE", GOLD)
+title("title_achievements", "SUCCÈS", GOLD)
 title("title_lost", "PERDU", (220, 50, 60, 255))
 # Les memes en anglais (PAUSE ne change pas).
 title("title_won_en", "YOU WIN!", GOLD)
 title("title_settings_en", "SETTINGS", (80, 200, 205, 255))
 title("title_levels_en", "LEVELS", (80, 200, 205, 255))
 title("title_shop_en", "SHOP", GOLD)
+title("title_achievements_en", "ACHIEVEMENTS", GOLD)
 title("title_lost_en", "GAME OVER", (220, 50, 60, 255))
 
 def star(name, fill, shine):

@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::{
+    achievements::Feat,
     camera::{SHAKE_TIME, Shake},
     game::{Game, STOMP_BOUNCE, Status},
     item::{Item, spawn_item},
@@ -669,6 +670,7 @@ pub fn boss_fight(
     mut tries: ResMut<Tries>,
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
+    mut feats: MessageWriter<Feat>,
 ) {
     let (transform, player) = player.into_inner();
     if game.status != Status::Playing || player.death.is_some() {
@@ -699,6 +701,7 @@ pub fn boss_fight(
     }
     if cue.beaten {
         sfx.write(Sfx::Coin);
+        feats.write(Feat::Boss(boss.kind));
         for i in 0..BOSS_GEMS {
             let x = boss.center() + (i as f32 - (BOSS_GEMS - 1) as f32 / 2.0) * 1.5 * TILE;
             let place = Vec2::new(x, boss.floor + TILE / 2.0);
