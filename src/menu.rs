@@ -7,6 +7,7 @@ use bevy::{
 
 use crate::{
     game::{Game, Status},
+    gamepad::{Hint, Pad},
     hud::spawn_time,
     level::{Levels, spawn_level},
     save::Save,
@@ -96,7 +97,7 @@ impl Plugin for MenuPlugin {
                 (
                     open_pause.run_if(in_state(AppState::Playing)),
                     check_end.run_if(in_state(AppState::Playing)),
-                    (capture_key, keyboard_navigation, highlight, apply_action)
+                    (capture_key, menu_navigation, highlight, apply_action)
                         .chain()
                         .run_if(not(in_state(AppState::Playing))),
                 ),
@@ -243,8 +244,13 @@ fn spawn_main_menu(
                 add_button(screen, &art, index, text, *action);
             }
             add_best_times(screen, &art, &levels, &best);
+            let hint = Hint {
+                keyboard: "Fleches puis Entree, ou souris",
+                pad: "Stick ou croix, puis A / Croix",
+            };
             screen.spawn((
-                label("Fleches puis Entree, ou souris", 18.0, Color::WHITE),
+                label(hint.keyboard, 18.0, Color::WHITE),
+                hint,
                 Node {
                     position_type: PositionType::Absolute,
                     bottom: Val::Px(24.0),
@@ -425,8 +431,12 @@ fn spawn_lost_menu(mut commands: Commands, art: Res<UiArt>) {
     );
 }
 
-fn open_pause(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppState>>) {
-    if keys.just_pressed(KeyCode::Escape) {
+fn open_pause(
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if keys.just_pressed(KeyCode::Escape) || pad.pause {
         next.set(AppState::Paused);
     }
 }
@@ -459,11 +469,12 @@ fn check_end(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn keyboard_navigation(
+fn menu_navigation(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     state: Res<State<AppState>>,
     rebinding: Res<Rebinding>,
+    pad: Res<Pad>,
     buttons: Query<&MenuButton>,
     mut hovered: MessageReader<Hovered>,
     mut selection: ResMut<Selection>,
@@ -488,6 +499,9 @@ fn keyboard_navigation(
         pressed([KeyCode::ArrowDown, KeyCode::KeyS]) - pressed([KeyCode::ArrowUp, KeyCode::KeyW]);
     let right = pressed([KeyCode::ArrowRight, KeyCode::KeyD])
         - pressed([KeyCode::ArrowLeft, KeyCode::KeyA]);
+    // Clavier et manette ensemble ne font qu'un pas.
+    let down = (down + pad.step.y).signum();
+    let right = (right + pad.step.x).signum();
     if *state.get() == AppState::LevelSelect {
         // Le dernier bouton est "Retour".
         if (right, down) != (0, 0) {
@@ -505,7 +519,9 @@ fn keyboard_navigation(
         actions.write(Action::Volume(channel, right as i8));
     }
 
-    if keys.just_pressed(KeyCode::Escape) {
+    // Start referme la pause qu'il a ouverte.
+    let unpause = pad.pause && *state.get() == AppState::Paused;
+    if keys.just_pressed(KeyCode::Escape) || pad.back || unpause {
         match state.get() {
             AppState::Paused => {
                 actions.write(Action::Resume);
@@ -519,7 +535,7 @@ fn keyboard_navigation(
             _ => {}
         }
     } else if selection.delay.is_finished()
-        && keys.any_just_pressed([KeyCode::Enter, KeyCode::Space])
+        && (keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad.confirm)
     {
         if let Some(button) = selected {
             actions.write(button.action);

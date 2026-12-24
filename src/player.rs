@@ -5,6 +5,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     art::{Animated, Art},
     game::{Game, Status},
+    gamepad::Pad,
     item::spawn_auras,
     level::{Level, LevelEntity},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
@@ -79,7 +80,7 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2) {
 /// Ce que demande le joueur pendant une image.
 #[derive(Clone, Copy, Default)]
 pub struct Input {
-    /// -1 = gauche, 1 = droite.
+    /// De -1 (gauche) a 1 (droite).
     pub direction: f32,
     pub jump_held: bool,
     pub jump_pressed: bool,
@@ -230,6 +231,7 @@ pub fn player_movement(
     level_time: Res<LevelTime>,
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
+    pad: Res<Pad>,
     mut game: ResMut<Game>,
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
@@ -252,9 +254,10 @@ pub fn player_movement(
     let left = keys.any_pressed(settings.keys(GameKey::Left));
     let right = keys.any_pressed(settings.keys(GameKey::Right));
     let input = Input {
-        direction: (right as i32 - left as i32) as f32,
-        jump_held: keys.any_pressed(settings.keys(GameKey::Jump)),
-        jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)),
+        // Clavier et manette marchent en meme temps.
+        direction: ((right as i32 - left as i32) as f32 + pad.direction).clamp(-1.0, 1.0),
+        jump_held: keys.any_pressed(settings.keys(GameKey::Jump)) || pad.jump_held,
+        jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed,
     };
 
     let mut position = transform.translation.truncate();

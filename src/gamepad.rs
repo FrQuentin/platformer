@@ -1,0 +1,197 @@
+//! Manettes (PS5, Xbox...). Les autres systemes lisent `Pad`, sans savoir
+//! combien de manettes sont branchees ni lesquelles.
+
+use bevy::{
+    input::{InputSystems, gamepad::GamepadConnectionEvent},
+    prelude::*,
+    ui_widgets::ScrollArea,
+};
+
+use crate::menu::AppState;
+
+/// En dessous, le stick est considere comme au repos.
+const DEAD_ZONE: f32 = 0.2;
+/// A partir d'ici, on court a pleine vitesse.
+const FULL_TILT: f32 = 0.8;
+/// Inclinaison du stick qui compte comme un appui dans les menus.
+const MENU_TILT: f32 = 0.5;
+/// Direction maintenue dans un menu : attente, puis repetition.
+const REPEAT_DELAY: f32 = 0.4;
+const REPEAT_EVERY: f32 = 0.14;
+/// Defilement au stick droit, en pixels par seconde.
+const SCROLL_SPEED: f32 = 400.0;
+
+/// Ce que demandent les manettes pendant cette image.
+#[derive(Resource, Default)]
+pub struct Pad {
+    pub connected: bool,
+    /// De -1 (gauche) a 1 (droite) : un stick peu incline fait marcher.
+    pub direction: f32,
+    pub jump_held: bool,
+    pub jump_pressed: bool,
+    /// Un pas dans un menu : x vers la droite, y vers le bas.
+    pub step: IVec2,
+    pub confirm: bool,
+    pub back: bool,
+    pub pause: bool,
+    scroll: f32,
+    /// Direction maintenue dans un menu, et temps avant de la repeter.
+    held: IVec2,
+    repeat: f32,
+}
+
+/// Un texte d'aide qui change quand une manette est branchee.
+#[derive(Component)]
+pub struct Hint {
+    pub keyboard: &'static str,
+    pub pad: &'static str,
+}
+
+pub struct GamepadPlugin;
+
+impl Plugin for GamepadPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Pad>()
+            .add_systems(PreUpdate, read_pads.after(InputSystems))
+            .add_systems(
+                Update,
+                (
+                    update_hints,
+                    scroll_lists,
+                    pause_when_unplugged.run_if(in_state(AppState::Playing)),
+                ),
+            );
+    }
+}
+
+fn read_pads(time: Res<Time>, pads: Query<&Gamepad>, mut pad: ResMut<Pad>) {
+    let pressed = |button| pads.iter().any(|pad| pad.just_pressed(button));
+    // La manette dont le stick (ou la croix) est le plus incline.
+    let strongest = |read: fn(&Gamepad) -> f32| {
+        pads.iter()
+            .map(read)
+            .max_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(0.0)
+    };
+    let x = strongest(|pad| pad.left_stick().x + pad.dpad().x);
+    let y = strongest(|pad| pad.left_stick().y + pad.dpad().y);
+
+    pad.connected = !pads.is_empty();
+    pad.direction = run_speed(x);
+    pad.jump_held = pads.iter().any(|pad| pad.pressed(GamepadButton::South));
+    // Croix sur PS5, A sur Xbox.
+    pad.jump_pressed = pressed(GamepadButton::South);
+    pad.confirm = pad.jump_pressed;
+    // Rond ou B.
+    pad.back = pressed(GamepadButton::East);
+    // Options sur PS5, Menu sur Xbox.
+    pad.pause = pressed(GamepadButton::Start);
+    pad.scroll = strongest(|pad| pad.right_stick().y);
+
+    let held = menu_direction(x, y);
+    pad.menu_step(held, time.delta_secs());
+}
+
+/// L'inclinaison du stick vers une vitesse de -1 a 1.
+fn run_speed(x: f32) -> f32 {
+    ((x.abs() - DEAD_ZONE) / (FULL_TILT - DEAD_ZONE)).clamp(0.0, 1.0) * x.signum()
+}
+
+/// Une seule direction a la fois : la plus marquee.
+fn menu_direction(x: f32, y: f32) -> IVec2 {
+    if x.abs().max(y.abs()) < MENU_TILT {
+        IVec2::ZERO
+    } else if x.abs() > y.abs() {
+        IVec2::new(x.signum() as i32, 0)
+    } else {
+        // Le stick monte vers +1, les menus descendent.
+        IVec2::new(0, -y.signum() as i32)
+    }
+}
+
+impl Pad {
+    fn menu_step(&mut self, held: IVec2, dt: f32) {
+        self.step = IVec2::ZERO;
+        self.repeat -= dt;
+        if held != self.held {
+            self.held = held;
+            self.step = held;
+            self.repeat = REPEAT_DELAY;
+        } else if self.repeat <= 0.0 {
+            self.step = held;
+            self.repeat = REPEAT_EVERY;
+        }
+    }
+}
+
+fn update_hints(pad: Res<Pad>, mut hints: Query<(&Hint, &mut Text)>) {
+    for (hint, mut text) in &mut hints {
+        let wanted = if pad.connected {
+            hint.pad
+        } else {
+            hint.keyboard
+        };
+        if text.0 != wanted {
+            text.0 = wanted.into();
+        }
+    }
+}
+
+/// Le stick droit fait defiler les listes, comme la molette.
+fn scroll_lists(
+    time: Res<Time>,
+    pad: Res<Pad>,
+    mut lists: Query<(&mut ScrollPosition, &ComputedNode), With<ScrollArea>>,
+) {
+    if pad.scroll.abs() < DEAD_ZONE {
+        return;
+    }
+    for (mut position, node) in &mut lists {
+        let hidden = (node.content_size() - node.size()) * node.inverse_scale_factor();
+        let target = position.y - pad.scroll * SCROLL_SPEED * time.delta_secs();
+        position.y = target.clamp(0.0, hidden.y.max(0.0));
+    }
+}
+
+/// Batterie vide ou cable debranche : on n'abandonne pas le heros.
+fn pause_when_unplugged(
+    mut events: MessageReader<GamepadConnectionEvent>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if events.read().any(|event| event.disconnected()) {
+        next.set(AppState::Paused);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stick_controls_speed() {
+        assert_eq!(run_speed(0.1), 0.0);
+        assert_eq!(run_speed(1.0), 1.0);
+        assert_eq!(run_speed(-0.9), -1.0);
+        assert!((run_speed(-0.5) + 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn menu_moves_once_then_repeats() {
+        assert_eq!(menu_direction(0.2, 0.3), IVec2::ZERO);
+        assert_eq!(menu_direction(0.4, 0.9), IVec2::new(0, -1));
+        let mut pad = Pad::default();
+        let down = menu_direction(0.0, -1.0);
+        let steps = |pad: &mut Pad, held, frames| {
+            (0..frames)
+                .filter(|_| {
+                    pad.menu_step(held, 0.02);
+                    pad.step == IVec2::Y
+                })
+                .count()
+        };
+        assert_eq!(steps(&mut pad, down, 15), 1); // 0,3 s : un seul pas
+        // 1 s : l'attente se termine, puis environ un pas toutes les 0,14 s.
+        assert!((5..=7).contains(&steps(&mut pad, down, 50)));
+        assert_eq!(steps(&mut pad, IVec2::ZERO, 50), 0);
+    }
+}

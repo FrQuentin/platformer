@@ -6,6 +6,7 @@ mod background;
 mod camera;
 mod enemy;
 mod game;
+mod gamepad;
 mod hazard;
 mod hud;
 mod item;
@@ -32,6 +33,7 @@ use crate::{
     camera::{camera_follow, spawn_camera},
     enemy::{enemy_movement, remove_dying},
     game::{Game, interactions, restart},
+    gamepad::GamepadPlugin,
     hazard::{hazard_movement, platform_movement},
     hud::{spawn_hud, spawn_timer, update_hud, update_timer},
     item::update_auras,
@@ -80,6 +82,7 @@ fn main() {
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             MenuPlugin,
+            GamepadPlugin,
             SelectPlugin,
             SettingsPlugin,
             SoundPlugin,

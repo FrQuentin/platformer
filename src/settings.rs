@@ -9,6 +9,7 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    gamepad::{Hint, Pad},
     menu::{Action, AppState, Hovered, spawn_screen},
     ui::{MenuButton, UiArt, button, framed, label},
 };
@@ -196,6 +197,7 @@ pub fn capture_key(
     mut events: MessageReader<KeyboardInput>,
     mut rebinding: ResMut<Rebinding>,
     mut settings: ResMut<Settings>,
+    pad: Res<Pad>,
 ) {
     rebinding.just_finished = false;
     let Some(target) = rebinding.target else {
@@ -203,6 +205,12 @@ pub fn capture_key(
         events.clear();
         return;
     };
+    // Rond ou B annule aussi.
+    if pad.back {
+        rebinding.target = None;
+        rebinding.just_finished = true;
+        return;
+    }
     let Some(event) = events.read().find(|e| e.state.is_pressed() && !e.repeat) else {
         return;
     };
@@ -273,11 +281,12 @@ fn spawn_settings_menu(mut commands: Commands, art: Res<UiArt>) {
             )]);
             add_row(panel, &art, 6, Action::Back, ROW)
                 .insert(children![label("Retour", 22.0, INK)]);
-            panel.spawn(label(
-                "Gauche / droite : volume. Les fleches restent actives.",
-                16.0,
-                Color::srgb(0.75, 0.70, 0.85),
-            ));
+            let hint = Hint {
+                keyboard: "Gauche / droite : volume. Les fleches restent actives.",
+                pad: "Manette : stick, A ou Croix = sauter, Start = pause",
+            };
+            let color = Color::srgb(0.75, 0.70, 0.85);
+            panel.spawn((label(hint.keyboard, 16.0, color), hint));
         },
     );
 }
