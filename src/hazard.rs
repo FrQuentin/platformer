@@ -44,6 +44,10 @@ pub struct Hazard {
     pub home: Vec2,
 }
 
+/// Duree du cycle d'une presse, et l'instant ou elle touche le sol.
+const CRUSH_CYCLE: f32 = 3.0;
+const CRUSH_IMPACT: f32 = 1.55;
+
 /// Ou est un piege a un instant donne.
 pub struct Pose {
     pub center: Vec2,
@@ -65,10 +69,22 @@ impl Hazard {
         )
     }
 
+    /// Decalage selon la colonne : les pieges voisins alternent.
+    fn clock(&self, time: f32) -> f32 {
+        time + self.home.x / TILE * 0.37
+    }
+
+    /// L'endroit ou une presse vient de s'ecraser, entre ces deux instants.
+    pub fn impact(&self, before: f32, now: f32) -> Option<Vec2> {
+        let Trap::Crusher { drop } = self.trap else {
+            return None;
+        };
+        let falls = |time| ((self.clock(time) - CRUSH_IMPACT) / CRUSH_CYCLE).floor();
+        (falls(now) > falls(before)).then_some(self.home - Vec2::Y * drop)
+    }
+
     pub fn pose(&self, time: f32) -> Pose {
-        // Decalage selon la colonne : les pieges voisins alternent.
-        let shift = self.home.x / TILE * 0.37;
-        let clock = time + shift;
+        let clock = self.clock(time);
         let mut pose = Pose {
             center: self.home,
             alpha: 1.0,
@@ -84,11 +100,11 @@ impl Hazard {
             Trap::Saw => pose.center.x += 2.5 * TILE * (clock * 2.0).sin(),
             Trap::Jelly => pose.center.y += 2.5 * TILE * (clock * 1.3).sin(),
             Trap::Crusher { drop } => {
-                let fall = match clock % 3.0 {
+                let fall = match clock % CRUSH_CYCLE {
                     t if t < 1.3 => 0.0,
-                    t if t < 1.55 => ((t - 1.3) / 0.25).powi(2),
+                    t if t < CRUSH_IMPACT => ((t - 1.3) / (CRUSH_IMPACT - 1.3)).powi(2),
                     t if t < 2.0 => 1.0,
-                    t => 3.0 - t,
+                    t => CRUSH_CYCLE - t,
                 };
                 pose.center.y -= drop * fall;
             }

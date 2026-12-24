@@ -1,6 +1,7 @@
 //! Mini jeu de plateforme type Mario (Bevy 0.20).
 //! Les images sont dans assets/ (voir generate_sprites.py).
 
+mod ambience;
 mod art;
 mod background;
 mod boss;
@@ -35,6 +36,7 @@ mod ui;
 use bevy::prelude::*;
 
 use crate::{
+    ambience::{AmbiencePlugin, crusher_impacts},
     art::{animate, load_art},
     background::{Stroll, scroll_background, spawn_background},
     boss::{BossPlugin, boss_fight},
@@ -103,7 +105,7 @@ fn main() {
             SelectPlugin,
             ShopPlugin,
             SettingsPlugin,
-            SoundPlugin,
+            (SoundPlugin, AmbiencePlugin),
             TitlePlugin,
             TransitionPlugin,
         ))
@@ -117,7 +119,7 @@ fn main() {
                     player_movement,
                     enemy_movement,
                     boss_fight,
-                    hazard_movement,
+                    (hazard_movement, crusher_impacts),
                     platform_movement,
                     interactions,
                     enemy_look,

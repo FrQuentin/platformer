@@ -7,6 +7,7 @@ use crate::{
     level::LevelEntity,
     physics::TILE,
     player::Player,
+    sound::Sfx,
 };
 
 #[derive(Component, Clone, Copy, PartialEq)]
@@ -44,6 +45,20 @@ impl Item {
             'c' => Self::Checkpoint,
             _ => return None,
         })
+    }
+
+    /// Le bruit quand on le ramasse.
+    pub fn sound(self) -> Sfx {
+        match self {
+            Self::Coin => Sfx::Coin,
+            Self::Gem => Sfx::Gem,
+            Self::Heart => Sfx::Heart,
+            Self::Star => Sfx::Star,
+            Self::Wings => Sfx::Wings,
+            Self::Bubble => Sfx::Bubble,
+            Self::Flame => Sfx::Flame,
+            Self::Checkpoint => Sfx::Checkpoint,
+        }
     }
 
     pub fn size(self) -> Vec2 {

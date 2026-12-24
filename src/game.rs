@@ -127,7 +127,7 @@ pub fn interactions(
                     .iter_mut()
                     .for_each(|atlas| atlas.index += 1);
                 commands.entity(entity).remove::<Item>();
-                sfx.write(Sfx::Coin);
+                sfx.write(item.sound());
             }
             continue;
         }
@@ -147,7 +147,7 @@ pub fn interactions(
         }
         commands.entity(entity).despawn();
         sparkle(&mut commands, place, *item);
-        sfx.write(Sfx::Coin);
+        sfx.write(item.sound());
     }
 
     // Rien ne protege d'une chute ni de la lave...
@@ -199,7 +199,7 @@ pub fn interactions(
         if player.bubble {
             player.bubble = false;
             player.invincible = INVINCIBLE_TIME;
-            sfx.write(Sfx::Hurt);
+            sfx.write(Sfx::Pop);
         } else {
             dead = true;
         }

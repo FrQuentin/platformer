@@ -2,7 +2,7 @@
 import math, os, random, struct, subprocess, tempfile, wave
 
 RATE = 44100
-os.makedirs("assets/sounds", exist_ok=True)
+os.makedirs("assets/sounds/ambience", exist_ok=True)
 random.seed(1)
 
 def freq(midi):
@@ -67,6 +67,65 @@ save("lose", notes([67, 63, 60], 0.22) + notes([55], 0.6))
 save("dash", mix(tone(1, 1, 0.2, "noise", 0.22), tone(900, 240, 0.2, "triangle", 0.3)))
 save("smash", mix(tone(1, 1, 0.22, "noise", 0.45), tone(180, 50, 0.2, "square", 0.25)))
 save("boing", boing())
+
+# Les bonus : chacun son bruit.
+def bells(midis, step, length, volume=0.3, loop=None):
+    """Des notes de clochette qui se chevauchent. `loop` : duree d'une boucle,
+    dont la fin deborde sur le debut."""
+    n = int(RATE * (loop or step * (len(midis) - 1) + length))
+    out = [0.0] * n
+    for k, midi in enumerate(midis):
+        if not midi:
+            continue
+        start, f = int(RATE * step * k), freq(midi)
+        for i in range(int(RATE * length)):
+            if not loop and start + i >= n:
+                break
+            t = i / RATE
+            v = math.sin(2 * math.pi * f * t) + 0.3 * math.sin(4 * math.pi * f * t)
+            fade = min(1.0, i / 150) * math.exp(-t * 5 / length) * (1 - t / length)
+            out[(start + i) % n] += v * volume * fade
+    return out
+
+save("gem", bells([88, 92, 95, 100], 0.05, 0.4))
+save("heart", bells([72, 76, 79, 84], 0.09, 0.5))
+save("star", notes([72, 76, 79, 84, 88, 91], 0.06, volume=0.2) + notes([96], 0.3, volume=0.2))
+save("wings", mix(tone(420, 1250, 0.4, "triangle", 0.3), bells([79, 86, 91], 0.1, 0.35, 0.2)))
+save("bubble", tone(300, 700, 0.12, "triangle", 0.4) + tone(420, 1000, 0.16, "triangle", 0.4))
+save("pop", mix(tone(900, 180, 0.12, "triangle", 0.35), tone(1, 1, 0.06, "noise", 0.18)))
+save("flame", mix(tone(1, 1, 0.25, "noise", 0.12), tone(330, 880, 0.25, "triangle", 0.35)))
+save("checkpoint", bells([79, 84, 91], 0.12, 0.6))
+save("portal", mix(tone(1100, 160, 0.4, "triangle", 0.35), tone(200, 1300, 0.4, "triangle", 0.2)))
+
+# Une presse qui s'ecrase : un choc sourd, puis le metal qui resonne.
+def clang(duration=0.45):
+    out = []
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        ring = sum(math.sin(2 * math.pi * f * t) for f in (311, 467, 743, 1129)) / 4
+        out.append(0.3 * ring * min(1.0, i / 60) * math.exp(-t * 11) * (1 - t / duration))
+    return out
+
+save("crusher", mix(mix(tone(130, 38, 0.28, "triangle", 0.6), tone(1, 1, 0.07, "noise", 0.2)), clang()))
+
+# Les ambiances, en boucle : voir src/ambience.rs. Chaque frequence fait un
+# nombre entier de tours dans la boucle, pour qu'on n'entende pas le raccord.
+def hum(duration, waves, pulse, depth, volume):
+    """`waves` : (frequence, force). `pulse` : battements par seconde."""
+    whole = lambda f: round(f * duration) / duration
+    waves, pulse = [(whole(f), v) for f, v in waves], whole(pulse)
+    out = []
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        beat = 1 - depth * (0.5 + 0.5 * math.sin(2 * math.pi * pulse * t))
+        out.append(volume * beat * sum(v * math.sin(2 * math.pi * f * t) for f, v in waves))
+    return out
+
+save("ambience/portal", hum(4, [(110, 0.5), (110.5, 0.5), (165, 0.4), (220.75, 0.3), (330, 0.15), (441, 0.1)],
+                            0.75, 0.6, 0.22))
+save("ambience/laser", hum(2, [(120 * k, 1 / k) for k in range(1, 10)], 24, 0.35, 0.13))
+save("ambience/bonus", bells([84, 0, 91, 0, 88, 0, 96, 0], 0.3, 0.9, 0.12, loop=2.4))
+save("ambience/star", bells([72, 79, 84, 88, 74, 81, 86, 89], 0.1, 0.25, 0.2, loop=0.8))
 
 # Musique : 8 mesures de 8 croches, composees pour ce jeu (0 = silence).
 EIGHTH = 60 / 140 / 2

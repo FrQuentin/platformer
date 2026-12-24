@@ -217,6 +217,8 @@ pub struct Moved {
     /// Le ressort qui vient de le lancer.
     pub bounced: Option<IVec2>,
     pub dashed: bool,
+    /// Il vient de passer un portail.
+    pub teleported: bool,
     pub ceiling: Option<IVec2>,
     /// L'attaque vers le bas s'est arretee sur quelque chose.
     pub landed: bool,
@@ -466,6 +468,7 @@ pub fn advance(
         if overlaps(*position, PLAYER_SIZE, *entrance, Vec2::new(12.0, 28.0)) {
             *position = *exit;
             player.riding = None;
+            moved.teleported = true;
         }
     }
     moved
@@ -556,6 +559,9 @@ pub fn player_movement(
     }
     if let Some(&spring) = moved.bounced.and_then(|cell| level.blocks.get(&cell)) {
         commands.entity(spring).insert(Spring::default());
+    }
+    if moved.teleported {
+        sfx.write(Sfx::Portal);
     }
     if moved.dashed {
         sfx.write(Sfx::Dash);

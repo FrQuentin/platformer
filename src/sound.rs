@@ -3,6 +3,7 @@
 use bevy::{
     asset::io::file::FileAssetReader,
     audio::{PlaybackMode, Volume},
+    platform::collections::HashMap,
     prelude::*,
 };
 
@@ -15,7 +16,7 @@ use crate::{
 };
 
 /// Bruitage demande par le jeu.
-#[derive(Message, Clone, Copy)]
+#[derive(Message, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sfx {
     Jump,
     Dash,
@@ -24,17 +25,43 @@ pub enum Sfx {
     Coin,
     Stomp,
     Hurt,
+    Portal,
+    Gem,
+    Heart,
+    Star,
+    Wings,
+    Bubble,
+    /// La bulle eclate en encaissant un coup.
+    Pop,
+    Flame,
+    Checkpoint,
+}
+
+impl Sfx {
+    /// Chacun et son fichier dans assets/sounds/.
+    const ALL: [(Self, &str); 16] = [
+        (Self::Jump, "jump"),
+        (Self::Dash, "dash"),
+        (Self::Smash, "smash"),
+        (Self::Boing, "boing"),
+        (Self::Coin, "coin"),
+        (Self::Stomp, "stomp"),
+        (Self::Hurt, "hurt"),
+        (Self::Portal, "portal"),
+        (Self::Gem, "gem"),
+        (Self::Heart, "heart"),
+        (Self::Star, "star"),
+        (Self::Wings, "wings"),
+        (Self::Bubble, "bubble"),
+        (Self::Pop, "pop"),
+        (Self::Flame, "flame"),
+        (Self::Checkpoint, "checkpoint"),
+    ];
 }
 
 #[derive(Resource)]
 struct Sounds {
-    jump: Handle<AudioSource>,
-    dash: Handle<AudioSource>,
-    smash: Handle<AudioSource>,
-    boing: Handle<AudioSource>,
-    coin: Handle<AudioSource>,
-    stomp: Handle<AudioSource>,
-    hurt: Handle<AudioSource>,
+    sfx: HashMap<Sfx, Handle<AudioSource>>,
     click: Handle<AudioSource>,
     win: Handle<AudioSource>,
     lose: Handle<AudioSource>,
@@ -66,13 +93,9 @@ impl Plugin for SoundPlugin {
 
 fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Levels>) {
     commands.insert_resource(Sounds {
-        jump: assets.load("sounds/jump.ogg"),
-        dash: assets.load("sounds/dash.ogg"),
-        smash: assets.load("sounds/smash.ogg"),
-        boing: assets.load("sounds/boing.ogg"),
-        coin: assets.load("sounds/coin.ogg"),
-        stomp: assets.load("sounds/stomp.ogg"),
-        hurt: assets.load("sounds/hurt.ogg"),
+        sfx: Sfx::ALL
+            .map(|(sfx, name)| (sfx, assets.load(format!("sounds/{name}.ogg"))))
+            .into(),
         click: assets.load("sounds/click.ogg"),
         win: assets.load("sounds/win.ogg"),
         lose: assets.load("sounds/lose.ogg"),
@@ -137,7 +160,7 @@ fn choose_music(
 }
 
 /// Un volume des reglages (en %) vers celui de Bevy, volume general compris.
-fn volume(settings: &Settings, level: u8) -> Volume {
+pub fn volume(settings: &Settings, level: u8) -> Volume {
     Volume::Linear(f32::from(settings.general) / 100.0 * f32::from(level) / 100.0)
 }
 
@@ -156,16 +179,9 @@ fn play_sfx(
     mut requests: MessageReader<Sfx>,
 ) {
     for sfx in requests.read() {
-        let sound = match sfx {
-            Sfx::Jump => &sounds.jump,
-            Sfx::Dash => &sounds.dash,
-            Sfx::Smash => &sounds.smash,
-            Sfx::Boing => &sounds.boing,
-            Sfx::Coin => &sounds.coin,
-            Sfx::Stomp => &sounds.stomp,
-            Sfx::Hurt => &sounds.hurt,
-        };
-        play(&mut commands, sound, &settings);
+        if let Some(sound) = sounds.sfx.get(sfx) {
+            play(&mut commands, sound, &settings);
+        }
     }
 }
 
@@ -218,6 +234,20 @@ mod tests {
     fn every_level_has_its_own_music() {
         for (number, name) in Levels::load().names() {
             assert!(level_song(number).is_some(), "{number}. {name}");
+        }
+    }
+
+    /// Un son qui manque ne se remarquerait qu'en jouant.
+    #[test]
+    fn every_sound_has_its_file() {
+        let folder = FileAssetReader::get_base_path().join("assets/sounds");
+        for (_, name) in Sfx::ALL {
+            assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
+        }
+        assert!(folder.join("crusher.ogg").exists());
+        for name in ["portal", "laser", "bonus", "star"] {
+            let file = folder.join(format!("ambience/{name}.ogg"));
+            assert!(file.exists(), "ambience/{name}");
         }
     }
 }
