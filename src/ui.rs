@@ -1,0 +1,86 @@
+//! Images et elements d'interface (panneaux, boutons).
+
+use bevy::prelude::*;
+
+use crate::menu::Action;
+
+#[derive(Resource)]
+pub struct UiArt {
+    pub panel: Handle<Image>,
+    pub button: Handle<Image>,
+    pub button_selected: Handle<Image>,
+    pub title_main: Handle<Image>,
+    pub title_won: Handle<Image>,
+    pub title_pause: Handle<Image>,
+    pub title_settings: Handle<Image>,
+    pub title_lost: Handle<Image>,
+    pub star_full: Handle<Image>,
+    pub star_empty: Handle<Image>,
+    pub trophy: Handle<Image>,
+}
+
+// FromWorld : les images doivent etre pretes avant le premier menu,
+// qui s'affiche avant les systemes Startup.
+impl FromWorld for UiArt {
+    fn from_world(world: &mut World) -> Self {
+        let assets = world.resource::<AssetServer>();
+        Self {
+            panel: assets.load("ui/panel.png"),
+            button: assets.load("ui/button.png"),
+            button_selected: assets.load("ui/button_selected.png"),
+            title_main: assets.load("ui/title_main.png"),
+            title_won: assets.load("ui/title_won.png"),
+            title_pause: assets.load("ui/title_pause.png"),
+            title_settings: assets.load("ui/title_settings.png"),
+            title_lost: assets.load("ui/title_lost.png"),
+            star_full: assets.load("ui/star_full.png"),
+            star_empty: assets.load("ui/star_empty.png"),
+            trophy: assets.load("ui/trophy.png"),
+        }
+    }
+}
+
+/// Image etirable : les coins (12 px) gardent leur taille.
+pub fn framed(image: Handle<Image>) -> ImageNode {
+    ImageNode {
+        image,
+        image_mode: NodeImageMode::Sliced(TextureSlicer {
+            border: BorderRect::all(12.0),
+            ..default()
+        }),
+        ..default()
+    }
+}
+
+// `use<>` : le bundle n'emprunte pas `text`.
+pub fn label(text: &str, size: f32, color: Color) -> impl Bundle + use<> {
+    (
+        Text::new(text),
+        TextFont {
+            font_size: FontSize::Px(size),
+            ..default()
+        },
+        TextColor(color),
+    )
+}
+
+#[derive(Component)]
+pub struct MenuButton {
+    pub index: usize,
+    pub action: Action,
+}
+
+/// Un bouton sans texte : on lui ajoute son contenu ensuite.
+pub fn button(art: &UiArt, index: usize, action: Action, size: Vec2) -> impl Bundle + use<> {
+    (
+        MenuButton { index, action },
+        framed(art.button.clone()),
+        Node {
+            width: Val::Px(size.x),
+            height: Val::Px(size.y),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+    )
+}

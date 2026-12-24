@@ -1,0 +1,91 @@
+"""Genere les images des menus dans assets/ui/ (pip install pillow)."""
+import os
+from PIL import Image, ImageDraw
+
+os.makedirs("assets/ui", exist_ok=True)
+
+INK, GOLD, LIGHT, DARK = (35, 25, 40, 255), (255, 205, 40, 255), (255, 245, 170, 255), (200, 140, 20, 255)
+
+def save(img, name, scale):
+    img.resize((img.width * scale, img.height * scale), Image.NEAREST).save(f"assets/ui/{name}.png")
+
+def frame(fill, edge, shine, shade):
+    """Cadre 16x16 decoupable en 9 (bord de 4 pixels)."""
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    d.rectangle([1, 0, 14, 15], fill=INK)
+    d.rectangle([0, 1, 15, 14], fill=INK)
+    d.rectangle([1, 1, 14, 14], fill=edge)
+    d.rectangle([3, 3, 12, 12], fill=fill)
+    d.line([2, 1, 13, 1], fill=shine)
+    d.line([2, 14, 13, 14], fill=shade)
+    return img
+
+save(frame((60, 45, 85, 255), (235, 125, 35, 255), (255, 190, 100, 255), (150, 70, 30, 255)), "panel", 3)
+save(frame((235, 220, 190, 255), (180, 150, 120, 255), (255, 248, 232, 255), (130, 100, 85, 255)), "button", 3)
+save(frame(GOLD, (30, 165, 170, 255), (150, 235, 235, 255), (20, 100, 110, 255)), "button_selected", 3)
+
+FONT = {
+    "A": "01110 10001 10001 11111 10001 10001 10001",
+    "D": "11110 10001 10001 10001 10001 10001 11110",
+    "E": "11111 10000 10000 11110 10000 10000 11111",
+    "F": "11111 10000 10000 11110 10000 10000 10000",
+    "G": "01110 10001 10000 10111 10001 10001 01110",
+    "L": "10000 10000 10000 10000 10000 10000 11111",
+    "M": "10001 11011 10101 10101 10001 10001 10001",
+    "N": "10001 11001 10101 10101 10011 10001 10001",
+    "O": "01110 10001 10001 10001 10001 10001 01110",
+    "P": "11110 10001 10001 11110 10000 10000 10000",
+    "R": "11110 10001 10001 11110 10100 10010 10001",
+    "S": "01111 10000 10000 01110 00001 00001 11110",
+    "T": "11111 00100 00100 00100 00100 00100 00100",
+    "U": "10001 10001 10001 10001 10001 10001 01110",
+    "!": "00100 00100 00100 00100 00100 00000 00100",
+    " ": "00000 00000 00000 00000 00000 00000 00000",
+}
+
+def title(name, text, color):
+    img = Image.new("RGBA", (len(text) * 6 + 2, 12))
+    pixels = []
+    for i, letter in enumerate(text):
+        glyph = FONT["E" if letter == "É" else letter].split()
+        for y, row in enumerate(glyph):
+            pixels += [(i * 6 + x + 1, y + 3, y) for x, c in enumerate(row) if c == "1"]
+        if letter == "É":  # accent
+            pixels += [(i * 6 + 4, 0, 0), (i * 6 + 3, 1, 0)]
+    for x, y, _ in pixels:  # contour puis ombre
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1, 2):
+                if 0 <= x + dx < img.width and 0 <= y + dy < img.height:
+                    img.putpixel((x + dx, y + dy), INK)
+    for x, y, row in pixels:
+        img.putpixel((x, y), LIGHT if row < 2 else color)
+    save(img, name, 7)
+
+title("title_main", "PLATFORMER", (235, 125, 35, 255))
+title("title_won", "GAGNÉ !", GOLD)
+title("title_pause", "PAUSE", (80, 200, 205, 255))
+title("title_settings", "RÉGLAGES", (80, 200, 205, 255))
+title("title_lost", "PERDU", (220, 50, 60, 255))
+
+def star(name, fill, shine):
+    big = Image.new("RGBA", (16, 16))
+    pts = [(8, 0), (10, 5), (15, 6), (11, 9), (13, 15), (8, 12), (3, 15), (5, 9), (0, 6), (6, 5)]
+    d = ImageDraw.Draw(big)
+    d.polygon(pts, fill=fill, outline=INK)
+    d.line([7, 4, 7, 7], fill=shine)
+    save(big, name, 4)
+
+star("star_full", GOLD, LIGHT)
+star("star_empty", (105, 90, 125, 255), (135, 120, 155, 255))
+
+trophy = Image.new("RGBA", (16, 16))
+d = ImageDraw.Draw(trophy)
+d.ellipse([0, 2, 6, 8], outline=DARK, width=2)
+d.ellipse([9, 2, 15, 8], outline=DARK, width=2)
+d.polygon([(3, 1), (12, 1), (11, 7), (9, 9), (6, 9), (4, 7)], fill=GOLD, outline=INK)
+d.rectangle([7, 10, 8, 12], fill=DARK)
+d.rectangle([4, 13, 11, 15], fill=GOLD, outline=INK)
+d.line([5, 3, 5, 6], fill=LIGHT)
+save(trophy, "trophy", 6)
+print("Interfaces generees dans assets/ui/")

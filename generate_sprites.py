@@ -1,0 +1,168 @@
+"""Genere les spritesheets du jeu dans assets/ (pip install pillow)."""
+import os
+from PIL import Image, ImageDraw
+
+os.makedirs("assets", exist_ok=True)
+
+PAL = {
+    ".": (0, 0, 0, 0), "k": (35, 25, 40, 255), "o": (235, 125, 35, 255),
+    "d": (180, 80, 30, 255), "w": (255, 248, 232, 255), "t": (30, 165, 170, 255),
+    "g": (95, 200, 80, 255), "G": (45, 135, 60, 255), "l": (185, 240, 140, 255),
+    "y": (255, 205, 40, 255), "Y": (200, 140, 20, 255), "h": (255, 245, 170, 255),
+    "r": (220, 50, 60, 255),
+}
+
+def art(rows):
+    """Image 16x16 ; les lignes manquantes sont ajoutees en haut."""
+    rows = ["." * 16] * (16 - len(rows)) + rows
+    assert all(len(r) == 16 for r in rows), [r for r in rows if len(r) != 16]
+    img = Image.new("RGBA", (16, 16))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            img.putpixel((x, y), PAL[c])
+    return img
+
+def sheet(name, frames):
+    img = Image.new("RGBA", (16 * len(frames), 16))
+    for i, frame in enumerate(frames):
+        img.paste(frame, (16 * i, 0))
+    img.save(f"assets/{name}.png")
+
+# --- Heros : un petit renard avec une echarpe (regarde a droite) ---
+HEAD = [
+    "....k.....k.....",
+    "...kok...kok....",
+    "...kodk.kodk....",
+    "...koookoook....",
+    "..koooooooook...",
+    "..koooookoookk..",
+    "..koooookooowwk.",
+    "..kooowwwwwwwk..",
+    "...kkwwwwwwkk...",
+]
+BLINK = HEAD[:5] + ["..kooooooooookk.", "..koooookkoowwk."] + HEAD[7:]
+SCARF = "..tttttttttk...."
+BODY = [SCARF, ".okkoowwwok.....", "owokooowwok....."]
+STAND = BODY + ["wwkkooooook.....", ".k..kdk.kdk.....", "....kkk.kkk....."]
+RUN = [
+    BODY + ["wwkkoooooook....", ".k.kdk....kdk...", "..kkk......kkk.."],
+    BODY + ["wwkkoooooook....", ".k...kdkkdk.....", ".....kkkkkk....."],
+    BODY + ["wwkkoooooook....", ".k..kdk..kdk....", "...kkk....kkk..."],
+    BODY + ["wwkkoooooook....", ".k....kddk......", "......kkkk......"],
+]
+JUMP = ["..tttttttttk....", "owkkoowwwokok...", "wwkooowwwokk....",
+        ".kkkoooooookdk..", "..kdkk....kkkk..", "..kkk..........."]
+
+def hero(head, legs, bob=0):
+    rows = head + legs
+    # "bob" descend la tete d'un pixel pour la respiration / le rebond
+    if bob:
+        rows = head[:-1] + legs
+    return art(rows)
+
+sheet("hero", [
+    hero(HEAD, STAND), hero(BLINK, STAND),
+    hero(HEAD, RUN[0]), hero(HEAD, RUN[1], 1), hero(HEAD, RUN[2]), hero(HEAD, RUN[3], 1),
+    hero(HEAD, JUMP),
+])
+
+# --- Ennemi : une gelee verte ---
+sheet("slime", [
+    art([
+        "......GGGG......", "....GGggggGG....", "...GgllgggggG...", "..GglwgggggggG..",
+        "..GgggggggggggG.", ".GggwkgggwkggG..", ".GggkkgggkkgggG.", ".GgggggggggggggG",
+        "GggggGGGGggggggG", "GgggggggggggggGG", "GGggggggggggggG.", ".GGGGGGGGGGGGG..",
+    ]),
+    art([
+        ".....GGGGGG.....", "...GGllggggGG...", "..GglwggggggggG.", ".GggwkgggwkgggG.",
+        ".GggkkgggkkgggG.", "GggggggggggggggG", "GgggggGGGGgggggG", "GggggggggggggggG",
+        "GGggggggggggggGG", ".GGGGGGGGGGGGGG.",
+    ]),
+    art([
+        "....GGGGGGGG....", ".GGGllggggggGGG.", "GggkkkgggkkkgggG",
+        "GggggggggggggggG", "GGGGGGGGGGGGGGGG",
+    ]),
+])
+
+# --- Piece qui tourne ---
+def coin(width):
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    x0, x1 = 8 - width // 2, 7 + width // 2
+    d.ellipse([x0, 2, x1, 13], fill=PAL["y"], outline=PAL["Y"])
+    if width > 4:
+        d.line([7, 5, 7, 10], fill=PAL["h"], width=2)
+    return img
+
+sheet("coin", [coin(12), coin(8), coin(2), coin(8)])
+
+# --- Tuiles ---
+def tile(color):
+    img = Image.new("RGBA", (16, 16), color)
+    return img, ImageDraw.Draw(img)
+
+def dirt(grass):
+    img, d = tile((150, 90, 50, 255))
+    for x, y in [(2, 6), (11, 5), (6, 10), (13, 12), (3, 13), (9, 2)]:
+        d.rectangle([x, y, x + 1, y + 1], fill=(115, 65, 40, 255))
+    if grass:
+        d.rectangle([0, 0, 15, 3], fill=PAL["g"])
+        d.line([0, 0, 15, 0], fill=PAL["l"])
+        for x in range(0, 16, 4):
+            d.rectangle([x, 4, x + 1, 4], fill=PAL["G"])
+    return img
+
+def brick():
+    img, d = tile((195, 100, 55, 255))
+    for y in (3, 7, 11, 15):
+        d.line([0, y, 15, y], fill=(95, 45, 35, 255))
+    for row, x in enumerate((7, 3, 11, 5)):
+        d.line([x, row * 4, x, row * 4 + 3], fill=(95, 45, 35, 255))
+    return img
+
+def block(color, mark=None):
+    img, d = tile(color)
+    d.rectangle([0, 0, 15, 15], outline=PAL["k"])
+    for p in [(2, 2), (13, 2), (2, 13), (13, 13)]:
+        d.point(p, fill=PAL["k"])
+    if mark:
+        for y, row in enumerate(["01110", "10001", "00001", "00110", "00100", "00000", "00100"]):
+            for x, c in enumerate(row):
+                if c == "1":
+                    d.point((x + 6, y + 5), fill=PAL["k"])
+                    d.point((x + 5, y + 4), fill=mark)
+    return img
+
+def pipe(top, left):
+    """Un quart de tuyau : haut/corps, moitie gauche/droite."""
+    img = Image.new("RGBA", (32, 16))
+    d = ImageDraw.Draw(img)
+    def tube(x0, x1, y0, y1):
+        d.rectangle([x0, y0, x1, y1], fill=PAL["g"], outline=PAL["G"])
+        d.rectangle([x0 + 3, y0 + 1, x0 + 6, y1 - 1], fill=PAL["l"])
+        d.rectangle([x1 - 6, y0 + 1, x1 - 4, y1 - 1], fill=PAL["G"])
+    if top:
+        tube(2, 29, 6, 16)
+        tube(0, 31, 0, 6)
+    else:
+        tube(2, 29, -1, 16)
+    return img.crop((0, 0, 16, 16) if left else (16, 0, 32, 16))
+
+sheet("tiles", [
+    dirt(True), dirt(False), brick(),
+    block((245, 175, 30, 255), PAL["w"]), block((255, 200, 60, 255), PAL["h"]),
+    block((130, 105, 90, 255)),
+    pipe(True, True), pipe(True, False), pipe(False, True), pipe(False, False),
+])
+
+# --- Drapeau qui flotte ---
+def flag(phase):
+    img = Image.new("RGBA", (16, 16))
+    for x in range(16):
+        wave = [0, 0, 1, 1][(x // 2 + phase) % 4]
+        for y in range(2 + wave + x // 4, 13 + wave - x // 4):
+            img.putpixel((x, y), PAL["r"])
+    return img
+
+sheet("flag", [flag(0), flag(2)])
+print("Sprites generes dans assets/")
