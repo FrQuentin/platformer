@@ -13,7 +13,7 @@ use crate::{
     display::next_resolution,
     gamepad::{Hint, Pad, button_name},
     menu::{Action, AppState, Hovered, Selection, spawn_screen},
-    ui::{UiArt, button, framed, label},
+    ui::{MEDIUM, UiArt, button, framed, label},
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -349,14 +349,14 @@ pub fn capture_key(
 /// Le nom affiche, d'apres la disposition du clavier (AZERTY, QWERTY...).
 fn key_name(event: &KeyboardInput) -> String {
     match &event.logical_key {
-        // La police par defaut n'a pas les caracteres accentues.
-        Key::Character(text) if text.is_ascii() => text.to_uppercase(),
+        // La police ne connait que l'alphabet latin, accents compris.
+        Key::Character(text) if text.chars().all(|c| c < '\u{180}') => text.to_uppercase(),
         Key::Space => "Espace".into(),
         Key::Shift => "Maj".into(),
-        Key::ArrowLeft => "Fleche gauche".into(),
-        Key::ArrowRight => "Fleche droite".into(),
-        Key::ArrowUp => "Fleche haut".into(),
-        Key::ArrowDown => "Fleche bas".into(),
+        Key::ArrowLeft => "Flèche gauche".into(),
+        Key::ArrowRight => "Flèche droite".into(),
+        Key::ArrowUp => "Flèche haut".into(),
+        Key::ArrowDown => "Flèche bas".into(),
         _ => format!("{:?}", event.key_code),
     }
 }
@@ -366,11 +366,11 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
     let target = match caption {
         Caption::Field(field) => {
             return match field {
-                Field::Fullscreen => format!("Plein ecran : {}", on_off(settings.fullscreen)),
-                Field::Resolution if settings.fullscreen => "Resolution : ecran entier".into(),
+                Field::Fullscreen => format!("Plein écran : {}", on_off(settings.fullscreen)),
+                Field::Resolution if settings.fullscreen => "Résolution : écran entier".into(),
                 Field::Resolution => {
                     let [width, height] = settings.resolution;
-                    format!("Resolution : {width} x {height}")
+                    format!("Résolution : {width} x {height}")
                 }
                 Field::Vsync => format!("Synchro verticale : {}", on_off(settings.vsync)),
                 Field::Fps => format!("Compteur de FPS : {}", on_off(settings.show_fps)),
@@ -454,7 +454,7 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
             for (index, (page, name)) in PAGES.into_iter().enumerate() {
                 text_row(panel, art, index, name, Action::OpenPage(page));
             }
-            text_row(panel, art, 4, "Tout par defaut", Action::ResetSettings);
+            text_row(panel, art, 4, "Tout par défaut", Action::ResetSettings);
             text_row(panel, art, 5, "Retour", Action::Back);
             return;
         }
@@ -488,8 +488,8 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
             }
             text_row(panel, art, 3, "Retour", Action::Back);
             Hint {
-                keyboard: "Les fleches restent actives. Echap : pause ou annuler.",
-                pad: "Les fleches restent actives. Echap : pause ou annuler.",
+                keyboard: "Les flèches restent actives. Échap : pause ou annuler.",
+                pad: "Les flèches restent actives. Échap : pause ou annuler.",
             }
         }
         Page::Gamepad => {
@@ -500,17 +500,17 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
             }
             text_row(panel, art, 4, "Retour", Action::Back);
             Hint {
-                keyboard: "Aucune manette branchee",
-                pad: "Le stick gauche deplace toujours le heros.",
+                keyboard: "Aucune manette branchée",
+                pad: "Le stick gauche déplace toujours le héros.",
             }
         }
     };
     let color = Color::srgb(0.75, 0.70, 0.85);
-    panel.spawn((label(hint.keyboard, 16.0, color), hint));
+    panel.spawn((label(hint.keyboard, MEDIUM, color), hint));
 }
 
 fn subtitle(panel: &mut ChildSpawnerCommands, text: &str) {
-    panel.spawn(label(text, 24.0, Color::srgb(1.0, 0.80, 0.25)));
+    panel.spawn(label(text, MEDIUM, Color::srgb(1.0, 0.80, 0.25)));
 }
 
 fn text_row(
@@ -520,12 +520,12 @@ fn text_row(
     text: &str,
     action: Action,
 ) {
-    add_row(panel, art, index, action, ROW).insert(children![label(text, 22.0, INK)]);
+    add_row(panel, art, index, action, ROW).insert(children![label(text, MEDIUM, INK)]);
 }
 
 fn rebind_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, target: Target) {
     add_row(panel, art, index, Action::Rebind(target), ROW)
-        .insert(children![(label("", 22.0, INK), Caption::Rebind(target))]);
+        .insert(children![(label("", MEDIUM, INK), Caption::Rebind(target))]);
 }
 
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
@@ -562,7 +562,7 @@ fn field_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field:
         .with_children(|row| {
             side_button(row, art, "-", Action::Adjust(field, -1));
             add_row(row, art, index, Action::Adjust(field, 1), ROW)
-                .insert(children![(label("", 22.0, INK), Caption::Field(field))]);
+                .insert(children![(label("", MEDIUM, INK), Caption::Field(field))]);
             side_button(row, art, "+", Action::Adjust(field, 1));
         });
 }
@@ -577,7 +577,7 @@ fn side_button(row: &mut ChildSpawnerCommands, art: &UiArt, text: &str, action: 
             justify_content: JustifyContent::Center,
             ..default()
         },
-        children![label(text, 24.0, INK)],
+        children![label(text, MEDIUM, INK)],
     ))
     .observe(
         move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {

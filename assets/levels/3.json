@@ -1,6 +1,6 @@
 {
   "name": "La grotte de lave",
-  "hint": "Quand un scarabee rougit, il va foncer. Saute !",
+  "hint": "Quand un scarabée rougit, il va foncer. Saute !",
   "theme": "cave",
   "tiles": [
     "####################################################################################################################################",

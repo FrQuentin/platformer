@@ -1,7 +1,7 @@
 {
-  "name": "La face cachee de la lune",
+  "name": "La face cachée de la lune",
   "theme": "space",
-  "hint": "Tu es tout leger... mais pas les meteorites !",
+  "hint": "Tu es tout léger... mais pas les météorites !",
   "gravity": 0.45,
   "tiles": [
     ".................................M...............M...................M............M...........M...............................M.....................M...........",

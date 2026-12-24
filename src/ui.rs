@@ -66,6 +66,30 @@ pub fn framed(image: Handle<Image>) -> ImageNode {
     }
 }
 
+/// Tailles de texte. La police est dessinee sur une grille : a ces tailles,
+/// ses pixels tombent juste sur ceux de l'ecran.
+pub const SMALL: f32 = 2.0 * FONT_PIXEL;
+pub const MEDIUM: f32 = 3.0 * FONT_PIXEL;
+/// Les boutons des menus.
+pub const BIG: f32 = 4.0 * FONT_PIXEL;
+pub const LARGE: f32 = 6.0 * FONT_PIXEL;
+/// Taille de police pour laquelle un pixel de lettre fait un demi-pixel, soit
+/// un vrai pixel sur un ecran Retina (Jersey 10 : 1400 unites, pixels de 75).
+const FONT_PIXEL: f32 = 1400.0 / 75.0 / 2.0;
+
+/// Remplace la police par defaut de Bevy : tous les textes l'utilisent.
+pub struct FontPlugin;
+
+impl Plugin for FontPlugin {
+    fn build(&self, app: &mut App) {
+        let font = include_bytes!("../assets/fonts/Jersey10-Regular.ttf");
+        app.world_mut()
+            .resource_mut::<Assets<Font>>()
+            .insert(AssetId::default(), Font::from_bytes(font.to_vec()))
+            .expect("la police par defaut est remplacable");
+    }
+}
+
 // `use<>` : le bundle n'emprunte pas `text`.
 pub fn label(text: &str, size: f32, color: Color) -> impl Bundle + use<> {
     (

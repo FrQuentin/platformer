@@ -9,7 +9,7 @@ use crate::{
     physics::step,
     save::Save,
     times::LevelTime,
-    ui::label,
+    ui::{LARGE, MEDIUM, label},
 };
 
 /// Duree du fondu, dans chaque sens.
@@ -59,13 +59,13 @@ fn spawn_curtain(
         },
         BackgroundColor(Color::NONE),
         children![
-            label(&format!("Niveau {number}"), 44.0, Color::NONE),
-            label(name, 26.0, Color::NONE),
-            label(hint, 20.0, Color::NONE),
-            label(&time.summary(), 18.0, Color::NONE),
+            label(&format!("Niveau {number}"), LARGE, Color::NONE),
+            label(name, MEDIUM, Color::NONE),
+            label(hint, MEDIUM, Color::NONE),
+            label(&time.summary(), MEDIUM, Color::NONE),
             label(
-                &format!("+{} pieces pour la boutique", game.level_coins()),
-                18.0,
+                &format!("+{} pièces pour la boutique", game.level_coins()),
+                MEDIUM,
                 Color::NONE
             ),
         ],

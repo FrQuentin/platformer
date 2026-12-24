@@ -137,7 +137,7 @@ pub fn button_name(button: GamepadButton, playstation: bool) -> String {
     let (sony, xbox) = match button {
         South => ("Croix", "A"),
         East => ("Rond", "B"),
-        West => ("Carre", "X"),
+        West => ("Carré", "X"),
         North => ("Triangle", "Y"),
         LeftTrigger => ("L1", "LB"),
         RightTrigger => ("R1", "RB"),
@@ -148,10 +148,10 @@ pub fn button_name(button: GamepadButton, playstation: bool) -> String {
         Select => ("Create", "Affichage"),
         Start => ("Options", "Menu"),
         Mode => ("PS", "Xbox"),
-        DPadUp => ("Fleche haut", "Fleche haut"),
-        DPadDown => ("Fleche bas", "Fleche bas"),
-        DPadLeft => ("Fleche gauche", "Fleche gauche"),
-        DPadRight => ("Fleche droite", "Fleche droite"),
+        DPadUp => ("Flèche haut", "Flèche haut"),
+        DPadDown => ("Flèche bas", "Flèche bas"),
+        DPadLeft => ("Flèche gauche", "Flèche gauche"),
+        DPadRight => ("Flèche droite", "Flèche droite"),
         other => return format!("{other:?}"),
     };
     if playstation { sony } else { xbox }.into()

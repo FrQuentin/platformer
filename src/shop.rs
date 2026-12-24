@@ -16,7 +16,7 @@ use crate::{
     select::COLUMNS,
     settings::data_path,
     sound::Sfx,
-    ui::{UiArt, button, label},
+    ui::{MEDIUM, SMALL, UiArt, button, label},
 };
 
 const FILE: &str = "shop.json";
@@ -33,28 +33,28 @@ const fn article(id: &'static str, name: &'static str, price: u32) -> Article {
 }
 
 /// Une ligne par emplacement ; meme ordre que generate_outfits.py.
-const SLOTS: [&str; 4] = ["Chapeaux", "Manteaux", "Bottes", "Echarpes"];
+const SLOTS: [&str; 4] = ["Chapeaux", "Manteaux", "Bottes", "Écharpes"];
 const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
     article("cap", "Casquette", 15),
-    article("santa_hat", "Bonnet de Noel", 25),
+    article("santa_hat", "Bonnet de Noël", 25),
     article("top_hat", "Haut-de-forme", 40),
     article("wizard_hat", "Chapeau de sorcier", 60),
     article("crown", "Couronne", 100),
     article("vest", "Gilet bleu", 20),
-    article("raincoat", "Impermeable", 30),
-    article("santa_coat", "Manteau de Noel", 40),
-    article("cape", "Cape de heros", 60),
+    article("raincoat", "Imperméable", 30),
+    article("santa_coat", "Manteau de Noël", 40),
+    article("cape", "Cape de héros", 60),
     article("armor", "Armure", 80),
     article("sneakers", "Baskets rouges", 10),
     article("rubber_boots", "Bottes de pluie", 15),
     article("leather_boots", "Bottes de cuir", 20),
     article("snow_boots", "Bottes de neige", 30),
     article("gold_boots", "Bottes en or", 50),
-    article("red_scarf", "Echarpe rouge", 10),
-    article("green_scarf", "Echarpe verte", 10),
-    article("pink_scarf", "Echarpe rose", 15),
-    article("candy_scarf", "Echarpe sucre d'orge", 25),
-    article("rainbow_scarf", "Echarpe arc-en-ciel", 40),
+    article("red_scarf", "Écharpe rouge", 10),
+    article("green_scarf", "Écharpe verte", 10),
+    article("pink_scarf", "Écharpe rose", 15),
+    article("candy_scarf", "Écharpe sucre d'orge", 25),
+    article("rainbow_scarf", "Écharpe arc-en-ciel", 40),
 ];
 
 /// Le porte-monnaie et la garde-robe, enregistres dans shop.json.
@@ -289,10 +289,10 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
                             })
                             .with_children(|line| {
                                 line.spawn(Node {
-                                    width: Val::Px(100.0),
+                                    width: Val::Px(112.0),
                                     ..default()
                                 })
-                                .with_child(label(name, 18.0, GOLD));
+                                .with_child(label(name, MEDIUM, GOLD));
                                 for column in 0..COLUMNS {
                                     add_article(line, &ui, &art, slot * COLUMNS + column);
                                 }
@@ -320,11 +320,11 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
                                     ..default()
                                 },
                             ));
-                            purse.spawn((Wallet, label("", 26.0, GOLD)));
+                            purse.spawn((Wallet, label("", MEDIUM, GOLD)));
                         });
                     });
                 });
-            panel.spawn((ArticleInfo, label(" ", 20.0, Color::WHITE)));
+            panel.spawn((ArticleInfo, label(" ", MEDIUM, Color::WHITE)));
             add_button(panel, &ui, ARTICLES.len(), "Retour", Action::Home);
         },
     );
@@ -354,7 +354,7 @@ fn add_article(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, ind
                     },
                     Pickable::IGNORE,
                 ),
-                (PriceTag(index), label("", 14.0, INK), Pickable::IGNORE),
+                (PriceTag(index), label("", SMALL, INK), Pickable::IGNORE),
             ],
         )])
         .observe(
@@ -433,7 +433,7 @@ fn article_info(wardrobe: &Wardrobe, index: usize) -> String {
     } else if wardrobe.coins >= *price {
         format!("{name} : valide pour acheter")
     } else {
-        format!("{name} : il manque {} pieces", price - wardrobe.coins)
+        format!("{name} : il manque {} pièces", price - wardrobe.coins)
     }
 }
 
@@ -447,9 +447,9 @@ fn update_texts(
     for (&PriceTag(index), mut text, mut color) in &mut tags {
         let price = ARTICLES[index].price;
         let (wanted, tint) = if wardrobe.wears(index) {
-            ("Equipe".into(), Color::srgb(0.05, 0.42, 0.20))
+            ("Équipé".into(), Color::srgb(0.05, 0.42, 0.20))
         } else if wardrobe.owns(index) {
-            ("A toi".into(), Color::srgb(0.10, 0.30, 0.60))
+            ("À toi".into(), Color::srgb(0.10, 0.30, 0.60))
         } else if wardrobe.coins >= price {
             (price.to_string(), INK)
         } else {

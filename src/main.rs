@@ -52,6 +52,7 @@ use crate::{
     times::{BestTimes, LevelTime, tick_time},
     title::TitlePlugin,
     transition::TransitionPlugin,
+    ui::FontPlugin,
 };
 
 fn main() {
@@ -86,6 +87,7 @@ fn main() {
         )
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
+            FontPlugin,
             MenuPlugin,
             DisplayPlugin,
             GamepadPlugin,

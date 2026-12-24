@@ -7,7 +7,7 @@ use crate::{
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     save::Save,
     times::{BestTimes, format_time},
-    ui::{UiArt, button, framed, label},
+    ui::{BIG, MEDIUM, UiArt, button, framed, label},
 };
 
 pub const COLUMNS: usize = 5;
@@ -73,7 +73,7 @@ fn spawn_level_select(
                         });
                     }
                 });
-            panel.spawn((LevelInfo(open), label("", 20.0, Color::WHITE)));
+            panel.spawn((LevelInfo(open), label("", MEDIUM, Color::WHITE)));
             add_button(panel, &art, open, "Retour", Action::Home);
         },
     );
@@ -88,7 +88,7 @@ fn add_level(row: &mut ChildSpawnerCommands, art: &UiArt, number: usize) {
         button(art, index, action, CELL),
         children![label(
             &number.to_string(),
-            26.0,
+            BIG,
             Color::srgb(0.14, 0.10, 0.16)
         )],
     ))
@@ -118,7 +118,7 @@ fn add_locked(row: &mut ChildSpawnerCommands, art: &UiArt) {
             justify_content: JustifyContent::Center,
             ..default()
         },
-        children![label("?", 24.0, Color::srgb(0.25, 0.21, 0.32))],
+        children![label("?", MEDIUM, Color::srgb(0.25, 0.21, 0.32))],
     ));
 }
 

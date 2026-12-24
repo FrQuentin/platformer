@@ -6,7 +6,10 @@ use bevy::{
     window::{Monitor, PrimaryWindow, WindowMode},
 };
 
-use crate::{settings::Settings, ui::label};
+use crate::{
+    settings::Settings,
+    ui::{SMALL, label},
+};
 
 /// Tailles de fenetre proposees, toutes en 16:9.
 const RESOLUTIONS: [[u32; 2]; 6] = [
@@ -108,7 +111,7 @@ fn scale_ui(window: Single<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiSc
 fn spawn_fps(mut commands: Commands) {
     commands.spawn((
         FpsCounter,
-        label("", 18.0, Color::WHITE),
+        label("", SMALL, Color::WHITE),
         Node {
             position_type: PositionType::Absolute,
             right: Val::Px(12.0),

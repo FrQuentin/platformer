@@ -18,7 +18,7 @@ use crate::{
     shop::Wardrobe,
     times::{BestTimes, LevelTime},
     title::Floating,
-    ui::{MenuButton, UiArt, button, framed, label},
+    ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
 };
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
@@ -187,7 +187,7 @@ pub fn add_button(
     panel
         .spawn((
             button(art, index, action, Vec2::new(320.0, 52.0)),
-            children![label(text, 24.0, Color::srgb(0.14, 0.10, 0.16))],
+            children![label(text, BIG, Color::srgb(0.14, 0.10, 0.16))],
         ))
         .observe(
             move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
@@ -249,18 +249,18 @@ fn spawn_main_menu(
             }
             buttons.push(("Niveaux".into(), Action::OpenLevels));
             buttons.push(("Boutique".into(), Action::OpenShop));
-            buttons.push(("Reglages".into(), Action::OpenSettings));
+            buttons.push(("Réglages".into(), Action::OpenSettings));
             buttons.push(("Quitter".into(), Action::Quit));
             for (index, (text, action)) in buttons.iter().enumerate() {
                 add_button(screen, &art, index, text, *action);
             }
             add_best_times(screen, &art, &levels, &best);
             let hint = Hint {
-                keyboard: "Fleches puis Entree, ou souris",
+                keyboard: "Flèches puis Entrée, ou souris",
                 pad: "Stick ou croix, puis A / Croix",
             };
             screen.spawn((
-                label(hint.keyboard, 18.0, Color::WHITE),
+                label(hint.keyboard, MEDIUM, Color::WHITE),
                 hint,
                 Node {
                     position_type: PositionType::Absolute,
@@ -297,7 +297,11 @@ fn add_best_times(
                     ..default()
                 })
                 .with_children(|panel| {
-                    panel.spawn(label("Meilleurs temps", 22.0, Color::srgb(1.0, 0.80, 0.16)));
+                    panel.spawn(label(
+                        "Meilleurs temps",
+                        MEDIUM,
+                        Color::srgb(1.0, 0.80, 0.16),
+                    ));
                     panel
                         .spawn(Node {
                             column_gap: Val::Px(14.0),
@@ -341,12 +345,12 @@ fn add_time_rows(list: &mut ChildSpawnerCommands, art: &UiArt, levels: &Levels, 
         })
         .with_children(|row| {
             let text = format!("{number}. {name}");
-            row.spawn(label(&text, 15.0, Color::WHITE));
+            row.spawn(label(&text, SMALL, Color::WHITE));
             match best.get(number) {
                 Some(tenths) => spawn_time(row, art, tenths),
                 None => {
                     let gray = Color::srgb(0.6, 0.55, 0.7);
-                    row.spawn(label("-:--.-", 15.0, gray));
+                    row.spawn(label("-:--.-", SMALL, gray));
                 }
             }
         });
@@ -378,7 +382,7 @@ fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
         |panel| {
             add_button(panel, &art, 0, "Reprendre", Action::Resume);
             add_button(panel, &art, 1, "Recommencer", Action::Restart);
-            add_button(panel, &art, 2, "Reglages", Action::OpenSettings);
+            add_button(panel, &art, 2, "Réglages", Action::OpenSettings);
             add_button(panel, &art, 3, "Menu principal", Action::Home);
         },
     );
@@ -418,11 +422,11 @@ fn spawn_won_menu(
                     }
                 });
             let score = format!(
-                "Pieces : {} / {}   Vies restantes : {}",
+                "Pièces : {} / {}   Vies restantes : {}",
                 game.coins, total, game.lives
             );
-            panel.spawn(label(&score, 22.0, Color::WHITE));
-            panel.spawn(label(&time.summary(), 22.0, Color::WHITE));
+            panel.spawn(label(&score, MEDIUM, Color::WHITE));
+            panel.spawn(label(&time.summary(), MEDIUM, Color::WHITE));
             add_button(panel, &art, 0, "Rejouer", Action::NewGame);
             add_button(panel, &art, 1, "Menu principal", Action::Home);
         },
@@ -436,7 +440,7 @@ fn spawn_lost_menu(mut commands: Commands, art: Res<UiArt>) {
         AppState::Lost,
         &art.title_lost,
         |panel| {
-            add_button(panel, &art, 0, "Reessayer", Action::Restart);
+            add_button(panel, &art, 0, "Réessayer", Action::Restart);
             add_button(panel, &art, 1, "Menu principal", Action::Home);
         },
     );
