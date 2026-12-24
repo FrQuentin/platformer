@@ -1,0 +1,59 @@
+//! Sauvegarde de la partie : le niveau atteint et les pieces.
+
+use std::{fs, io};
+
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::{level::Levels, settings::data_path};
+
+const FILE: &str = "save.json";
+
+/// Enregistre un fichier du joueur.
+pub fn write_json(file: &str, value: &impl Serialize) -> io::Result<()> {
+    let path = data_path(file);
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    // On ecrit a cote puis on remplace : jamais de fichier a moitie ecrit.
+    let temporary = path.with_extension("tmp");
+    fs::write(&temporary, serde_json::to_string_pretty(value)?)?;
+    fs::rename(temporary, path)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Save {
+    /// Numero du niveau (1 = 1.json).
+    pub level: usize,
+    /// Pieces en arrivant dans ce niveau.
+    pub coins: u32,
+}
+
+impl Save {
+    /// Rien s'il n'y a pas de sauvegarde, ou si elle est inutilisable.
+    pub fn load(levels: &Levels) -> Option<Self> {
+        let text = fs::read_to_string(data_path(FILE)).ok()?;
+        let save: Self = serde_json::from_str(&text)
+            .inspect_err(|error| warn!("Sauvegarde illisible : {error}"))
+            .ok()?;
+        if levels.get(save.level).is_none() {
+            warn!("Sauvegarde ignoree : le niveau {} n'existe pas", save.level);
+            return None;
+        }
+        Some(save)
+    }
+
+    pub fn store(&self) {
+        if let Err(error) = write_json(FILE, self) {
+            warn!("Impossible de sauvegarder la partie : {error}");
+        }
+    }
+
+    pub fn delete() {
+        if let Err(error) = fs::remove_file(data_path(FILE))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            warn!("Impossible d'effacer la sauvegarde : {error}");
+        }
+    }
+}

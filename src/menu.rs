@@ -4,8 +4,12 @@ use bevy::prelude::*;
 
 use crate::{
     game::{Game, Status},
-    level::{LEVEL, LevelEntity, spawn_level},
+    hud::spawn_time,
+    level::{Levels, spawn_level},
+    save::Save,
     settings::{Channel, GameKey, Rebinding, Settings, capture_key},
+    times::{BestTimes, LevelTime},
+    title::Floating,
     ui::{MenuButton, UiArt, button, framed, label},
 };
 
@@ -14,6 +18,8 @@ pub enum AppState {
     #[default]
     MainMenu,
     Playing,
+    /// Fondu vers le niveau suivant (voir transition.rs).
+    Transition,
     Paused,
     Won,
     Lost,
@@ -31,7 +37,12 @@ struct ReturnTo(AppState);
 /// Ce que declenche un bouton.
 #[derive(Message, Clone, Copy)]
 pub enum Action {
-    Play,
+    NewGame,
+    /// Reprend au niveau sauvegarde.
+    Continue,
+    /// Ferme la pause.
+    Resume,
+    /// Recommence le niveau en cours.
     Restart,
     Home,
     Quit,
@@ -113,21 +124,30 @@ pub fn spawn_screen(
             BackgroundColor(Color::srgba(0.05, 0.05, 0.12, 0.6)),
         ))
         .with_children(|screen| {
+            // Bevy dessine l'image a l'interieur du padding : le cadre et le
+            // padding doivent donc etre sur deux noeuds differents.
             screen
                 .spawn((
                     framed(art.panel.clone()),
                     Node {
                         min_width: Val::Px(560.0),
                         flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(16.0),
-                        padding: UiRect::all(Val::Px(32.0)),
                         ..default()
                     },
                 ))
-                .with_children(|panel| {
-                    panel.spawn(ImageNode::new(title.clone()));
-                    content(panel);
+                .with_children(|frame| {
+                    frame
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(20.0),
+                            padding: UiRect::axes(Val::Px(64.0), Val::Px(48.0)),
+                            ..default()
+                        })
+                        .with_children(|panel| {
+                            panel.spawn(ImageNode::new(title.clone()));
+                            content(panel);
+                        });
                 });
         });
 }
@@ -157,21 +177,121 @@ fn add_button(
         );
 }
 
-const HINT: Color = Color::srgb(0.75, 0.70, 0.85);
+/// Largeur du titre de l'accueil : 62 pixels, agrandis 12 fois.
+const TITLE_WIDTH: f32 = 744.0;
 
-fn spawn_main_menu(mut commands: Commands, art: Res<UiArt>) {
-    spawn_screen(
-        &mut commands,
-        &art,
-        AppState::MainMenu,
-        &art.title_main,
-        |panel| {
-            add_button(panel, &art, 0, "Jouer", Action::Play);
-            add_button(panel, &art, 1, "Reglages", Action::OpenSettings);
-            add_button(panel, &art, 2, "Quitter", Action::Quit);
-            panel.spawn(label("Fleches puis Entree, ou souris", 18.0, HINT));
-        },
-    );
+/// L'accueil : pas de panneau, le titre et les boutons sont poses sur le decor.
+fn spawn_main_menu(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    levels: Res<Levels>,
+    best: Res<BestTimes>,
+) {
+    let save = Save::load(&levels);
+    commands.insert_resource(Selection {
+        index: 0,
+        delay: Timer::from_seconds(0.0, TimerMode::Once),
+    });
+    commands
+        .spawn((
+            DespawnOnExit(AppState::MainMenu),
+            GlobalZIndex(1),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: Val::Px(18.0),
+                // La place du sol, en bas.
+                padding: UiRect::bottom(Val::Percent(8.0)),
+                ..default()
+            },
+        ))
+        .with_children(|screen| {
+            screen.spawn((
+                Floating,
+                ImageNode::new(art.title_main.clone()),
+                Node {
+                    width: Val::Px(TITLE_WIDTH),
+                    margin: UiRect::bottom(Val::Px(36.0)),
+                    ..default()
+                },
+            ));
+            let mut buttons = Vec::new();
+            if let Some(save) = save {
+                let text = format!("Continuer (niveau {})", save.level);
+                buttons.push((text, Action::Continue));
+                buttons.push(("Nouvelle partie".into(), Action::NewGame));
+            } else {
+                buttons.push(("Jouer".into(), Action::NewGame));
+            }
+            buttons.push(("Reglages".into(), Action::OpenSettings));
+            buttons.push(("Quitter".into(), Action::Quit));
+            for (index, (text, action)) in buttons.iter().enumerate() {
+                add_button(screen, &art, index, text, *action);
+            }
+            add_best_times(screen, &art, &levels, &best);
+            screen.spawn((
+                label("Fleches puis Entree, ou souris", 18.0, Color::WHITE),
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(24.0),
+                    ..default()
+                },
+            ));
+        });
+}
+
+/// Le tableau des meilleurs temps, a droite des boutons.
+fn add_best_times(
+    screen: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    levels: &Levels,
+    best: &BestTimes,
+) {
+    screen
+        .spawn((
+            framed(art.panel.clone()),
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(32.0),
+                top: Val::Percent(42.0),
+                ..default()
+            },
+        ))
+        .with_children(|frame| {
+            frame
+                .spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(12.0),
+                    padding: UiRect::axes(Val::Px(28.0), Val::Px(24.0)),
+                    ..default()
+                })
+                .with_children(|panel| {
+                    panel.spawn(label("Meilleurs temps", 22.0, Color::srgb(1.0, 0.80, 0.16)));
+                    for (number, name) in levels.names() {
+                        panel
+                            .spawn(Node {
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(24.0),
+                                ..default()
+                            })
+                            .with_children(|row| {
+                                let text = format!("{number}. {name}");
+                                row.spawn(label(&text, 18.0, Color::WHITE));
+                                match best.get(number) {
+                                    Some(tenths) => spawn_time(row, art, tenths),
+                                    None => {
+                                        let gray = Color::srgb(0.6, 0.55, 0.7);
+                                        row.spawn(label("-:--.-", 18.0, gray));
+                                    }
+                                }
+                            });
+                    }
+                });
+        });
 }
 
 fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
@@ -181,7 +301,7 @@ fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
         AppState::Paused,
         &art.title_pause,
         |panel| {
-            add_button(panel, &art, 0, "Reprendre", Action::Play);
+            add_button(panel, &art, 0, "Reprendre", Action::Resume);
             add_button(panel, &art, 1, "Recommencer", Action::Restart);
             add_button(panel, &art, 2, "Reglages", Action::OpenSettings);
             add_button(panel, &art, 3, "Menu principal", Action::Home);
@@ -189,13 +309,14 @@ fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
     );
 }
 
-fn spawn_won_menu(mut commands: Commands, art: Res<UiArt>, game: Res<Game>) {
-    // Toutes les pieces du niveau, blocs "?" compris.
-    let total = LEVEL
-        .iter()
-        .flat_map(|line| line.chars())
-        .filter(|&c| c == 'o' || c == '?')
-        .count() as u32;
+fn spawn_won_menu(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    game: Res<Game>,
+    levels: Res<Levels>,
+    time: Res<LevelTime>,
+) {
+    let total = levels.total_coins();
     // 1 etoile pour avoir fini, 2 avec la moitie des pieces, 3 avec toutes.
     let stars = 1 + u32::from(game.coins * 2 >= total) + u32::from(game.coins >= total);
 
@@ -226,7 +347,8 @@ fn spawn_won_menu(mut commands: Commands, art: Res<UiArt>, game: Res<Game>) {
                 game.coins, total, game.lives
             );
             panel.spawn(label(&score, 22.0, Color::WHITE));
-            add_button(panel, &art, 0, "Rejouer", Action::Restart);
+            panel.spawn(label(&time.summary(), 22.0, Color::WHITE));
+            add_button(panel, &art, 0, "Rejouer", Action::NewGame);
             add_button(panel, &art, 1, "Menu principal", Action::Home);
         },
     );
@@ -251,9 +373,26 @@ fn open_pause(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<AppSta
     }
 }
 
-fn check_end(game: Res<Game>, mut next: ResMut<NextState<AppState>>) {
+fn check_end(
+    game: Res<Game>,
+    levels: Res<Levels>,
+    mut time: ResMut<LevelTime>,
+    mut best: ResMut<BestTimes>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    if game.status == Status::Won {
+        time.record = best.improve(game.level, time.tenths());
+        if time.record {
+            best.store();
+        }
+    }
     match game.status {
-        Status::Won => next.set(AppState::Won),
+        Status::Won if levels.get(game.level + 1).is_some() => next.set(AppState::Transition),
+        Status::Won => {
+            // Jeu termine : il n'y a plus rien a continuer.
+            Save::delete();
+            next.set(AppState::Won);
+        }
         Status::Lost => next.set(AppState::Lost),
         Status::Playing => {}
     }
@@ -305,7 +444,7 @@ fn keyboard_navigation(
     if keys.just_pressed(KeyCode::Escape) {
         match state.get() {
             AppState::Paused => {
-                actions.write(Action::Play);
+                actions.write(Action::Resume);
             }
             AppState::Settings => {
                 actions.write(Action::Back);
@@ -346,22 +485,28 @@ fn apply_action(
     mut rebinding: ResMut<Rebinding>,
     mut game: ResMut<Game>,
     mut exit: MessageWriter<AppExit>,
-    entities: Query<Entity, With<LevelEntity>>,
+    levels: Res<Levels>,
 ) {
     // Une seule action par image, meme si plusieurs arrivent.
     let Some(&action) = actions.read().last() else {
         return;
     };
-    if matches!(action, Action::Restart | Action::Home) {
-        // On remet le niveau a neuf.
-        for entity in &entities {
-            commands.entity(entity).despawn();
+    if matches!(action, Action::NewGame | Action::Continue | Action::Restart) {
+        match action {
+            Action::Restart => game.restart_level(),
+            Action::Continue => {
+                *game = Save::load(&levels)
+                    .map(|save| Game::at_level(save.level, save.coins))
+                    .unwrap_or_default();
+            }
+            _ => *game = Game::default(),
         }
-        *game = Game::default();
         commands.run_system_cached(spawn_level);
     }
     match action {
-        Action::Play | Action::Restart => next.set(AppState::Playing),
+        Action::NewGame | Action::Continue | Action::Restart | Action::Resume => {
+            next.set(AppState::Playing)
+        }
         Action::Home => next.set(AppState::MainMenu),
         Action::Quit => {
             exit.write(AppExit::Success);

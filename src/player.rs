@@ -16,6 +16,8 @@ pub const ACCEL: f32 = 1800.0;
 pub const JUMP_SPEED: f32 = 680.0;
 pub const COYOTE_TIME: f32 = 0.10; // on peut encore sauter juste apres un rebord
 pub const JUMP_BUFFER: f32 = 0.12; // saut memorise juste avant d'atterrir
+/// Duree sans danger apres une mort, en secondes.
+pub const INVINCIBLE_TIME: f32 = 1.5;
 pub const PLAYER_SIZE: Vec2 = Vec2::new(22.0, 30.0);
 
 #[derive(Component, Default)]
@@ -23,6 +25,8 @@ pub struct Player {
     pub grounded: bool,
     pub coyote: f32,
     pub jump_buffer: f32,
+    /// Temps d'invincibilite restant : les ennemis ne blessent pas.
+    pub invincible: f32,
 }
 
 pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2) {
@@ -57,6 +61,8 @@ pub fn player_movement(
     }
     let dt = step(&time);
     let (mut transform, mut velocity, mut player) = player.into_inner();
+
+    player.invincible = (player.invincible - dt).max(0.0);
 
     // Les touches choisies dans les reglages.
     let left = keys.any_pressed(settings.keys(GameKey::Left));
@@ -131,6 +137,10 @@ pub fn animate_player(
     if playing && velocity.0.x.abs() > 1.0 {
         sprite.flip_x = velocity.0.x < 0.0;
     }
+
+    // Clignote tant qu'il est invincible.
+    let faded = player.invincible % 0.2 > 0.1;
+    sprite.color = Color::WHITE.with_alpha(if faded { 0.3 } else { 1.0 });
 
     let (first, frames, fps) = if playing && !player.grounded {
         (6, 1, 1.0) // saut

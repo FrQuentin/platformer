@@ -114,20 +114,21 @@ impl Settings {
     }
 }
 
-/// Sur macOS : ~/Library/Application Support/Platformer/settings.json
-fn settings_path() -> PathBuf {
+/// Ou enregistrer un fichier du joueur.
+/// Sur macOS : ~/Library/Application Support/Platformer/
+pub fn data_path(file: &str) -> PathBuf {
     match env::var_os("HOME") {
-        Some(home) => {
-            PathBuf::from(home).join("Library/Application Support/Platformer/settings.json")
-        }
-        None => PathBuf::from("settings.json"),
+        Some(home) => PathBuf::from(home)
+            .join("Library/Application Support/Platformer")
+            .join(file),
+        None => PathBuf::from(file),
     }
 }
 
 impl Settings {
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     fn load() -> Self {
-        let Ok(text) = fs::read_to_string(settings_path()) else {
+        let Ok(text) = fs::read_to_string(data_path("settings.json")) else {
             return Self::default(); // premier lancement
         };
         let mut settings: Self = serde_json::from_str(&text).unwrap_or_else(|error| {
@@ -141,7 +142,7 @@ impl Settings {
     }
 
     fn save(&self) -> std::io::Result<()> {
-        let path = settings_path();
+        let path = data_path("settings.json");
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }

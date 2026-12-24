@@ -17,6 +17,11 @@ pub struct UiArt {
     pub star_full: Handle<Image>,
     pub star_empty: Handle<Image>,
     pub trophy: Handle<Image>,
+    pub coin: Handle<Image>,
+    pub heart_full: Handle<Image>,
+    pub heart_empty: Handle<Image>,
+    pub clock: Handle<Image>,
+    pub digits: Handle<Image>,
 }
 
 // FromWorld : les images doivent etre pretes avant le premier menu,
@@ -36,6 +41,11 @@ impl FromWorld for UiArt {
             star_full: assets.load("ui/star_full.png"),
             star_empty: assets.load("ui/star_empty.png"),
             trophy: assets.load("ui/trophy.png"),
+            coin: assets.load("ui/coin.png"),
+            heart_full: assets.load("ui/heart_full.png"),
+            heart_empty: assets.load("ui/heart_empty.png"),
+            clock: assets.load("ui/clock.png"),
+            digits: assets.load("ui/digits.png"),
         }
     }
 }

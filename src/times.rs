@@ -1,0 +1,116 @@
+//! Chronometre du niveau et meilleurs temps.
+
+use std::{collections::BTreeMap, fs};
+
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    game::{Game, Status},
+    physics::step,
+    save::write_json,
+    settings::data_path,
+};
+
+const FILE: &str = "times.json";
+
+/// Temps passe dans le niveau en cours, remis a zero par `spawn_level`.
+#[derive(Resource, Default)]
+pub struct LevelTime {
+    seconds: f32,
+    /// Le niveau vient d'etre fini en battant le record.
+    pub record: bool,
+}
+
+impl LevelTime {
+    /// En dixiemes de seconde, comme a l'affichage.
+    pub fn tenths(&self) -> u32 {
+        (self.seconds * 10.0) as u32
+    }
+
+    /// La phrase affichee quand le niveau est fini.
+    pub fn summary(&self) -> String {
+        let record = if self.record {
+            "   Nouveau record !"
+        } else {
+            ""
+        };
+        format!("Temps : {}{record}", format_time(self.tenths()))
+    }
+}
+
+/// Ne tourne qu'en jeu : la pause arrete aussi le chronometre.
+pub fn tick_time(time: Res<Time>, game: Res<Game>, mut level_time: ResMut<LevelTime>) {
+    if game.status == Status::Playing {
+        level_time.seconds += step(&time);
+    }
+}
+
+/// 754 dixiemes donnent "1:15.4". S'arrete a 99:59.9.
+pub fn format_time(tenths: u32) -> String {
+    let tenths = tenths.min(59_999);
+    let seconds = tenths / 10;
+    format!("{}:{:02}.{}", seconds / 60, seconds % 60, tenths % 10)
+}
+
+/// Meilleur temps de chaque niveau fini, en dixiemes de seconde.
+#[derive(Resource, Default, Serialize, Deserialize)]
+pub struct BestTimes(BTreeMap<usize, u32>);
+
+impl BestTimes {
+    pub fn load() -> Self {
+        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+            return Self::default(); // aucun niveau fini
+        };
+        serde_json::from_str(&text).unwrap_or_else(|error| {
+            warn!("Meilleurs temps illisibles : {error}");
+            Self::default()
+        })
+    }
+
+    pub fn get(&self, level: usize) -> Option<u32> {
+        self.0.get(&level).copied()
+    }
+
+    /// Garde ce temps s'il est meilleur, et dit si c'est le cas.
+    pub fn improve(&mut self, level: usize, tenths: u32) -> bool {
+        let better = self.get(level).is_none_or(|best| tenths < best);
+        if better {
+            self.0.insert(level, tenths);
+        }
+        better
+    }
+
+    pub fn store(&self) {
+        if let Err(error) = write_json(FILE, self) {
+            warn!("Impossible d'enregistrer les meilleurs temps : {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_are_readable() {
+        assert_eq!(format_time(0), "0:00.0");
+        assert_eq!(format_time(754), "1:15.4");
+        assert_eq!(format_time(u32::MAX), "99:59.9");
+    }
+
+    #[test]
+    fn only_better_times_are_kept() {
+        let mut best = BestTimes::default();
+        assert!(best.improve(1, 200));
+        assert!(!best.improve(1, 200));
+        assert!(!best.improve(1, 250));
+        assert!(best.improve(1, 180));
+        assert!(best.improve(2, 900));
+        assert_eq!((best.get(1), best.get(2)), (Some(180), Some(900)));
+        // Le format du fichier : {"1": 180, "2": 900}
+        let text = serde_json::to_string(&best).unwrap();
+        let read: BestTimes = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.get(1), Some(180));
+    }
+}

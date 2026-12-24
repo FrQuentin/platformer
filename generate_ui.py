@@ -88,4 +88,79 @@ d.rectangle([7, 10, 8, 12], fill=DARK)
 d.rectangle([4, 13, 11, 15], fill=GOLD, outline=INK)
 d.line([5, 3, 5, 6], fill=LIGHT)
 save(trophy, "trophy", 6)
+# --- Icones en haut a gauche (pieces et vies) ---
+def icon(name, rows, colors):
+    img = Image.new("RGBA", (len(rows[0]), len(rows)))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != ".":
+                img.putpixel((x, y), colors[c])
+    save(img, name, 3)
+
+HEART = [
+    "..KKK.KKK..",
+    ".KRRRKRRRK.",
+    "KRWWRRRRRDK",
+    "KRWRRRRRRDK",
+    "KRRRRRRRRDK",
+    ".KRRRRRRDK.",
+    "..KRRRRDK..",
+    "...KRRDK...",
+    "....KDK....",
+    ".....K.....",
+]
+icon("heart_full", HEART, {"K": INK, "R": (220, 50, 60, 255), "W": (255, 190, 190, 255), "D": (150, 30, 50, 255)})
+icon("heart_empty", HEART, {"K": INK, "R": (105, 90, 125, 255), "W": (135, 120, 155, 255), "D": (85, 70, 105, 255)})
+
+icon("coin", [
+    "...KKKKK...",
+    ".KKGGGGGKK.",
+    ".KGWWWGGDK.",
+    "KGWGGGGGGDK",
+    "KGWGGDDGGDK",
+    "KGWGGDDGGDK",
+    "KGWGGDDGGDK",
+    "KGGGGGGGGDK",
+    ".KGGGGGGDK.",
+    ".KKDDDDDKK.",
+    "...KKKKK...",
+], {"K": INK, "G": GOLD, "W": LIGHT, "D": DARK})
+
+icon("clock", [
+    "...KKKKK...",
+    ".KKGGGGGKK.",
+    ".KGWWWWWGK.",
+    "KGWWWKWWWGK",
+    "KGWWWKWWWGK",
+    "KGWWWKKKWGK",
+    "KGWWWWWWWGK",
+    "KGWWWWWWWGK",
+    ".KGWWWWWGK.",
+    ".KKGGGGGKK.",
+    "...KKKKK...",
+], {"K": INK, "G": GOLD, "W": (255, 248, 232, 255)})
+
+DIGITS = [
+    "01110 10001 10011 10101 11001 10001 01110",
+    "00100 01100 00100 00100 00100 00100 01110",
+    "01110 10001 00001 00110 01000 10000 11111",
+    "11110 00001 00001 01110 00001 00001 11110",
+    "00010 00110 01010 10010 11111 00010 00010",
+    "11111 10000 11110 00001 00001 10001 01110",
+    "01110 10000 10000 11110 10001 10001 01110",
+    "11111 00001 00010 00100 01000 01000 01000",
+    "01110 10001 10001 01110 10001 10001 01110",
+    "01110 10001 10001 01111 00001 00001 01110",
+    "00000 01000 01000 00000 01000 01000 00000",  # :
+    "00000 00000 00000 00000 00000 01000 01000",  # .
+]
+# Une seule image : une case de 6x7 pixels par chiffre, puis ":" et ".".
+digits = Image.new("RGBA", (6 * len(DIGITS), 7))
+for i, glyph in enumerate(DIGITS):
+    for y, row in enumerate(glyph.split()):
+        for x, c in enumerate(row):
+            if c == "1":
+                digits.putpixel((i * 6 + x, y), LIGHT if y < 2 else GOLD)
+save(digits, "digits", 3)
+
 print("Interfaces generees dans assets/ui/")

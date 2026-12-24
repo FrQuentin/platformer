@@ -37,6 +37,7 @@ impl Plugin for SoundPlugin {
         app.add_message::<Sfx>()
             .add_systems(Startup, setup_sounds)
             .add_systems(OnEnter(AppState::Won), play_win)
+            .add_systems(OnEnter(AppState::Transition), play_win)
             .add_systems(OnEnter(AppState::Lost), play_lose)
             .add_systems(Update, (play_sfx, play_clicks, update_music));
     }

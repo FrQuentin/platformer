@@ -2,31 +2,42 @@
 //! Les images sont dans assets/ (voir generate_sprites.py).
 
 mod art;
+mod background;
 mod camera;
 mod enemy;
 mod game;
+mod hazard;
 mod hud;
 mod level;
 mod menu;
 mod physics;
 mod player;
+mod save;
 mod settings;
 mod sound;
+mod times;
+mod title;
+mod transition;
 mod ui;
 
 use bevy::prelude::*;
 
 use crate::{
     art::{animate, load_art},
+    background::{Stroll, scroll_background, spawn_background},
     camera::{camera_follow, spawn_camera},
     enemy::{enemy_movement, remove_dying},
     game::{Game, interactions, restart},
-    hud::{spawn_hud, update_hud},
-    level::spawn_level,
+    hazard::fireball_movement,
+    hud::{spawn_hud, spawn_timer, update_hud, update_timer},
+    level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
     player::{animate_player, player_movement},
     settings::SettingsPlugin,
     sound::SoundPlugin,
+    times::{BestTimes, LevelTime, tick_time},
+    title::TitlePlugin,
+    transition::TransitionPlugin,
 };
 
 fn main() {
@@ -45,21 +56,39 @@ fn main() {
                 .set(ImagePlugin::default_nearest()),
         )
         .insert_resource(ClearColor(Color::srgb(0.45, 0.70, 0.98)))
+        .insert_resource(Levels::load())
+        .insert_resource(BestTimes::load())
+        .init_resource::<LevelTime>()
         .init_resource::<Game>()
+        .init_resource::<Stroll>()
         .add_systems(
             Startup,
-            ((load_art, spawn_level).chain(), spawn_camera, spawn_hud),
+            (
+                (load_art, spawn_level).chain(),
+                spawn_camera,
+                spawn_background,
+                spawn_hud,
+                spawn_timer,
+            ),
         )
         // Apres DefaultPlugins, dont les etats ont besoin.
-        .add_plugins((MenuPlugin, SettingsPlugin, SoundPlugin))
+        .add_plugins((
+            MenuPlugin,
+            SettingsPlugin,
+            SoundPlugin,
+            TitlePlugin,
+            TransitionPlugin,
+        ))
         .add_systems(
             Update,
             (
                 // La logique du jeu s'arrete dans les menus.
                 (
                     restart,
+                    tick_time,
                     player_movement,
                     enemy_movement,
+                    fireball_movement,
                     interactions,
                     animate_player,
                     animate,
@@ -69,7 +98,9 @@ fn main() {
                     .run_if(in_state(AppState::Playing)),
                 // Ceux-ci tournent tout le temps.
                 camera_follow,
+                scroll_background,
                 update_hud,
+                update_timer,
             )
                 .chain(),
         )

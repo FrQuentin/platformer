@@ -31,6 +31,7 @@ pub struct Art {
     pub coin: Sheet,
     pub tiles: Sheet,
     pub flag: Sheet,
+    pub fireball: Sheet,
 }
 
 pub fn load_art(
@@ -38,22 +39,26 @@ pub fn load_art(
     assets: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
-    let mut sheet = |path: &'static str, frames: u32| Sheet {
+    // `border` : marge autour de chaque case dans l'image.
+    let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
             UVec2::splat(16),
             frames,
             1,
-            None,
-            None,
+            Some(UVec2::splat(border * 2)),
+            Some(UVec2::splat(border)),
         )),
     };
+    let tiles = grid("tiles.png", 16, 1);
+    let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero: sheet("hero.png", 7),
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", 4),
-        tiles: sheet("tiles.png", 10),
+        tiles,
         flag: sheet("flag.png", 2),
+        fireball: sheet("fireball.png", 2),
     });
 }
 

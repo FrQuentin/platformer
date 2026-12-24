@@ -28,6 +28,17 @@ def sheet(name, frames):
         img.paste(frame, (16 * i, 0))
     img.save(f"assets/{name}.png")
 
+def padded_sheet(name, frames):
+    """Chaque case est entouree d'une copie de son bord (1 pixel), pour que
+    la couleur de la case voisine ne deborde pas a l'affichage."""
+    img = Image.new("RGBA", (18 * len(frames), 18))
+    for i, frame in enumerate(frames):
+        for y in range(18):
+            for x in range(18):
+                source = (min(max(x - 1, 0), 15), min(max(y - 1, 0), 15))
+                img.putpixel((18 * i + x, y), frame.getpixel(source))
+    img.save(f"assets/{name}.png")
+
 # --- Heros : un petit renard avec une echarpe (regarde a droite) ---
 HEAD = [
     "....k.....k.....",
@@ -148,12 +159,64 @@ def pipe(top, left):
         tube(2, 29, -1, 16)
     return img.crop((0, 0, 16, 16) if left else (16, 0, 32, 16))
 
-sheet("tiles", [
+# --- Grotte : pierre, lave et piques ---
+LAVA, HOT, CRUST = (240, 95, 30, 255), (255, 200, 60, 255), (190, 45, 30, 255)
+
+def stone(top):
+    img, d = tile((98, 88, 122, 255))
+    for x, y in [(1, 6), (9, 8), (4, 12), (12, 13)]:
+        d.rectangle([x, y, x + 3, y + 1], fill=(76, 67, 100, 255))
+        d.point((x, y - 1), fill=(120, 110, 146, 255))
+    if top:
+        d.rectangle([0, 0, 15, 2], fill=(150, 142, 178, 255))
+        d.line([0, 0, 15, 0], fill=(190, 184, 212, 255))
+        for x in (2, 7, 8, 13):
+            d.point((x, 3), fill=(150, 142, 178, 255))
+    return img
+
+def lava(phase=None):
+    """La surface ondule ; sans phase, c'est la lave profonde."""
+    img, d = tile(LAVA)
+    for x, y in [(2, 9), (10, 7), (6, 13)]:
+        d.rectangle([x, y, x + 3, y], fill=CRUST)
+        d.point((x + 5, y + 1), fill=HOT)
+    if phase is not None:
+        for x in range(16):
+            top = 3 + [0, 1, 1, 0][(x // 2 + phase) % 4]
+            d.line([x, 0, x, top - 1], fill=PAL["."])
+            d.line([x, top, x, top + 1], fill=HOT)
+    return img
+
+def spikes():
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    for x in (0, 5, 10):
+        for y in range(5, 16):
+            half = (y - 5) / 4.5
+            for px in range(6):
+                if abs(px - 2.5) <= half + 0.5:
+                    shade = (250, 250, 255, 255) if px < 3 else (168, 168, 190, 255)
+                    img.putpixel((x + px, y), shade)
+    return img
+
+padded_sheet("tiles", [
     dirt(True), dirt(False), brick(),
     block((245, 175, 30, 255), PAL["w"]), block((255, 200, 60, 255), PAL["h"]),
     block((130, 105, 90, 255)),
     pipe(True, True), pipe(True, False), pipe(False, True), pipe(False, False),
+    stone(True), stone(False), lava(0), lava(2), lava(), spikes(),
 ])
+
+# --- Boule de feu qui saute hors de la lave ---
+def fireball(tail):
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    d.polygon([(3, 7), (12, 7), (8 + tail, 15)], fill=CRUST)
+    d.ellipse([2, 1, 13, 12], fill=LAVA, outline=CRUST)
+    d.ellipse([5, 3, 10, 8], fill=HOT)
+    return img
+
+sheet("fireball", [fireball(-2), fireball(2)])
 
 # --- Drapeau qui flotte ---
 def flag(phase):

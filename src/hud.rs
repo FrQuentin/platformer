@@ -1,30 +1,212 @@
-//! Texte affiche : pieces et vies.
+//! Panneaux du jeu : vies et pieces a gauche, chronometre a droite.
 
 use bevy::prelude::*;
 
-use crate::game::Game;
+use crate::{
+    game::Game,
+    times::{LevelTime, format_time},
+    ui::{UiArt, framed},
+};
 
+/// Taille d'un chiffre dans digits.png.
+const DIGIT: Vec2 = Vec2::new(18.0, 21.0);
+/// Nombre maximum de chiffres du compteur de pieces.
+const DIGITS: u32 = 3;
+
+/// ":" et "." sont plus etroits.
+const NARROW: f32 = 9.0;
+/// Longueur du plus long temps, "99:59.9".
+const TIME_LENGTH: usize = 7;
+
+/// Racine d'un panneau, cachee sur l'ecran titre.
 #[derive(Component)]
 pub struct Hud;
 
-pub fn spawn_hud(mut commands: Commands) {
-    commands.spawn((
-        Hud,
-        Text::new(""),
-        TextFont {
-            font_size: FontSize::Px(24.0),
-            ..default()
-        },
-        TextColor(Color::BLACK),
-        Node {
-            position_type: PositionType::Absolute,
-            top: Val::Px(12.0),
-            left: Val::Px(16.0),
-            ..default()
-        },
-    ));
+/// Un chiffre du compteur : 0 = unites, 1 = dizaines...
+#[derive(Component)]
+pub struct CoinDigit(u32);
+
+/// Un coeur, plein s'il reste plus de vies que son numero.
+#[derive(Component)]
+pub struct Heart(u32);
+
+/// Un caractere du chronometre, numerote de gauche a droite.
+#[derive(Component)]
+pub struct TimeGlyph(usize);
+
+pub fn spawn_hud(mut commands: Commands, art: Res<UiArt>) {
+    // Le cadre et le padding sont sur deux noeuds (voir spawn_screen).
+    commands
+        .spawn((
+            Hud,
+            framed(art.panel.clone()),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(12.0),
+                left: Val::Px(12.0),
+                ..default()
+            },
+        ))
+        .with_children(|frame| {
+            frame
+                .spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(6.0),
+                    padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
+                    ..default()
+                })
+                .with_children(|panel| {
+                    for i in 0..Game::default().lives {
+                        panel.spawn((Heart(i), ImageNode::new(art.heart_full.clone())));
+                    }
+                    panel.spawn((
+                        ImageNode::new(art.coin.clone()),
+                        Node {
+                            margin: UiRect::left(Val::Px(18.0)),
+                            ..default()
+                        },
+                    ));
+                    panel.spawn(Node::default()).with_children(|number| {
+                        for i in (0..DIGITS).rev() {
+                            number.spawn((
+                                CoinDigit(i),
+                                ImageNode::new(art.digits.clone()).with_rect(digit_rect(0)),
+                                Node {
+                                    width: Val::Px(DIGIT.x),
+                                    height: Val::Px(DIGIT.y),
+                                    ..default()
+                                },
+                            ));
+                        }
+                    });
+                });
+        });
 }
 
-pub fn update_hud(game: Res<Game>, mut hud: Single<&mut Text, With<Hud>>) {
-    hud.0 = format!("Pieces : {}   Vies : {}", game.coins, game.lives);
+pub fn spawn_timer(mut commands: Commands, art: Res<UiArt>) {
+    commands
+        .spawn((
+            Hud,
+            framed(art.panel.clone()),
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(12.0),
+                right: Val::Px(12.0),
+                ..default()
+            },
+        ))
+        .with_children(|frame| {
+            frame
+                .spawn(Node {
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
+                    ..default()
+                })
+                .with_children(|panel| {
+                    panel.spawn((
+                        ImageNode::new(art.clock.clone()),
+                        Node {
+                            margin: UiRect::right(Val::Px(9.0)),
+                            ..default()
+                        },
+                    ));
+                    for i in 0..TIME_LENGTH {
+                        panel.spawn((TimeGlyph(i), glyph(&art, '0')));
+                    }
+                });
+        });
+}
+
+/// Ecrit un temps avec les chiffres en pixel art.
+pub fn spawn_time(parent: &mut ChildSpawnerCommands, art: &UiArt, tenths: u32) {
+    parent.spawn(Node::default()).with_children(|row| {
+        for c in format_time(tenths).chars() {
+            row.spawn(glyph(art, c));
+        }
+    });
+}
+
+fn glyph(art: &UiArt, c: char) -> impl Bundle + use<> {
+    let rect = glyph_rect(c);
+    (
+        ImageNode::new(art.digits.clone()).with_rect(rect),
+        Node {
+            width: Val::Px(rect.width()),
+            height: Val::Px(DIGIT.y),
+            ..default()
+        },
+    )
+}
+
+/// La case d'un caractere dans digits.png : les chiffres, puis ":" et ".".
+fn glyph_rect(c: char) -> Rect {
+    let (index, width) = match c {
+        ':' => (10, NARROW),
+        '.' => (11, NARROW),
+        _ => (c.to_digit(10).unwrap_or(0), DIGIT.x),
+    };
+    Rect {
+        max: Vec2::new(index as f32 * DIGIT.x + width, DIGIT.y),
+        ..digit_rect(index)
+    }
+}
+
+pub fn update_timer(
+    time: Res<LevelTime>,
+    mut shown: Local<Option<u32>>,
+    mut glyphs: Query<(&TimeGlyph, &mut ImageNode, &mut Node)>,
+) {
+    // Dix fois par seconde suffisent.
+    if *shown == Some(time.tenths()) {
+        return;
+    }
+    *shown = Some(time.tenths());
+    // Cale a droite : les cases vides de gauche sont cachees.
+    let text = format!("{:>TIME_LENGTH$}", format_time(time.tenths()));
+    let text: Vec<char> = text.chars().collect();
+    for (glyph, mut image, mut node) in &mut glyphs {
+        let c = text[glyph.0];
+        let rect = glyph_rect(c);
+        image.rect = Some(rect);
+        node.width = Val::Px(rect.width());
+        node.display = if c == ' ' {
+            Display::None
+        } else {
+            Display::Flex
+        };
+    }
+}
+
+/// La case d'un chiffre dans digits.png.
+fn digit_rect(digit: u32) -> Rect {
+    let min = Vec2::new(digit as f32 * DIGIT.x, 0.0);
+    Rect::from_corners(min, min + DIGIT)
+}
+
+pub fn update_hud(
+    game: Res<Game>,
+    art: Res<UiArt>,
+    mut hearts: Query<(&Heart, &mut ImageNode), Without<CoinDigit>>,
+    mut digits: Query<(&CoinDigit, &mut ImageNode, &mut Node)>,
+) {
+    if !game.is_changed() {
+        return;
+    }
+    for (heart, mut image) in &mut hearts {
+        image.image = if heart.0 < game.lives {
+            art.heart_full.clone()
+        } else {
+            art.heart_empty.clone()
+        };
+    }
+    for (digit, mut image, mut node) in &mut digits {
+        let power = 10_u32.pow(digit.0);
+        image.rect = Some(digit_rect(game.coins / power % 10));
+        // Pas de zeros devant le nombre.
+        node.display = if digit.0 == 0 || game.coins >= power {
+            Display::Flex
+        } else {
+            Display::None
+        };
+    }
 }

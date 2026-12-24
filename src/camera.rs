@@ -3,7 +3,7 @@
 use bevy::{camera::ScalingMode, prelude::*};
 
 use crate::{
-    level::{LEVEL, Level},
+    level::{HEIGHT, Level},
     physics::TILE,
     player::Player,
 };
@@ -14,11 +14,11 @@ pub fn spawn_camera(mut commands: Commands) {
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
             scaling_mode: ScalingMode::FixedVertical {
-                viewport_height: LEVEL.len() as f32 * TILE,
+                viewport_height: HEIGHT as f32 * TILE,
             },
             ..OrthographicProjection::default_2d()
         }),
-        Transform::from_xyz(0.0, LEVEL.len() as f32 * TILE / 2.0, 0.0),
+        Transform::from_xyz(0.0, HEIGHT as f32 * TILE / 2.0, 0.0),
     ));
 }
 
