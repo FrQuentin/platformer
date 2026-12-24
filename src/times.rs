@@ -13,7 +13,11 @@ use crate::{
     settings::data_path,
 };
 
-const FILE: &str = "times.json";
+const FILE: &str = "records.json";
+/// Les temps d'avant les niveaux rallonges : trop courts pour etre battus.
+const OLD_FILE: &str = "times.json";
+/// Niveau fini, mais sans temps valable.
+const NO_TIME: u32 = u32::MAX;
 
 /// Temps passe dans le niveau en cours, remis a zero par `spawn_level`.
 #[derive(Resource, Default)]
@@ -69,7 +73,7 @@ pub struct BestTimes(BTreeMap<usize, u32>);
 impl BestTimes {
     pub fn load() -> Self {
         let Ok(text) = fs::read_to_string(data_path(FILE)) else {
-            return Self::default(); // aucun niveau fini
+            return Self::from_old(&fs::read_to_string(data_path(OLD_FILE)).unwrap_or_default());
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Meilleurs temps illisibles : {error}");
@@ -77,8 +81,19 @@ impl BestTimes {
         })
     }
 
+    /// Les niveaux deja finis le restent, avec un record a refaire.
+    fn from_old(text: &str) -> Self {
+        let mut old: Self = serde_json::from_str(text).unwrap_or_default();
+        old.0.values_mut().for_each(|time| *time = NO_TIME);
+        old
+    }
+
     pub fn get(&self, level: usize) -> Option<u32> {
-        self.0.get(&level).copied()
+        self.0.get(&level).copied().filter(|&time| time != NO_TIME)
+    }
+
+    pub fn is_finished(&self, level: usize) -> bool {
+        self.0.contains_key(&level)
     }
 
     /// Garde ce temps s'il est meilleur, et dit si c'est le cas.
@@ -106,6 +121,16 @@ mod tests {
         assert_eq!(format_time(0), "0:00.0");
         assert_eq!(format_time(754), "1:15.4");
         assert_eq!(format_time(u32::MAX), "99:59.9");
+    }
+
+    #[test]
+    fn old_times_only_unlock_levels() {
+        let mut best = BestTimes::from_old(r#"{"1": 180}"#);
+        assert!(best.is_finished(1) && best.get(1).is_none());
+        assert!(!best.is_finished(2));
+        assert!(best.improve(1, 900));
+        assert_eq!(best.get(1), Some(900));
+        assert!(!BestTimes::from_old("").is_finished(1));
     }
 
     #[test]

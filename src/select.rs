@@ -32,7 +32,7 @@ impl Plugin for SelectPlugin {
 /// suivant.
 pub fn unlocked(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize {
     let count = levels.names().count();
-    let finished = (1..=count).rev().find(|&n| best.get(n).is_some());
+    let finished = (1..=count).rev().find(|&n| best.is_finished(n));
     let reached = save.map_or(1, |save| save.level);
     reached.max(finished.unwrap_or(0) + 1).min(count)
 }

@@ -432,7 +432,8 @@ mod tests {
                         enemy.act(hero, &level, DT);
                         let column = (start.home.x / TILE) as i32 + 1;
                         let what = format!("{name}, colonne {column} : {:?}", start.kind);
-                        assert!(enemy.position.y > TILE, "{what} tombe");
+                        let bottom = TILE.min(start.home.y - TILE);
+                        assert!(enemy.position.y > bottom, "{what} tombe");
                         if enemy.kind == Kind::Flyer {
                             let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
                             for (x, y) in corners {

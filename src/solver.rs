@@ -16,7 +16,7 @@ use crate::{
     enemy::{Contact, Enemy},
     game::STOMP_BOUNCE,
     item::Item,
-    level::{BOTTOM, Level, Levels},
+    level::{BOTTOM, DEPTH, Level, Levels},
     physics::{TILE, overlaps},
     player::{Input, PLAYER_SIZE, Player, advance},
 };
@@ -36,20 +36,11 @@ struct State {
     touched: Vec<f32>,
     enemies: Vec<Enemy>,
     frame: usize,
-    /// L'etat precedent et la decision prise, pour retrouver le chemin.
-    parent: usize,
-    action: (i8, bool),
-}
-
-#[derive(PartialEq)]
-enum End {
-    Alive,
-    Dead,
-    Won,
 }
 
 impl State {
-    fn step(&mut self, level: &Level, (direction, jump): (i8, bool)) -> End {
+    /// Une image de plus. Faux s'il en meurt.
+    fn step(&mut self, level: &Level, (direction, jump): (i8, bool)) -> bool {
         self.frame += 1;
         let time = self.frame as f32 * DT;
         let input = Input {
@@ -101,13 +92,7 @@ impl State {
                     .is_some_and(|(center, size)| overlaps(hero, hero_size, center, size))
         });
 
-        if dead {
-            End::Dead
-        } else if hero.x >= level.flag.x {
-            End::Won
-        } else {
-            End::Alive
-        }
+        !dead
     }
 
     /// Deux etats aussi proches sont consideres comme identiques.
@@ -125,11 +110,20 @@ impl State {
     }
 }
 
+/// La place d'une case, sous-sol compris, dans un tableau.
+fn index(level: &Level, cell: IVec2) -> usize {
+    let cell = cell.clamp(
+        IVec2::new(0, -DEPTH),
+        IVec2::new(level.width, level.height) - 1,
+    );
+    ((cell.y + DEPTH) * level.width + cell.x) as usize
+}
+
 /// Nombre de cases a parcourir jusqu'au but, en volant et par les portails.
 fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
     let cell = |position: Vec2| (position / TILE).floor().as_ivec2();
-    let index = |cell: IVec2| (cell.y * level.width + cell.x) as usize;
-    let mut distances = vec![u32::MAX; (level.width * level.height) as usize];
+    let index = |cell: IVec2| index(level, cell);
+    let mut distances = vec![u32::MAX; (level.width * (level.height + DEPTH)) as usize];
     let mut queue = VecDeque::from([cell(goal)]);
     distances[index(cell(goal))] = 0;
     while let Some(current) = queue.pop_front() {
@@ -141,7 +135,7 @@ fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
             .iter()
             .filter(|(_, exit)| cell(*exit) == current);
         for neighbor in around.into_iter().chain(portals.map(|(a, _)| cell(*a))) {
-            if neighbor.y >= 0
+            if neighbor.y >= -DEPTH
                 && !level.is_solid(neighbor)
                 && distances[index(neighbor)] == u32::MAX
             {
@@ -153,38 +147,57 @@ fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
     distances
 }
 
-/// Les decisions qui menent au drapeau, ou la case la plus proche atteinte.
-fn solve(level: &Level) -> Result<Vec<(i8, bool)>, IVec2> {
-    reach(level, None, MAX_STATES)
-}
-
-/// Pareil jusqu'a un objet, ou jusqu'au drapeau.
-fn reach(
-    level: &Level,
-    target: Option<(Item, Vec2)>,
-    max_states: usize,
-) -> Result<Vec<(i8, bool)>, IVec2> {
-    let distances = distances(level, target.map_or(level.flag, |(_, place)| place));
-    let cost = |state: &State| {
-        let cell = (state.position / TILE).floor().as_ivec2();
-        let cell = cell.clamp(IVec2::ZERO, IVec2::new(level.width, level.height) - 1);
-        let distance = distances[(cell.y * level.width + cell.x) as usize];
-        (distance.min(9999) * 10 + state.frame as u32 / 8, distance)
-    };
+/// Le joueur automatique au debut du niveau.
+fn start(level: &Level, position: Vec2) -> State {
     // Chaque niveau doit etre faisable sans sauter contre les murs.
     let mut player = Player::default();
     player.wall_jumps = false;
-    let mut states = vec![State {
+    State {
         player,
-        position: level.spawn,
+        position,
         velocity: Vec2::ZERO,
         jump_held: false,
         touched: level.touched.clone(),
         enemies: level.enemies.clone(),
         frame: 0,
-        parent: 0,
-        action: (0, false),
-    }];
+    }
+}
+
+/// Va de point de passage en point de passage, puis au drapeau. Donne l'etat
+/// au debut de chaque etape et a la fin, ou la case la plus proche atteinte.
+fn solve(level: &Level) -> Result<Vec<State>, IVec2> {
+    let mut stops: Vec<_> = level
+        .items
+        .iter()
+        .filter(|(item, _)| *item == Item::Checkpoint)
+        .copied()
+        .collect();
+    stops.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+    let mut states = vec![start(level, level.spawn)];
+    for target in stops.into_iter().map(Some).chain([None]) {
+        let state = reach(level, states.last().unwrap(), target)?;
+        states.push(state);
+    }
+    Ok(states)
+}
+
+/// Cherche un chemin jusqu'a un objet, ou jusqu'au drapeau.
+fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<State, IVec2> {
+    let goal = target.map_or(level.flag, |(_, place)| place);
+    let distances = distances(level, goal);
+    let cost = |state: &State| {
+        let cell = (state.position / TILE).floor().as_ivec2();
+        let distance = distances[index(level, cell)];
+        (distance.min(9999) * 10 + state.frame as u32 / 8, distance)
+    };
+    let mut first = from.clone();
+    // Les ennemis trop loin de cette etape dorment : inutile de les copier.
+    let (left, right) = (from.position.x.min(goal.x), from.position.x.max(goal.x));
+    let near = left - 30.0 * TILE..right + 30.0 * TILE;
+    first
+        .enemies
+        .retain(|enemy| near.contains(&enemy.position.x));
+    let mut states = vec![first];
     let mut queue = BinaryHeap::from([(Reverse(0), 0)]);
     let mut seen = HashSet::new();
     let mut best = (u32::MAX, IVec2::ZERO);
@@ -193,33 +206,24 @@ fn reach(
         for direction in [1, 0, -1] {
             for jump in [false, true] {
                 let mut state = states[current].clone();
-                state.parent = current;
-                state.action = (direction, jump);
-                let end = (0..HOLD)
-                    .map(|_| {
-                        let end = state.step(level, state.action);
-                        // Meme si l'objet est de ceux que le solveur evite.
-                        let taken = target.is_some_and(|(item, place)| {
+                let mut alive = true;
+                for _ in 0..HOLD {
+                    alive = state.step(level, (direction, jump));
+                    // Meme si l'objet est de ceux que le solveur evite.
+                    let won = match target {
+                        Some((item, place)) => {
                             overlaps(state.position, PLAYER_SIZE, place, item.size())
-                        });
-                        if taken { End::Won } else { end }
-                    })
-                    .find(|end| *end != End::Alive);
-                match end {
-                    Some(End::Dead) => continue,
-                    Some(_) => {
-                        let mut path = vec![state.action];
-                        let mut index = current;
-                        while index != 0 {
-                            path.push(states[index].action);
-                            index = states[index].parent;
                         }
-                        path.reverse();
-                        return Ok(path);
+                        None => alive && state.position.x >= goal.x,
+                    };
+                    if won {
+                        return Ok(state);
                     }
-                    None => {}
+                    if !alive {
+                        break;
+                    }
                 }
-                if seen.insert(state.key()) {
+                if alive && seen.insert(state.key()) {
                     let (cost, distance) = cost(&state);
                     if distance < best.0 {
                         best = (distance, (state.position / TILE).floor().as_ivec2());
@@ -229,7 +233,7 @@ fn reach(
                 }
             }
         }
-        if states.len() > max_states {
+        if states.len() > MAX_STATES {
             break;
         }
     }
@@ -254,13 +258,15 @@ fn every_level_can_be_finished() {
 /// Les briques cassees ne reviennent pas : on ne doit jamais rester bloque.
 #[test]
 fn bricks_are_never_needed() {
-    finish_all(|level| {
-        for y in 0..level.height {
-            for x in 0..level.width {
-                level.break_brick(IVec2::new(x, y));
-            }
+    finish_all(break_all);
+}
+
+fn break_all(level: &mut Level) {
+    for y in -DEPTH..level.height {
+        for x in 0..level.width {
+            level.break_brick(IVec2::new(x, y));
         }
-    });
+    }
 }
 
 fn finish_all(prepare: impl Fn(&mut Level)) {
@@ -273,8 +279,8 @@ fn finish_all(prepare: impl Fn(&mut Level)) {
                 let mut level = Level::new(levels.get(number).unwrap());
                 prepare(&mut level);
                 scope.spawn(move || match solve(&level) {
-                    Ok(path) => {
-                        let seconds = (path.len() * HOLD) as f32 * DT;
+                    Ok(states) => {
+                        let seconds = states.last().unwrap().frame as f32 * DT;
                         println!("{number}. {name} : fini en {seconds:.0} s");
                         None
                     }
@@ -296,17 +302,31 @@ fn finish_all(prepare: impl Fn(&mut Level)) {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Chaque piece et chaque bonus peut etre pris, sans dash ni saut mural.
+/// Chaque piece et chaque bonus peut etre pris, sans dash ni saut mural ; et
+/// on peut ressortir de chaque salle secrete.
 #[test]
 fn every_item_can_be_taken() {
     let levels = Levels::load();
-    let all: Vec<_> = levels
-        .names()
-        .map(|(number, _)| (number, Level::new(levels.get(number).unwrap())))
-        .collect();
+    // Chaque niveau, le meme sans briques, et le debut de chaque etape.
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let loaders: Vec<_> = levels
+            .names()
+            .map(|(number, _)| {
+                let file = levels.get(number).unwrap();
+                scope.spawn(move || {
+                    let level = Level::new(file);
+                    let mut open = Level::new(file);
+                    break_all(&mut open);
+                    let states = solve(&level).unwrap_or_else(|_| vec![start(&level, level.spawn)]);
+                    (number, level, open, states)
+                })
+            })
+            .collect();
+        loaders.into_iter().map(|job| job.join().unwrap()).collect()
+    });
     let jobs: Vec<_> = all
         .iter()
-        .flat_map(|(number, level)| level.items.iter().map(move |item| (*number, level, *item)))
+        .flat_map(|level| level.1.items.iter().map(move |item| (level, *item)))
         .collect();
     let next = AtomicUsize::new(0);
     let missing = Mutex::new(Vec::new());
@@ -314,14 +334,37 @@ fn every_item_can_be_taken() {
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
-                while let Some((number, level, item)) = jobs.get(next.fetch_add(1, Relaxed)) {
-                    if reach(level, Some(*item), 1_500_000).is_err() {
-                        let cell = (item.1 / TILE).floor().as_ivec2();
+                while let Some(((number, level, open, states), (item, place))) =
+                    jobs.get(next.fetch_add(1, Relaxed))
+                {
+                    let report = |what: &str| {
+                        let cell = (place / TILE).floor().as_ivec2();
                         missing.lock().unwrap().push(format!(
-                            "niveau {number}, colonne {}, ligne {}",
+                            "niveau {number}, colonne {}, ligne {} : {what}",
                             cell.x + 1,
                             level.height - cell.y
                         ));
+                    };
+                    let secret = place.y < 0.0;
+                    let from = states
+                        .iter()
+                        .rev()
+                        .find(|state| state.position.x <= place.x);
+                    let from = from.unwrap_or(&states[0]);
+                    let map = if secret { open } else { level };
+                    if reach(map, from, Some((*item, *place))).is_err() {
+                        report("hors d'atteinte");
+                    }
+                    // Il y a une gemme dans chaque salle.
+                    if secret && *item == Item::Gem {
+                        let exit = (0..level.width)
+                            .filter(|&x| level.solid(IVec2::new(x, 1)) == 'B')
+                            .map(|x| Vec2::new(x as f32 + 0.5, 2.5) * TILE)
+                            .min_by(|a, b| a.distance(*place).total_cmp(&b.distance(*place)));
+                        let exit = (Item::Coin, exit.expect("salle sans entree"));
+                        if reach(open, &start(open, *place), Some(exit)).is_err() {
+                            report("on ne peut pas ressortir");
+                        }
                     }
                 }
             });
@@ -329,5 +372,5 @@ fn every_item_can_be_taken() {
     });
     let mut missing = missing.into_inner().unwrap();
     missing.sort();
-    assert!(missing.is_empty(), "hors d'atteinte : {missing:#?}");
+    assert!(missing.is_empty(), "{missing:#?}");
 }

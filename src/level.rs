@@ -19,7 +19,7 @@ use crate::{
 
 /// Hauteur de tous les niveaux, en tuiles : la camera et le decor en dependent.
 pub const HEIGHT: usize = 15;
-/// Le sol continue d'autant de lignes sous le niveau : des trous profonds.
+/// Le sous-sol, en lignes : des trous profonds, et des salles secretes.
 pub const DEPTH: i32 = 8;
 /// Plus bas, le heros est perdu.
 pub const BOTTOM: f32 = -(DEPTH as f32 + 1.0) * TILE;
@@ -91,6 +91,9 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*c";
 /// * flamme (une charge de dash), c point de passage
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide
+///
+/// `under` : les 8 lignes du sous-sol, avec les memes symboles. On entre dans
+/// ses salles en cassant des briques du sol. Sans lui, le sol est plein.
 #[derive(Deserialize)]
 pub struct LevelFile {
     name: String,
@@ -112,6 +115,8 @@ pub struct LevelFile {
     #[serde(default)]
     water: bool,
     tiles: Vec<String>,
+    #[serde(default)]
+    under: Vec<String>,
 }
 
 fn translated<'a>(french: &'a str, english: &'a str) -> &'a str {
@@ -136,7 +141,13 @@ impl LevelFile {
     }
 
     fn parse(text: &str) -> Result<Self, String> {
-        let level: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        let mut level: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        if level.under.is_empty() {
+            // Sous un trou, un trou ; sous le reste, du sol.
+            let fill = |c| if c == '.' { '.' } else { '#' };
+            let last = level.tiles.last().map_or("", |line| line);
+            level.under = vec![last.chars().map(fill).collect(); DEPTH as usize];
+        }
         level.check()?;
         Ok(level)
     }
@@ -146,8 +157,14 @@ impl LevelFile {
         if self.tiles.len() != HEIGHT {
             return Err(format!("{} lignes au lieu de {HEIGHT}", self.tiles.len()));
         }
+        if self.under.len() != DEPTH as usize {
+            return Err(format!(
+                "sous-sol : {} lignes au lieu de {DEPTH}",
+                self.under.len()
+            ));
+        }
         let width = self.tiles[0].len();
-        for (i, line) in self.tiles.iter().enumerate() {
+        for (i, line) in self.lines().enumerate() {
             let number = i + 1;
             if let Some(symbol) = line
                 .chars()
@@ -182,10 +199,15 @@ impl LevelFile {
         Ok(())
     }
 
+    /// Les lignes du niveau, puis celles du sous-sol.
+    fn lines(&self) -> impl Iterator<Item = &String> {
+        self.tiles.iter().chain(&self.under)
+    }
+
     /// Toutes les cases. La ligne 0 est en haut, alors que l'axe Y de Bevy monte.
     fn cells(&self) -> impl Iterator<Item = (IVec2, char)> {
-        self.tiles.iter().enumerate().flat_map(|(row, line)| {
-            let y = (HEIGHT - 1 - row) as i32;
+        self.lines().enumerate().flat_map(|(row, line)| {
+            let y = HEIGHT as i32 - 1 - row as i32;
             line.chars()
                 .enumerate()
                 .map(move |(x, c)| (IVec2::new(x as i32, y), c))
@@ -197,7 +219,7 @@ impl LevelFile {
         let row = HEIGHT as i32 - 1 - cell.y;
         let line = usize::try_from(row)
             .ok()
-            .and_then(|row| self.tiles.get(row));
+            .and_then(|row| self.lines().nth(row));
         let column = usize::try_from(cell.x).ok();
         line.zip(column)
             .and_then(|(line, x)| line.as_bytes().get(x))
@@ -205,8 +227,7 @@ impl LevelFile {
     }
 
     fn count(&self, symbols: &[char]) -> usize {
-        self.tiles
-            .iter()
+        self.lines()
             .flat_map(|line| line.chars())
             .filter(|c| symbols.contains(c))
             .count()
@@ -290,7 +311,7 @@ impl Level {
         let mut level = Self {
             width,
             height,
-            grid: vec!['.'; (width * height) as usize],
+            grid: vec!['.'; (width * (height + DEPTH)) as usize],
             deep: (0..width)
                 .map(|x| file.at(IVec2::new(x, 0)) != '.')
                 .collect(),
@@ -309,7 +330,8 @@ impl Level {
         // D'abord les blocs : certains pieges cherchent le sol sous eux.
         for (cell, symbol) in file.cells() {
             if SOLID.contains(symbol) {
-                level.grid[(cell.y * width + cell.x) as usize] = symbol;
+                let index = level.index(cell);
+                level.grid[index] = symbol;
             }
         }
         for (cell, symbol) in file.cells() {
@@ -337,7 +359,7 @@ impl Level {
             'J' => trap(Trap::Jelly),
             'C' | 'M' | 'l' => {
                 // La place libre en dessous, jusqu'au sol ou au vide.
-                let free = (0..cell.y)
+                let free = (cell.y.min(0)..cell.y)
                     .rev()
                     .take_while(|&y| !self.is_solid(IVec2::new(cell.x, y)));
                 let length = free.count() as f32 * TILE;
@@ -389,16 +411,17 @@ impl Level {
         });
     }
 
+    /// La place d'une case dans `grid`, sous-sol compris.
+    fn index(&self, cell: IVec2) -> usize {
+        ((cell.y + DEPTH) * self.width + cell.x) as usize
+    }
+
     /// Le symbole d'une case solide, '.' si elle est libre.
     pub fn solid(&self, cell: IVec2) -> char {
-        if cell.x < 0 || cell.x >= self.width || cell.y >= self.height {
+        if cell.x < 0 || cell.x >= self.width || cell.y < -DEPTH || cell.y >= self.height {
             return '.';
         }
-        if cell.y < 0 {
-            let ground = cell.y >= -DEPTH && self.deep[cell.x as usize];
-            return if ground { '#' } else { '.' };
-        }
-        self.grid[(cell.y * self.width + cell.x) as usize]
+        self.grid[self.index(cell)]
     }
 
     pub fn is_solid(&self, cell: IVec2) -> bool {
@@ -411,7 +434,8 @@ impl Level {
         let found = self.solid(cell) == '?';
         if found {
             // Ni "?" ni brique : il ne se casse pas.
-            self.grid[(cell.y * self.width + cell.x) as usize] = 'u';
+            let index = self.index(cell);
+            self.grid[index] = 'u';
         }
         found
     }
@@ -421,7 +445,8 @@ impl Level {
         if self.solid(cell) != 'B' {
             return None;
         }
-        self.grid[(cell.y * self.width + cell.x) as usize] = '.';
+        let index = self.index(cell);
+        self.grid[index] = '.';
         self.blocks.remove(&cell)
     }
 }
@@ -518,22 +543,24 @@ pub fn spawn_level(
     commands.insert_resource(level);
 }
 
-/// Le sol sous le niveau, et les trous de plus en plus sombres.
+/// Les trous de plus en plus sombres, et le mur du fond des salles secretes.
 fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
     for (x, ground) in level.deep.iter().enumerate() {
         for y in -DEPTH..2 {
             let cell = IVec2::new(x as i32, y);
-            let (sprite, z) = if *ground {
-                if y >= 0 {
-                    continue; // deja dessine avec le niveau
-                }
-                (ground_sprite(art, file.theme, true), 0.0)
-            } else {
+            let sprite = if !ground {
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
                 let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
-                (Sprite::from_color(color, Vec2::splat(TILE)), -2.0)
+                Sprite::from_color(color, Vec2::splat(TILE))
+            } else if level.solid(cell) == 'B' || (y < 0 && level.solid(cell) == '.') {
+                Sprite {
+                    color: Color::srgb(0.34, 0.3, 0.42),
+                    ..ground_sprite(art, file.theme, true)
+                }
+            } else {
+                continue;
             };
-            let place = Transform::from_translation(center(cell).extend(z));
+            let place = Transform::from_translation(center(cell).extend(-2.0));
             commands.spawn((LevelEntity, sprite, place));
         }
     }
@@ -565,7 +592,8 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         // rebord clair au plafond de la grotte.
         '#' => {
             let ceiling = file.theme == Theme::Cave && cell.y == HEIGHT as i32 - 1;
-            return ground_sprite(art, file.theme, above == '#' || ceiling);
+            let inside = matches!(above, '#' | 'L' | 'f') || ceiling;
+            return ground_sprite(art, file.theme, inside);
         }
         'B' => 2,
         '?' => 3,

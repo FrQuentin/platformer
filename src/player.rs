@@ -248,7 +248,7 @@ pub fn advance(
     let speed = if level.water { SWIM_SPEED } else { RUN_SPEED };
     let accel = if floor == 'I' { ICE_ACCEL } else { ACCEL };
     player.impact -= dt;
-    if input.pound_pressed && player.pound.is_none() && !player.grounded && !level.water {
+    if input.pound_pressed && player.pound.is_none() && !player.grounded {
         player.pound = Some(0.0);
         player.dash = 0.0;
         player.launched = false;
