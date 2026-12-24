@@ -9,7 +9,7 @@ use std::{
 use bevy::prelude::*;
 
 use crate::{
-    enemy::{ENEMY_SIZE, ENEMY_SLEEP, is_stomp, walk},
+    enemy::{Contact, Enemy},
     game::STOMP_BOUNCE,
     item::Item,
     level::{Level, Levels},
@@ -30,8 +30,7 @@ struct State {
     velocity: Vec2,
     jump_held: bool,
     touched: Vec<f32>,
-    /// (position, vitesse, direction)
-    enemies: Vec<(Vec2, Vec2, f32)>,
+    enemies: Vec<Enemy>,
     frame: usize,
     /// L'etat precedent et la decision prise, pour retrouver le chemin.
     parent: usize,
@@ -66,10 +65,8 @@ impl State {
             DT,
         );
         let hero = self.position;
-        for (position, velocity, direction) in &mut self.enemies {
-            if (position.x - hero.x).abs() <= ENEMY_SLEEP {
-                walk(position, velocity, direction, level, DT);
-            }
+        for enemy in &mut self.enemies {
+            enemy.act(hero, level, DT);
         }
 
         // L'etoile et les ailes changeraient la suite : on les evite.
@@ -79,13 +76,11 @@ impl State {
                 avoided(item) && overlaps(hero, PLAYER_SIZE, *place, item.size())
             });
         let mut bounce = false;
-        self.enemies.retain(|(enemy, ..)| {
-            if !overlaps(hero, PLAYER_SIZE, *enemy, ENEMY_SIZE) {
-                return true;
-            }
-            let stomp = is_stomp(hero, self.velocity, *enemy);
+        self.enemies.retain(|enemy| {
+            let contact = enemy.contact(hero, self.velocity);
+            let stomp = contact == Some(Contact::Stomp);
             bounce |= stomp;
-            dead |= !stomp;
+            dead |= contact.is_some() && !stomp;
             !stomp
         });
         if bounce {
@@ -167,11 +162,7 @@ fn solve(level: &Level) -> Result<Vec<(i8, bool)>, IVec2> {
         velocity: Vec2::ZERO,
         jump_held: false,
         touched: level.touched.clone(),
-        enemies: level
-            .enemies
-            .iter()
-            .map(|e| (*e, Vec2::ZERO, -1.0))
-            .collect(),
+        enemies: level.enemies.clone(),
         frame: 0,
         parent: 0,
         action: (0, false),

@@ -2,7 +2,10 @@
 
 use bevy::prelude::*;
 
-use crate::physics::TILE;
+use crate::{
+    hero::{effect_layout, pose},
+    physics::TILE,
+};
 
 /// Une bande d'images de 16x16 et son decoupage.
 pub struct Sheet {
@@ -26,12 +29,17 @@ impl Sheet {
 
 #[derive(Resource)]
 pub struct Art {
+    /// Voir `pose` dans hero.rs.
     pub hero: Sheet,
+    /// Flammes, bulles... autour du heros.
+    pub effects: Sheet,
     pub slime: Sheet,
     pub coin: Sheet,
     pub tiles: Sheet,
     pub flag: Sheet,
     pub fireball: Sheet,
+    /// Ennemis autres que la gelee (voir `foe`).
+    pub foes: Sheet,
     /// Sols des dimensions (voir `Theme::ground`).
     pub grounds: Sheet,
     /// Pieges et bonus (voir `object`).
@@ -65,11 +73,29 @@ pub mod object {
     pub const CACTUS: usize = 31;
 }
 
+/// Les cases de foes.png, dans l'ordre de generate_foes.py : trois images par
+/// ennemi, la derniere quand il est ecrase.
+pub mod foe {
+    pub const HEDGEHOG: usize = 0;
+    pub const FROG: usize = 3;
+    pub const PLANT: usize = 6;
+    pub const BEETLE: usize = 9;
+    pub const BEE: usize = 12;
+    pub const BAT: usize = 15;
+    pub const FISH: usize = 18;
+    pub const UFO: usize = 21;
+    pub const SEED: usize = 24;
+}
+
 pub fn load_art(
     mut commands: Commands,
     assets: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
+    let effects = Sheet {
+        image: assets.load("effects.png"),
+        layout: layouts.add(effect_layout()),
+    };
     // `border` : marge autour de chaque case dans l'image.
     let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
@@ -84,14 +110,17 @@ pub fn load_art(
     let tiles = grid("tiles.png", 16, 1);
     let grounds = grid("grounds.png", 20, 1);
     let objects = grid("objects.png", 32, 1);
+    let foes = grid("foes.png", 25, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
-        hero: sheet("hero.png", 7),
+        hero: sheet("hero.png", pose::COUNT as u32),
+        effects,
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", 4),
         tiles,
         flag: sheet("flag.png", 2),
         fireball: sheet("fireball.png", 2),
+        foes,
         grounds,
         objects,
     });

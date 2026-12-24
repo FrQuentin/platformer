@@ -9,6 +9,7 @@ mod enemy;
 mod game;
 mod gamepad;
 mod hazard;
+mod hero;
 mod hud;
 mod item;
 mod level;
@@ -18,6 +19,7 @@ mod player;
 mod save;
 mod select;
 mod settings;
+mod shop;
 #[cfg(test)]
 mod solver;
 mod sound;
@@ -33,17 +35,19 @@ use crate::{
     background::{Stroll, scroll_background, spawn_background},
     camera::{camera_follow, spawn_camera},
     display::DisplayPlugin,
-    enemy::{enemy_movement, remove_dying},
+    enemy::{enemy_look, enemy_movement, remove_dying},
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
     hazard::{hazard_movement, platform_movement},
+    hero::{animate_hero, play_death},
     hud::{spawn_hud, spawn_timer, update_hud, update_timer},
     item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
-    player::{animate_player, player_movement},
+    player::player_movement,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
+    shop::ShopPlugin,
     sound::SoundPlugin,
     times::{BestTimes, LevelTime, tick_time},
     title::TitlePlugin,
@@ -86,6 +90,7 @@ fn main() {
             DisplayPlugin,
             GamepadPlugin,
             SelectPlugin,
+            ShopPlugin,
             SettingsPlugin,
             SoundPlugin,
             TitlePlugin,
@@ -103,13 +108,19 @@ fn main() {
                     hazard_movement,
                     platform_movement,
                     interactions,
+                    enemy_look,
+                    play_death,
                     update_auras,
-                    animate_player,
-                    animate,
                     remove_dying,
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing)),
+                // Il fete sa victoire pendant le fondu.
+                (animate_hero, animate).chain().run_if(
+                    in_state(AppState::Playing)
+                        .or_else(in_state(AppState::Transition))
+                        .or_else(in_state(AppState::Won)),
+                ),
                 // Ceux-ci tournent tout le temps.
                 camera_follow,
                 scroll_background,

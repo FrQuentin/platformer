@@ -55,6 +55,14 @@ impl Hazard {
         self.trap == Trap::Lava
     }
 
+    /// Le renard prend feu, au lieu d'etre assomme.
+    pub fn burns(&self) -> bool {
+        matches!(
+            self.trap,
+            Trap::Lava | Trap::Fireball | Trap::Meteor { .. } | Trap::Laser { .. }
+        )
+    }
+
     pub fn pose(&self, time: f32) -> Pose {
         // Decalage selon la colonne : les pieges voisins alternent.
         let shift = self.home.x / TILE * 0.37;

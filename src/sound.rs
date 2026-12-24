@@ -122,9 +122,11 @@ fn update_music(
     for mut sink in &mut music {
         sink.set_volume(volume(settings.music));
         match state.get() {
-            AppState::MainMenu | AppState::LevelSelect | AppState::Playing | AppState::Settings => {
-                sink.play()
-            }
+            AppState::MainMenu
+            | AppState::LevelSelect
+            | AppState::Shop
+            | AppState::Playing
+            | AppState::Settings => sink.play(),
             _ => sink.pause(),
         }
     }

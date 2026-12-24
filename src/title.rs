@@ -7,10 +7,12 @@ use crate::{
     art::{Animated, Art, animate, load_art},
     background::{Stroll, scroll_background, show_theme},
     camera::camera_follow,
+    hero::pose,
     hud::Hud,
     level::LevelEntity,
     menu::AppState,
     physics::TILE,
+    shop::Dressed,
 };
 
 /// Vitesse de la promenade, en unites/s.
@@ -73,7 +75,8 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                 });
             // Le heros poursuit une gelee, de part et d'autre des boutons.
             scene.spawn((
-                art.hero.sprite(2),
+                Dressed,
+                art.hero.sprite(pose::RUN),
                 Anchor(Vec2::new(0.0, -1.0 / TILE)),
                 Animated {
                     first: 2,
@@ -90,14 +93,14 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                     frames: 2,
                     fps: 8.0,
                 },
-                Transform::from_xyz(100.0, 76.0, 2.0),
+                Transform::from_xyz(150.0, 76.0, 2.0),
             ));
         });
 }
 
 fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
     match state.get() {
-        AppState::MainMenu | AppState::LevelSelect => on_title.0 = true,
+        AppState::MainMenu | AppState::LevelSelect | AppState::Shop => on_title.0 = true,
         // Les reglages gardent le fond de l'ecran d'ou l'on vient.
         AppState::Settings => {}
         _ => on_title.0 = false,

@@ -15,6 +15,7 @@ use crate::{
     save::Save,
     select::move_in_grid,
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
+    shop::Wardrobe,
     times::{BestTimes, LevelTime},
     title::Floating,
     ui::{MenuButton, UiArt, button, framed, label},
@@ -25,6 +26,7 @@ pub enum AppState {
     #[default]
     MainMenu,
     LevelSelect,
+    Shop,
     Playing,
     /// Fondu vers le niveau suivant (voir transition.rs).
     Transition,
@@ -50,6 +52,9 @@ pub enum Action {
     Continue,
     OpenLevels,
     StartLevel(usize),
+    OpenShop,
+    /// Achete, met ou enleve un vetement (voir shop.rs).
+    Article(usize),
     /// Ferme la pause.
     Resume,
     /// Recommence le niveau en cours.
@@ -243,6 +248,7 @@ fn spawn_main_menu(
                 buttons.push(("Jouer".into(), Action::NewGame));
             }
             buttons.push(("Niveaux".into(), Action::OpenLevels));
+            buttons.push(("Boutique".into(), Action::OpenShop));
             buttons.push(("Reglages".into(), Action::OpenSettings));
             buttons.push(("Quitter".into(), Action::Quit));
             for (index, (text, action)) in buttons.iter().enumerate() {
@@ -451,9 +457,11 @@ fn check_end(
     levels: Res<Levels>,
     mut time: ResMut<LevelTime>,
     mut best: ResMut<BestTimes>,
+    mut wardrobe: ResMut<Wardrobe>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     if game.status == Status::Won {
+        wardrobe.earn(game.level_coins());
         time.record = best.improve(game.level, time.tenths());
         if time.record {
             best.store();
@@ -507,7 +515,7 @@ fn menu_navigation(
     // Clavier et manette ensemble ne font qu'un pas.
     let down = (down + pad.step.y).signum();
     let right = (right + pad.step.x).signum();
-    if *state.get() == AppState::LevelSelect {
+    if matches!(state.get(), AppState::LevelSelect | AppState::Shop) {
         // Le dernier bouton est "Retour".
         if (right, down) != (0, 0) {
             selection.index = move_in_grid(selection.index, count - 1, right, down);
@@ -536,7 +544,7 @@ fn menu_navigation(
             AppState::Settings => {
                 actions.write(Action::Back);
             }
-            AppState::LevelSelect => {
+            AppState::LevelSelect | AppState::Shop => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -612,6 +620,8 @@ fn apply_action(
         // Deja faites ci-dessus.
         Action::NewGame | Action::Continue | Action::StartLevel(_) | Action::Restart => {}
         Action::Resume => next.set(AppState::Playing),
+        Action::Article(_) => {}
+        Action::OpenShop => next.set(AppState::Shop),
         Action::OpenLevels => next.set(AppState::LevelSelect),
         Action::Home => next.set(AppState::MainMenu),
         Action::Quit => {

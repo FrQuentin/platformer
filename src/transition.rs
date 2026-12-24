@@ -63,6 +63,11 @@ fn spawn_curtain(
             label(name, 26.0, Color::NONE),
             label(hint, 20.0, Color::NONE),
             label(&time.summary(), 18.0, Color::NONE),
+            label(
+                &format!("+{} pieces pour la boutique", game.level_coins()),
+                18.0,
+                Color::NONE
+            ),
         ],
     ));
 }

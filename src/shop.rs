@@ -1,0 +1,520 @@
+//! La boutique : on y depense ses pieces pour habiller le renard. Les
+//! vetements sont des calques poses sur chaque image du heros ; ils ne
+//! changent rien a la physique.
+
+use std::{collections::BTreeSet, fs};
+
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    hero::pose,
+    level::Levels,
+    menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
+    physics::TILE,
+    save::{Save, write_json},
+    select::COLUMNS,
+    settings::data_path,
+    sound::Sfx,
+    ui::{UiArt, button, label},
+};
+
+const FILE: &str = "shop.json";
+
+pub struct Article {
+    /// Ecrit dans la sauvegarde : ne pas le changer.
+    id: &'static str,
+    name: &'static str,
+    price: u32,
+}
+
+const fn article(id: &'static str, name: &'static str, price: u32) -> Article {
+    Article { id, name, price }
+}
+
+/// Une ligne par emplacement ; meme ordre que generate_outfits.py.
+const SLOTS: [&str; 4] = ["Chapeaux", "Manteaux", "Bottes", "Echarpes"];
+const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
+    article("cap", "Casquette", 15),
+    article("santa_hat", "Bonnet de Noel", 25),
+    article("top_hat", "Haut-de-forme", 40),
+    article("wizard_hat", "Chapeau de sorcier", 60),
+    article("crown", "Couronne", 100),
+    article("vest", "Gilet bleu", 20),
+    article("raincoat", "Impermeable", 30),
+    article("santa_coat", "Manteau de Noel", 40),
+    article("cape", "Cape de heros", 60),
+    article("armor", "Armure", 80),
+    article("sneakers", "Baskets rouges", 10),
+    article("rubber_boots", "Bottes de pluie", 15),
+    article("leather_boots", "Bottes de cuir", 20),
+    article("snow_boots", "Bottes de neige", 30),
+    article("gold_boots", "Bottes en or", 50),
+    article("red_scarf", "Echarpe rouge", 10),
+    article("green_scarf", "Echarpe verte", 10),
+    article("pink_scarf", "Echarpe rose", 15),
+    article("candy_scarf", "Echarpe sucre d'orge", 25),
+    article("rainbow_scarf", "Echarpe arc-en-ciel", 40),
+];
+
+/// Le porte-monnaie et la garde-robe, enregistres dans shop.json.
+#[derive(Resource, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Wardrobe {
+    coins: u32,
+    owned: BTreeSet<String>,
+    /// Ce qui est porte, pour chaque emplacement.
+    worn: [Option<String>; SLOTS.len()],
+}
+
+impl Wardrobe {
+    pub fn load() -> Self {
+        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+            // Premiere visite : on compte les pieces de la partie en cours.
+            return Self {
+                coins: Save::load(&Levels::load()).map_or(0, |save| save.coins),
+                ..default()
+            };
+        };
+        serde_json::from_str(&text).unwrap_or_else(|error| {
+            warn!("Garde-robe illisible : {error}");
+            // Mise de cote, pour ne pas ecraser les achats.
+            let _ = fs::rename(data_path(FILE), data_path("shop.bad.json"));
+            Self::default()
+        })
+    }
+
+    fn store(&self) {
+        if let Err(error) = write_json(FILE, self) {
+            warn!("Impossible d'enregistrer la garde-robe : {error}");
+        }
+    }
+
+    pub fn earn(&mut self, coins: u32) {
+        self.coins += coins;
+        self.store();
+    }
+
+    fn owns(&self, index: usize) -> bool {
+        self.owned.contains(ARTICLES[index].id)
+    }
+
+    fn wears(&self, index: usize) -> bool {
+        self.worn[index / COLUMNS].as_deref() == Some(ARTICLES[index].id)
+    }
+
+    /// Le numero de l'article porte a cet emplacement.
+    fn worn(&self, slot: usize) -> Option<usize> {
+        (slot * COLUMNS..(slot + 1) * COLUMNS).find(|&index| self.wears(index))
+    }
+
+    /// Achete et enfile l'article, ou l'enfile / l'enleve s'il est deja a
+    /// nous. Repond faux s'il manque des pieces.
+    fn choose(&mut self, index: usize) -> bool {
+        let article = &ARTICLES[index];
+        if !self.owns(index) {
+            let Some(left) = self.coins.checked_sub(article.price) else {
+                return false;
+            };
+            self.coins = left;
+            self.owned.insert(article.id.into());
+        }
+        self.worn[index / COLUMNS] = (!self.wears(index)).then(|| article.id.into());
+        true
+    }
+}
+
+/// outfits.png (une ligne par article, une image par pose) et outfit_icons.png.
+#[derive(Resource)]
+struct OutfitArt {
+    clothes: Handle<Image>,
+    layout: Handle<TextureAtlasLayout>,
+    icons: Handle<Image>,
+    hero: Handle<Image>,
+    hero_layout: Handle<TextureAtlasLayout>,
+}
+
+const FRAMES: usize = pose::COUNT;
+/// Taille d'un vetement : le heros, plus la place d'un chapeau au-dessus.
+const CLOTH: UVec2 = UVec2::new(16, 24);
+
+impl FromWorld for OutfitArt {
+    fn from_world(world: &mut World) -> Self {
+        let mut layouts = world.resource_mut::<Assets<TextureAtlasLayout>>();
+        let layout = layouts.add(TextureAtlasLayout::from_grid(
+            CLOTH,
+            FRAMES as u32,
+            ARTICLES.len() as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        ));
+        let hero_layout = layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(16),
+            FRAMES as u32,
+            1,
+            None,
+            None,
+        ));
+        let assets = world.resource::<AssetServer>();
+        Self {
+            clothes: assets.load("outfits.png"),
+            layout,
+            icons: assets.load("outfit_icons.png"),
+            hero: assets.load("hero.png"),
+            hero_layout,
+        }
+    }
+}
+
+/// Le renard peut porter des vetements : on lui ajoute les calques.
+#[derive(Component)]
+pub struct Dressed;
+
+/// Un calque, enfant du heros ; le nombre est l'emplacement.
+#[derive(Component)]
+struct Cloth(usize);
+
+/// Un calque de l'apercu. `None` : le renard lui-meme.
+#[derive(Component)]
+struct Preview(Option<usize>);
+
+#[derive(Component)]
+struct PriceTag(usize);
+
+#[derive(Component)]
+struct Wallet;
+
+/// Le nom de l'article choisi, et ce qu'on peut en faire.
+#[derive(Component)]
+struct ArticleInfo;
+
+pub struct ShopPlugin;
+
+impl Plugin for ShopPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(Wardrobe::load())
+            .init_resource::<OutfitArt>()
+            .add_observer(add_clothes)
+            .add_systems(OnEnter(AppState::Shop), spawn_shop)
+            .add_systems(
+                Update,
+                (choose_article, update_texts, update_preview)
+                    .chain()
+                    .run_if(in_state(AppState::Shop)),
+            )
+            // Apres les animations du heros, qui ont lieu pendant Update.
+            .add_systems(PostUpdate, update_clothes);
+    }
+}
+
+/// Ordre d'affichage : le chapeau par-dessus tout.
+fn depth(slot: usize) -> f32 {
+    [0.4, 0.1, 0.2, 0.3][slot]
+}
+
+fn add_clothes(hero: On<Add<Dressed>>, mut commands: Commands, art: Res<OutfitArt>) {
+    commands.entity(hero.entity).with_children(|hero| {
+        for slot in 0..SLOTS.len() {
+            let atlas = TextureAtlas {
+                layout: art.layout.clone(),
+                index: 0,
+            };
+            hero.spawn((
+                Cloth(slot),
+                Sprite {
+                    custom_size: Some(CLOTH.as_vec2() * 2.0),
+                    ..Sprite::from_atlas_image(art.clothes.clone(), atlas)
+                },
+                // Les pieds du vetement sur ceux du heros, dont l'image est
+                // remontee d'une unite.
+                Transform::from_xyz(0.0, 1.0 + (48.0 - TILE) / 2.0, depth(slot)),
+                Visibility::Hidden,
+            ));
+        }
+    });
+}
+
+/// Les vetements suivent l'image, le sens et la couleur du heros.
+fn update_clothes(
+    wardrobe: Res<Wardrobe>,
+    heroes: Query<&Sprite, (With<Dressed>, Without<Cloth>)>,
+    mut clothes: Query<(&Cloth, &ChildOf, &mut Sprite, &mut Visibility)>,
+) {
+    for (&Cloth(slot), parent, mut sprite, mut visibility) in &mut clothes {
+        let (Some(article), Ok(hero)) = (wardrobe.worn(slot), heroes.get(parent.parent())) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        visibility.set_if_neq(Visibility::Inherited);
+        let frame = hero.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = article * FRAMES + frame;
+        }
+        sprite.flip_x = hero.flip_x;
+        sprite.color = hero.color;
+    }
+}
+
+const CELL: Vec2 = Vec2::new(92.0, 74.0);
+const INK: Color = Color::srgb(0.14, 0.10, 0.16);
+const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
+/// L'apercu agrandit le renard 8 fois.
+const ZOOM: f32 = 8.0;
+
+fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
+    spawn_screen(
+        &mut commands,
+        &ui,
+        AppState::Shop,
+        &ui.title_shop,
+        |panel| {
+            panel
+                .spawn(Node {
+                    column_gap: Val::Px(32.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|row| {
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(8.0),
+                        ..default()
+                    })
+                    .with_children(|grid| {
+                        for (slot, name) in SLOTS.into_iter().enumerate() {
+                            grid.spawn(Node {
+                                column_gap: Val::Px(8.0),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|line| {
+                                line.spawn(Node {
+                                    width: Val::Px(100.0),
+                                    ..default()
+                                })
+                                .with_child(label(name, 18.0, GOLD));
+                                for column in 0..COLUMNS {
+                                    add_article(line, &ui, &art, slot * COLUMNS + column);
+                                }
+                            });
+                        }
+                    });
+                    row.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(24.0),
+                        ..default()
+                    })
+                    .with_children(|side| {
+                        add_preview(side, &art);
+                        side.spawn(Node {
+                            column_gap: Val::Px(8.0),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        })
+                        .with_children(|purse| {
+                            purse.spawn((
+                                ImageNode::new(ui.coin.clone()),
+                                Node {
+                                    height: Val::Px(28.0),
+                                    ..default()
+                                },
+                            ));
+                            purse.spawn((Wallet, label("", 26.0, GOLD)));
+                        });
+                    });
+                });
+            panel.spawn((ArticleInfo, label(" ", 20.0, Color::WHITE)));
+            add_button(panel, &ui, ARTICLES.len(), "Retour", Action::Home);
+        },
+    );
+}
+
+fn add_article(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, index: usize) {
+    let action = Action::Article(index);
+    let left = index as f32 * 18.0 + 1.0;
+    line.spawn(button(ui, index, action, CELL))
+        .insert(children![(
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![
+                (
+                    ImageNode {
+                        rect: Some(Rect::new(left, 1.0, left + 16.0, 17.0)),
+                        ..ImageNode::new(art.icons.clone())
+                    },
+                    Node {
+                        width: Val::Px(40.0),
+                        height: Val::Px(40.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ),
+                (PriceTag(index), label("", 14.0, INK), Pickable::IGNORE),
+            ],
+        )])
+        .observe(
+            move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
+                hovered.write(Hovered(index));
+            },
+        )
+        .observe(
+            move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                actions.write(action);
+            },
+        );
+}
+
+fn add_preview(parent: &mut ChildSpawnerCommands, art: &OutfitArt) {
+    let size = CLOTH.as_vec2() * ZOOM;
+    parent
+        .spawn(Node {
+            width: Val::Px(size.x),
+            height: Val::Px(size.y),
+            ..default()
+        })
+        .with_children(|stack| {
+            // Du fond vers l'avant : renard, manteau, bottes, echarpe, chapeau.
+            for layer in [None, Some(1), Some(2), Some(3), Some(0)] {
+                let (image, layout, height) = match layer {
+                    None => (&art.hero, &art.hero_layout, size.x),
+                    Some(_) => (&art.clothes, &art.layout, size.y),
+                };
+                let atlas = TextureAtlas {
+                    layout: layout.clone(),
+                    index: 0,
+                };
+                stack.spawn((
+                    Preview(layer),
+                    ImageNode::from_atlas_image(image.clone(), atlas),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(0.0),
+                        width: Val::Px(size.x),
+                        height: Val::Px(height),
+                        ..default()
+                    },
+                ));
+            }
+        });
+}
+
+fn choose_article(
+    mut actions: MessageReader<Action>,
+    mut wardrobe: ResMut<Wardrobe>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    for action in actions.read() {
+        let &Action::Article(index) = action else {
+            continue;
+        };
+        let new = !wardrobe.owns(index);
+        if wardrobe.choose(index) {
+            wardrobe.store();
+            if new {
+                sfx.write(Sfx::Coin);
+            }
+        }
+    }
+}
+
+fn article_info(wardrobe: &Wardrobe, index: usize) -> String {
+    let Some(Article { name, price, .. }) = ARTICLES.get(index) else {
+        return " ".into(); // garde la hauteur de la ligne
+    };
+    if wardrobe.wears(index) {
+        format!("{name} : valide pour l'enlever")
+    } else if wardrobe.owns(index) {
+        format!("{name} : valide pour le mettre")
+    } else if wardrobe.coins >= *price {
+        format!("{name} : valide pour acheter")
+    } else {
+        format!("{name} : il manque {} pieces", price - wardrobe.coins)
+    }
+}
+
+fn update_texts(
+    wardrobe: Res<Wardrobe>,
+    selection: Res<Selection>,
+    mut tags: Query<(&PriceTag, &mut Text, &mut TextColor)>,
+    mut wallet: Single<&mut Text, (With<Wallet>, Without<PriceTag>)>,
+    mut info: Single<&mut Text, (With<ArticleInfo>, Without<PriceTag>, Without<Wallet>)>,
+) {
+    for (&PriceTag(index), mut text, mut color) in &mut tags {
+        let price = ARTICLES[index].price;
+        let (wanted, tint) = if wardrobe.wears(index) {
+            ("Equipe".into(), Color::srgb(0.05, 0.42, 0.20))
+        } else if wardrobe.owns(index) {
+            ("A toi".into(), Color::srgb(0.10, 0.30, 0.60))
+        } else if wardrobe.coins >= price {
+            (price.to_string(), INK)
+        } else {
+            (price.to_string(), Color::srgb(0.75, 0.12, 0.12))
+        };
+        text.set_if_neq(Text(wanted));
+        color.set_if_neq(TextColor(tint));
+    }
+    wallet.set_if_neq(Text(wardrobe.coins.to_string()));
+    info.set_if_neq(Text(article_info(&wardrobe, selection.index)));
+}
+
+/// Le renard court, avec sa tenue et l'article choisi a l'essai.
+fn update_preview(
+    time: Res<Time>,
+    wardrobe: Res<Wardrobe>,
+    selection: Res<Selection>,
+    mut layers: Query<(&Preview, &mut ImageNode, &mut Visibility)>,
+) {
+    let frame = pose::RUN + (time.elapsed_secs() * 8.0) as usize % 4;
+    let tried = Some(selection.index).filter(|&index| index < ARTICLES.len());
+    for (&Preview(layer), mut image, mut visibility) in &mut layers {
+        let row = match layer {
+            None => Some(0),
+            Some(slot) => tried
+                .filter(|index| index / COLUMNS == slot)
+                .or(wardrobe.worn(slot)),
+        };
+        visibility.set_if_neq(if row.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if let (Some(row), Some(atlas)) = (row, &mut image.texture_atlas) {
+            atlas.index = row * FRAMES + frame;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buying_and_wearing() {
+        let mut wardrobe = Wardrobe {
+            coins: 45,
+            ..default()
+        };
+        assert!(!wardrobe.choose(2 + 2), "la couronne est trop chere");
+        assert_eq!((wardrobe.coins, wardrobe.worn(0)), (45, None));
+        assert!(wardrobe.choose(0)); // achete et mis
+        assert_eq!((wardrobe.coins, wardrobe.worn(0)), (30, Some(0)));
+        assert!(wardrobe.choose(1)); // remplace le premier chapeau
+        assert_eq!((wardrobe.coins, wardrobe.worn(0)), (5, Some(1)));
+        assert!(wardrobe.choose(0)); // deja a nous : gratuit
+        assert_eq!((wardrobe.coins, wardrobe.worn(0)), (5, Some(0)));
+        assert!(wardrobe.choose(0)); // enleve
+        assert_eq!((wardrobe.coins, wardrobe.worn(0)), (5, None));
+        assert!(wardrobe.owns(0) && wardrobe.owns(1));
+    }
+
+    #[test]
+    fn ids_are_unique() {
+        let ids: BTreeSet<_> = ARTICLES.iter().map(|article| article.id).collect();
+        assert_eq!(ids.len(), ARTICLES.len());
+    }
+}

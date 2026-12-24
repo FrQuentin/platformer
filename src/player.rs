@@ -6,10 +6,12 @@ use crate::{
     art::{Animated, Art},
     game::{Game, Status},
     gamepad::Pad,
+    hero::{Acting, Death, spawn_effect},
     item::spawn_auras,
     level::{Level, LevelEntity},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
     settings::{GameKey, Settings},
+    shop::Dressed,
     sound::Sfx,
     times::LevelTime,
 };
@@ -50,6 +52,8 @@ pub struct Player {
     pub star: f32,
     pub wings: bool,
     pub bubble: bool,
+    /// Il vient d'etre touche (voir hero.rs).
+    pub death: Option<Death>,
 }
 
 impl Player {
@@ -64,6 +68,8 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2) {
         .spawn((
             LevelEntity,
             Player::default(),
+            Dressed,
+            Acting::default(),
             Velocity::default(),
             art.hero.sprite(0),
             Anchor(Vec2::new(0.0, -1.0 / TILE)),
@@ -74,7 +80,10 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2) {
             },
             Transform::from_translation(position.extend(3.0)),
         ))
-        .with_children(|player| spawn_auras(player, art));
+        .with_children(|player| {
+            spawn_auras(player, art);
+            spawn_effect(player, art);
+        });
 }
 
 /// Ce que demande le joueur pendant une image.
@@ -246,6 +255,9 @@ pub fn player_movement(
         return;
     }
     let (mut transform, mut velocity, mut player) = player.into_inner();
+    if player.death.is_some() {
+        return;
+    }
 
     player.invincible = (player.invincible - dt).max(0.0);
     player.star = (player.star - dt).max(0.0);
@@ -294,42 +306,4 @@ pub fn player_movement(
             commands.entity(block).remove::<Animated>();
         }
     }
-}
-
-/// Choisit l'animation du heros selon ce qu'il fait.
-pub fn animate_player(
-    time: Res<Time>,
-    game: Res<Game>,
-    player: Single<(&Player, &Velocity, &mut Animated, &mut Sprite)>,
-) {
-    let (player, velocity, mut animation, mut sprite) = player.into_inner();
-    let playing = game.status == Status::Playing;
-
-    if playing && velocity.0.x.abs() > 1.0 {
-        sprite.flip_x = velocity.0.x < 0.0;
-    }
-
-    // Clignote tant qu'il est invincible.
-    let faded = player.invincible % 0.2 > 0.1;
-    // L'etoile le fait changer de couleur, puis clignoter vers la fin.
-    let shining = player.star > 1.5 || player.star % 0.2 > 0.1;
-    let color = if shining {
-        Color::hsl(time.elapsed_secs() * 500.0 % 360.0, 1.0, 0.7)
-    } else {
-        Color::WHITE
-    };
-    sprite.color = color.with_alpha(if faded { 0.3 } else { 1.0 });
-
-    let (first, frames, fps) = if playing && !player.grounded {
-        (6, 1, 1.0) // saut
-    } else if playing && velocity.0.x.abs() > 10.0 {
-        (2, 4, 12.0) // course
-    } else if time.elapsed_secs() % 3.0 < 0.15 {
-        (1, 1, 1.0) // clignement des yeux
-    } else {
-        (0, 1, 1.0) // repos
-    };
-    animation.first = first;
-    animation.frames = frames;
-    animation.fps = fps;
 }

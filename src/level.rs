@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use crate::{
     art::{Animated, Art, object},
-    enemy::spawn_enemy,
+    enemy::{self, Enemy, spawn_enemy},
     game::Game,
     hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
     item::{GEM_VALUE, Item, spawn_item},
@@ -66,7 +66,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEoLf^vXCMGJlmw~12AaDd$hsWbc";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWbc";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -76,7 +76,10 @@ const OTHERS: &str = "PFEoLf^vXCMGJlmw~12AaDd$hsWbc";
 /// Plateformes : m horizontale, w verticale, ~ fragile,
 /// 1 et 2 clignotent en alternance
 ///
-/// Pieges : E gelee, L lave, f lave et boule de feu, ^ piques, v piques au
+/// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
+/// K scarabee, V volant (abeille, chauve-souris... selon le theme)
+///
+/// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, X scie, C presse, M meteorites, G fantome, J meduse, l laser
 ///
 /// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
@@ -239,7 +242,7 @@ pub struct Level {
     pub water: bool,
     pub spawn: Vec2,
     pub flag: Vec2,
-    pub enemies: Vec<Vec2>,
+    pub enemies: Vec<Enemy>,
     pub hazards: Vec<Hazard>,
     pub platforms: Vec<Platform>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus.
@@ -291,7 +294,6 @@ impl Level {
         match symbol {
             'P' => self.spawn = home,
             'F' => self.flag = home,
-            'E' => self.enemies.push(home),
             'L' => trap(Trap::Lava),
             'f' => {
                 trap(Trap::Lava);
@@ -338,9 +340,13 @@ impl Level {
                 let (exit, _) = exit.expect("verifie par LevelFile::check");
                 self.portals.push((home, center(exit)));
             }
-            _ => self
-                .items
-                .extend(Item::from_symbol(symbol).map(|item| (item, home))),
+            _ => {
+                let enemy = enemy::Kind::from_symbol(symbol);
+                self.enemies
+                    .extend(enemy.map(|kind| Enemy::new(kind, home)));
+                self.items
+                    .extend(Item::from_symbol(symbol).map(|item| (item, home)));
+            }
         }
     }
 
@@ -453,8 +459,8 @@ pub fn spawn_level(
     for (item, position) in &level.items {
         spawn_item(&mut commands, &art, *item, *position);
     }
-    for position in &level.enemies {
-        spawn_enemy(&mut commands, &art, *position);
+    for enemy in &level.enemies {
+        spawn_enemy(&mut commands, &art, enemy, file.theme);
     }
     spawn_flag(&mut commands, &art, level.flag);
     spawn_player(&mut commands, &art, level.spawn);

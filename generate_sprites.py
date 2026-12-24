@@ -39,43 +39,7 @@ def padded_sheet(name, frames):
                 img.putpixel((18 * i + x, y), frame.getpixel(source))
     img.save(f"assets/{name}.png")
 
-# --- Heros : un petit renard avec une echarpe (regarde a droite) ---
-HEAD = [
-    "....k.....k.....",
-    "...kok...kok....",
-    "...kodk.kodk....",
-    "...koookoook....",
-    "..koooooooook...",
-    "..koooookoookk..",
-    "..koooookooowwk.",
-    "..kooowwwwwwwk..",
-    "...kkwwwwwwkk...",
-]
-BLINK = HEAD[:5] + ["..kooooooooookk.", "..koooookkoowwk."] + HEAD[7:]
-SCARF = "..tttttttttk...."
-BODY = [SCARF, ".okkoowwwok.....", "owokooowwok....."]
-STAND = BODY + ["wwkkooooook.....", ".k..kdk.kdk.....", "....kkk.kkk....."]
-RUN = [
-    BODY + ["wwkkoooooook....", ".k.kdk....kdk...", "..kkk......kkk.."],
-    BODY + ["wwkkoooooook....", ".k...kdkkdk.....", ".....kkkkkk....."],
-    BODY + ["wwkkoooooook....", ".k..kdk..kdk....", "...kkk....kkk..."],
-    BODY + ["wwkkoooooook....", ".k....kddk......", "......kkkk......"],
-]
-JUMP = ["..tttttttttk....", "owkkoowwwokok...", "wwkooowwwokk....",
-        ".kkkoooooookdk..", "..kdkk....kkkk..", "..kkk..........."]
-
-def hero(head, legs, bob=0):
-    rows = head + legs
-    # "bob" descend la tete d'un pixel pour la respiration / le rebond
-    if bob:
-        rows = head[:-1] + legs
-    return art(rows)
-
-sheet("hero", [
-    hero(HEAD, STAND), hero(BLINK, STAND),
-    hero(HEAD, RUN[0]), hero(HEAD, RUN[1], 1), hero(HEAD, RUN[2]), hero(HEAD, RUN[3], 1),
-    hero(HEAD, JUMP),
-])
+# Le heros est dessine par generate_hero.py.
 
 # --- Ennemi : une gelee verte ---
 sheet("slime", [

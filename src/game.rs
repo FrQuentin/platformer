@@ -3,8 +3,8 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::Animated,
-    enemy::{Dying, ENEMY_SIZE, Enemy, is_stomp},
+    enemy::{Contact, Enemy, Look, squash},
+    hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{Level, spawn_level},
     physics::{TILE, Velocity, overlaps},
@@ -71,6 +71,11 @@ impl Game {
         };
     }
 
+    /// Pieces ramassees dans le niveau en cours.
+    pub fn level_coins(&self) -> u32 {
+        self.coins - self.start_coins
+    }
+
     pub fn next_level(&mut self) {
         *self = Self {
             free: self.free,
@@ -95,13 +100,16 @@ pub fn interactions(
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut items: Query<(Entity, &Transform, &Item, &mut Sprite), (Without<Player>, Without<Enemy>)>,
-    mut enemies: Query<(Entity, &Transform, &mut Sprite), (With<Enemy>, Without<Player>)>,
+    mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite), Without<Player>>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     if game.status != Status::Playing {
         return;
     }
     let (mut transform, mut velocity, mut player) = player.into_inner();
+    if player.death.is_some() {
+        return;
+    }
     let position = transform.translation.truncate();
 
     for (entity, place, item, mut sprite) in &mut items {
@@ -137,24 +145,19 @@ pub fn interactions(
     }
 
     // Rien ne protege d'une chute ni de la lave...
-    let mut dead = position.y < -TILE;
+    let fell = position.y < -TILE;
+    let mut dead = false;
     // ... alors qu'une bulle, par exemple, protege d'un coup.
     let mut hurt = false;
+    let mut burning = false;
 
-    for (entity, enemy, mut sprite) in &mut enemies {
-        let enemy = enemy.translation.truncate();
-        if !overlaps(position, PLAYER_SIZE, enemy, ENEMY_SIZE) {
+    for (entity, enemy, look, mut sprite) in &mut enemies {
+        let Some(contact) = enemy.contact(position, velocity.0) else {
             continue;
-        }
-        let stomp = is_stomp(position, velocity.0, enemy);
-        if stomp || player.star > 0.0 {
-            if let Some(atlas) = &mut sprite.texture_atlas {
-                atlas.index = 2;
-            }
-            commands
-                .entity(entity)
-                .remove::<(Enemy, Velocity, Animated)>()
-                .insert(Dying(Timer::from_seconds(0.4, TimerMode::Once)));
+        };
+        let stomp = contact == Contact::Stomp;
+        if stomp || (player.star > 0.0 && contact == Contact::Body) {
+            squash(&mut commands, entity, look, &mut sprite);
             if stomp {
                 velocity.0.y = STOMP_BOUNCE;
             }
@@ -168,6 +171,7 @@ pub fn interactions(
         if let Some((center, size)) = hazard.area(time.seconds())
             && overlaps(position, PLAYER_SIZE, center, size)
         {
+            burning |= hazard.burns();
             if hazard.always() {
                 dead = true;
             } else {
@@ -186,17 +190,19 @@ pub fn interactions(
         }
     }
 
-    if dead {
+    if dead || fell {
         game.lives -= 1;
-        if game.lives == 0 {
+        // Au dernier coeur, le son de la defaite suffit.
+        if game.lives > 0 {
+            sfx.write(Sfx::Hurt);
+        }
+        if !fell {
+            player.death = Some(Death::new(burning));
+        } else if game.lives == 0 {
             game.status = Status::Lost;
         } else {
-            sfx.write(Sfx::Hurt);
-            transform.translation = level.spawn.extend(3.0);
-            velocity.0 = Vec2::ZERO;
-            // Les bonus sont perdus.
-            *player = Player::default();
-            player.invincible = INVINCIBLE_TIME;
+            // Au fond d'un trou, il n'y a rien a montrer.
+            respawn(&level, &mut transform, &mut velocity, &mut player);
         }
     } else if position.x >= level.flag.x {
         game.status = Status::Won;
