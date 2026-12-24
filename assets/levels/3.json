@@ -1,6 +1,8 @@
 {
   "name": "La grotte de lave",
+  "name_en": "The Lava Cave",
   "hint": "Quand un scarabée rougit, il va foncer. Saute !",
+  "hint_en": "When a beetle turns red, it is about to charge. Jump!",
   "theme": "cave",
   "tiles": [
     "####################################################################################################################################",

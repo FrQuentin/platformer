@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    lang::tr,
     level::Levels,
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     save::Save,
@@ -48,7 +49,7 @@ fn spawn_level_select(
         &mut commands,
         &art,
         AppState::LevelSelect,
-        &art.title_levels,
+        art.title_levels.image(),
         |panel| {
             panel
                 .spawn(Node {
@@ -74,7 +75,7 @@ fn spawn_level_select(
                     }
                 });
             panel.spawn((LevelInfo(open), label("", MEDIUM, Color::WHITE)));
-            add_button(panel, &art, open, "Retour", Action::Home);
+            add_button(panel, &art, open, tr("Retour", "Back"), Action::Home);
         },
     );
     // Le dernier niveau debloque est choisi d'avance.
@@ -133,8 +134,8 @@ fn update_info(
     // "Retour" vient juste apres les niveaux debloques.
     let text = match levels.get(number) {
         Some(level) if number <= *open => match best.get(number) {
-            Some(tenths) => format!("{}   {}", level.name, format_time(tenths)),
-            None => level.name.clone(),
+            Some(tenths) => format!("{}   {}", level.name(), format_time(tenths)),
+            None => level.name().into(),
         },
         // Une espace garde la hauteur de la ligne.
         _ => " ".into(),

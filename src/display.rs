@@ -44,7 +44,7 @@ impl Plugin for DisplayPlugin {
 /// La fenetre au lancement, d'apres les reglages.
 pub fn window(settings: &Settings) -> Window {
     Window {
-        title: "Platformer".into(),
+        title: "Kitsu".into(),
         resolution: settings.resolution.into(),
         mode: settings.window_mode(),
         present_mode: settings.present_mode(),

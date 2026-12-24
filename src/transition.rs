@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     game::Game,
+    lang::tr,
     level::{Levels, spawn_level},
     menu::AppState,
     physics::step,
@@ -42,7 +43,7 @@ fn spawn_curtain(
     let number = game.level + 1;
     let (name, hint) = levels
         .get(number)
-        .map_or(("", ""), |level| (&level.name, &level.hint));
+        .map_or(("", ""), |level| (level.name(), level.hint()));
     commands.spawn((
         DespawnOnExit(AppState::Transition),
         Curtain::default(),
@@ -59,12 +60,20 @@ fn spawn_curtain(
         },
         BackgroundColor(Color::NONE),
         children![
-            label(&format!("Niveau {number}"), LARGE, Color::NONE),
+            label(
+                &format!("{} {number}", tr("Niveau", "Level")),
+                LARGE,
+                Color::NONE
+            ),
             label(name, MEDIUM, Color::NONE),
             label(hint, MEDIUM, Color::NONE),
             label(&time.summary(), MEDIUM, Color::NONE),
             label(
-                &format!("+{} pièces pour la boutique", game.level_coins()),
+                &format!(
+                    "+{} {}",
+                    game.level_coins(),
+                    tr("pièces pour la boutique", "coins for the shop")
+                ),
                 MEDIUM,
                 Color::NONE
             ),

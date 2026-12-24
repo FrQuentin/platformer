@@ -12,6 +12,7 @@ mod hazard;
 mod hero;
 mod hud;
 mod item;
+mod lang;
 mod level;
 mod menu;
 mod physics;

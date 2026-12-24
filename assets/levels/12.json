@@ -1,7 +1,9 @@
 {
   "name": "La dimension néon",
+  "name_en": "The Neon Dimension",
   "theme": "neon",
   "hint": "Le portail orange mène au bleu. Suis le rythme des blocs !",
+  "hint_en": "The orange portal leads to the blue one. Follow the rhythm of the blocks!",
   "tiles": [
     "...............................................##.......###........................###........................##...........###...###..................",
     "...............................................##.......###........................###........................##...........###...###..................",

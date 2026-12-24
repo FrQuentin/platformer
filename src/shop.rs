@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     hero::pose,
+    lang::tr,
     level::Levels,
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     physics::TILE,
@@ -24,37 +25,57 @@ const FILE: &str = "shop.json";
 pub struct Article {
     /// Ecrit dans la sauvegarde : ne pas le changer.
     id: &'static str,
-    name: &'static str,
+    /// En francais, puis en anglais.
+    names: (&'static str, &'static str),
     price: u32,
 }
 
-const fn article(id: &'static str, name: &'static str, price: u32) -> Article {
-    Article { id, name, price }
+const fn article(
+    id: &'static str,
+    french: &'static str,
+    english: &'static str,
+    price: u32,
+) -> Article {
+    Article {
+        id,
+        names: (french, english),
+        price,
+    }
 }
 
 /// Une ligne par emplacement ; meme ordre que generate_outfits.py.
-const SLOTS: [&str; 4] = ["Chapeaux", "Manteaux", "Bottes", "Écharpes"];
+const SLOTS: [(&str, &str); 4] = [
+    ("Chapeaux", "Hats"),
+    ("Manteaux", "Coats"),
+    ("Bottes", "Boots"),
+    ("Écharpes", "Scarves"),
+];
 const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
-    article("cap", "Casquette", 15),
-    article("santa_hat", "Bonnet de Noël", 25),
-    article("top_hat", "Haut-de-forme", 40),
-    article("wizard_hat", "Chapeau de sorcier", 60),
-    article("crown", "Couronne", 100),
-    article("vest", "Gilet bleu", 20),
-    article("raincoat", "Imperméable", 30),
-    article("santa_coat", "Manteau de Noël", 40),
-    article("cape", "Cape de héros", 60),
-    article("armor", "Armure", 80),
-    article("sneakers", "Baskets rouges", 10),
-    article("rubber_boots", "Bottes de pluie", 15),
-    article("leather_boots", "Bottes de cuir", 20),
-    article("snow_boots", "Bottes de neige", 30),
-    article("gold_boots", "Bottes en or", 50),
-    article("red_scarf", "Écharpe rouge", 10),
-    article("green_scarf", "Écharpe verte", 10),
-    article("pink_scarf", "Écharpe rose", 15),
-    article("candy_scarf", "Écharpe sucre d'orge", 25),
-    article("rainbow_scarf", "Écharpe arc-en-ciel", 40),
+    article("cap", "Casquette", "Cap", 15),
+    article("santa_hat", "Bonnet de Noël", "Santa hat", 25),
+    article("top_hat", "Haut-de-forme", "Top hat", 40),
+    article("wizard_hat", "Chapeau de sorcier", "Wizard hat", 60),
+    article("crown", "Couronne", "Crown", 100),
+    article("vest", "Gilet bleu", "Blue vest", 20),
+    article("raincoat", "Imperméable", "Raincoat", 30),
+    article("santa_coat", "Manteau de Noël", "Santa coat", 40),
+    article("cape", "Cape de héros", "Hero cape", 60),
+    article("armor", "Armure", "Armor", 80),
+    article("sneakers", "Baskets rouges", "Red sneakers", 10),
+    article("rubber_boots", "Bottes de pluie", "Rain boots", 15),
+    article("leather_boots", "Bottes de cuir", "Leather boots", 20),
+    article("snow_boots", "Bottes de neige", "Snow boots", 30),
+    article("gold_boots", "Bottes en or", "Golden boots", 50),
+    article("red_scarf", "Écharpe rouge", "Red scarf", 10),
+    article("green_scarf", "Écharpe verte", "Green scarf", 10),
+    article("pink_scarf", "Écharpe rose", "Pink scarf", 15),
+    article(
+        "candy_scarf",
+        "Écharpe sucre d'orge",
+        "Candy cane scarf",
+        25,
+    ),
+    article("rainbow_scarf", "Écharpe arc-en-ciel", "Rainbow scarf", 40),
 ];
 
 /// Le porte-monnaie et la garde-robe, enregistres dans shop.json.
@@ -266,7 +287,7 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
         &mut commands,
         &ui,
         AppState::Shop,
-        &ui.title_shop,
+        ui.title_shop.image(),
         |panel| {
             panel
                 .spawn(Node {
@@ -281,7 +302,7 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
                         ..default()
                     })
                     .with_children(|grid| {
-                        for (slot, name) in SLOTS.into_iter().enumerate() {
+                        for (slot, (french, english)) in SLOTS.into_iter().enumerate() {
                             grid.spawn(Node {
                                 column_gap: Val::Px(8.0),
                                 align_items: AlignItems::Center,
@@ -292,7 +313,11 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
                                     width: Val::Px(112.0),
                                     ..default()
                                 })
-                                .with_child(label(name, MEDIUM, GOLD));
+                                .with_child(label(
+                                    tr(french, english),
+                                    MEDIUM,
+                                    GOLD,
+                                ));
                                 for column in 0..COLUMNS {
                                     add_article(line, &ui, &art, slot * COLUMNS + column);
                                 }
@@ -325,7 +350,13 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
                     });
                 });
             panel.spawn((ArticleInfo, label(" ", MEDIUM, Color::WHITE)));
-            add_button(panel, &ui, ARTICLES.len(), "Retour", Action::Home);
+            add_button(
+                panel,
+                &ui,
+                ARTICLES.len(),
+                tr("Retour", "Back"),
+                Action::Home,
+            );
         },
     );
 }
@@ -423,17 +454,31 @@ fn choose_article(
 }
 
 fn article_info(wardrobe: &Wardrobe, index: usize) -> String {
-    let Some(Article { name, price, .. }) = ARTICLES.get(index) else {
+    let Some(Article { names, price, .. }) = ARTICLES.get(index) else {
         return " ".into(); // garde la hauteur de la ligne
     };
+    let name = tr(names.0, names.1);
     if wardrobe.wears(index) {
-        format!("{name} : valide pour l'enlever")
+        format!(
+            "{name}{}",
+            tr(" : valide pour l'enlever", ": confirm to take it off")
+        )
     } else if wardrobe.owns(index) {
-        format!("{name} : valide pour le mettre")
+        format!(
+            "{name}{}",
+            tr(" : valide pour le mettre", ": confirm to wear it")
+        )
     } else if wardrobe.coins >= *price {
-        format!("{name} : valide pour acheter")
+        format!(
+            "{name}{}",
+            tr(" : valide pour acheter", ": confirm to buy it")
+        )
     } else {
-        format!("{name} : il manque {} pièces", price - wardrobe.coins)
+        let missing = price - wardrobe.coins;
+        tr(
+            format!("{name} : il manque {missing} pièces"),
+            format!("{name}: {missing} more coins needed"),
+        )
     }
 }
 
@@ -447,9 +492,9 @@ fn update_texts(
     for (&PriceTag(index), mut text, mut color) in &mut tags {
         let price = ARTICLES[index].price;
         let (wanted, tint) = if wardrobe.wears(index) {
-            ("Équipé".into(), Color::srgb(0.05, 0.42, 0.20))
+            (tr("Équipé", "Worn").into(), Color::srgb(0.05, 0.42, 0.20))
         } else if wardrobe.owns(index) {
-            ("À toi".into(), Color::srgb(0.10, 0.30, 0.60))
+            (tr("À toi", "Owned").into(), Color::srgb(0.10, 0.30, 0.60))
         } else if wardrobe.coins >= price {
             (price.to_string(), INK)
         } else {

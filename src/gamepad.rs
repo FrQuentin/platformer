@@ -7,7 +7,7 @@ use bevy::{
     ui_widgets::ScrollArea,
 };
 
-use crate::{menu::AppState, settings::Settings};
+use crate::{lang::tr, menu::AppState, settings::Settings};
 
 /// Identifiant USB de Sony.
 const SONY: u16 = 0x054c;
@@ -135,23 +135,32 @@ fn menu_direction(x: f32, y: f32) -> IVec2 {
 pub fn button_name(button: GamepadButton, playstation: bool) -> String {
     use GamepadButton::*;
     let (sony, xbox) = match button {
-        South => ("Croix", "A"),
-        East => ("Rond", "B"),
-        West => ("Carré", "X"),
+        South => (tr("Croix", "Cross"), "A"),
+        East => (tr("Rond", "Circle"), "B"),
+        West => (tr("Carré", "Square"), "X"),
         North => ("Triangle", "Y"),
         LeftTrigger => ("L1", "LB"),
         RightTrigger => ("R1", "RB"),
         LeftTrigger2 => ("L2", "LT"),
         RightTrigger2 => ("R2", "RT"),
-        LeftThumb => ("L3", "Stick gauche"),
-        RightThumb => ("R3", "Stick droit"),
-        Select => ("Create", "Affichage"),
+        LeftThumb => ("L3", tr("Stick gauche", "Left stick")),
+        RightThumb => ("R3", tr("Stick droit", "Right stick")),
+        Select => ("Create", tr("Affichage", "View")),
         Start => ("Options", "Menu"),
         Mode => ("PS", "Xbox"),
-        DPadUp => ("Flèche haut", "Flèche haut"),
-        DPadDown => ("Flèche bas", "Flèche bas"),
-        DPadLeft => ("Flèche gauche", "Flèche gauche"),
-        DPadRight => ("Flèche droite", "Flèche droite"),
+        DPadUp => (tr("Flèche haut", "D-pad up"), tr("Flèche haut", "D-pad up")),
+        DPadDown => (
+            tr("Flèche bas", "D-pad down"),
+            tr("Flèche bas", "D-pad down"),
+        ),
+        DPadLeft => (
+            tr("Flèche gauche", "D-pad left"),
+            tr("Flèche gauche", "D-pad left"),
+        ),
+        DPadRight => (
+            tr("Flèche droite", "D-pad right"),
+            tr("Flèche droite", "D-pad right"),
+        ),
         other => return format!("{other:?}"),
     };
     if playstation { sony } else { xbox }.into()

@@ -1,6 +1,8 @@
 {
   "name": "Les collines",
+  "name_en": "The Hills",
   "hint": "Les hérissons piquent : ne leur saute surtout pas dessus !",
+  "hint_en": "Hedgehogs sting: whatever you do, don't jump on them!",
   "tiles": [
     "........................................................................................................................",
     "........................................................................................................................",

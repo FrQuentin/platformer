@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     display::next_resolution,
     gamepad::{Hint, Pad, button_name},
+    lang::{Language, tr},
     menu::{Action, AppState, Hovered, Selection, spawn_screen},
     ui::{MEDIUM, UiArt, button, framed, label},
 };
@@ -21,6 +22,28 @@ pub enum GameKey {
     Left,
     Right,
     Jump,
+}
+
+impl Binding {
+    /// Les touches sans caractere ont un nom dans chaque langue.
+    fn label(&self) -> String {
+        match self.code {
+            KeyCode::Space => tr("Espace", "Space"),
+            KeyCode::ShiftLeft => tr("Maj gauche", "Left Shift"),
+            KeyCode::ShiftRight => tr("Maj droite", "Right Shift"),
+            KeyCode::ControlLeft => tr("Ctrl gauche", "Left Ctrl"),
+            KeyCode::ControlRight => tr("Ctrl droite", "Right Ctrl"),
+            KeyCode::Enter => tr("Entrée", "Enter"),
+            KeyCode::Tab => tr("Tab", "Tab"),
+            KeyCode::Backspace => tr("Effacer", "Backspace"),
+            KeyCode::ArrowLeft => tr("Flèche gauche", "Left arrow"),
+            KeyCode::ArrowRight => tr("Flèche droite", "Right arrow"),
+            KeyCode::ArrowUp => tr("Flèche haut", "Up arrow"),
+            KeyCode::ArrowDown => tr("Flèche bas", "Down arrow"),
+            _ => &self.name,
+        }
+        .into()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -34,6 +57,7 @@ pub enum PadKey {
 /// Un reglage qu'on change avec gauche / droite.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Field {
+    Language,
     Fullscreen,
     Resolution,
     Vsync,
@@ -111,6 +135,7 @@ impl PadBindings {
 // Une valeur absente du fichier prend sa valeur par defaut.
 #[serde(default)]
 pub struct Settings {
+    pub language: Language,
     pub fullscreen: bool,
     /// Taille de la fenetre (sans effet en plein ecran).
     pub resolution: [u32; 2],
@@ -132,6 +157,7 @@ impl Default for Settings {
             name: name.to_string(),
         };
         Self {
+            language: Language::default(),
             fullscreen: false,
             resolution: [1280, 720],
             vsync: true,
@@ -194,6 +220,10 @@ impl Settings {
     pub fn adjust(&mut self, field: Field, step: i8, screen: Vec2) {
         let volume = |level: u8| level.saturating_add_signed(step).min(10);
         match field {
+            Field::Language => {
+                self.language = self.language.other();
+                self.language.activate();
+            }
             Field::Fullscreen => self.fullscreen = !self.fullscreen,
             Field::Resolution if self.fullscreen => {}
             Field::Resolution => self.resolution = next_resolution(self.resolution, step, screen),
@@ -202,6 +232,14 @@ impl Settings {
             Field::Music => self.music = volume(self.music),
             Field::Sfx => self.sfx = volume(self.sfx),
         }
+    }
+
+    /// Tout par defaut, sauf la langue : on doit pouvoir relire l'ecran.
+    pub fn reset(&mut self) {
+        *self = Self {
+            language: self.language,
+            ..Self::default()
+        };
     }
 
     pub fn window_mode(&self) -> WindowMode {
@@ -246,6 +284,7 @@ impl Settings {
         // Le fichier a pu etre modifie a la main.
         settings.music = settings.music.min(10);
         settings.sfx = settings.sfx.min(10);
+        settings.language.activate();
         settings.resolution = settings.resolution.map(|side| side.clamp(360, 7680));
         settings
     }
@@ -351,31 +390,46 @@ fn key_name(event: &KeyboardInput) -> String {
     match &event.logical_key {
         // La police ne connait que l'alphabet latin, accents compris.
         Key::Character(text) if text.chars().all(|c| c < '\u{180}') => text.to_uppercase(),
-        Key::Space => "Espace".into(),
-        Key::Shift => "Maj".into(),
-        Key::ArrowLeft => "Flèche gauche".into(),
-        Key::ArrowRight => "Flèche droite".into(),
-        Key::ArrowUp => "Flèche haut".into(),
-        Key::ArrowDown => "Flèche bas".into(),
         _ => format!("{:?}", event.key_code),
     }
 }
 
 fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pad: &Pad) -> String {
-    let on_off = |on| if on { "oui" } else { "non" };
+    let on_off = |on| {
+        if on {
+            tr("oui", "yes")
+        } else {
+            tr("non", "no")
+        }
+    };
     let target = match caption {
         Caption::Field(field) => {
             return match field {
-                Field::Fullscreen => format!("Plein écran : {}", on_off(settings.fullscreen)),
-                Field::Resolution if settings.fullscreen => "Résolution : écran entier".into(),
+                Field::Language => tr("Langue : français", "Language: English").into(),
+                Field::Fullscreen => format!(
+                    "{} {}",
+                    tr("Plein écran :", "Fullscreen:"),
+                    on_off(settings.fullscreen)
+                ),
+                Field::Resolution if settings.fullscreen => {
+                    tr("Résolution : écran entier", "Resolution: full screen").into()
+                }
                 Field::Resolution => {
                     let [width, height] = settings.resolution;
-                    format!("Résolution : {width} x {height}")
+                    format!("{} {width} x {height}", tr("Résolution :", "Resolution:"))
                 }
-                Field::Vsync => format!("Synchro verticale : {}", on_off(settings.vsync)),
-                Field::Fps => format!("Compteur de FPS : {}", on_off(settings.show_fps)),
-                Field::Music => format!("Musique : {} %", settings.music * 10),
-                Field::Sfx => format!("Bruitages : {} %", settings.sfx * 10),
+                Field::Vsync => format!(
+                    "{} {}",
+                    tr("Synchro verticale :", "V-Sync:"),
+                    on_off(settings.vsync)
+                ),
+                Field::Fps => format!(
+                    "{} {}",
+                    tr("Compteur de FPS :", "FPS counter:"),
+                    on_off(settings.show_fps)
+                ),
+                Field::Music => format!("{} {}%", tr("Musique :", "Music:"), settings.music * 10),
+                Field::Sfx => format!("{} {}%", tr("Bruitages :", "Sounds:"), settings.sfx * 10),
             };
         }
         Caption::Rebind(target) => target,
@@ -383,44 +437,61 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
     let (action, current) = match target {
         Target::Key(key) => {
             let action = match key {
-                GameKey::Left => "Gauche",
-                GameKey::Right => "Droite",
-                GameKey::Jump => "Sauter",
+                GameKey::Left => tr("Gauche", "Left"),
+                GameKey::Right => tr("Droite", "Right"),
+                GameKey::Jump => tr("Sauter", "Jump"),
             };
-            (action, settings.binding(key).name.clone())
+            (action, settings.binding(key).label())
         }
         Target::Pad(key) => {
             let action = match key {
-                PadKey::Left => "Gauche",
-                PadKey::Right => "Droite",
-                PadKey::Jump => "Sauter",
+                PadKey::Left => tr("Gauche", "Left"),
+                PadKey::Right => tr("Droite", "Right"),
+                PadKey::Jump => tr("Sauter", "Jump"),
                 PadKey::Pause => "Pause",
             };
             (action, button_name(settings.pad.get(key), pad.playstation))
         }
     };
     if rebinding.target == Some(target) {
-        format!("{action} : appuie...")
+        tr(
+            format!("{action} : appuie..."),
+            format!("{action}: press..."),
+        )
     } else {
-        format!("{action} : {current}")
+        tr(
+            format!("{action} : {current}"),
+            format!("{action}: {current}"),
+        )
     }
 }
 
 const ROW: Vec2 = Vec2::new(360.0, 44.0);
 
 /// Les pages accessibles depuis la premiere, dans l'ordre des boutons.
-const PAGES: [(Page, &str); 4] = [
-    (Page::Display, "Affichage"),
-    (Page::Sound, "Son"),
-    (Page::Keyboard, "Clavier"),
-    (Page::Gamepad, "Manette"),
-];
+const PAGES: [Page; 4] = [Page::Display, Page::Sound, Page::Keyboard, Page::Gamepad];
 
-/// La page actuellement a l'ecran.
-#[derive(Component)]
-struct ShownPage(Page);
+impl Page {
+    fn name(self) -> &'static str {
+        match self {
+            Page::Home => tr("Réglages", "Settings"),
+            Page::Display => tr("Affichage", "Display"),
+            Page::Sound => tr("Son", "Sound"),
+            Page::Keyboard => tr("Clavier", "Keyboard"),
+            Page::Gamepad => tr("Manette", "Controller"),
+        }
+    }
+}
 
-/// Affiche la page demandee a la place de la precedente.
+/// La ligne de la langue, juste apres les pages.
+const LANGUAGE_ROW: usize = PAGES.len();
+
+/// La page actuellement a l'ecran, et sa langue.
+#[derive(Component, PartialEq)]
+struct ShownPage(Page, Language);
+
+/// Affiche la page demandee a la place de la precedente, ou la meme quand la
+/// langue change.
 fn show_page(
     mut commands: Commands,
     art: Res<UiArt>,
@@ -428,22 +499,25 @@ fn show_page(
     shown: Query<(Entity, &ShownPage)>,
 ) {
     let previous = shown.iter().next();
-    if previous.is_some_and(|(_, shown)| shown.0 == *page) {
+    let wanted = ShownPage(*page, Language::current());
+    if previous.is_some_and(|(_, shown)| *shown == wanted) {
         return;
     }
     let screen = spawn_screen(
         &mut commands,
         &art,
         AppState::Settings,
-        &art.title_settings,
+        art.title_settings.image(),
         |panel| fill_page(panel, &art, *page),
     );
-    commands.entity(screen).insert(ShownPage(*page));
+    commands.entity(screen).insert(wanted);
     if let Some((entity, left)) = previous {
         commands.entity(entity).despawn();
         // De retour a la premiere page : on retrouve le bouton d'ou l'on vient.
-        if let Some(index) = PAGES.iter().position(|(page, _)| *page == left.0) {
+        if let Some(index) = PAGES.iter().position(|page| *page == left.0) {
             commands.insert_resource(Selection::at(index));
+        } else if left.0 == *page {
+            commands.insert_resource(Selection::at(LANGUAGE_ROW));
         }
     }
 }
@@ -451,57 +525,68 @@ fn show_page(
 fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
     let hint = match page {
         Page::Home => {
-            for (index, (page, name)) in PAGES.into_iter().enumerate() {
-                text_row(panel, art, index, name, Action::OpenPage(page));
+            for (index, page) in PAGES.into_iter().enumerate() {
+                text_row(panel, art, index, page.name(), Action::OpenPage(page));
             }
-            text_row(panel, art, 4, "Tout par défaut", Action::ResetSettings);
-            text_row(panel, art, 5, "Retour", Action::Back);
+            field_row(panel, art, LANGUAGE_ROW, Field::Language);
+            let reset = tr("Tout par défaut", "Reset all");
+            text_row(panel, art, 5, reset, Action::ResetSettings);
+            text_row(panel, art, 6, tr("Retour", "Back"), Action::Back);
             return;
         }
         Page::Display => {
-            subtitle(panel, "Affichage");
+            subtitle(panel, page.name());
             field_row(panel, art, 0, Field::Fullscreen);
             field_row(panel, art, 1, Field::Resolution);
             field_row(panel, art, 2, Field::Vsync);
             field_row(panel, art, 3, Field::Fps);
-            text_row(panel, art, 4, "Retour", Action::Back);
+            text_row(panel, art, 4, tr("Retour", "Back"), Action::Back);
             Hint {
-                keyboard: "Gauche / droite pour changer",
-                pad: "Gauche / droite pour changer",
+                keyboard: tr("Gauche / droite pour changer", "Left / right to change"),
+                pad: tr("Gauche / droite pour changer", "Left / right to change"),
             }
         }
         Page::Sound => {
-            subtitle(panel, "Son");
+            subtitle(panel, page.name());
             field_row(panel, art, 0, Field::Music);
             field_row(panel, art, 1, Field::Sfx);
-            text_row(panel, art, 2, "Retour", Action::Back);
+            text_row(panel, art, 2, tr("Retour", "Back"), Action::Back);
             Hint {
-                keyboard: "Gauche / droite pour changer",
-                pad: "Gauche / droite pour changer",
+                keyboard: tr("Gauche / droite pour changer", "Left / right to change"),
+                pad: tr("Gauche / droite pour changer", "Left / right to change"),
             }
         }
         Page::Keyboard => {
-            subtitle(panel, "Clavier");
+            subtitle(panel, page.name());
             let keys = [GameKey::Left, GameKey::Right, GameKey::Jump];
             for (index, key) in keys.into_iter().enumerate() {
                 rebind_row(panel, art, index, Target::Key(key));
             }
-            text_row(panel, art, 3, "Retour", Action::Back);
+            text_row(panel, art, 3, tr("Retour", "Back"), Action::Back);
             Hint {
-                keyboard: "Les flèches restent actives. Échap : pause ou annuler.",
-                pad: "Les flèches restent actives. Échap : pause ou annuler.",
+                keyboard: tr(
+                    "Les flèches restent actives. Échap : pause ou annuler.",
+                    "Arrow keys always work. Esc: pause or cancel.",
+                ),
+                pad: tr(
+                    "Les flèches restent actives. Échap : pause ou annuler.",
+                    "Arrow keys always work. Esc: pause or cancel.",
+                ),
             }
         }
         Page::Gamepad => {
-            subtitle(panel, "Manette");
+            subtitle(panel, page.name());
             let keys = [PadKey::Left, PadKey::Right, PadKey::Jump, PadKey::Pause];
             for (index, key) in keys.into_iter().enumerate() {
                 rebind_row(panel, art, index, Target::Pad(key));
             }
-            text_row(panel, art, 4, "Retour", Action::Back);
+            text_row(panel, art, 4, tr("Retour", "Back"), Action::Back);
             Hint {
-                keyboard: "Aucune manette branchée",
-                pad: "Le stick gauche déplace toujours le héros.",
+                keyboard: tr("Aucune manette branchée", "No controller connected"),
+                pad: tr(
+                    "Le stick gauche déplace toujours le héros.",
+                    "The left stick always moves the hero.",
+                ),
             }
         }
     };

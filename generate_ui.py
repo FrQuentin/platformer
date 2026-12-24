@@ -32,6 +32,7 @@ FONT = {
     "E": "11111 10000 10000 11110 10000 10000 11111",
     "F": "11111 10000 10000 11110 10000 10000 10000",
     "G": "01110 10001 10000 10111 10001 10001 01110",
+    "K": "10001 10010 10100 11000 10100 10010 10001",
     "L": "10000 10000 10000 10000 10000 10000 11111",
     "M": "10001 11011 10101 10101 10001 10001 10001",
     "N": "10001 11001 10101 10101 10011 10001 10001",
@@ -42,6 +43,9 @@ FONT = {
     "T": "11111 00100 00100 00100 00100 00100 00100",
     "U": "10001 10001 10001 10001 10001 10001 01110",
     "Q": "01110 10001 10001 10001 10101 10010 01101",
+    "H": "10001 10001 10001 11111 10001 10001 10001",
+    "W": "10001 10001 10001 10101 10101 11011 10001",
+    "Y": "10001 10001 01010 00100 00100 00100 00100",
     "I": "01110 00100 00100 00100 00100 00100 01110",
     "V": "10001 10001 10001 10001 10001 01010 00100",
     "X": "10001 10001 01010 00100 01010 10001 10001",
@@ -67,13 +71,19 @@ def title(name, text, color):
         img.putpixel((x, y), LIGHT if row < 2 else color)
     save(img, name, 7)
 
-title("title_main", "PLATFORMER", (235, 125, 35, 255))
+title("title_main", "KITSU", (235, 125, 35, 255))
 title("title_won", "GAGNÉ !", GOLD)
 title("title_pause", "PAUSE", (80, 200, 205, 255))
 title("title_settings", "RÉGLAGES", (80, 200, 205, 255))
 title("title_levels", "NIVEAUX", (80, 200, 205, 255))
 title("title_shop", "BOUTIQUE", GOLD)
 title("title_lost", "PERDU", (220, 50, 60, 255))
+# Les memes en anglais (PAUSE ne change pas).
+title("title_won_en", "YOU WIN!", GOLD)
+title("title_settings_en", "SETTINGS", (80, 200, 205, 255))
+title("title_levels_en", "LEVELS", (80, 200, 205, 255))
+title("title_shop_en", "SHOP", GOLD)
+title("title_lost_en", "GAME OVER", (220, 50, 60, 255))
 
 def star(name, fill, shine):
     big = Image.new("RGBA", (16, 16))

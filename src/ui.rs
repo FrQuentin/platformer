@@ -2,7 +2,19 @@
 
 use bevy::prelude::*;
 
-use crate::menu::Action;
+use crate::{lang::tr, menu::Action};
+
+/// Un titre dessine, dans les deux langues.
+pub struct Title {
+    french: Handle<Image>,
+    english: Handle<Image>,
+}
+
+impl Title {
+    pub fn image(&self) -> &Handle<Image> {
+        tr(&self.french, &self.english)
+    }
+}
 
 #[derive(Resource)]
 pub struct UiArt {
@@ -10,12 +22,12 @@ pub struct UiArt {
     pub button: Handle<Image>,
     pub button_selected: Handle<Image>,
     pub title_main: Handle<Image>,
-    pub title_won: Handle<Image>,
+    pub title_won: Title,
     pub title_pause: Handle<Image>,
-    pub title_settings: Handle<Image>,
-    pub title_levels: Handle<Image>,
-    pub title_shop: Handle<Image>,
-    pub title_lost: Handle<Image>,
+    pub title_settings: Title,
+    pub title_levels: Title,
+    pub title_shop: Title,
+    pub title_lost: Title,
     pub star_full: Handle<Image>,
     pub star_empty: Handle<Image>,
     pub trophy: Handle<Image>,
@@ -31,17 +43,21 @@ pub struct UiArt {
 impl FromWorld for UiArt {
     fn from_world(world: &mut World) -> Self {
         let assets = world.resource::<AssetServer>();
+        let title = |name: &str| Title {
+            french: assets.load(format!("ui/title_{name}.png")),
+            english: assets.load(format!("ui/title_{name}_en.png")),
+        };
         Self {
             panel: assets.load("ui/panel.png"),
             button: assets.load("ui/button.png"),
             button_selected: assets.load("ui/button_selected.png"),
             title_main: assets.load("ui/title_main.png"),
-            title_won: assets.load("ui/title_won.png"),
+            title_won: title("won"),
             title_pause: assets.load("ui/title_pause.png"),
-            title_settings: assets.load("ui/title_settings.png"),
-            title_levels: assets.load("ui/title_levels.png"),
-            title_shop: assets.load("ui/title_shop.png"),
-            title_lost: assets.load("ui/title_lost.png"),
+            title_settings: title("settings"),
+            title_levels: title("levels"),
+            title_shop: title("shop"),
+            title_lost: title("lost"),
             star_full: assets.load("ui/star_full.png"),
             star_empty: assets.load("ui/star_empty.png"),
             trophy: assets.load("ui/trophy.png"),

@@ -1,7 +1,9 @@
 {
   "name": "Les abysses",
+  "name_en": "The Abyss",
   "theme": "ocean",
   "hint": "Ici tu nages : appuie plusieurs fois sur sauter.",
+  "hint_en": "Here you swim: press jump several times.",
   "water": true,
   "tiles": [
     "####################################################################################################################################",

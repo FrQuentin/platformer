@@ -11,6 +11,7 @@ use crate::{
     game::{Game, Status},
     gamepad::{Hint, Pad},
     hud::spawn_time,
+    lang::tr,
     level::{Levels, spawn_level},
     save::Save,
     select::move_in_grid,
@@ -201,8 +202,27 @@ pub fn add_button(
         );
 }
 
-/// Largeur du titre de l'accueil : 62 pixels, agrandis 12 fois.
-const TITLE_WIDTH: f32 = 744.0;
+/// Taille du titre de l'accueil : 32 x 12 pixels, agrandis 12 fois.
+const TITLE_SIZE: Vec2 = Vec2::new(384.0, 144.0);
+
+/// Le sous-titre, accroche sous le titre pour flotter avec lui.
+fn subtitle(worlds: usize) -> impl Bundle {
+    let text = tr(
+        format!("et les {worlds} mondes"),
+        format!("and the {worlds} Worlds"),
+    );
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Percent(100.0),
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(2.0)),
+            ..default()
+        },
+        // La couleur du contour du titre : lisible meme devant un nuage.
+        BackgroundColor(Color::srgb_u8(35, 25, 40)),
+        children![label(&text, MEDIUM, Color::srgb_u8(255, 245, 170))],
+    )
+}
 
 /// L'accueil : pas de panneau, le titre et les boutons sont poses sur le decor.
 fn spawn_main_menu(
@@ -234,30 +254,45 @@ fn spawn_main_menu(
                 Floating,
                 ImageNode::new(art.title_main.clone()),
                 Node {
-                    width: Val::Px(TITLE_WIDTH),
+                    width: Val::Px(TITLE_SIZE.x),
+                    // Une image qui a des enfants n'a plus de hauteur automatique.
+                    height: Val::Px(TITLE_SIZE.y),
+                    flex_shrink: 0.0,
                     margin: UiRect::bottom(Val::Px(36.0)),
+                    justify_content: JustifyContent::Center,
                     ..default()
                 },
+                children![subtitle(levels.names().count())],
             ));
             let mut buttons = Vec::new();
             if let Some(save) = save {
-                let text = format!("Continuer (niveau {})", save.level);
+                let text = format!(
+                    "{} {})",
+                    tr("Continuer (niveau", "Continue (level"),
+                    save.level
+                );
                 buttons.push((text, Action::Continue));
-                buttons.push(("Nouvelle partie".into(), Action::NewGame));
+                buttons.push((tr("Nouvelle partie", "New game").into(), Action::NewGame));
             } else {
-                buttons.push(("Jouer".into(), Action::NewGame));
+                buttons.push((tr("Jouer", "Play").into(), Action::NewGame));
             }
-            buttons.push(("Niveaux".into(), Action::OpenLevels));
-            buttons.push(("Boutique".into(), Action::OpenShop));
-            buttons.push(("Réglages".into(), Action::OpenSettings));
-            buttons.push(("Quitter".into(), Action::Quit));
+            buttons.push((tr("Niveaux", "Levels").into(), Action::OpenLevels));
+            buttons.push((tr("Boutique", "Shop").into(), Action::OpenShop));
+            buttons.push((tr("Réglages", "Settings").into(), Action::OpenSettings));
+            buttons.push((tr("Quitter", "Quit").into(), Action::Quit));
             for (index, (text, action)) in buttons.iter().enumerate() {
                 add_button(screen, &art, index, text, *action);
             }
             add_best_times(screen, &art, &levels, &best);
             let hint = Hint {
-                keyboard: "Flèches puis Entrée, ou souris",
-                pad: "Stick ou croix, puis A / Croix",
+                keyboard: tr(
+                    "Flèches puis Entrée, ou souris",
+                    "Arrows then Enter, or mouse",
+                ),
+                pad: tr(
+                    "Stick ou croix, puis A / Croix",
+                    "Stick or D-pad, then A / Cross",
+                ),
             };
             screen.spawn((
                 label(hint.keyboard, MEDIUM, Color::WHITE),
@@ -298,7 +333,7 @@ fn add_best_times(
                 })
                 .with_children(|panel| {
                     panel.spawn(label(
-                        "Meilleurs temps",
+                        tr("Meilleurs temps", "Best times"),
                         MEDIUM,
                         Color::srgb(1.0, 0.80, 0.16),
                     ));
@@ -380,10 +415,28 @@ fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
         AppState::Paused,
         &art.title_pause,
         |panel| {
-            add_button(panel, &art, 0, "Reprendre", Action::Resume);
-            add_button(panel, &art, 1, "Recommencer", Action::Restart);
-            add_button(panel, &art, 2, "Réglages", Action::OpenSettings);
-            add_button(panel, &art, 3, "Menu principal", Action::Home);
+            add_button(panel, &art, 0, tr("Reprendre", "Resume"), Action::Resume);
+            add_button(
+                panel,
+                &art,
+                1,
+                tr("Recommencer", "Restart"),
+                Action::Restart,
+            );
+            add_button(
+                panel,
+                &art,
+                2,
+                tr("Réglages", "Settings"),
+                Action::OpenSettings,
+            );
+            add_button(
+                panel,
+                &art,
+                3,
+                tr("Menu principal", "Main menu"),
+                Action::Home,
+            );
         },
     );
 }
@@ -403,7 +456,7 @@ fn spawn_won_menu(
         &mut commands,
         &art,
         AppState::Won,
-        &art.title_won,
+        art.title_won.image(),
         |panel| {
             panel.spawn(ImageNode::new(art.trophy.clone()));
             panel
@@ -422,13 +475,22 @@ fn spawn_won_menu(
                     }
                 });
             let score = format!(
-                "Pièces : {} / {}   Vies restantes : {}",
-                game.coins, total, game.lives
+                "{} {} / {total}   {} {}",
+                tr("Pièces :", "Coins:"),
+                game.coins,
+                tr("Vies restantes :", "Lives left:"),
+                game.lives
             );
             panel.spawn(label(&score, MEDIUM, Color::WHITE));
             panel.spawn(label(&time.summary(), MEDIUM, Color::WHITE));
-            add_button(panel, &art, 0, "Rejouer", Action::NewGame);
-            add_button(panel, &art, 1, "Menu principal", Action::Home);
+            add_button(panel, &art, 0, tr("Rejouer", "Play again"), Action::NewGame);
+            add_button(
+                panel,
+                &art,
+                1,
+                tr("Menu principal", "Main menu"),
+                Action::Home,
+            );
         },
     );
 }
@@ -438,10 +500,22 @@ fn spawn_lost_menu(mut commands: Commands, art: Res<UiArt>) {
         &mut commands,
         &art,
         AppState::Lost,
-        &art.title_lost,
+        art.title_lost.image(),
         |panel| {
-            add_button(panel, &art, 0, "Réessayer", Action::Restart);
-            add_button(panel, &art, 1, "Menu principal", Action::Home);
+            add_button(
+                panel,
+                &art,
+                0,
+                tr("Réessayer", "Try again"),
+                Action::Restart,
+            );
+            add_button(
+                panel,
+                &art,
+                1,
+                tr("Menu principal", "Main menu"),
+                Action::Home,
+            );
         },
     );
 }
@@ -645,7 +719,7 @@ fn apply_action(
         Action::Adjust(field, step) => settings.adjust(field, step, screen_size(&monitors)),
         Action::Rebind(target) => rebinding.target = Some(target),
         Action::ResetSettings => {
-            *settings = Settings::default();
+            settings.reset();
             rebinding.target = None;
         }
     }

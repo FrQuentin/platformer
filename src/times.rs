@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     game::{Game, Status},
+    lang::tr,
     physics::step,
     save::write_json,
     settings::data_path,
@@ -35,11 +36,15 @@ impl LevelTime {
     /// La phrase affichee quand le niveau est fini.
     pub fn summary(&self) -> String {
         let record = if self.record {
-            "   Nouveau record !"
+            tr("   Nouveau record !", "   New record!")
         } else {
             ""
         };
-        format!("Temps : {}{record}", format_time(self.tenths()))
+        format!(
+            "{} {}{record}",
+            tr("Temps :", "Time:"),
+            format_time(self.tenths())
+        )
     }
 }
 

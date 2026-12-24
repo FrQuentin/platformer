@@ -11,6 +11,7 @@ use crate::{
     game::Game,
     hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
     item::{GEM_VALUE, Item, spawn_item},
+    lang::tr,
     physics::TILE,
     player::spawn_player,
     times::LevelTime,
@@ -88,10 +89,15 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWbc";
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide
 #[derive(Deserialize)]
 pub struct LevelFile {
-    pub name: String,
+    name: String,
     /// Une phrase affichee avant le niveau.
     #[serde(default)]
-    pub hint: String,
+    hint: String,
+    /// Les memes en anglais. Sans eux, le francais est affiche.
+    #[serde(default)]
+    name_en: String,
+    #[serde(default)]
+    hint_en: String,
     /// Le nom d'un `Theme` en minuscules, "meadow" par defaut.
     #[serde(default)]
     pub theme: Theme,
@@ -104,11 +110,27 @@ pub struct LevelFile {
     tiles: Vec<String>,
 }
 
+fn translated<'a>(french: &'a str, english: &'a str) -> &'a str {
+    if english.is_empty() {
+        french
+    } else {
+        tr(french, english)
+    }
+}
+
 fn normal_gravity() -> f32 {
     1.0
 }
 
 impl LevelFile {
+    pub fn name(&self) -> &str {
+        translated(&self.name, &self.name_en)
+    }
+
+    pub fn hint(&self) -> &str {
+        translated(&self.hint, &self.hint_en)
+    }
+
     fn parse(text: &str) -> Result<Self, String> {
         let level: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
         level.check()?;
@@ -219,7 +241,7 @@ impl Levels {
 
     /// Les noms des niveaux, avec leur numero.
     pub fn names(&self) -> impl Iterator<Item = (usize, &str)> {
-        (1..).zip(self.0.iter().map(|level| level.name.as_str()))
+        (1..).zip(self.0.iter().map(|level| level.name()))
     }
 
     /// Toutes les pieces du jeu, blocs "?" et gemmes compris.
@@ -597,6 +619,19 @@ mod tests {
         let levels = Levels::load(); // panique si un fichier est invalide
         let files = fs::read_dir("assets/levels").unwrap().count();
         assert_eq!(levels.0.len(), files, "numero manquant ?");
+    }
+
+    #[test]
+    fn game_levels_are_translated() {
+        for level in Levels::load().0 {
+            assert!(!level.name_en.is_empty(), "{}", level.name);
+            assert_eq!(
+                level.hint.is_empty(),
+                level.hint_en.is_empty(),
+                "{}",
+                level.name
+            );
+        }
     }
 
     #[test]
