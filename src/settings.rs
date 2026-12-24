@@ -400,11 +400,15 @@ impl Settings {
 
 /// Ou enregistrer un fichier du joueur.
 /// Sur macOS : ~/Library/Application Support/Platformer/
+/// Sur Windows : %APPDATA%\Kitsu\
 pub fn data_path(file: &str) -> PathBuf {
-    match env::var_os("HOME") {
-        Some(home) => PathBuf::from(home)
-            .join("Library/Application Support/Platformer")
-            .join(file),
+    let (variable, folder) = if cfg!(windows) {
+        ("APPDATA", "Kitsu")
+    } else {
+        ("HOME", "Library/Application Support/Platformer")
+    };
+    match env::var_os(variable) {
+        Some(root) => PathBuf::from(root).join(folder).join(file),
         None => PathBuf::from(file),
     }
 }

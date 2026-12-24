@@ -1,0 +1,26 @@
+# Fabrique la version Windows : onglet Actions > Windows > Run workflow, puis
+# telecharger "Kitsu-Windows" en bas de la page de l'execution.
+name: Windows
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable
+      - run: cargo build --release --locked
+      - name: Preparer le dossier
+        shell: bash
+        run: |
+          mkdir Kitsu
+          cp target/release/kitsu.exe Kitsu/
+          cp -r assets Kitsu/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kitsu-Windows
+          path: Kitsu
+          if-no-files-found: error

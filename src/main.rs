@@ -1,6 +1,9 @@
 //! Mini jeu de plateforme type Mario (Bevy 0.20).
 //! Les images sont dans assets/ (voir generate_sprites.py).
 
+// Sur Windows, pas de console derriere le jeu fini.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod achievements;
 mod ambience;
 mod art;
