@@ -1,90 +1,240 @@
-//! Les dangers du decor : lave, piques et boules de feu.
+//! Les pieges. Leur position ne depend que du temps passe dans le niveau :
+//! ils sont donc previsibles, pour le joueur comme pour le solveur.
+
+use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use crate::{
-    art::{Animated, Art},
-    level::LevelEntity,
-    physics::{TILE, step},
-};
+use crate::{physics::TILE, times::LevelTime};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Trap {
+    Lava,
+    FloorSpikes,
+    CeilingSpikes,
+    /// Saute hors de la lave.
+    Fireball,
+    /// Va et vient a l'horizontale.
+    Saw,
+    /// S'ecrase au sol, `drop` plus bas, puis remonte.
+    Crusher {
+        drop: f32,
+    },
+    /// Tombe du ciel jusqu'a `drop` plus bas.
+    Meteor {
+        drop: f32,
+    },
+    /// Flotte, et devient inoffensif quand il s'efface.
+    Ghost,
+    /// Monte et descend.
+    Jelly,
+    /// S'allume par intermittence, sur `length` vers le bas.
+    Laser {
+        length: f32,
+    },
+}
 
 /// Tue le heros au contact.
-#[derive(Component)]
+#[derive(Component, Clone, Copy)]
 pub struct Hazard {
-    /// Zone dangereuse, plus petite que l'image pour rester juste.
-    pub size: Vec2,
-    pub offset: Vec2,
-    /// Tue aussi pendant l'invincibilite (la lave).
-    pub always: bool,
+    pub trap: Trap,
+    /// Centre de sa case dans le niveau.
+    pub home: Vec2,
+}
+
+/// Ou est un piege a un instant donne.
+pub struct Pose {
+    pub center: Vec2,
+    pub alpha: f32,
+    pub deadly: bool,
 }
 
 impl Hazard {
-    pub const LAVA: Self = Self {
-        size: Vec2::new(TILE, 20.0),
-        offset: Vec2::new(0.0, -6.0),
-        always: true,
-    };
-    pub const FLOOR_SPIKES: Self = Self {
-        size: Vec2::new(22.0, 16.0),
-        offset: Vec2::new(0.0, -8.0),
-        always: false,
-    };
-    pub const CEILING_SPIKES: Self = Self {
-        size: Vec2::new(22.0, 16.0),
-        offset: Vec2::new(0.0, 8.0),
-        always: false,
-    };
-    const FIREBALL: Self = Self {
-        size: Vec2::splat(18.0),
-        offset: Vec2::ZERO,
-        always: false,
-    };
+    /// Tue aussi pendant l'invincibilite.
+    pub fn always(&self) -> bool {
+        self.trap == Trap::Lava
+    }
+
+    pub fn pose(&self, time: f32) -> Pose {
+        // Decalage selon la colonne : les pieges voisins alternent.
+        let shift = self.home.x / TILE * 0.37;
+        let clock = time + shift;
+        let mut pose = Pose {
+            center: self.home,
+            alpha: 1.0,
+            deadly: true,
+        };
+        match self.trap {
+            Trap::Lava | Trap::FloorSpikes | Trap::CeilingSpikes => {}
+            Trap::Fireball => {
+                // Une parabole, puis un repos sous la lave.
+                let t = (clock % 2.5 / 1.3).min(1.0);
+                pose.center.y += TILE * (20.0 * t * (1.0 - t) - 0.5);
+            }
+            Trap::Saw => pose.center.x += 2.5 * TILE * (clock * 2.0).sin(),
+            Trap::Jelly => pose.center.y += 2.5 * TILE * (clock * 1.3).sin(),
+            Trap::Crusher { drop } => {
+                let fall = match clock % 3.0 {
+                    t if t < 1.3 => 0.0,
+                    t if t < 1.55 => ((t - 1.3) / 0.25).powi(2),
+                    t if t < 2.0 => 1.0,
+                    t => 3.0 - t,
+                };
+                pose.center.y -= drop * fall;
+            }
+            Trap::Meteor { drop } => {
+                let fallen = clock % (drop / 330.0 + 1.3) * 330.0;
+                pose.center.y -= fallen;
+                pose.deadly = fallen < drop;
+                pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
+            }
+            Trap::Ghost => {
+                pose.center.x += 2.5 * TILE * (clock * 1.1).sin();
+                pose.center.y += 0.9 * TILE * (clock * 2.2).sin();
+                pose.deadly = clock % 4.0 < 2.5;
+                pose.alpha = if pose.deadly { 0.95 } else { 0.2 };
+            }
+            Trap::Laser { length } => {
+                pose.center.y -= (TILE + length) / 2.0;
+                let t = clock % 2.8;
+                pose.deadly = t > 1.6;
+                // Un rayon pale previent avant l'allumage.
+                pose.alpha = match t {
+                    t if t > 1.6 => 1.0,
+                    t if t > 1.1 => 0.25,
+                    _ => 0.0,
+                };
+            }
+        }
+        pose
+    }
+
+    /// Zone mortelle (centre, taille), plus petite que l'image pour rester juste.
+    pub fn area(&self, time: f32) -> Option<(Vec2, Vec2)> {
+        let pose = self.pose(time);
+        let (offset, size) = match self.trap {
+            Trap::Lava => (-6.0, Vec2::new(TILE, 20.0)),
+            Trap::FloorSpikes => (-8.0, Vec2::new(22.0, 16.0)),
+            Trap::CeilingSpikes => (8.0, Vec2::new(22.0, 16.0)),
+            Trap::Fireball => (0.0, Vec2::splat(18.0)),
+            Trap::Saw => (0.0, Vec2::splat(22.0)),
+            Trap::Crusher { .. } => (0.0, Vec2::new(26.0, 30.0)),
+            Trap::Meteor { .. } => (-3.0, Vec2::splat(18.0)),
+            Trap::Ghost => (0.0, Vec2::new(18.0, 20.0)),
+            Trap::Jelly => (0.0, Vec2::new(20.0, 22.0)),
+            Trap::Laser { length } => (0.0, Vec2::new(8.0, length)),
+        };
+        pose.deadly
+            .then_some((pose.center + Vec2::Y * offset, size))
+    }
 }
 
-/// Hauteur du saut d'une boule de feu.
-const FIREBALL_JUMP: f32 = TILE * 5.0;
-/// Duree du saut, puis du repos dans la lave.
-const FIREBALL_AIR: f32 = 1.3;
-const FIREBALL_REST: f32 = 1.2;
-
-#[derive(Component)]
-pub struct Fireball {
-    /// Hauteur de depart, sous la surface de la lave.
-    base: f32,
-    clock: f32,
-}
-
-pub fn spawn_fireball(commands: &mut Commands, art: &Art, lava: Vec2) {
-    let base = lava.y - TILE / 2.0;
-    commands.spawn((
-        LevelEntity,
-        Hazard::FIREBALL,
-        Fireball {
-            base,
-            // Decalage selon la position : elles ne sautent pas toutes ensemble.
-            clock: lava.x / TILE * 0.37,
-        },
-        art.fireball.sprite(0),
-        Animated {
-            first: 0,
-            frames: 2,
-            fps: 8.0,
-        },
-        // Derriere la lave, pour en sortir.
-        Transform::from_xyz(lava.x, base, -1.0),
-    ));
-}
-
-pub fn fireball_movement(
-    time: Res<Time>,
-    mut fireballs: Query<(&mut Fireball, &mut Transform, &mut Sprite)>,
+pub fn hazard_movement(
+    time: Res<LevelTime>,
+    mut hazards: Query<(&Hazard, &mut Transform, &mut Sprite)>,
 ) {
-    for (mut fireball, mut transform, mut sprite) in &mut fireballs {
-        fireball.clock = (fireball.clock + step(&time)) % (FIREBALL_AIR + FIREBALL_REST);
-        // Une parabole de 0 a 1 puis 0 ; au repos, elle reste a 0.
-        let t = (fireball.clock / FIREBALL_AIR).min(1.0);
-        transform.translation.y = fireball.base + FIREBALL_JUMP * 4.0 * t * (1.0 - t);
+    for (hazard, mut transform, mut sprite) in &mut hazards {
+        let pose = hazard.pose(time.seconds());
         // La queue de flamme est toujours a l'arriere.
-        sprite.flip_y = t > 0.5;
+        if hazard.trap == Trap::Fireball {
+            sprite.flip_y = pose.center.y < transform.translation.y;
+        }
+        transform.translation.x = pose.center.x;
+        transform.translation.y = pose.center.y;
+        sprite.color.set_alpha(pose.alpha);
+    }
+}
+
+/// Les plateformes qu'on traverse par dessous.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Slide,
+    Lift,
+    /// S'effondre apres le premier pas, puis revient.
+    Crumble,
+    /// Presente une fois sur deux ; `true` et `false` alternent.
+    Blink(bool),
+}
+
+/// Valeur de `touched` pour une plateforme intacte.
+pub const INTACT: f32 = -100.0;
+const CRUMBLE_DELAY: f32 = 0.5;
+const CRUMBLE_BACK: f32 = 3.0;
+const BLINK: f32 = 1.8;
+
+#[derive(Clone, Copy)]
+pub struct Platform {
+    pub kind: Kind,
+    /// Milieu du bord superieur, au repos.
+    pub home: Vec2,
+    pub width: f32,
+}
+
+impl Platform {
+    /// Milieu du bord superieur a cet instant, meme si elle est absente.
+    pub fn top(&self, time: f32) -> Vec2 {
+        let shift = self.home.x / TILE * 0.4;
+        match self.kind {
+            Kind::Slide => self.home + Vec2::X * 2.5 * TILE * (time * TAU / 5.0 + shift).sin(),
+            Kind::Lift => self.home + Vec2::Y * 2.0 * TILE * (time * TAU / 4.5 + shift).sin(),
+            Kind::Crumble | Kind::Blink(_) => self.home,
+        }
+    }
+
+    /// `touched` : quand on a marche dessus pour la derniere fois.
+    pub fn present(&self, time: f32, touched: f32) -> bool {
+        match self.kind {
+            Kind::Slide | Kind::Lift => true,
+            Kind::Crumble => !(CRUMBLE_DELAY..CRUMBLE_BACK).contains(&(time - touched)),
+            Kind::Blink(first) => ((time / BLINK) as u32).is_multiple_of(2) == first,
+        }
+    }
+
+    /// Un pas fait trembler une plateforme fragile, sauf si elle tremble deja.
+    pub fn step_on(&self, time: f32, touched: &mut f32) {
+        if self.kind == Kind::Crumble && time - *touched >= CRUMBLE_BACK {
+            *touched = time;
+        }
+    }
+}
+
+/// L'image d'une case de plateforme : son numero, et son decalage horizontal.
+#[derive(Component)]
+pub struct PlatformTile {
+    pub index: usize,
+    pub offset: f32,
+}
+
+pub fn platform_movement(
+    time: Res<LevelTime>,
+    level: Res<crate::level::Level>,
+    mut tiles: Query<(&PlatformTile, &mut Transform, &mut Sprite)>,
+) {
+    let time = time.seconds();
+    for (tile, mut transform, mut sprite) in &mut tiles {
+        let platform = &level.platforms[tile.index];
+        let touched = level.touched[tile.index];
+        let mut top = platform.top(time);
+        let present = platform.present(time, touched);
+        let alpha = match platform.kind {
+            Kind::Crumble if present && time - touched < CRUMBLE_DELAY => {
+                top.x += (time * 70.0).sin() * 2.0; // tremble
+                1.0
+            }
+            Kind::Crumble if !present => 0.0,
+            // Clignote juste avant de disparaitre ; reste visible en fantome.
+            Kind::Blink(_) if present && time % BLINK > BLINK - 0.5 => {
+                if time % 0.16 < 0.08 {
+                    0.5
+                } else {
+                    1.0
+                }
+            }
+            Kind::Blink(_) if !present => 0.15,
+            _ => 1.0,
+        };
+        transform.translation.x = top.x + tile.offset;
+        transform.translation.y = top.y - TILE / 2.0;
+        sprite.color.set_alpha(alpha);
     }
 }

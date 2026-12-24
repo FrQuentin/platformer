@@ -11,7 +11,14 @@ use crate::{
 };
 
 pub const ENEMY_SPEED: f32 = 70.0;
+/// Au-dela de cette distance du heros, elles attendent.
+pub const ENEMY_SLEEP: f32 = 600.0;
 pub const ENEMY_SIZE: Vec2 = Vec2::new(28.0, 24.0);
+
+/// Le heros lui saute-t-il dessus, plutot que de la toucher ?
+pub fn is_stomp(hero: Vec2, hero_velocity: Vec2, enemy: Vec2) -> bool {
+    hero_velocity.y < 0.0 && hero.y > enemy.y + 8.0
+}
 
 #[derive(Component)]
 pub struct Enemy {
@@ -38,6 +45,20 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, position: Vec2) {
     ));
 }
 
+/// Un pas de gelee : elle marche, et fait demi-tour contre un mur ou au bord
+/// d'un trou.
+pub fn walk(position: &mut Vec2, velocity: &mut Vec2, direction: &mut f32, level: &Level, dt: f32) {
+    velocity.x = *direction * ENEMY_SPEED;
+    velocity.y = (velocity.y - GRAVITY * dt).max(-MAX_FALL);
+    let hits = move_and_collide(position, velocity, ENEMY_SIZE, level, dt);
+
+    let ahead = *position + Vec2::new(*direction * ENEMY_SIZE.x / 2.0, -TILE / 2.0);
+    let ledge = hits.ground && !level.is_solid((ahead / TILE).floor().as_ivec2());
+    if hits.wall || ledge {
+        *direction = -*direction;
+    }
+}
+
 pub fn enemy_movement(
     time: Res<Time>,
     game: Res<Game>,
@@ -53,20 +74,17 @@ pub fn enemy_movement(
     for (mut transform, mut velocity, mut enemy) in &mut enemies {
         let mut position = transform.translation.truncate();
         // Les ennemis loin du joueur attendent.
-        if (position.x - player.translation.x).abs() > 600.0 {
+        if (position.x - player.translation.x).abs() > ENEMY_SLEEP {
             continue;
         }
 
-        velocity.0.x = enemy.direction * ENEMY_SPEED;
-        velocity.0.y = (velocity.0.y - GRAVITY * dt).max(-MAX_FALL);
-        let hits = move_and_collide(&mut position, &mut velocity.0, ENEMY_SIZE, &level, dt);
-
-        // Demi-tour contre un mur ou au bord d'un trou.
-        let ahead = position + Vec2::new(enemy.direction * ENEMY_SIZE.x / 2.0, -TILE / 2.0);
-        let ledge = hits.ground && !level.is_solid((ahead / TILE).floor().as_ivec2());
-        if hits.wall || ledge {
-            enemy.direction = -enemy.direction;
-        }
+        walk(
+            &mut position,
+            &mut velocity.0,
+            &mut enemy.direction,
+            &level,
+            dt,
+        );
 
         transform.translation.x = position.x;
         transform.translation.y = position.y;

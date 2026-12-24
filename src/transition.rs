@@ -14,8 +14,8 @@ use crate::{
 
 /// Duree du fondu, dans chaque sens.
 const FADE: f32 = 0.6;
-/// Temps passe dans le noir, a lire le nom du niveau.
-const HOLD: f32 = 1.2;
+/// Temps passe dans le noir, a lire le nom du niveau et l'astuce.
+const HOLD: f32 = 2.0;
 
 #[derive(Component, Default)]
 struct Curtain {
@@ -40,7 +40,9 @@ fn spawn_curtain(
     time: Res<LevelTime>,
 ) {
     let number = game.level + 1;
-    let name = levels.get(number).map_or("", |level| level.name.as_str());
+    let (name, hint) = levels
+        .get(number)
+        .map_or(("", ""), |level| (&level.name, &level.hint));
     commands.spawn((
         DespawnOnExit(AppState::Transition),
         Curtain::default(),
@@ -59,7 +61,8 @@ fn spawn_curtain(
         children![
             label(&format!("Niveau {number}"), 44.0, Color::NONE),
             label(name, 26.0, Color::NONE),
-            label(&time.summary(), 20.0, Color::NONE),
+            label(hint, 20.0, Color::NONE),
+            label(&time.summary(), 18.0, Color::NONE),
         ],
     ));
 }
@@ -70,6 +73,7 @@ fn move_curtain(
     curtain: Single<(&mut Curtain, &mut BackgroundColor, &Children)>,
     mut texts: Query<&mut TextColor>,
     mut game: ResMut<Game>,
+    levels: Res<Levels>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     let (mut curtain, mut background, children) = curtain.into_inner();
@@ -89,12 +93,15 @@ fn move_curtain(
     // Tout est noir : on change de niveau sans que ca se voie.
     if elapsed >= FADE && !curtain.switched {
         curtain.switched = true;
-        *game = Game::at_level(game.level + 1, game.coins);
-        Save {
-            level: game.level,
-            coins: game.coins,
+        game.next_level();
+        let further = Save::load(&levels).is_none_or(|save| game.level > save.level);
+        if !game.free || further {
+            Save {
+                level: game.level,
+                coins: game.coins,
+            }
+            .store();
         }
-        .store();
         commands.run_system_cached(spawn_level);
     }
     if elapsed >= end {

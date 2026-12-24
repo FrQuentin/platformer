@@ -23,6 +23,10 @@ pub struct LevelTime {
 }
 
 impl LevelTime {
+    pub fn seconds(&self) -> f32 {
+        self.seconds
+    }
+
     /// En dixiemes de seconde, comme a l'affichage.
     pub fn tenths(&self) -> u32 {
         (self.seconds * 10.0) as u32

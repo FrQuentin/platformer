@@ -90,14 +90,14 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                     frames: 2,
                     fps: 8.0,
                 },
-                Transform::from_xyz(230.0, 76.0, 2.0),
+                Transform::from_xyz(100.0, 76.0, 2.0),
             ));
         });
 }
 
 fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
     match state.get() {
-        AppState::MainMenu => on_title.0 = true,
+        AppState::MainMenu | AppState::LevelSelect => on_title.0 = true,
         // Les reglages gardent le fond de l'ecran d'ou l'on vient.
         AppState::Settings => {}
         _ => on_title.0 = false,

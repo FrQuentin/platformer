@@ -1,12 +1,16 @@
 //! Les ecrans : accueil, pause, victoire et defaite.
 
-use bevy::prelude::*;
+use bevy::{
+    prelude::*,
+    ui_widgets::{ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb},
+};
 
 use crate::{
     game::{Game, Status},
     hud::spawn_time,
     level::{Levels, spawn_level},
     save::Save,
+    select::move_in_grid,
     settings::{Channel, GameKey, Rebinding, Settings, capture_key},
     times::{BestTimes, LevelTime},
     title::Floating,
@@ -17,6 +21,7 @@ use crate::{
 pub enum AppState {
     #[default]
     MainMenu,
+    LevelSelect,
     Playing,
     /// Fondu vers le niveau suivant (voir transition.rs).
     Transition,
@@ -40,6 +45,8 @@ pub enum Action {
     NewGame,
     /// Reprend au niveau sauvegarde.
     Continue,
+    OpenLevels,
+    StartLevel(usize),
     /// Ferme la pause.
     Resume,
     /// Recommence le niveau en cours.
@@ -56,9 +63,18 @@ pub enum Action {
 /// Bouton selectionne, et court delai avant de pouvoir valider au clavier
 /// (pour ne pas passer l'ecran de victoire en sautant).
 #[derive(Resource)]
-struct Selection {
-    index: usize,
+pub struct Selection {
+    pub index: usize,
     delay: Timer,
+}
+
+impl Selection {
+    pub fn at(index: usize) -> Self {
+        Self {
+            index,
+            delay: Timer::from_seconds(0.0, TimerMode::Once),
+        }
+    }
 }
 
 pub struct MenuPlugin;
@@ -67,10 +83,7 @@ impl Plugin for MenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_state::<AppState>()
             .init_resource::<UiArt>()
-            .insert_resource(Selection {
-                index: 0,
-                delay: Timer::from_seconds(0.0, TimerMode::Once),
-            })
+            .insert_resource(Selection::at(0))
             .add_message::<Action>()
             .add_message::<Hovered>()
             .init_resource::<ReturnTo>()
@@ -153,7 +166,7 @@ pub fn spawn_screen(
 }
 
 /// Ajoute un bouton, cliquable et survolable a la souris.
-fn add_button(
+pub fn add_button(
     panel: &mut ChildSpawnerCommands,
     art: &UiArt,
     index: usize,
@@ -188,10 +201,7 @@ fn spawn_main_menu(
     best: Res<BestTimes>,
 ) {
     let save = Save::load(&levels);
-    commands.insert_resource(Selection {
-        index: 0,
-        delay: Timer::from_seconds(0.0, TimerMode::Once),
-    });
+    commands.insert_resource(Selection::at(0));
     commands
         .spawn((
             DespawnOnExit(AppState::MainMenu),
@@ -226,6 +236,7 @@ fn spawn_main_menu(
             } else {
                 buttons.push(("Jouer".into(), Action::NewGame));
             }
+            buttons.push(("Niveaux".into(), Action::OpenLevels));
             buttons.push(("Reglages".into(), Action::OpenSettings));
             buttons.push(("Quitter".into(), Action::Quit));
             for (index, (text, action)) in buttons.iter().enumerate() {
@@ -256,7 +267,7 @@ fn add_best_times(
             Node {
                 position_type: PositionType::Absolute,
                 right: Val::Px(32.0),
-                top: Val::Percent(42.0),
+                top: Val::Px(262.0),
                 ..default()
             },
         ))
@@ -264,34 +275,81 @@ fn add_best_times(
             frame
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(12.0),
-                    padding: UiRect::axes(Val::Px(28.0), Val::Px(24.0)),
+                    row_gap: Val::Px(4.0),
+                    padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
                     ..default()
                 })
                 .with_children(|panel| {
                     panel.spawn(label("Meilleurs temps", 22.0, Color::srgb(1.0, 0.80, 0.16)));
-                    for (number, name) in levels.names() {
-                        panel
-                            .spawn(Node {
-                                justify_content: JustifyContent::SpaceBetween,
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(24.0),
-                                ..default()
-                            })
-                            .with_children(|row| {
-                                let text = format!("{number}. {name}");
-                                row.spawn(label(&text, 18.0, Color::WHITE));
-                                match best.get(number) {
-                                    Some(tenths) => spawn_time(row, art, tenths),
-                                    None => {
-                                        let gray = Color::srgb(0.6, 0.55, 0.7);
-                                        row.spawn(label("-:--.-", 18.0, gray));
-                                    }
-                                }
-                            });
-                    }
+                    panel
+                        .spawn(Node {
+                            column_gap: Val::Px(14.0),
+                            ..default()
+                        })
+                        .with_children(|row| {
+                            // Molette et barre deplacent cette liste.
+                            let list = row
+                                .spawn((
+                                    ScrollArea,
+                                    ScrollPosition::default(),
+                                    Node {
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(4.0),
+                                        max_height: Val::Px(TIMES_HEIGHT),
+                                        overflow: Overflow::scroll_y(),
+                                        ..default()
+                                    },
+                                ))
+                                .with_children(|list| add_time_rows(list, art, levels, best))
+                                .id();
+                            add_scrollbar(row, list);
+                        });
                 });
         });
+}
+
+/// Hauteur visible de la liste : 8 niveaux.
+const TIMES_HEIGHT: f32 = 8.0 * 25.0 - 4.0;
+
+fn add_time_rows(list: &mut ChildSpawnerCommands, art: &UiArt, levels: &Levels, best: &BestTimes) {
+    for (number, name) in levels.names() {
+        list.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(24.0),
+            height: Val::Px(21.0),
+            // Sinon les lignes s'ecrasent au lieu de defiler.
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|row| {
+            let text = format!("{number}. {name}");
+            row.spawn(label(&text, 15.0, Color::WHITE));
+            match best.get(number) {
+                Some(tenths) => spawn_time(row, art, tenths),
+                None => {
+                    let gray = Color::srgb(0.6, 0.55, 0.7);
+                    row.spawn(label("-:--.-", 15.0, gray));
+                }
+            }
+        });
+    }
+}
+
+/// Une barre verticale, a faire glisser a la souris.
+fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
+    parent.spawn((
+        Scrollbar::new(list, ControlOrientation::Vertical, 24.0),
+        Node {
+            width: Val::Px(12.0),
+            ..default()
+        },
+        BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
+        children![(
+            ScrollbarThumb::default(),
+            BackgroundColor(Color::srgb(0.92, 0.49, 0.14)),
+        )],
+    ));
 }
 
 fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
@@ -389,8 +447,10 @@ fn check_end(
     match game.status {
         Status::Won if levels.get(game.level + 1).is_some() => next.set(AppState::Transition),
         Status::Won => {
-            // Jeu termine : il n'y a plus rien a continuer.
-            Save::delete();
+            // Partie terminee : il n'y a plus rien a continuer.
+            if !game.free {
+                Save::delete();
+            }
             next.set(AppState::Won);
         }
         Status::Lost => next.set(AppState::Lost),
@@ -423,22 +483,26 @@ fn keyboard_navigation(
         return;
     }
     // KeyW = Z et KeyA = Q en AZERTY.
-    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::KeyW]) {
-        selection.index = (selection.index + count - 1) % count;
-    }
-    if keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::KeyS]) {
-        selection.index = (selection.index + 1) % count;
+    let pressed = |pair: [KeyCode; 2]| i32::from(keys.any_just_pressed(pair));
+    let down =
+        pressed([KeyCode::ArrowDown, KeyCode::KeyS]) - pressed([KeyCode::ArrowUp, KeyCode::KeyW]);
+    let right = pressed([KeyCode::ArrowRight, KeyCode::KeyD])
+        - pressed([KeyCode::ArrowLeft, KeyCode::KeyA]);
+    if *state.get() == AppState::LevelSelect {
+        // Le dernier bouton est "Retour".
+        if (right, down) != (0, 0) {
+            selection.index = move_in_grid(selection.index, count - 1, right, down);
+        }
+    } else if down != 0 {
+        selection.index = (selection.index + count).saturating_add_signed(down as isize) % count;
     }
     let selected = buttons.iter().find(|b| b.index == selection.index);
 
     // Gauche / droite reglent le volume selectionne.
-    if let Some(Action::Volume(channel, _)) = selected.map(|b| b.action) {
-        if keys.any_just_pressed([KeyCode::ArrowLeft, KeyCode::KeyA]) {
-            actions.write(Action::Volume(channel, -1));
-        }
-        if keys.any_just_pressed([KeyCode::ArrowRight, KeyCode::KeyD]) {
-            actions.write(Action::Volume(channel, 1));
-        }
+    if let Some(Action::Volume(channel, _)) = selected.map(|b| b.action)
+        && right != 0
+    {
+        actions.write(Action::Volume(channel, right as i8));
     }
 
     if keys.just_pressed(KeyCode::Escape) {
@@ -448,6 +512,9 @@ fn keyboard_navigation(
             }
             AppState::Settings => {
                 actions.write(Action::Back);
+            }
+            AppState::LevelSelect => {
+                actions.write(Action::Home);
             }
             _ => {}
         }
@@ -491,22 +558,36 @@ fn apply_action(
     let Some(&action) = actions.read().last() else {
         return;
     };
-    if matches!(action, Action::NewGame | Action::Continue | Action::Restart) {
-        match action {
-            Action::Restart => game.restart_level(),
-            Action::Continue => {
-                *game = Save::load(&levels)
-                    .map(|save| Game::at_level(save.level, save.coins))
-                    .unwrap_or_default();
-            }
-            _ => *game = Game::default(),
+    let starts_level = match action {
+        Action::NewGame => {
+            *game = Game::default();
+            true
         }
+        Action::Continue => {
+            *game = Save::load(&levels)
+                .map(|save| Game::at_level(save.level, save.coins))
+                .unwrap_or_default();
+            true
+        }
+        Action::StartLevel(number) => {
+            *game = Game::from_selection(number);
+            true
+        }
+        Action::Restart => {
+            game.restart_level();
+            true
+        }
+        _ => false,
+    };
+    if starts_level {
         commands.run_system_cached(spawn_level);
+        next.set(AppState::Playing);
     }
     match action {
-        Action::NewGame | Action::Continue | Action::Restart | Action::Resume => {
-            next.set(AppState::Playing)
-        }
+        // Deja faites ci-dessus.
+        Action::NewGame | Action::Continue | Action::StartLevel(_) | Action::Restart => {}
+        Action::Resume => next.set(AppState::Playing),
+        Action::OpenLevels => next.set(AppState::LevelSelect),
         Action::Home => next.set(AppState::MainMenu),
         Action::Quit => {
             exit.write(AppExit::Success);

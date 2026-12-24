@@ -32,6 +32,37 @@ pub struct Art {
     pub tiles: Sheet,
     pub flag: Sheet,
     pub fireball: Sheet,
+    /// Sols des dimensions (voir `Theme::ground`).
+    pub grounds: Sheet,
+    /// Pieges et bonus (voir `object`).
+    pub objects: Sheet,
+}
+
+/// Les cases de objects.png, dans l'ordre de generate_worlds.py.
+pub mod object {
+    pub const MOVING: usize = 0;
+    pub const CRUMBLE: usize = 1;
+    pub const BLINK: usize = 2; // deux couleurs
+    pub const ICE: usize = 4;
+    pub const SPRING: usize = 5;
+    pub const BELT: usize = 6; // deux images
+    pub const SAW: usize = 8;
+    pub const CRUSHER: usize = 10;
+    pub const METEOR: usize = 11;
+    pub const GHOST: usize = 13;
+    pub const JELLY: usize = 15;
+    pub const EMITTER: usize = 17;
+    pub const BEAM: usize = 18;
+    pub const PORTAL_IN: usize = 19;
+    pub const PORTAL_OUT: usize = 21;
+    pub const HEART: usize = 23;
+    pub const STAR: usize = 24;
+    pub const WINGS: usize = 25;
+    pub const SHIELD: usize = 26;
+    pub const GEM: usize = 27;
+    pub const CHECKPOINT: usize = 28; // eteint, puis allume
+    pub const BUBBLE: usize = 30;
+    pub const CACTUS: usize = 31;
 }
 
 pub fn load_art(
@@ -51,6 +82,8 @@ pub fn load_art(
         )),
     };
     let tiles = grid("tiles.png", 16, 1);
+    let grounds = grid("grounds.png", 20, 1);
+    let objects = grid("objects.png", 32, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero: sheet("hero.png", 7),
@@ -59,6 +92,8 @@ pub fn load_art(
         tiles,
         flag: sheet("flag.png", 2),
         fireball: sheet("fireball.png", 2),
+        grounds,
+        objects,
     });
 }
 

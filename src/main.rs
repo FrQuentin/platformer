@@ -8,12 +8,16 @@ mod enemy;
 mod game;
 mod hazard;
 mod hud;
+mod item;
 mod level;
 mod menu;
 mod physics;
 mod player;
 mod save;
+mod select;
 mod settings;
+#[cfg(test)]
+mod solver;
 mod sound;
 mod times;
 mod title;
@@ -28,11 +32,13 @@ use crate::{
     camera::{camera_follow, spawn_camera},
     enemy::{enemy_movement, remove_dying},
     game::{Game, interactions, restart},
-    hazard::fireball_movement,
+    hazard::{hazard_movement, platform_movement},
     hud::{spawn_hud, spawn_timer, update_hud, update_timer},
+    item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
     player::{animate_player, player_movement},
+    select::SelectPlugin,
     settings::SettingsPlugin,
     sound::SoundPlugin,
     times::{BestTimes, LevelTime, tick_time},
@@ -74,6 +80,7 @@ fn main() {
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             MenuPlugin,
+            SelectPlugin,
             SettingsPlugin,
             SoundPlugin,
             TitlePlugin,
@@ -88,8 +95,10 @@ fn main() {
                     tick_time,
                     player_movement,
                     enemy_movement,
-                    fireball_movement,
+                    hazard_movement,
+                    platform_movement,
                     interactions,
+                    update_auras,
                     animate_player,
                     animate,
                     remove_dying,

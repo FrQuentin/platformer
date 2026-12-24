@@ -42,7 +42,7 @@ pub struct Parallax {
 }
 
 pub fn spawn_background(mut commands: Commands, assets: Res<AssetServer>) {
-    let mut spawn = |theme: Theme, path: &'static str, size: Vec2, z: f32, parallax: Parallax| {
+    let mut spawn = |theme: Theme, path: String, size: Vec2, z: f32, parallax: Parallax| {
         commands.spawn((
             theme,
             parallax,
@@ -65,17 +65,32 @@ pub fn spawn_background(mut commands: Commands, assets: Res<AssetServer>) {
         (Theme::Meadow, "background/sky.png"),
         (Theme::Cave, "background/cave_wall.png"),
     ] {
-        spawn(theme, path, sky_size, -100.0, fixed(0.0, Vec2::ZERO));
+        spawn(theme, path.into(), sky_size, -100.0, fixed(0.0, Vec2::ZERO));
     }
     spawn(
         Theme::Meadow,
-        "background/sun.png",
+        "background/sun.png".into(),
         Vec2::splat(192.0),
         -90.0,
         fixed(0.04, Vec2::new(270.0, 130.0)),
     );
 
-    for (theme, path, z, speed, wind) in LAYERS {
+    // Les autres dimensions ont toutes les memes quatre images.
+    let mut layers = LAYERS
+        .map(|(a, path, b, c, d)| (a, path.to_string(), b, c, d))
+        .to_vec();
+    for (theme, name) in Theme::DIMENSIONS {
+        let path = |part: &str| format!("background/{name}_{part}.png");
+        spawn(theme, path("sky"), sky_size, -100.0, fixed(0.0, Vec2::ZERO));
+        let orb = fixed(0.04, Vec2::new(270.0, 130.0));
+        spawn(theme, path("orb"), Vec2::splat(192.0), -90.0, orb);
+        // Les nuages bougent tout seuls.
+        let wind = if theme == Theme::Clouds { 8.0 } else { 0.0 };
+        layers.push((theme, path("far"), -70.0, 0.20, wind));
+        layers.push((theme, path("near"), -50.0, 0.45, wind));
+    }
+
+    for (theme, path, z, speed, wind) in layers {
         for copy in 0..COPIES {
             let parallax = Parallax {
                 speed,
@@ -83,7 +98,7 @@ pub fn spawn_background(mut commands: Commands, assets: Res<AssetServer>) {
                 offset: Vec2::new((copy - 1) as f32 * LAYER.x, 0.0),
                 looping: true,
             };
-            spawn(theme, path, LAYER, z, parallax);
+            spawn(theme, path.clone(), LAYER, z, parallax);
         }
     }
 }

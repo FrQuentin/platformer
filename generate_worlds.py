@@ -1,0 +1,467 @@
+"""Genere les dimensions des niveaux 4 et suivants : decors, sols, pieges et
+bonus (pip install pillow)."""
+import math
+import os
+import random
+from PIL import Image, ImageDraw
+
+os.makedirs("assets/background", exist_ok=True)
+W, H = 512, 240
+INK = (35, 25, 40, 255)
+
+def rgb(text):
+    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+def mix(a, b, t):
+    return tuple(round(p + (q - p) * t) for p, q in zip(a[:3], b[:3])) + (255,)
+
+def wave(x, *terms):
+    """Somme de sinus (amplitude, periodes entieres, phase) : raccord parfait."""
+    return sum(a * math.sin(2 * math.pi * n * x / W + p) for a, n, p in terms)
+
+def around(x):
+    """Un motif qui depasse a droite revient a gauche."""
+    return (x - W, x, x + W)
+
+# ---------------------------------------------------------------- Decors
+def fill_ground(img, d, tops, color, edge):
+    for x in range(W):
+        top = round(tops[x])
+        d.line([x, top, x, H], fill=color)
+        d.line([x, top, x, top + 1], fill=edge)
+
+def hills(d, img, base, color, edge, rough=1.0):
+    fill_ground(img, d, [base + wave(x, (12 * rough, 2, 1), (6 * rough, 5, 0)) for x in range(W)], color, edge)
+
+def spires(d, img, base, color, edge, height, count, power=1.0):
+    """Pics : montagnes, glaciers, cornes..."""
+    tops = [base] * W
+    for i in range(count):
+        cx, h = (i + 0.5) * W / count + random.randint(-12, 12), random.randint(height // 2, height)
+        half = W / count * 0.7
+        for x in range(W):
+            dx = abs((x - cx + W / 2) % W - W / 2)
+            if dx < half:
+                tops[x] = min(tops[x], base - h * (1 - dx / half) ** power)
+    fill_ground(img, d, tops, color, edge)
+
+def dunes(d, img, base, color, edge):
+    fill_ground(img, d, [base - 26 * abs(math.sin(math.pi * 4 * x / W + 0.4)) ** 1.5 + wave(x, (5, 1, 0)) for x in range(W)], color, edge)
+
+def pyramids(d, img, base, color, edge):
+    for cx, s in ((90, 62), (170, 36), (360, 78)):
+        for c in around(cx):
+            d.polygon([(c - s, base), (c + s, base), (c, base - s)], fill=color)
+            d.polygon([(c, base - s), (c + s, base), (c + s // 5, base)], fill=edge)
+
+def dead_trees(d, img, base, color, edge):
+    for i in range(9):
+        cx, h = i * 57 + random.randint(0, 24), random.randint(50, 95)
+        for c in around(cx):
+            d.polygon([(c - 4, base), (c + 4, base), (c + 1, base - h), (c - 1, base - h)], fill=color)
+            for k in range(4):
+                y, side = base - h * (0.4 + k * 0.15), 1 if (k + i) % 2 else -1
+                d.line([c, y, c + side * 14, y - 12], fill=color, width=2)
+                d.line([c + side * 14, y - 12, c + side * 12, y - 20], fill=color)
+    hills(d, img, base, color, edge, 0.4)
+
+def puffs(d, img, base, color, edge):
+    for i in range(14):
+        cx, r = i * W / 14 + random.randint(-6, 6), random.randint(18, 34)
+        for c in around(cx):
+            d.ellipse([c - r, base - r, c + r, base + r], fill=edge)
+    for i in range(14):
+        cx, r = i * W / 14 + random.randint(-6, 6), random.randint(16, 30)
+        for c in around(cx):
+            d.ellipse([c - r, base - r + 6, c + r, base + r + 6], fill=color)
+    d.rectangle([0, base + 8, W, H], fill=color)
+
+def towers(d, img, base, color, edge, lights=None):
+    x = 0
+    while x < W - 10:
+        w, h = min(random.randint(22, 46), W - x), random.randint(30, 100)
+        d.rectangle([x, base - h, x + w - 2, H], fill=color)
+        d.line([x, base - h, x + w - 2, base - h], fill=edge)
+        if lights:
+            for wy in range(base - h + 6, base + 20, 9):
+                for wx in range(x + 4, x + w - 6, 7):
+                    if random.random() < 0.45:
+                        d.rectangle([wx, wy, wx + 2, wy + 3], fill=lights)
+        x += w
+    d.rectangle([0, base, W, H], fill=color)
+
+def chimneys(d, img, base, color, edge):
+    towers(d, img, base, color, edge)
+    for cx in (60, 190, 330, 450):
+        d.rectangle([cx - 7, base - 125, cx + 7, base], fill=color)
+        d.rectangle([cx - 9, base - 129, cx + 9, base - 123], fill=edge)
+
+def craters(d, img, base, color, edge):
+    hills(d, img, base, color, edge, 0.6)
+    for cx, cy, r in ((50, 24, 14), (160, 34, 20), (280, 26, 11), (390, 36, 24), (470, 22, 9)):
+        y = base + cy
+        for c in around(cx):
+            d.ellipse([c - r, y - r // 3, c + r, y + r // 3], fill=edge)
+            d.ellipse([c - r + 2, y - r // 3 + 2, c + r, y + r // 3], fill=mix(color, INK, 0.25))
+
+def lollipops(d, img, base, color, edge):
+    hills(d, img, base, color, edge, 0.7)
+    for i in range(7):
+        cx, h, r = i * 73 + random.randint(5, 30), random.randint(35, 70), random.randint(11, 17)
+        hue = [rgb("f58bb8"), rgb("8fd3f0"), rgb("ffd479")][i % 3]
+        for c in around(cx):
+            d.rectangle([c - 1, base - h, c + 1, base + 10], fill=rgb("fff4f8"))
+            d.ellipse([c - r, base - h - r, c + r, base - h + r], fill=hue)
+            for k in (0.7, 0.4):
+                d.ellipse([c - r * k, base - h - r * k, c + r * k, base - h + r * k], outline=rgb("fff4f8"), width=2)
+
+def seaweed(d, img, base, color, edge):
+    hills(d, img, base, color, edge, 0.5)
+    for i in range(26):
+        cx, h = i * W // 26 + random.randint(0, 10), random.randint(20, 75)
+        for c in around(cx):
+            for k in range(h):
+                x = c + math.sin(k / 7 + i) * 4
+                d.line([x - 1, base + 6 - k, x + 1, base + 6 - k], fill=edge if i % 3 else color)
+
+def grid(d, img, base, color, edge):
+    d.rectangle([0, base, W, H], fill=color)
+    for k in range(7):
+        y = base + k * k * 1.6
+        d.line([0, y, W, y], fill=edge)
+    for x in range(0, W, 32):
+        d.line([x, base, x, H], fill=edge)
+
+def battlements(d, img, base, color, edge):
+    for i in range(4):
+        cx, h = i * 128 + 50, random.randint(60, 105)
+        d.rectangle([cx - 18, base - h, cx + 18, H], fill=color)
+        for k in range(-18, 18, 12):
+            d.rectangle([cx + k, base - h - 7, cx + k + 6, base - h], fill=color)
+        d.rectangle([cx - 3, base - h + 14, cx + 3, base - h + 26], fill=edge)
+    for x in range(0, W, 16):
+        d.rectangle([x, base - 8, x + 8, base], fill=color)
+    d.rectangle([0, base, W, H], fill=color)
+
+def stars(img, count, color):
+    d = ImageDraw.Draw(img)
+    for _ in range(count):
+        x, y = random.randint(2, W - 3), random.randint(0, 150)
+        d.point((x, y), fill=color)
+        if random.random() < 0.2:
+            d.line([x - 1, y, x + 1, y], fill=color)
+            d.line([x, y - 1, x, y + 1], fill=color)
+
+def orb(name, color, shine, radius, ring=None, spots=()):
+    img = Image.new("RGBA", (96, 96))
+    halo = Image.new("RGBA", (96, 96))
+    ImageDraw.Draw(halo).ellipse([47 - radius - 8, 47 - radius - 8, 48 + radius + 8, 48 + radius + 8], fill=color[:3] + (45,))
+    img.alpha_composite(halo)
+    d = ImageDraw.Draw(img)
+    d.ellipse([47 - radius, 47 - radius, 48 + radius, 48 + radius], fill=color)
+    d.ellipse([47 - radius + 4, 47 - radius + 3, 47 + radius // 3, 47 + radius // 3], fill=shine)
+    for x, y, r in spots:
+        d.ellipse([47 + x - r, 47 + y - r, 47 + x + r, 47 + y + r], fill=mix(color, INK, 0.2))
+    if ring:
+        d.arc([2, 36, 93, 60], 0, 180, fill=ring, width=4)
+    img.save(f"assets/background/{name}_orb.png")
+
+def world(name, sky, far, near, star_color=None):
+    """sky : couleurs de haut en bas. far / near : (dessin, hauteur, couleur, bord)."""
+    random.seed(name)
+    colors = [rgb(c) for c in sky]
+    img = Image.new("RGBA", (1, H))
+    for y in range(H):
+        t = (y // 8 * 8) / H * (len(colors) - 1)
+        img.putpixel((0, y), mix(colors[int(t)], colors[min(int(t) + 1, len(colors) - 1)], t % 1))
+    img.save(f"assets/background/{name}_sky.png")
+    for layer, (draw, base, color, edge, *more) in (("far", far), ("near", near)):
+        img = Image.new("RGBA", (W, H))
+        if layer == "far" and star_color:
+            stars(img, 90, rgb(star_color))
+        draw(ImageDraw.Draw(img), img, base, rgb(color), rgb(edge), *more)
+        if layer == "near":  # visible dans les trous : s'assombrit vers le vide
+            pixels = img.load()
+            for x in range(W):
+                for y in range(212, H):
+                    if pixels[x, y][3]:
+                        pixels[x, y] = mix(pixels[x, y], (16, 14, 30), min((y - 212) // 4 / 6, 1))
+        img.save(f"assets/background/{name}_{layer}.png")
+
+world("desert", ["f7a35c", "fbc97f", "fdeab8"], (pyramids, 208, "dba566", "c08a50"), (dunes, 206, "e8bd78", "f5d596"))
+orb("desert", rgb("fff3c4"), rgb("ffffff"), 22)
+world("ice", ["2f5d9b", "6fa8d8", "d5eef8"], (spires, 190, "8fb8dc", "c5e0f2", 100, 7), (spires, 212, "b5d5ec", "f2fbff", 50, 11), "e8f6ff")
+orb("ice", rgb("f2fbff"), rgb("ffffff"), 18)
+world("haunted", ["120f24", "2a2145", "4b3a63"], (hills, 178, "2c2447", "3a305a"), (dead_trees, 204, "1a152e", "2f2748"), "b8b0dc")
+orb("haunted", rgb("f3e9b5"), rgb("fff8d8"), 26, spots=((8, -6, 5), (-2, 12, 4), (13, 9, 3)))
+world("clouds", ["4a8fe0", "8cc4f5", "f7d9ec"], (puffs, 178, "cfe4f8", "e4f1fc"), (puffs, 214, "f3f8fe", "ffffff"))
+orb("clouds", rgb("ffe27a"), rgb("fff6cf"), 20)
+world("factory", ["2a2f3a", "4b4f58", "8a6a4f"], (chimneys, 180, "343a46", "454c5a"), (towers, 208, "22262f", "39404d", rgb("e0a040")))
+orb("factory", rgb("c9774a"), rgb("dc9468"), 20)
+world("space", ["05060f", "0c1026", "1b1f45"], (spires, 196, "3b3f5c", "4d5274", 45, 6, 1.4), (craters, 200, "6a6e88", "8b90ab"), "ffffff")
+orb("space", rgb("4b8fd6"), rgb("7fc08a"), 28, spots=((12, 8, 6), (-6, 16, 4)))
+world("candy", ["f9b4d8", "fcd5e6", "fff2dc"], (hills, 176, "f2a6cf", "f9c6e0"), (lollipops, 206, "c98be0", "e0b4f0"))
+orb("candy", rgb("ffb3c9"), rgb("ffe0ea"), 24, ring=rgb("fff2dc"))
+world("ocean", ["3fa3cf", "1f6fa8", "123d70"], (spires, 200, "1b5488", "24659c", 60, 6, 1.6), (seaweed, 206, "124a63", "1f7a6e"))
+orb("ocean", rgb("bfeaf7"), rgb("e8fbff"), 16)
+world("neon", ["0a0618", "241046", "7a1e78"], (towers, 184, "1a0d38", "4a2a88", rgb("38d8e8")), (grid, 204, "14092c", "e838a8"), "d8a8ff")
+orb("neon", rgb("ff4f9a"), rgb("ffb35c"), 28)
+world("castle", ["1c0a12", "4a1420", "a8401f"], (battlements, 182, "32101c", "f08a30"), (battlements, 212, "1c0a14", "c04a20"), "ff9a5a")
+orb("castle", rgb("d83a2a"), rgb("f0603a"), 26, spots=((8, 4, 5),))
+
+# ---------------------------------------------------------------- Tuiles
+def blank(color=(0, 0, 0, 0)):
+    img = Image.new("RGBA", (16, 16), color)
+    return img, ImageDraw.Draw(img)
+
+def padded_sheet(name, frames):
+    """Chaque case est entouree d'une copie de son bord (1 pixel), pour que
+    la couleur de la case voisine ne deborde pas a l'affichage."""
+    img = Image.new("RGBA", (18 * len(frames), 18))
+    for i, frame in enumerate(frames):
+        for y in range(18):
+            for x in range(18):
+                source = (min(max(x - 1, 0), 15), min(max(y - 1, 0), 15))
+                img.putpixel((18 * i + x, y), frame.getpixel(source))
+    img.save(f"assets/{name}.png")
+
+def ground(body, dots, top, shine, style="dots"):
+    """Les deux tuiles d'un sol : la surface, puis l'interieur."""
+    body, dots, top, shine = map(rgb, (body, dots, top, shine))
+    frames = []
+    for surface in (True, False):
+        img, d = blank(body)
+        if style == "dots":
+            for x, y in ((2, 6), (11, 5), (6, 10), (13, 12), (3, 13), (9, 2)):
+                d.rectangle([x, y, x + 1, y + 1], fill=dots)
+        elif style == "bricks":
+            for row, y in enumerate((3, 7, 11, 15)):
+                d.line([0, y, 15, y], fill=dots)
+                d.line([(row % 2) * 8 + 3, y - 3, (row % 2) * 8 + 3, y], fill=dots)
+        elif style == "plates":
+            d.rectangle([0, 0, 15, 15], outline=dots)
+            for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
+                d.point((x, y), fill=shine)
+        elif style == "stripes":
+            for k in range(-16, 16, 8):
+                d.line([k, 15, k + 15, 0], fill=dots, width=3)
+        elif style == "circuit":
+            d.line([3, 0, 3, 8], fill=dots)
+            d.line([3, 8, 11, 8], fill=dots)
+            d.line([11, 8, 11, 15], fill=dots)
+            d.rectangle([10, 3, 12, 5], fill=dots)
+        if surface:
+            d.rectangle([0, 0, 15, 3], fill=top)
+            d.line([0, 0, 15, 0], fill=shine)
+            for x in range(1, 16, 5):
+                d.rectangle([x, 4, x + 1, 4], fill=top)
+        frames.append(img)
+    return frames
+
+# Dans l'ordre de l'enum Theme (level.rs), a partir du desert.
+padded_sheet("grounds", sum([
+    ground("d9a45c", "b98343", "f3d08a", "fff0c0"),
+    ground("7fb2d9", "6699c4", "f4fbff", "ffffff"),
+    ground("3d3352", "2c2440", "5f7a55", "86a070"),
+    ground("c3b4ee", "a996e0", "8f78d6", "ffffff"),
+    ground("5b6270", "454b57", "8c94a3", "c2c8d4", "plates"),
+    ground("7f8399", "686c82", "a9adc2", "d0d3e2"),
+    ground("f7c6de", "ef8fbd", "fff4f8", "ffffff", "stripes"),
+    ground("c8b478", "a8935c", "e8d8a0", "fff4c8"),
+    ground("1c1238", "7a3ae0", "38d8e8", "c0fbff", "circuit"),
+    ground("5a3440", "3c2029", "8a5260", "b87a80", "bricks"),
+], []))
+
+# ---------------------------------------------------------------- Objets
+def moving():
+    img, d = blank()
+    d.rectangle([0, 0, 15, 7], fill=rgb("8a94a8"), outline=INK)
+    d.line([1, 1, 14, 1], fill=rgb("dfe6f2"))
+    d.rectangle([5, 3, 10, 5], fill=rgb("ffcd28"))
+    return img
+
+def crumble():
+    img, d = blank()
+    d.rectangle([0, 0, 15, 8], fill=rgb("b98a5c"), outline=rgb("6e4a30"))
+    d.line([1, 1, 14, 1], fill=rgb("e0b888"))
+    d.line([4, 1, 6, 4, 4, 8], fill=rgb("6e4a30"))
+    d.line([11, 1, 9, 5, 12, 8], fill=rgb("6e4a30"))
+    return img
+
+def blink(color):
+    img, d = blank()
+    d.rectangle([0, 0, 15, 9], fill=rgb(color), outline=(255, 255, 255, 255))
+    d.line([3, 6, 12, 6], fill=mix(rgb(color), INK, 0.4))
+    return img
+
+def ice():
+    img, d = blank(rgb("a8e0f8"))
+    d.rectangle([0, 0, 15, 15], outline=rgb("6cbce4"))
+    d.line([0, 0, 15, 0], fill=rgb("ffffff"))
+    d.line([3, 9, 8, 4], fill=rgb("ffffff"))
+    d.line([8, 12, 12, 8], fill=rgb("e4f8ff"))
+    return img
+
+def spring():
+    img, d = blank()
+    d.rectangle([1, 0, 14, 3], fill=rgb("dc323c"), outline=INK)
+    for y in (5, 8, 11):
+        d.line([3, y, 12, y + 2], fill=rgb("c2c8d4"), width=1)
+        d.line([12, y + 2, 3, y + 3], fill=rgb("7c8494"), width=1)
+    d.rectangle([1, 14, 14, 15], fill=INK)
+    return img
+
+def belt(phase):
+    img, d = blank(rgb("3a3f4a"))
+    d.rectangle([0, 0, 15, 4], fill=rgb("22252c"))
+    for x in range(-8, 16, 8):
+        k = x + phase
+        d.polygon([(k, 1), (k + 3, 1), (k + 5, 2), (k + 3, 4), (k, 4), (k + 2, 2)], fill=rgb("ffcd28"))
+    for x in (4, 12):
+        d.ellipse([x - 3, 7, x + 2, 12], fill=rgb("8a94a8"), outline=INK)
+    return img
+
+def saw(phase):
+    img, d = blank()
+    for k in range(8):
+        a = (k + phase / 2) * math.pi / 4
+        points = [(7.5 + math.cos(a + o) * r, 7.5 + math.sin(a + o) * r) for o, r in ((-0.3, 5), (0.05, 8), (0.3, 5))]
+        d.polygon(points, fill=rgb("dfe6f2"))
+    d.ellipse([2, 2, 13, 13], fill=rgb("a4adbe"))
+    d.ellipse([5, 5, 10, 10], fill=rgb("dc323c"), outline=INK)
+    return img
+
+def crusher():
+    img, d = blank(rgb("6b7282"))
+    d.rectangle([0, 0, 15, 15], outline=INK)
+    d.line([1, 1, 14, 1], fill=rgb("a4adbe"))
+    d.rectangle([3, 5, 5, 7], fill=rgb("ff5a3c"))
+    d.rectangle([10, 5, 12, 7], fill=rgb("ff5a3c"))
+    d.line([3, 3, 6, 5], fill=INK)
+    d.line([12, 3, 9, 5], fill=INK)
+    for x in range(1, 15, 3):
+        d.polygon([(x, 11), (x + 2, 11), (x + 1, 15)], fill=rgb("f2f4f8"))
+    return img
+
+def meteor(phase):
+    img, d = blank()
+    for x, h in ((4, 5), (8, 7), (11, 4)):
+        d.polygon([(x - 2, 8), (x + 2, 8), (x, 7 - h + phase)], fill=rgb("ff8a30"))
+    d.ellipse([2, 5, 13, 15], fill=rgb("7a5a4a"), outline=rgb("ffb450"))
+    d.rectangle([5, 9, 6, 10], fill=INK)
+    d.rectangle([9, 11, 10, 12], fill=INK)
+    return img
+
+def ghost(phase):
+    img, d = blank()
+    white = rgb("eef0ff")
+    d.ellipse([2, 1, 13, 12], fill=white)
+    d.rectangle([2, 7, 13, 12], fill=white)
+    for x in range(2, 14, 4):
+        d.rectangle([x + phase * 2, 13, x + 1 + phase * 2, 14], fill=white)
+    d.rectangle([4, 5, 5, 7], fill=INK)
+    d.rectangle([9, 5, 10, 7], fill=INK)
+    d.ellipse([6, 9, 9, 11], fill=rgb("9a5ad8"))
+    return img
+
+def jelly(phase):
+    img, d = blank()
+    d.pieslice([2, 1 + phase, 13, 14 - phase], 180, 360, fill=rgb("f58be0"), outline=rgb("b04aa8"))
+    d.line([5, 4, 7, 3], fill=rgb("ffe0fa"))
+    for x in (3, 6, 9, 12):
+        d.line([x, 8, x + (1 if phase else -1), 11, x, 15], fill=rgb("ffb4ec"))
+    return img
+
+def emitter():
+    img, d = blank()
+    d.rectangle([3, 0, 12, 7], fill=rgb("454b57"), outline=INK)
+    d.rectangle([6, 7, 9, 11], fill=rgb("ff3c50"))
+    return img
+
+def beam():
+    img, d = blank()
+    d.rectangle([5, 0, 10, 15], fill=(255, 60, 80, 110))
+    d.rectangle([7, 0, 8, 15], fill=(255, 230, 235, 255))
+    return img
+
+def portal(color, phase):
+    img, d = blank()
+    c = rgb(color)
+    d.ellipse([2, 0, 13, 15], fill=mix(c, INK, 0.5), outline=c, width=2)
+    d.ellipse([5 - phase, 4, 9 - phase, 10], fill=c)
+    d.ellipse([7 + phase, 6, 10 + phase, 11], fill=(255, 255, 255, 255))
+    return img
+
+def pixels(rows, colors):
+    img, d = blank()
+    top, left = (16 - len(rows)) // 2, (16 - len(rows[0])) // 2
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != ".":
+                img.putpixel((x + left, y + top), rgb(colors[c]))
+    return img
+
+HEART = pixels(["..KKK.KKK..", ".KRRRKRRRK.", "KRWWRRRRRDK", "KRWRRRRRRDK", "KRRRRRRRRDK", ".KRRRRRRDK.",
+                "..KRRRRDK..", "...KRRDK...", "....KDK....", ".....K....."],
+               {"K": "231928", "R": "dc323c", "W": "ffbebe", "D": "961e32"})
+
+def star():
+    img, d = blank()
+    pts = [(8, 0), (10, 5), (15, 6), (11, 9), (13, 15), (8, 12), (3, 15), (5, 9), (0, 6), (6, 5)]
+    d.polygon(pts, fill=rgb("ffe95a"), outline=INK)
+    d.line([7, 7, 7, 9], fill=INK)
+    d.line([9, 7, 9, 9], fill=INK)
+    return img
+
+WINGS = pixels(["W.........W", "WW.......WW", "WWW.....WWW", "WWWW.K.WWWW", ".WWWWKWWWW.", "..BWWKWWB..", "...BWKWB...", "....BKB...."],
+               {"W": "ffffff", "B": "8fc4f0", "K": "ffcd28"})
+
+def bubble(size):
+    img, d = blank()
+    a, b = 8 - size, 7 + size
+    d.ellipse([a, a, b, b], fill=(140, 220, 255, 70), outline=(190, 240, 255, 255))
+    d.line([a + 3, a + 4, a + 5, a + 2], fill=(255, 255, 255, 255))
+    return img
+
+def shield():
+    img = bubble(7)
+    ImageDraw.Draw(img).polygon([(5, 5), (10, 5), (10, 9), (7.5, 12), (5, 9)], fill=rgb("3c8ce8"), outline=(255, 255, 255, 255))
+    return img
+
+def gem():
+    img, d = blank()
+    d.polygon([(4, 2), (11, 2), (15, 6), (8, 14), (7, 14), (0, 6)], fill=rgb("38c8b0"), outline=INK)
+    d.polygon([(5, 3), (10, 3), (8, 6), (7, 6)], fill=rgb("c8fff0"))
+    d.polygon([(4, 7), (7, 7), (7, 12)], fill=rgb("7ce8d4"))
+    return img
+
+def checkpoint(on):
+    img, d = blank()
+    d.rectangle([3, 0, 4, 15], fill=rgb("c2c8d4"))
+    d.polygon([(5, 1), (14, 4), (5, 8)], fill=rgb("5fc850" if on else "8a94a8"))
+    d.rectangle([1, 14, 6, 15], fill=INK)
+    return img
+
+def cactus():
+    img, d = blank()
+    g, s = rgb("4a9a50"), rgb("8fd080")
+    d.rectangle([6, 2, 9, 15], fill=g)
+    d.rectangle([1, 6, 3, 10], fill=g)
+    d.rectangle([3, 9, 6, 10], fill=g)
+    d.rectangle([12, 4, 14, 8], fill=g)
+    d.rectangle([9, 7, 12, 8], fill=g)
+    for y in range(3, 15, 3):
+        d.point((7, y), fill=s)
+        d.point((9, y + 1), fill=(255, 255, 255, 255))
+    d.rectangle([6, 0, 9, 1], fill=rgb("f58bb8"))
+    return img
+
+# L'ordre correspond aux constantes de art.rs.
+padded_sheet("objects", [
+    moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(), spring(),
+    belt(0), belt(4), saw(0), saw(1), crusher(), meteor(0), meteor(2), ghost(0), ghost(1),
+    jelly(0), jelly(1), emitter(), beam(),
+    portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
+    HEART, star(), WINGS, shield(), gem(), checkpoint(False), checkpoint(True), bubble(8), cactus(),
+])
+print("Dimensions generees dans assets/")

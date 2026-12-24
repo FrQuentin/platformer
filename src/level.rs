@@ -6,10 +6,11 @@ use bevy::{asset::io::file::FileAssetReader, platform::collections::HashMap, pre
 use serde::Deserialize;
 
 use crate::{
-    art::{Animated, Art},
+    art::{Animated, Art, object},
     enemy::spawn_enemy,
     game::Game,
-    hazard::{Hazard, spawn_fireball},
+    hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
+    item::{GEM_VALUE, Item, spawn_item},
     physics::TILE,
     player::spawn_player,
     times::LevelTime,
@@ -25,20 +26,83 @@ pub enum Theme {
     #[default]
     Meadow,
     Cave,
+    Desert,
+    Ice,
+    Haunted,
+    Clouds,
+    Factory,
+    Space,
+    Candy,
+    Ocean,
+    Neon,
+    Castle,
 }
 
+impl Theme {
+    /// Les dimensions de generate_worlds.py : meme ordre que grounds.png,
+    /// et le nom de leurs images de decor.
+    pub const DIMENSIONS: [(Self, &str); 10] = [
+        (Self::Desert, "desert"),
+        (Self::Ice, "ice"),
+        (Self::Haunted, "haunted"),
+        (Self::Clouds, "clouds"),
+        (Self::Factory, "factory"),
+        (Self::Space, "space"),
+        (Self::Candy, "candy"),
+        (Self::Ocean, "ocean"),
+        (Self::Neon, "neon"),
+        (Self::Castle, "castle"),
+    ];
+
+    /// La case de sa surface dans grounds.png (l'interieur est juste apres).
+    fn ground(self) -> usize {
+        let position = Self::DIMENSIONS
+            .iter()
+            .position(|(theme, _)| *theme == self);
+        2 * position.unwrap_or(0)
+    }
+}
+
+/// Les symboles des cases solides.
+const SOLID: &str = "#B?TIS<>";
+/// Tous les autres, sauf le vide.
+const OTHERS: &str = "PFEoLf^vXCMGJlmw~12AaDd$hsWbc";
+
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
-/// # sol   B brique   ? bloc a piece   T tuyau   o piece
-/// E ennemi   P depart   F drapeau   . vide
-/// L lave   f lave d'ou saute une boule de feu
-/// ^ piques au sol   v piques au plafond
+///
+/// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
+/// < > tapis roulants
+///
+/// Plateformes : m horizontale, w verticale, ~ fragile,
+/// 1 et 2 clignotent en alternance
+///
+/// Pieges : E gelee, L lave, f lave et boule de feu, ^ piques, v piques au
+/// plafond, X scie, C presse, M meteorites, G fantome, J meduse, l laser
+///
+/// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
+/// c point de passage
+///
+/// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide
 #[derive(Deserialize)]
 pub struct LevelFile {
     pub name: String,
-    /// "meadow" (par defaut) ou "cave".
+    /// Une phrase affichee avant le niveau.
+    #[serde(default)]
+    pub hint: String,
+    /// Le nom d'un `Theme` en minuscules, "meadow" par defaut.
     #[serde(default)]
     pub theme: Theme,
+    /// 1 = normale, 0.5 = on saute deux fois plus haut.
+    #[serde(default = "normal_gravity")]
+    gravity: f32,
+    /// On nage au lieu de sauter.
+    #[serde(default)]
+    water: bool,
     tiles: Vec<String>,
+}
+
+fn normal_gravity() -> f32 {
+    1.0
 }
 
 impl LevelFile {
@@ -56,7 +120,10 @@ impl LevelFile {
         let width = self.tiles[0].len();
         for (i, line) in self.tiles.iter().enumerate() {
             let number = i + 1;
-            if let Some(symbol) = line.chars().find(|&c| !".#B?ToEPFLf^v".contains(c)) {
+            if let Some(symbol) = line
+                .chars()
+                .find(|&c| c != '.' && !SOLID.contains(c) && !OTHERS.contains(c))
+            {
                 return Err(format!("ligne {number} : symbole inconnu '{symbol}'"));
             }
             if line.is_empty() || line.len() != width {
@@ -72,7 +139,40 @@ impl LevelFile {
                 return Err(format!("il faut un seul {name} (trouve : {count})"));
             }
         }
+        for (entrance, exit) in [('A', 'a'), ('D', 'd')] {
+            let counts = (self.count(&[entrance]), self.count(&[exit]));
+            if counts != (0, 0) && counts != (1, 1) {
+                return Err(format!(
+                    "il faut un seul portail {entrance} et sa sortie {exit}"
+                ));
+            }
+        }
+        if !(0.1..=3.0).contains(&self.gravity) {
+            return Err(format!("gravite {} hors de 0.1 a 3", self.gravity));
+        }
         Ok(())
+    }
+
+    /// Toutes les cases. La ligne 0 est en haut, alors que l'axe Y de Bevy monte.
+    fn cells(&self) -> impl Iterator<Item = (IVec2, char)> {
+        self.tiles.iter().enumerate().flat_map(|(row, line)| {
+            let y = (HEIGHT - 1 - row) as i32;
+            line.chars()
+                .enumerate()
+                .map(move |(x, c)| (IVec2::new(x as i32, y), c))
+        })
+    }
+
+    /// Le symbole d'une case, '.' hors du niveau.
+    fn at(&self, cell: IVec2) -> char {
+        let row = HEIGHT as i32 - 1 - cell.y;
+        let line = usize::try_from(row)
+            .ok()
+            .and_then(|row| self.tiles.get(row));
+        let column = usize::try_from(cell.x).ok();
+        line.zip(column)
+            .and_then(|(line, x)| line.as_bytes().get(x))
+            .map_or('.', |&c| c as char)
     }
 
     fn count(&self, symbols: &[char]) -> usize {
@@ -119,40 +219,169 @@ impl Levels {
         (1..).zip(self.0.iter().map(|level| level.name.as_str()))
     }
 
-    /// Toutes les pieces du jeu, blocs "?" compris.
+    /// Toutes les pieces du jeu, blocs "?" et gemmes compris.
     pub fn total_coins(&self) -> u32 {
         self.0
             .iter()
-            .map(|level| level.count(&['o', '?']) as u32)
+            .map(|level| level.count(&['o', '?']) as u32 + level.count(&['$']) as u32 * GEM_VALUE)
             .sum()
     }
 }
 
+/// Un niveau pret a jouer, sans rien d'affiche : le solveur s'en sert aussi.
 #[derive(Resource)]
 pub struct Level {
     pub width: i32,
     pub height: i32,
-    /// Tuiles solides. La valeur est l'entite, pour pouvoir modifier les blocs "?".
-    pub solids: HashMap<IVec2, (Entity, char)>,
+    /// Symbole de chaque case solide (sinon '.'), ligne du bas d'abord.
+    grid: Vec<char>,
+    pub gravity: f32,
+    pub water: bool,
     pub spawn: Vec2,
+    pub flag: Vec2,
+    pub enemies: Vec<Vec2>,
+    pub hazards: Vec<Hazard>,
+    pub platforms: Vec<Platform>,
+    /// Pour chaque plateforme, l'instant du dernier pas dessus.
+    pub touched: Vec<f32>,
+    /// (entree, sortie)
+    pub portals: Vec<(Vec2, Vec2)>,
+    pub items: Vec<(Item, Vec2)>,
+    /// Les entites des blocs "?", pour changer leur image.
+    pub blocks: HashMap<IVec2, Entity>,
 }
 
 impl Level {
-    pub fn is_solid(&self, cell: IVec2) -> bool {
-        // Les bords gauche et droit sont des murs ; le bas est ouvert (trous).
-        cell.x < 0 || cell.x >= self.width || self.solids.contains_key(&cell)
+    pub fn new(file: &LevelFile) -> Self {
+        let tiles = &file.tiles;
+        let height = HEIGHT as i32;
+        let width = tiles[0].len() as i32;
+        let mut level = Self {
+            width,
+            height,
+            grid: vec!['.'; (width * height) as usize],
+            gravity: file.gravity,
+            water: file.water,
+            spawn: Vec2::ZERO,
+            flag: Vec2::ZERO,
+            enemies: Vec::new(),
+            hazards: Vec::new(),
+            platforms: Vec::new(),
+            touched: Vec::new(),
+            portals: Vec::new(),
+            items: Vec::new(),
+            blocks: HashMap::default(),
+        };
+        // D'abord les blocs : certains pieges cherchent le sol sous eux.
+        for (cell, symbol) in file.cells() {
+            if SOLID.contains(symbol) {
+                level.grid[(cell.y * width + cell.x) as usize] = symbol;
+            }
+        }
+        for (cell, symbol) in file.cells() {
+            level.place(file, cell, symbol);
+        }
+        level.touched = vec![INTACT; level.platforms.len()];
+        level
     }
+
+    fn place(&mut self, file: &LevelFile, cell: IVec2, symbol: char) {
+        let home = center(cell);
+        let mut trap = |trap| self.hazards.push(Hazard { trap, home });
+        match symbol {
+            'P' => self.spawn = home,
+            'F' => self.flag = home,
+            'E' => self.enemies.push(home),
+            'L' => trap(Trap::Lava),
+            'f' => {
+                trap(Trap::Lava);
+                trap(Trap::Fireball);
+            }
+            '^' => trap(Trap::FloorSpikes),
+            'v' => trap(Trap::CeilingSpikes),
+            'X' => trap(Trap::Saw),
+            'G' => trap(Trap::Ghost),
+            'J' => trap(Trap::Jelly),
+            'C' | 'M' | 'l' => {
+                // La place libre en dessous, jusqu'au sol ou au vide.
+                let free = (0..cell.y)
+                    .rev()
+                    .take_while(|&y| !self.is_solid(IVec2::new(cell.x, y)));
+                let length = free.count() as f32 * TILE;
+                let trap = match symbol {
+                    'C' => Trap::Crusher { drop: length },
+                    'M' => Trap::Meteor { drop: length },
+                    _ => Trap::Laser { length },
+                };
+                self.hazards.push(Hazard { trap, home });
+            }
+            'm' | 'w' => {
+                // Des cases voisines forment une seule plateforme.
+                if file.at(cell - IVec2::X) != symbol {
+                    let count = (0..)
+                        .take_while(|&i| file.at(cell + IVec2::X * i) == symbol)
+                        .count();
+                    let kind = if symbol == 'm' {
+                        Kind::Slide
+                    } else {
+                        Kind::Lift
+                    };
+                    self.add_platform(kind, home, count as f32);
+                }
+            }
+            '~' => self.add_platform(Kind::Crumble, home, 1.0),
+            '1' | '2' => self.add_platform(Kind::Blink(symbol == '1'), home, 1.0),
+            'A' | 'D' => {
+                let exit = file
+                    .cells()
+                    .find(|(_, c)| *c == symbol.to_ascii_lowercase());
+                let (exit, _) = exit.expect("verifie par LevelFile::check");
+                self.portals.push((home, center(exit)));
+            }
+            _ => self
+                .items
+                .extend(Item::from_symbol(symbol).map(|item| (item, home))),
+        }
+    }
+
+    fn add_platform(&mut self, kind: Kind, first: Vec2, count: f32) {
+        self.platforms.push(Platform {
+            kind,
+            home: first + Vec2::new((count - 1.0) / 2.0, 0.5) * TILE,
+            width: count * TILE,
+        });
+    }
+
+    /// Le symbole d'une case solide, '.' si elle est libre.
+    pub fn solid(&self, cell: IVec2) -> char {
+        if cell.x < 0 || cell.x >= self.width || cell.y < 0 || cell.y >= self.height {
+            return '.';
+        }
+        self.grid[(cell.y * self.width + cell.x) as usize]
+    }
+
+    pub fn is_solid(&self, cell: IVec2) -> bool {
+        // Les cotes et le haut sont fermes ; le bas est ouvert (trous).
+        cell.x < 0 || cell.x >= self.width || cell.y >= self.height || self.solid(cell) != '.'
+    }
+
+    /// Vide un bloc "?". Faux si ce n'en est pas un.
+    pub fn open_block(&mut self, cell: IVec2) -> bool {
+        let found = self.solid(cell) == '?';
+        if found {
+            self.grid[(cell.y * self.width + cell.x) as usize] = 'B';
+        }
+        found
+    }
+}
+
+fn center(cell: IVec2) -> Vec2 {
+    (cell.as_vec2() + 0.5) * TILE
 }
 
 /// Tout ce qui est detruit quand on recommence le niveau.
 #[derive(Component)]
 pub struct LevelEntity;
-
-#[derive(Component)]
-pub struct Coin;
-
-#[derive(Component)]
-pub struct Flag;
 
 /// Construit le niveau en cours, a la place du precedent.
 pub fn spawn_level(
@@ -165,141 +394,184 @@ pub fn spawn_level(
     for entity in &old {
         commands.entity(entity).despawn();
     }
-    let LevelFile { tiles, theme, .. } = levels.get(game.level).expect("niveau inconnu");
-    let height = HEIGHT as i32;
-    let width = tiles[0].len() as i32;
-    let mut solids = HashMap::default();
-    let mut spawn = Vec2::ZERO;
+    let file = levels.get(game.level).expect("niveau inconnu");
+    let mut level = Level::new(file);
 
-    for (row, line) in tiles.iter().enumerate() {
-        for (col, symbol) in line.chars().enumerate() {
-            // La ligne 0 est en haut, alors que l'axe Y de Bevy monte.
-            let cell = IVec2::new(col as i32, height - 1 - row as i32);
-            let center = (cell.as_vec2() + 0.5) * TILE;
-
-            // Le caractere d'une case voisine (pour choisir le morceau de tuyau).
-            let at = |r: usize, c: usize| tiles[r].as_bytes()[c] as char;
-
-            match symbol {
-                '#' | 'B' | '?' | 'T' => {
-                    let index = match symbol {
-                        // Pierre : un rebord clair seulement si le dessus est libre.
-                        '#' if *theme == Theme::Cave => {
-                            let covered = row == 0 || at(row - 1, col) == '#';
-                            if covered { 11 } else { 10 }
-                        }
-                        // Herbe seulement s'il n'y a pas de terre au-dessus.
-                        '#' if row > 0 && at(row - 1, col) == '#' => 1,
-                        '#' => 0,
-                        'B' => 2,
-                        '?' => 3,
-                        _ => {
-                            let top = row == 0 || at(row - 1, col) != 'T';
-                            let left = col == 0 || at(row, col - 1) != 'T';
-                            match (top, left) {
-                                (true, true) => 6,
-                                (true, false) => 7,
-                                (false, true) => 8,
-                                (false, false) => 9,
-                            }
-                        }
-                    };
-                    let mut entity = commands.spawn((
-                        LevelEntity,
-                        art.tiles.sprite(index),
-                        Transform::from_translation(center.extend(0.0)),
-                    ));
-                    if symbol == '?' {
-                        entity.insert(Animated {
-                            first: 3,
-                            frames: 2,
-                            fps: 3.0,
-                        });
-                    }
-                    solids.insert(cell, (entity.id(), symbol));
-                }
-                'o' => {
-                    commands.spawn((
-                        LevelEntity,
-                        Coin,
-                        art.coin.sprite(0),
-                        Animated {
-                            first: 0,
-                            frames: 4,
-                            fps: 8.0,
-                        },
-                        Transform::from_translation(center.extend(1.0)),
-                    ));
-                }
-                'L' | 'f' => {
-                    let surface = row == 0 || !matches!(at(row - 1, col), 'L' | 'f');
-                    let mut lava = commands.spawn((
-                        LevelEntity,
-                        Hazard::LAVA,
-                        art.tiles.sprite(if surface { 12 } else { 14 }),
-                        Transform::from_translation(center.extend(0.0)),
-                    ));
-                    if surface {
-                        lava.insert(Animated {
-                            first: 12,
-                            frames: 2,
-                            fps: 2.0,
-                        });
-                    }
-                    if symbol == 'f' {
-                        spawn_fireball(&mut commands, &art, center);
-                    }
-                }
-                '^' | 'v' => {
-                    let ceiling = symbol == 'v';
-                    let mut sprite = art.tiles.sprite(15);
-                    sprite.flip_y = ceiling;
-                    commands.spawn((
-                        LevelEntity,
-                        if ceiling {
-                            Hazard::CEILING_SPIKES
-                        } else {
-                            Hazard::FLOOR_SPIKES
-                        },
-                        sprite,
-                        Transform::from_translation(center.extend(0.0)),
-                    ));
-                }
-                'E' => spawn_enemy(&mut commands, &art, center),
-                'P' => spawn = center,
-                'F' => {
-                    // Le mat : 6 tuiles de haut, pose sur le sol.
-                    let pole = center + Vec2::Y * TILE * 2.5;
-                    commands.spawn((
-                        LevelEntity,
-                        Flag,
-                        Sprite::from_color(Color::WHITE, Vec2::new(6.0, TILE * 6.0)),
-                        Transform::from_translation(pole.extend(1.0)),
-                        children![(
-                            art.flag.sprite(0),
-                            Animated {
-                                first: 0,
-                                frames: 2,
-                                fps: 4.0,
-                            },
-                            Transform::from_xyz(19.0, TILE * 3.0 - 16.0, 0.0),
-                        )],
-                    ));
-                }
-                _ => {}
+    for (cell, symbol) in file.cells().filter(|(_, c)| SOLID.contains(*c)) {
+        let mut entity = commands.spawn((
+            LevelEntity,
+            block_sprite(&art, file, cell, symbol),
+            Transform::from_translation(center(cell).extend(0.0)),
+        ));
+        match symbol {
+            '?' => {
+                entity.insert(animated(3, 3.0));
+                level.blocks.insert(cell, entity.id());
             }
+            '<' | '>' => {
+                entity.insert(animated(object::BELT, 6.0));
+            }
+            _ => {}
         }
     }
-
-    spawn_player(&mut commands, &art, spawn);
+    for hazard in &level.hazards {
+        spawn_hazard(&mut commands, &art, file, hazard);
+    }
+    for (index, platform) in level.platforms.iter().enumerate() {
+        let count = (platform.width / TILE) as usize;
+        for i in 0..count {
+            let image = match platform.kind {
+                Kind::Slide | Kind::Lift => object::MOVING,
+                Kind::Crumble => object::CRUMBLE,
+                Kind::Blink(first) => object::BLINK + usize::from(!first),
+            };
+            commands.spawn((
+                LevelEntity,
+                PlatformTile {
+                    index,
+                    offset: (i as f32 - (count as f32 - 1.0) / 2.0) * TILE,
+                },
+                art.objects.sprite(image),
+                // platform_movement la place des la premiere image.
+                Transform::from_xyz(-TILE, 0.0, 0.5),
+            ));
+        }
+    }
+    for (entrance, exit) in &level.portals {
+        for (position, first) in [(entrance, object::PORTAL_IN), (exit, object::PORTAL_OUT)] {
+            commands.spawn((
+                LevelEntity,
+                Sprite {
+                    custom_size: Some(Vec2::splat(TILE * 1.4)),
+                    ..art.objects.sprite(first)
+                },
+                animated(first, 5.0),
+                Transform::from_translation(position.extend(0.5)),
+            ));
+        }
+    }
+    for (item, position) in &level.items {
+        spawn_item(&mut commands, &art, *item, *position);
+    }
+    for position in &level.enemies {
+        spawn_enemy(&mut commands, &art, *position);
+    }
+    spawn_flag(&mut commands, &art, level.flag);
+    spawn_player(&mut commands, &art, level.spawn);
 
     commands.insert_resource(LevelTime::default());
-    commands.insert_resource(Level {
-        width,
-        height,
-        solids,
-        spawn,
-    });
+    commands.insert_resource(level);
+}
+
+/// Deux images en alternance.
+fn animated(first: usize, fps: f32) -> Animated {
+    Animated {
+        first,
+        frames: 2,
+        fps,
+    }
+}
+
+fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
+    let above = file.at(cell + IVec2::Y);
+    let index = match symbol {
+        // Un rebord seulement s'il n'y a pas de sol au-dessus.
+        '#' => {
+            let inside = above == '#';
+            match file.theme {
+                Theme::Meadow => usize::from(inside),
+                // Pas de rebord clair au plafond de la grotte.
+                Theme::Cave => 10 + usize::from(inside || cell.y == HEIGHT as i32 - 1),
+                theme => return art.grounds.sprite(theme.ground() + usize::from(inside)),
+            }
+        }
+        'B' => 2,
+        '?' => 3,
+        'I' => return art.objects.sprite(object::ICE),
+        'S' => return art.objects.sprite(object::SPRING),
+        '<' | '>' => {
+            let mut sprite = art.objects.sprite(object::BELT);
+            sprite.flip_x = symbol == '<';
+            return sprite;
+        }
+        // Un des quatre morceaux de tuyau.
+        _ => {
+            let top = above != 'T';
+            let left = file.at(cell - IVec2::X) != 'T';
+            match (top, left) {
+                (true, true) => 6,
+                (true, false) => 7,
+                (false, true) => 8,
+                (false, false) => 9,
+            }
+        }
+    };
+    art.tiles.sprite(index)
+}
+
+fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &Hazard) {
+    let home = hazard.home;
+    let above = file.at((home / TILE).floor().as_ivec2() + IVec2::Y);
+    let surface = !matches!(above, 'L' | 'f');
+    let objects = |index| art.objects.sprite(index);
+    let (mut sprite, animation) = match hazard.trap {
+        Trap::Lava if surface => (art.tiles.sprite(12), Some(animated(12, 2.0))),
+        Trap::Lava => (art.tiles.sprite(14), None),
+        Trap::FloorSpikes if file.theme == Theme::Desert => (objects(object::CACTUS), None),
+        Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(15), None),
+        Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
+        Trap::Saw => (objects(object::SAW), Some(animated(object::SAW, 12.0))),
+        Trap::Crusher { .. } => (objects(object::CRUSHER), None),
+        Trap::Meteor { .. } => (objects(object::METEOR), Some(animated(object::METEOR, 8.0))),
+        Trap::Ghost => (objects(object::GHOST), Some(animated(object::GHOST, 3.0))),
+        Trap::Jelly => (objects(object::JELLY), Some(animated(object::JELLY, 3.0))),
+        Trap::Laser { .. } => (objects(object::BEAM), None),
+    };
+    sprite.flip_y = hazard.trap == Trap::CeilingSpikes;
+    // Des piques blancs ne se verraient pas dans les dimensions claires.
+    let spikes = matches!(hazard.trap, Trap::FloorSpikes | Trap::CeilingSpikes);
+    if spikes && matches!(file.theme, Theme::Ice | Theme::Clouds | Theme::Candy) {
+        sprite.color = Color::srgb(0.38, 0.32, 0.62);
+    }
+    let depth = match hazard.trap {
+        // Derriere la lave, pour en sortir.
+        Trap::Fireball => -1.0,
+        Trap::Lava | Trap::FloorSpikes | Trap::CeilingSpikes => 0.0,
+        _ => 2.5,
+    };
+    if let Trap::Laser { length } = hazard.trap {
+        sprite.custom_size = Some(Vec2::new(TILE, length));
+        commands.spawn((
+            LevelEntity,
+            objects(object::EMITTER),
+            Transform::from_translation(home.extend(2.6)),
+        ));
+    }
+    let position = hazard.pose(0.0).center.extend(depth);
+    let mut entity = commands.spawn((
+        LevelEntity,
+        *hazard,
+        sprite,
+        Transform::from_translation(position),
+    ));
+    if let Some(animation) = animation {
+        entity.insert(animation);
+    }
+}
+
+/// Le mat : 6 tuiles de haut, pose sur le sol.
+fn spawn_flag(commands: &mut Commands, art: &Art, base: Vec2) {
+    let pole = base + Vec2::Y * TILE * 2.5;
+    commands.spawn((
+        LevelEntity,
+        Sprite::from_color(Color::WHITE, Vec2::new(6.0, TILE * 6.0)),
+        Transform::from_translation(pole.extend(1.0)),
+        children![(
+            art.flag.sprite(0),
+            animated(0, 4.0),
+            Transform::from_xyz(19.0, TILE * 3.0 - 16.0, 0.0),
+        )],
+    ));
 }
 
 #[cfg(test)]
@@ -326,8 +598,9 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level("##X#")).contains("symbole inconnu 'X'"));
+        assert!(error(&level("##x#")).contains("symbole inconnu 'x'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
+        assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
         assert!(error(r#"{"name": "a", "tiles": []}"#).contains("0 lignes"));
     }
