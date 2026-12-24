@@ -28,10 +28,11 @@ pub enum GameKey {
     Right,
     Jump,
     Dash,
+    Pound,
 }
 
 impl GameKey {
-    const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Jump, Self::Dash];
+    const ALL: [Self; 5] = [Self::Left, Self::Right, Self::Jump, Self::Dash, Self::Pound];
 }
 
 impl Binding {
@@ -62,11 +63,19 @@ pub enum PadKey {
     Right,
     Jump,
     Dash,
+    Pound,
     Pause,
 }
 
 impl PadKey {
-    const ALL: [Self; 5] = [Self::Left, Self::Right, Self::Jump, Self::Dash, Self::Pause];
+    const ALL: [Self; 6] = [
+        Self::Left,
+        Self::Right,
+        Self::Jump,
+        Self::Dash,
+        Self::Pound,
+        Self::Pause,
+    ];
 }
 
 /// Un reglage qu'on change avec gauche / droite.
@@ -109,6 +118,7 @@ pub struct PadBindings {
     pub right: GamepadButton,
     pub jump: GamepadButton,
     pub dash: GamepadButton,
+    pub pound: GamepadButton,
     pub pause: GamepadButton,
 }
 
@@ -120,6 +130,8 @@ impl Default for PadBindings {
             jump: GamepadButton::South,
             // Carre ou X, juste a cote du saut.
             dash: GamepadButton::West,
+            // Rond ou B.
+            pound: GamepadButton::East,
             pause: GamepadButton::Start,
         }
     }
@@ -132,6 +144,7 @@ impl PadBindings {
             PadKey::Right => &mut self.right,
             PadKey::Jump => &mut self.jump,
             PadKey::Dash => &mut self.dash,
+            PadKey::Pound => &mut self.pound,
             PadKey::Pause => &mut self.pause,
         }
     }
@@ -178,6 +191,7 @@ pub struct Settings {
     right: Binding,
     jump: Binding,
     dash: Binding,
+    pound: Binding,
     pub pad: PadBindings,
 }
 
@@ -203,6 +217,7 @@ impl Default for Settings {
             right: binding(KeyCode::KeyD, "D"),
             jump: binding(KeyCode::Space, "Espace"),
             dash: binding(KeyCode::KeyE, "E"),
+            pound: binding(KeyCode::KeyS, "S"),
             pad: PadBindings::default(),
         }
     }
@@ -215,6 +230,7 @@ impl Settings {
             GameKey::Right => &self.right,
             GameKey::Jump => &self.jump,
             GameKey::Dash => &self.dash,
+            GameKey::Pound => &self.pound,
         }
     }
 
@@ -224,6 +240,7 @@ impl Settings {
             GameKey::Right => &mut self.right,
             GameKey::Jump => &mut self.jump,
             GameKey::Dash => &mut self.dash,
+            GameKey::Pound => &mut self.pound,
         }
     }
 
@@ -235,7 +252,8 @@ impl Settings {
             GameKey::Left => KeyCode::ArrowLeft,
             GameKey::Right => KeyCode::ArrowRight,
             GameKey::Jump => KeyCode::ArrowUp,
-            GameKey::Dash => KeyCode::ArrowDown,
+            GameKey::Dash => return [chosen; 2], // pas de fleche pour lui
+            GameKey::Pound => KeyCode::ArrowDown,
         };
         let taken = GameKey::ALL
             .iter()
@@ -254,34 +272,50 @@ impl Settings {
         *self.binding_mut(key) = new;
     }
 
-    /// Un fichier d'avant le dash a pu donner sa touche a une autre action :
-    /// le dash en prend alors une libre.
-    fn free_dash(&mut self) {
-        let taken = [&self.left, &self.right, &self.jump].map(|binding| binding.code);
-        if taken.contains(&self.dash.code) {
+    /// Un fichier d'avant le dash ou l'attaque vers le bas a pu donner leur
+    /// touche a une autre action : ils en prennent alors une libre.
+    fn free_new_keys(&mut self) {
+        use GamepadButton::*;
+        let old = [GameKey::Left, GameKey::Right, GameKey::Jump];
+        for (key, others) in [
+            (GameKey::Dash, &old[..]),
+            (GameKey::Pound, &[&old[..], &[GameKey::Dash]].concat()),
+        ] {
+            let code = |key: &GameKey| self.binding(*key).code;
+            if !others.iter().any(|other| code(other) == code(&key)) {
+                continue;
+            }
             let free = [
                 (KeyCode::KeyE, "E"),
                 (KeyCode::KeyF, "F"),
                 (KeyCode::KeyR, "R"),
                 (KeyCode::KeyC, "C"),
+                (KeyCode::KeyX, "X"),
             ]
             .into_iter()
-            .find(|(code, _)| !taken.contains(code));
+            .find(|(free, _)| GameKey::ALL.iter().all(|key| code(key) != *free));
             if let Some((code, name)) = free {
-                self.dash = Binding {
+                *self.binding_mut(key) = Binding {
                     code,
                     name: name.into(),
                 };
             }
         }
-        let pad = &mut self.pad;
-        let taken = [pad.left, pad.right, pad.jump, pad.pause];
-        if taken.contains(&pad.dash) {
-            use GamepadButton::*;
-            let free = [West, RightTrigger, LeftTrigger, North, East]
+        let old = [PadKey::Left, PadKey::Right, PadKey::Jump, PadKey::Pause];
+        for (key, others) in [
+            (PadKey::Dash, &old[..]),
+            (PadKey::Pound, &[&old[..], &[PadKey::Dash]].concat()),
+        ] {
+            let pad = &mut self.pad;
+            if !others.iter().any(|other| pad.get(*other) == pad.get(key)) {
+                continue;
+            }
+            let free = [West, East, RightTrigger, LeftTrigger, North, RightTrigger2]
                 .into_iter()
-                .find(|button| !taken.contains(button));
-            pad.dash = free.unwrap_or(pad.dash);
+                .find(|free| PadKey::ALL.iter().all(|key| pad.get(*key) != *free));
+            if let Some(button) = free {
+                *pad.get_mut(key) = button;
+            }
         }
     }
 
@@ -315,7 +349,7 @@ impl Settings {
         for volume in [&mut self.general, &mut self.music, &mut self.sfx] {
             *volume = (*volume).min(100);
         }
-        self.free_dash();
+        self.free_new_keys();
         self.resolution = self.resolution.map(|side| side.clamp(360, 7680));
     }
 
@@ -559,6 +593,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
                 GameKey::Right => tr("Droite", "Right"),
                 GameKey::Jump => tr("Sauter", "Jump"),
                 GameKey::Dash => "Dash",
+                GameKey::Pound => tr("Attaque bas", "Ground pound"),
             };
             (action, settings.binding(key).label())
         }
@@ -568,6 +603,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
                 PadKey::Right => tr("Droite", "Right"),
                 PadKey::Jump => tr("Sauter", "Jump"),
                 PadKey::Dash => "Dash",
+                PadKey::Pound => tr("Attaque bas", "Ground pound"),
                 PadKey::Pause => "Pause",
             };
             (action, button_name(settings.pad.get(key), pad.playstation))
@@ -691,9 +727,7 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
         }
         Page::Keyboard => {
             subtitle(panel, page.name());
-            for (index, key) in GameKey::ALL.into_iter().enumerate() {
-                rebind_row(panel, art, index, Target::Key(key));
-            }
+            rebind_rows(panel, art, GameKey::ALL.map(Target::Key));
             text_row(
                 panel,
                 art,
@@ -714,9 +748,7 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
         }
         Page::Gamepad => {
             subtitle(panel, page.name());
-            for (index, key) in PadKey::ALL.into_iter().enumerate() {
-                rebind_row(panel, art, index, Target::Pad(key));
-            }
+            rebind_rows(panel, art, PadKey::ALL.map(Target::Pad));
             text_row(
                 panel,
                 art,
@@ -751,9 +783,24 @@ fn text_row(
     add_row(panel, art, index, action, ROW).insert(children![label(text, MEDIUM, INK)]);
 }
 
-fn rebind_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, target: Target) {
-    add_row(panel, art, index, Action::Rebind(target), ROW)
-        .insert(children![(label("", MEDIUM, INK), Caption::Rebind(target))]);
+/// Les commandes, plus serrees que les autres lignes pour tenir a l'ecran.
+fn rebind_rows<const N: usize>(
+    panel: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    targets: [Target; N],
+) {
+    panel
+        .spawn(Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(10.0),
+            ..default()
+        })
+        .with_children(|rows| {
+            for (index, target) in targets.into_iter().enumerate() {
+                add_row(rows, art, index, Action::Rebind(target), ROW)
+                    .insert(children![(label("", MEDIUM, INK), Caption::Rebind(target))]);
+            }
+        });
 }
 
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
@@ -1054,10 +1101,13 @@ mod tests {
         let old = r#"{"jump":{"code":"KeyE","name":"E"}}"#;
         let mut settings: Settings = serde_json::from_str(old).unwrap();
         settings.pad.jump = GamepadButton::West;
-        settings.free_dash();
+        settings.free_new_keys();
         assert_eq!(settings.jump.code, KeyCode::KeyE);
         assert_eq!(settings.dash.code, KeyCode::KeyF);
         assert_eq!(settings.pad.dash, GamepadButton::RightTrigger);
+        // L'attaque vers le bas garde les siennes : elles etaient libres.
+        assert_eq!(settings.pound.code, KeyCode::KeyS);
+        assert_eq!(settings.pad.pound, GamepadButton::East);
     }
 
     /// Un fichier d'avant les nouvelles options garde ses valeurs.

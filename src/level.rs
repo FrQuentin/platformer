@@ -19,6 +19,10 @@ use crate::{
 
 /// Hauteur de tous les niveaux, en tuiles : la camera et le decor en dependent.
 pub const HEIGHT: usize = 15;
+/// Le sol continue d'autant de lignes sous le niveau : des trous profonds.
+pub const DEPTH: i32 = 8;
+/// Plus bas, le heros est perdu.
+pub const BOTTOM: f32 = -(DEPTH as f32 + 1.0) * TILE;
 
 /// L'ambiance d'un niveau : son decor et ses tuiles.
 #[derive(Component, Deserialize, Default, Clone, Copy, PartialEq)]
@@ -260,6 +264,8 @@ pub struct Level {
     pub height: i32,
     /// Symbole de chaque case solide (sinon '.'), ligne du bas d'abord.
     grid: Vec<char>,
+    /// Pour chaque colonne : la derniere ligne n'est pas un trou.
+    deep: Vec<bool>,
     pub gravity: f32,
     pub water: bool,
     pub spawn: Vec2,
@@ -272,7 +278,7 @@ pub struct Level {
     /// (entree, sortie)
     pub portals: Vec<(Vec2, Vec2)>,
     pub items: Vec<(Item, Vec2)>,
-    /// Les entites des blocs "?", pour changer leur image.
+    /// Les entites des blocs "?" et des briques.
     pub blocks: HashMap<IVec2, Entity>,
 }
 
@@ -285,6 +291,9 @@ impl Level {
             width,
             height,
             grid: vec!['.'; (width * height) as usize],
+            deep: (0..width)
+                .map(|x| file.at(IVec2::new(x, 0)) != '.')
+                .collect(),
             gravity: file.gravity,
             water: file.water,
             spawn: Vec2::ZERO,
@@ -382,8 +391,12 @@ impl Level {
 
     /// Le symbole d'une case solide, '.' si elle est libre.
     pub fn solid(&self, cell: IVec2) -> char {
-        if cell.x < 0 || cell.x >= self.width || cell.y < 0 || cell.y >= self.height {
+        if cell.x < 0 || cell.x >= self.width || cell.y >= self.height {
             return '.';
+        }
+        if cell.y < 0 {
+            let ground = cell.y >= -DEPTH && self.deep[cell.x as usize];
+            return if ground { '#' } else { '.' };
         }
         self.grid[(cell.y * self.width + cell.x) as usize]
     }
@@ -397,9 +410,19 @@ impl Level {
     pub fn open_block(&mut self, cell: IVec2) -> bool {
         let found = self.solid(cell) == '?';
         if found {
-            self.grid[(cell.y * self.width + cell.x) as usize] = 'B';
+            // Ni "?" ni brique : il ne se casse pas.
+            self.grid[(cell.y * self.width + cell.x) as usize] = 'u';
         }
         found
+    }
+
+    /// Retire une brique, et rend son entite a detruire.
+    pub fn break_brick(&mut self, cell: IVec2) -> Option<Entity> {
+        if self.solid(cell) != 'B' {
+            return None;
+        }
+        self.grid[(cell.y * self.width + cell.x) as usize] = '.';
+        self.blocks.remove(&cell)
     }
 }
 
@@ -436,12 +459,16 @@ pub fn spawn_level(
                 entity.insert(animated(3, 3.0));
                 level.blocks.insert(cell, entity.id());
             }
+            'B' => {
+                level.blocks.insert(cell, entity.id());
+            }
             '<' | '>' => {
                 entity.insert(animated(object::BELT, 6.0));
             }
             _ => {}
         }
     }
+    spawn_depths(&mut commands, &art, file, &level);
     for hazard in &level.hazards {
         spawn_hazard(&mut commands, &art, file, hazard);
     }
@@ -491,6 +518,37 @@ pub fn spawn_level(
     commands.insert_resource(level);
 }
 
+/// Le sol sous le niveau, et les trous de plus en plus sombres.
+fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
+    for (x, ground) in level.deep.iter().enumerate() {
+        for y in -DEPTH..2 {
+            let cell = IVec2::new(x as i32, y);
+            let (sprite, z) = if *ground {
+                if y >= 0 {
+                    continue; // deja dessine avec le niveau
+                }
+                (ground_sprite(art, file.theme, true), 0.0)
+            } else {
+                let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
+                let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
+                (Sprite::from_color(color, Vec2::splat(TILE)), -2.0)
+            };
+            let place = Transform::from_translation(center(cell).extend(z));
+            commands.spawn((LevelEntity, sprite, place));
+        }
+    }
+}
+
+/// Une tuile de sol : la surface, ou l'interieur.
+fn ground_sprite(art: &Art, theme: Theme, inside: bool) -> Sprite {
+    let inside = usize::from(inside);
+    match theme {
+        Theme::Meadow => art.tiles.sprite(inside),
+        Theme::Cave => art.tiles.sprite(10 + inside),
+        theme => art.grounds.sprite(theme.ground() + inside),
+    }
+}
+
 /// Deux images en alternance.
 fn animated(first: usize, fps: f32) -> Animated {
     Animated {
@@ -503,15 +561,11 @@ fn animated(first: usize, fps: f32) -> Animated {
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let above = file.at(cell + IVec2::Y);
     let index = match symbol {
-        // Un rebord seulement s'il n'y a pas de sol au-dessus.
+        // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
+        // rebord clair au plafond de la grotte.
         '#' => {
-            let inside = above == '#';
-            match file.theme {
-                Theme::Meadow => usize::from(inside),
-                // Pas de rebord clair au plafond de la grotte.
-                Theme::Cave => 10 + usize::from(inside || cell.y == HEIGHT as i32 - 1),
-                theme => return art.grounds.sprite(theme.ground() + usize::from(inside)),
-            }
+            let ceiling = file.theme == Theme::Cave && cell.y == HEIGHT as i32 - 1;
+            return ground_sprite(art, file.theme, above == '#' || ceiling);
         }
         'B' => 2,
         '?' => 3,

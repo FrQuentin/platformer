@@ -21,6 +21,7 @@ mod save;
 mod select;
 mod settings;
 mod shop;
+mod smash;
 #[cfg(test)]
 mod solver;
 mod sound;
@@ -34,7 +35,7 @@ use bevy::prelude::*;
 use crate::{
     art::{animate, load_art},
     background::{Stroll, scroll_background, spawn_background},
-    camera::{camera_follow, spawn_camera},
+    camera::{Shake, camera_follow, spawn_camera},
     display::DisplayPlugin,
     enemy::{enemy_look, enemy_movement, remove_dying},
     game::{Game, interactions, restart},
@@ -49,6 +50,7 @@ use crate::{
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shop::ShopPlugin,
+    smash::move_debris,
     sound::SoundPlugin,
     times::{BestTimes, LevelTime, tick_time},
     title::TitlePlugin,
@@ -76,6 +78,7 @@ fn main() {
         .init_resource::<LevelTime>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
+        .init_resource::<Shake>()
         .add_systems(
             Startup,
             (
@@ -119,11 +122,13 @@ fn main() {
                     .chain()
                     .run_if(in_state(AppState::Playing)),
                 // Il fete sa victoire pendant le fondu.
-                (animate_hero, dash_trail, animate).chain().run_if(
-                    in_state(AppState::Playing)
-                        .or_else(in_state(AppState::Transition))
-                        .or_else(in_state(AppState::Won)),
-                ),
+                (animate_hero, dash_trail, move_debris, animate)
+                    .chain()
+                    .run_if(
+                        in_state(AppState::Playing)
+                            .or_else(in_state(AppState::Transition))
+                            .or_else(in_state(AppState::Won)),
+                    ),
                 // Ceux-ci tournent tout le temps.
                 camera_follow,
                 scroll_background,

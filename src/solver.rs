@@ -4,6 +4,10 @@
 use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashSet, VecDeque},
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
 };
 
 use bevy::prelude::*;
@@ -12,7 +16,7 @@ use crate::{
     enemy::{Contact, Enemy},
     game::STOMP_BOUNCE,
     item::Item,
-    level::{Level, Levels},
+    level::{BOTTOM, Level, Levels},
     physics::{TILE, overlaps},
     player::{Input, PLAYER_SIZE, Player, advance},
 };
@@ -52,6 +56,7 @@ impl State {
             direction: direction.into(),
             jump_held: jump,
             jump_pressed: jump && !self.jump_held,
+            pound_pressed: false,
             dash_pressed: false, // chaque niveau doit etre faisable sans
         };
         self.jump_held = jump;
@@ -72,7 +77,7 @@ impl State {
 
         // L'etoile et les ailes changeraient la suite : on les evite.
         let avoided = |item: &Item| matches!(item, Item::Star | Item::Wings);
-        let mut dead = hero.y < -TILE
+        let mut dead = hero.y < BOTTOM
             || level.items.iter().any(|(item, place)| {
                 avoided(item) && overlaps(hero, PLAYER_SIZE, *place, item.size())
             });
@@ -120,13 +125,13 @@ impl State {
     }
 }
 
-/// Nombre de cases a parcourir jusqu'au drapeau, en volant et par les portails.
-fn distances(level: &Level) -> Vec<u32> {
+/// Nombre de cases a parcourir jusqu'au but, en volant et par les portails.
+fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
     let cell = |position: Vec2| (position / TILE).floor().as_ivec2();
     let index = |cell: IVec2| (cell.y * level.width + cell.x) as usize;
     let mut distances = vec![u32::MAX; (level.width * level.height) as usize];
-    let mut queue = VecDeque::from([cell(level.flag)]);
-    distances[index(cell(level.flag))] = 0;
+    let mut queue = VecDeque::from([cell(goal)]);
+    distances[index(cell(goal))] = 0;
     while let Some(current) = queue.pop_front() {
         let next = distances[index(current)] + 1;
         let around = [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y].map(|side| current + side);
@@ -150,15 +155,27 @@ fn distances(level: &Level) -> Vec<u32> {
 
 /// Les decisions qui menent au drapeau, ou la case la plus proche atteinte.
 fn solve(level: &Level) -> Result<Vec<(i8, bool)>, IVec2> {
-    let distances = distances(level);
+    reach(level, None, MAX_STATES)
+}
+
+/// Pareil jusqu'a un objet, ou jusqu'au drapeau.
+fn reach(
+    level: &Level,
+    target: Option<(Item, Vec2)>,
+    max_states: usize,
+) -> Result<Vec<(i8, bool)>, IVec2> {
+    let distances = distances(level, target.map_or(level.flag, |(_, place)| place));
     let cost = |state: &State| {
         let cell = (state.position / TILE).floor().as_ivec2();
         let cell = cell.clamp(IVec2::ZERO, IVec2::new(level.width, level.height) - 1);
         let distance = distances[(cell.y * level.width + cell.x) as usize];
         (distance.min(9999) * 10 + state.frame as u32 / 8, distance)
     };
+    // Chaque niveau doit etre faisable sans sauter contre les murs.
+    let mut player = Player::default();
+    player.wall_jumps = false;
     let mut states = vec![State {
-        player: Player::default(),
+        player,
         position: level.spawn,
         velocity: Vec2::ZERO,
         jump_held: false,
@@ -179,7 +196,14 @@ fn solve(level: &Level) -> Result<Vec<(i8, bool)>, IVec2> {
                 state.parent = current;
                 state.action = (direction, jump);
                 let end = (0..HOLD)
-                    .map(|_| state.step(level, state.action))
+                    .map(|_| {
+                        let end = state.step(level, state.action);
+                        // Meme si l'objet est de ceux que le solveur evite.
+                        let taken = target.is_some_and(|(item, place)| {
+                            overlaps(state.position, PLAYER_SIZE, place, item.size())
+                        });
+                        if taken { End::Won } else { end }
+                    })
                     .find(|end| *end != End::Alive);
                 match end {
                     Some(End::Dead) => continue,
@@ -205,7 +229,7 @@ fn solve(level: &Level) -> Result<Vec<(i8, bool)>, IVec2> {
                 }
             }
         }
-        if states.len() > MAX_STATES {
+        if states.len() > max_states {
             break;
         }
     }
@@ -224,13 +248,30 @@ fn impossible_levels_are_detected() {
 
 #[test]
 fn every_level_can_be_finished() {
+    finish_all(|_| {});
+}
+
+/// Les briques cassees ne reviennent pas : on ne doit jamais rester bloque.
+#[test]
+fn bricks_are_never_needed() {
+    finish_all(|level| {
+        for y in 0..level.height {
+            for x in 0..level.width {
+                level.break_brick(IVec2::new(x, y));
+            }
+        }
+    });
+}
+
+fn finish_all(prepare: impl Fn(&mut Level)) {
     let levels = Levels::load();
     // Un niveau par fil d'execution, pour aller plus vite.
     let failures: Vec<String> = std::thread::scope(|scope| {
         let solvers: Vec<_> = levels
             .names()
             .map(|(number, name)| {
-                let level = Level::new(levels.get(number).unwrap());
+                let mut level = Level::new(levels.get(number).unwrap());
+                prepare(&mut level);
                 scope.spawn(move || match solve(&level) {
                     Ok(path) => {
                         let seconds = (path.len() * HOLD) as f32 * DT;
@@ -253,4 +294,40 @@ fn every_level_can_be_finished() {
             .collect()
     });
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Chaque piece et chaque bonus peut etre pris, sans dash ni saut mural.
+#[test]
+fn every_item_can_be_taken() {
+    let levels = Levels::load();
+    let all: Vec<_> = levels
+        .names()
+        .map(|(number, _)| (number, Level::new(levels.get(number).unwrap())))
+        .collect();
+    let jobs: Vec<_> = all
+        .iter()
+        .flat_map(|(number, level)| level.items.iter().map(move |item| (*number, level, *item)))
+        .collect();
+    let next = AtomicUsize::new(0);
+    let missing = Mutex::new(Vec::new());
+    let threads = std::thread::available_parallelism().map_or(4, |count| count.get());
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(|| {
+                while let Some((number, level, item)) = jobs.get(next.fetch_add(1, Relaxed)) {
+                    if reach(level, Some(*item), 1_500_000).is_err() {
+                        let cell = (item.1 / TILE).floor().as_ivec2();
+                        missing.lock().unwrap().push(format!(
+                            "niveau {number}, colonne {}, ligne {}",
+                            cell.x + 1,
+                            level.height - cell.y
+                        ));
+                    }
+                }
+            });
+        }
+    });
+    let mut missing = missing.into_inner().unwrap();
+    missing.sort();
+    assert!(missing.is_empty(), "hors d'atteinte : {missing:#?}");
 }

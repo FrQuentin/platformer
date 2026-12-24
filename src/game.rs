@@ -6,8 +6,8 @@ use crate::{
     enemy::{Contact, Enemy, Look, squash},
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
-    level::{Level, spawn_level},
-    physics::{TILE, Velocity, overlaps},
+    level::{BOTTOM, Level, spawn_level},
+    physics::{Velocity, overlaps},
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player},
     sound::Sfx,
     times::LevelTime,
@@ -149,7 +149,7 @@ pub fn interactions(
     }
 
     // Rien ne protege d'une chute ni de la lave...
-    let fell = position.y < -TILE;
+    let fell = position.y < BOTTOM;
     let mut dead = false;
     // ... alors qu'une bulle, par exemple, protege d'un coup.
     let mut hurt = false;
@@ -159,7 +159,7 @@ pub fn interactions(
         let Some(contact) = enemy.contact(position, velocity.0) else {
             continue;
         };
-        let charging = player.star > 0.0 || player.is_dashing();
+        let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
         let stomp = contact == Contact::Stomp;
         if stomp || (charging && contact == Contact::Body) {
             squash(&mut commands, entity, look, &mut sprite);

@@ -4,6 +4,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     art::{Animated, Art},
+    camera::{SHAKE_TIME, Shake},
     game::{Game, Status},
     gamepad::Pad,
     hero::{Acting, Death, spawn_effect},
@@ -12,6 +13,7 @@ use crate::{
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
     settings::{GameKey, Settings},
     shop::Dressed,
+    smash::{break_apart, raise_dust},
     sound::Sfx,
     times::LevelTime,
 };
@@ -35,6 +37,18 @@ const ICE_ACCEL: f32 = 420.0;
 const SPRING_SPEED: f32 = 1020.0;
 const BELT_SPEED: f32 = 130.0;
 
+/// L'attaque vers le bas : un tour sur lui-meme, puis il fonce.
+pub const POUND_SPIN: f32 = 0.16;
+const POUND_SPEED: f32 = 880.0;
+/// Juste apres l'impact, les ennemis touches sont encore assommes.
+const POUND_IMPACT: f32 = 0.1;
+
+/// Contre un mur, il glisse lentement...
+const SLIDE_FALL: f32 = 110.0;
+/// ... et sauter l'en ecarte a cette vitesse, sans controle un court instant.
+const WALL_PUSH: f32 = 290.0;
+const WALL_LOCK: f32 = 0.14;
+
 /// Le dash : trois cases en ligne droite, sans tomber.
 const DASH_SPEED: f32 = 620.0;
 const DASH_TIME: f32 = 0.16;
@@ -43,6 +57,28 @@ pub const START_DASHES: u32 = 1;
 pub const MAX_DASHES: u32 = 3;
 /// Temps entre la fin d'un dash et le suivant.
 const DASH_REST: f32 = 0.35;
+
+/// Un mur : son cote (-1 gauche, 1 droite) et sa colonne.
+#[derive(Clone, Copy, PartialEq)]
+struct Wall {
+    side: i32,
+    column: i32,
+}
+
+/// Le mur que touche le heros, d'abord du cote ou il pousse. Il faut qu'il
+/// soit aussi haut que lui : pas de prise sur le bord d'une plateforme.
+fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
+    let first = if direction < 0.0 { -1 } else { 1 };
+    [first, -first].into_iter().find_map(|side| {
+        let x = position.x + side as f32 * (PLAYER_SIZE.x / 2.0 + 3.0);
+        let cell = |y: f32| (Vec2::new(x, position.y + y) / TILE).floor().as_ivec2();
+        let solid = [-12.0, 12.0].iter().all(|&y| level.solid(cell(y)) != '.');
+        solid.then_some(Wall {
+            side,
+            column: cell(0.0).x,
+        })
+    })
+}
 
 #[derive(Component, Clone)]
 pub struct Player {
@@ -62,7 +98,21 @@ pub struct Player {
     /// Un seul dash en l'air : il faut retoucher le sol.
     air_dash: bool,
     /// Il regarde (et part) vers la gauche.
-    facing_left: bool,
+    pub facing_left: bool,
+    /// Il glisse contre un mur.
+    pub sliding: bool,
+    /// Le dernier mur touche, et le temps pour encore sauter dessus.
+    wall: Option<Wall>,
+    wall_coyote: f32,
+    /// Le mur du dernier saut : il faut en changer, ou retoucher le sol.
+    used_wall: Option<Wall>,
+    /// Temps restant sans controle apres un saut contre un mur.
+    wall_lock: f32,
+    /// Attaque vers le bas en cours : depuis combien de temps.
+    pub pound: Option<f32>,
+    impact: f32,
+    /// Faux pour verifier que les niveaux sont faisables sans (solver.rs).
+    pub wall_jumps: bool,
     /// La plateforme sur laquelle il est.
     riding: Option<usize>,
     /// Temps d'invincibilite restant : les ennemis ne blessent pas.
@@ -88,6 +138,14 @@ impl Default for Player {
             dash_wait: 0.0,
             air_dash: false,
             facing_left: false,
+            sliding: false,
+            wall: None,
+            wall_coyote: 0.0,
+            used_wall: None,
+            wall_lock: 0.0,
+            pound: None,
+            impact: 0.0,
+            wall_jumps: true,
             riding: None,
             invincible: 0.0,
             star: 0.0,
@@ -107,6 +165,11 @@ impl Player {
     /// Il fonce : les ennemis qu'il touche sont assommes.
     pub fn is_dashing(&self) -> bool {
         self.dash > 0.0
+    }
+
+    /// Il s'ecrase vers le bas : meme effet sur les ennemis.
+    pub fn is_pounding(&self) -> bool {
+        self.pound.is_some() || self.impact > 0.0
     }
 }
 
@@ -141,6 +204,7 @@ pub struct Input {
     pub jump_held: bool,
     pub jump_pressed: bool,
     pub dash_pressed: bool,
+    pub pound_pressed: bool,
 }
 
 /// Ce qui vient de se passer, pour les sons et les blocs.
@@ -150,6 +214,10 @@ pub struct Moved {
     pub bounced: bool,
     pub dashed: bool,
     pub ceiling: Option<IVec2>,
+    /// L'attaque vers le bas s'est arretee sur quelque chose.
+    pub landed: bool,
+    /// Les briques et blocs "?" qu'elle a frappes.
+    pub smashed: Vec<IVec2>,
 }
 
 /// Toute la physique du heros pour une image. Ne depend que de ses arguments :
@@ -179,8 +247,18 @@ pub fn advance(
 
     let speed = if level.water { SWIM_SPEED } else { RUN_SPEED };
     let accel = if floor == 'I' { ICE_ACCEL } else { ACCEL };
-    let change = input.direction * speed - velocity.x;
-    velocity.x += change.clamp(-accel * dt, accel * dt);
+    player.impact -= dt;
+    if input.pound_pressed && player.pound.is_none() && !player.grounded && !level.water {
+        player.pound = Some(0.0);
+        player.dash = 0.0;
+        player.launched = false;
+    }
+    let pounding = player.pound.is_some();
+    player.wall_lock -= dt;
+    if player.wall_lock <= 0.0 {
+        let change = input.direction * speed - velocity.x;
+        velocity.x += change.clamp(-accel * dt, accel * dt);
+    }
 
     if player.grounded {
         player.coyote = COYOTE_TIME;
@@ -195,8 +273,44 @@ pub fn advance(
         player.jump_buffer -= dt;
     }
 
-    let on_ground = player.coyote > 0.0;
-    let in_air = input.jump_pressed && player.wings && player.air_jump;
+    let mut beside = None;
+    if player.grounded || level.water {
+        player.used_wall = None;
+        player.wall_coyote = 0.0;
+    } else if player.wall_jumps && !pounding {
+        beside = wall_beside(*position, input.direction, level);
+    }
+    if beside.is_some() {
+        player.wall = beside;
+        player.wall_coyote = COYOTE_TIME;
+    } else {
+        player.wall_coyote -= dt;
+    }
+
+    let on_ground = player.coyote > 0.0 && !pounding;
+    // Tout pres du sol, l'appui est garde pour un saut normal.
+    let landing = velocity.y <= 0.0 && under(*position - Vec2::Y * 20.0) != '.';
+    if player.jump_buffer > 0.0
+        && player.wall_coyote > 0.0
+        && !on_ground
+        && !landing
+        && !pounding
+        && player.wall != player.used_wall
+        && let Some(wall) = player.wall
+    {
+        *velocity = Vec2::new(-wall.side as f32 * WALL_PUSH, JUMP_SPEED);
+        player.facing_left = wall.side > 0;
+        player.used_wall = player.wall;
+        player.wall_lock = WALL_LOCK;
+        player.wall_coyote = 0.0;
+        player.jump_buffer = 0.0;
+        player.dash = 0.0;
+        player.launched = false;
+        beside = None;
+        moved.jumped = true;
+    }
+    let in_air =
+        input.jump_pressed && !moved.jumped && !pounding && player.wings && player.air_jump;
     if player.jump_buffer > 0.0 && (level.water || on_ground || in_air) {
         velocity.y = if level.water { SWIM_STROKE } else { JUMP_SPEED };
         if !on_ground {
@@ -209,16 +323,19 @@ pub fn advance(
         moved.jumped = true;
     }
 
-    if input.direction != 0.0 && !player.is_dashing() {
+    if input.direction != 0.0 && !player.is_dashing() && player.wall_lock <= 0.0 {
         player.facing_left = input.direction < 0.0;
     }
     player.dash_wait -= dt;
-    let ready = player.dashes > 0 && player.dash_wait <= 0.0;
+    let ready = player.dashes > 0 && player.dash_wait <= 0.0 && !pounding;
     if input.dash_pressed && ready && (player.air_dash || level.water) {
         player.dashes -= 1;
         player.dash = DASH_TIME;
         player.dash_wait = DASH_TIME + DASH_REST;
         player.air_dash = false;
+        if player.sliding {
+            player.facing_left = !player.facing_left; // pas dans le mur
+        }
         moved.dashed = true;
     }
     let forward = if player.facing_left { -1.0 } else { 1.0 };
@@ -238,12 +355,24 @@ pub fn advance(
     } else {
         (GRAVITY, MAX_FALL)
     };
+    let pushing = beside.is_some_and(|wall| wall.side as f32 * input.direction > 0.0);
+    player.sliding = pushing && velocity.y < 0.0 && !player.is_dashing();
+    let max_fall = if player.sliding { SLIDE_FALL } else { max_fall };
     velocity.y = (velocity.y - gravity * level.gravity * dt).max(-max_fall);
     if player.is_dashing() {
         // Au sol, on appuie un peu vers le bas pour y rester colle.
         let down = if player.grounded { -60.0 } else { 0.0 };
         *velocity = Vec2::new(forward * DASH_SPEED, down);
         player.launched = false;
+    }
+    if let Some(elapsed) = &mut player.pound {
+        *elapsed += dt;
+        let down = if *elapsed < POUND_SPIN {
+            0.0
+        } else {
+            -POUND_SPEED
+        };
+        *velocity = Vec2::new(0.0, down);
     }
 
     // Ce qui l'emporte : un tapis roulant ou sa plateforme.
@@ -274,6 +403,7 @@ pub fn advance(
         }
     }
     player.grounded = hits.ground;
+    player.sliding &= !hits.ground;
     player.riding = None;
     moved.ceiling = hits.ceiling;
 
@@ -294,6 +424,27 @@ pub fn advance(
                 player.riding = Some(index);
                 platform.step_on(time, &mut touched[index]);
             }
+        }
+    }
+
+    if pounding && player.grounded {
+        // Ce qu'il y a sous ses deux pieds.
+        let cell = |side: f32| {
+            let point = *position + Vec2::new(side * (PLAYER_SIZE.x / 2.0 - 1.0), -feet - 2.0);
+            (point / TILE).floor().as_ivec2()
+        };
+        let mut cells = vec![cell(-1.0), cell(1.0)];
+        cells.dedup();
+        cells.retain(|&cell| hits.ground && level.solid(cell) != '.');
+        let through = !cells.is_empty() && cells.iter().all(|&cell| level.solid(cell) == 'B');
+        cells.retain(|&cell| matches!(level.solid(cell), 'B' | '?'));
+        moved.smashed = cells;
+        if through && player.riding.is_none() {
+            player.grounded = false; // les briques cedent, il continue
+        } else {
+            player.pound = None;
+            player.impact = POUND_IMPACT;
+            moved.landed = true;
         }
     }
 
@@ -327,6 +478,7 @@ pub fn player_movement(
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut sprites: Query<&mut Sprite>,
+    mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     if game.status != Status::Playing {
@@ -353,6 +505,7 @@ pub fn player_movement(
         jump_held: keys.any_pressed(settings.keys(GameKey::Jump)) || pad.jump_held,
         jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed,
         dash_pressed: keys.any_just_pressed(settings.keys(GameKey::Dash)) || pad.dash_pressed,
+        pound_pressed: keys.any_just_pressed(settings.keys(GameKey::Pound)) || pad.pound_pressed,
     };
 
     let mut position = transform.translation.truncate();
@@ -377,10 +530,24 @@ pub fn player_movement(
     if moved.dashed {
         sfx.write(Sfx::Dash);
     }
-    // Coup de tete dans un bloc "?"
-    if let Some(cell) = moved.ceiling
-        && level.open_block(cell)
-    {
+    if moved.landed {
+        sfx.write(Sfx::Stomp);
+        shake.0 = SHAKE_TIME;
+        raise_dust(&mut commands, position - Vec2::Y * PLAYER_SIZE.y / 2.0);
+    }
+    for &cell in &moved.smashed {
+        if let Some(brick) = level.break_brick(cell) {
+            commands.entity(brick).despawn();
+            break_apart(&mut commands, (cell.as_vec2() + 0.5) * TILE);
+            sfx.write(Sfx::Smash);
+            shake.0 = SHAKE_TIME;
+        }
+    }
+    // Un bloc "?" s'ouvre d'un coup de tete, ou frappe par dessus.
+    for cell in moved.ceiling.into_iter().chain(moved.smashed) {
+        if !level.open_block(cell) {
+            continue;
+        }
         game.coins += 1;
         sfx.write(Sfx::Coin);
         if let Some(&block) = level.blocks.get(&cell) {
@@ -450,5 +617,94 @@ mod tests {
         player.dashes += 1;
         player.grounded = true;
         assert!(dash(&mut player, &mut position, 1));
+    }
+
+    /// Un mur a gauche, et un autre deux cases plus loin si `right` est '#'.
+    fn shaft(right: char) -> Level {
+        let mut tiles = vec![format!("#..{right}...."); 13];
+        tiles.push(format!("#P.{right}...F"));
+        tiles.push("########".into());
+        let json = serde_json::json!({ "name": "test", "tiles": tiles }).to_string();
+        Level::new(&serde_json::from_str(&json).unwrap())
+    }
+
+    /// Pousse vers `side(image)` et appuie sur saut quand il touche un mur.
+    fn climb(level: &Level, side: impl Fn(&Player) -> f32) -> f32 {
+        let mut player = Player::default();
+        let (mut position, mut velocity) = (level.spawn, Vec2::ZERO);
+        let mut highest = position.y;
+        for frame in 0..240 {
+            let input = Input {
+                direction: side(&player),
+                jump_held: true,
+                jump_pressed: frame == 5 || (frame > 20 && velocity.y < 60.0 && frame % 4 == 0),
+                ..default()
+            };
+            let touched = &mut level.touched.clone();
+            advance(
+                &mut player,
+                &mut position,
+                &mut velocity,
+                input,
+                level,
+                touched,
+                0.0,
+                1.0 / 60.0,
+            );
+            highest = highest.max(position.y);
+        }
+        (highest - level.spawn.y) / TILE
+    }
+
+    #[test]
+    fn two_walls_are_climbed_but_not_one() {
+        // D'un mur a l'autre : jusqu'en haut du puits.
+        let zigzag = climb(
+            &shaft('#'),
+            |player| if player.facing_left { -1.0 } else { 1.0 },
+        );
+        assert!(zigzag > 9.0, "{zigzag} cases");
+        // Toujours contre le meme mur : un seul saut de plus.
+        let single = climb(&shaft('.'), |_| -1.0);
+        assert!(single < 9.0, "{single} cases");
+        println!("deux murs : {zigzag:.1} cases, un seul : {single:.1}");
+    }
+
+    #[test]
+    fn pound_breaks_bricks_until_the_ground() {
+        let mut tiles = vec!["........".to_string(); 9];
+        tiles.extend(["P......F", "BB......", "BB......", "........"].map(String::from));
+        tiles.extend(vec!["########".to_string(); 2]);
+        let json = serde_json::json!({ "name": "test", "tiles": tiles }).to_string();
+        let mut level = Level::new(&serde_json::from_str(&json).unwrap());
+        let mut player = Player::default();
+        // A cheval sur les deux colonnes de briques.
+        let mut position = Vec2::new(TILE, level.spawn.y + 2.0 * TILE);
+        let mut velocity = Vec2::ZERO;
+        let (mut broken, mut landed) = (0, false);
+        for frame in 0..60 {
+            let input = Input {
+                pound_pressed: frame == 0,
+                ..default()
+            };
+            let touched = &mut level.touched.clone();
+            let moved = advance(
+                &mut player,
+                &mut position,
+                &mut velocity,
+                input,
+                &level,
+                touched,
+                0.0,
+                1.0 / 60.0,
+            );
+            for cell in moved.smashed {
+                level.break_brick(cell);
+                broken += 1;
+            }
+            landed |= moved.landed;
+        }
+        assert_eq!((broken, landed), (4, true));
+        assert!(position.y < 3.0 * TILE && player.grounded);
     }
 }

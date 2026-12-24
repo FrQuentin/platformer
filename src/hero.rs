@@ -1,5 +1,7 @@
 //! Les animations du renard, et sa mise en scene quand il est touche.
 
+use std::f32::consts::TAU;
+
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
@@ -7,12 +9,12 @@ use crate::{
     game::{Game, Status},
     level::{Level, LevelEntity},
     physics::{GRAVITY, TILE, Velocity, step},
-    player::{INVINCIBLE_TIME, Player, START_DASHES},
+    player::{INVINCIBLE_TIME, POUND_SPIN, Player, START_DASHES},
 };
 
 /// Les images de hero.png, dans l'ordre de generate_hero.py.
 pub mod pose {
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 22;
     pub const IDLE: usize = 0;
     pub const BLINK: usize = 1;
     pub const RUN: usize = 2; // quatre images
@@ -25,6 +27,7 @@ pub mod pose {
     pub const HURT: usize = 16;
     pub const WIN: usize = 17;
     pub const SLEEP: usize = 19;
+    pub const WALL: usize = 21; // une image
 }
 
 /// Les images de effects.png : (premiere, nombre, images par seconde).
@@ -194,6 +197,10 @@ pub fn animate_hero(
         (pose::WIN, 2, 6.0)
     } else if player.is_dashing() {
         (pose::JUMP, 1, 1.0)
+    } else if player.pound.is_some() {
+        (pose::LAND, 1, 1.0) // roule en boule
+    } else if player.sliding {
+        (pose::WALL, 1, 1.0)
     } else if !player.grounded && level.water {
         shown = Some(effect::BUBBLES);
         // Il brasse plus vite en remontant.
@@ -217,7 +224,9 @@ pub fn animate_hero(
     };
     (animation.first, animation.frames, animation.fps) = (first, frames, fps);
 
-    if velocity.x.abs() > 1.0 && !won {
+    if player.sliding {
+        sprite.flip_x = player.facing_left;
+    } else if velocity.x.abs() > 1.0 && !won {
         sprite.flip_x = velocity.x < 0.0;
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
@@ -228,6 +237,10 @@ pub fn animate_hero(
             -side * (0.45 - velocity.y / 900.0)
         }
         None if player.is_dashing() => -side * 0.3,
+        // Un tour complet avant de foncer vers le bas.
+        None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
+            -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
+        }
         _ => 0.0,
     };
     transform.rotation = Quat::from_rotation_z(tilt);

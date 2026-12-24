@@ -1,0 +1,82 @@
+//! L'attaque vers le bas : briques qui volent en eclats et poussiere.
+
+use bevy::prelude::*;
+
+use crate::{
+    level::LevelEntity,
+    physics::{GRAVITY, TILE, step},
+};
+
+/// Un petit carre qui vole puis s'efface.
+#[derive(Component)]
+pub struct Debris {
+    velocity: Vec2,
+    gravity: f32,
+    life: f32,
+    age: f32,
+}
+
+fn spawn(commands: &mut Commands, place: Vec2, size: f32, color: Color, debris: Debris) {
+    commands.spawn((
+        LevelEntity,
+        debris,
+        Sprite::from_color(color, Vec2::splat(size)),
+        Transform::from_translation(place.extend(3.5)),
+    ));
+}
+
+/// Les morceaux d'une brique cassee.
+pub fn break_apart(commands: &mut Commands, center: Vec2) {
+    for (x, y) in [(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        for (shift, size, color) in [
+            (0.25, 13.0, Color::srgb_u8(190, 85, 55)),
+            (0.40, 6.0, Color::srgb_u8(120, 45, 35)),
+        ] {
+            let debris = Debris {
+                velocity: Vec2::new(x * (90.0 + 200.0 * shift), 260.0 + y * 90.0),
+                gravity: GRAVITY,
+                life: 0.7,
+                age: 0.0,
+            };
+            let place = center + Vec2::new(x, y) * TILE * shift;
+            spawn(commands, place, size, color, debris);
+        }
+    }
+}
+
+/// La poussiere soulevee de chaque cote a l'atterrissage.
+pub fn raise_dust(commands: &mut Commands, feet: Vec2) {
+    for side in [-1.0, 1.0] {
+        for i in 0..4 {
+            let i = i as f32;
+            let debris = Debris {
+                velocity: Vec2::new(side * (70.0 + 55.0 * i), 70.0 - 14.0 * i),
+                gravity: 60.0,
+                life: 0.35,
+                age: 0.0,
+            };
+            let place = feet + Vec2::new(side * (8.0 + 3.0 * i), 4.0);
+            spawn(commands, place, 10.0 - 1.5 * i, Color::WHITE, debris);
+        }
+    }
+}
+
+pub fn move_debris(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut debris: Query<(Entity, &mut Debris, &mut Transform, &mut Sprite)>,
+) {
+    let dt = step(&time);
+    for (entity, mut debris, mut transform, mut sprite) in &mut debris {
+        debris.age += dt;
+        if debris.age >= debris.life {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        debris.velocity.y -= debris.gravity * dt;
+        transform.translation += (debris.velocity * dt).extend(0.0);
+        transform.rotate_z(-debris.velocity.x.signum() * 8.0 * dt);
+        let left = 1.0 - debris.age / debris.life;
+        sprite.color.set_alpha((left * 2.0).min(1.0));
+    }
+}

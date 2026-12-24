@@ -77,6 +77,9 @@ POSES = [
     # 19 : sieste, assis
     pose(CLOSED, [SCARF, "owkkbbbvvbk.....", "wwkkBBBBBBBk....", ".kk.KKKKKKKKK..."]),
     pose(CLOSED, [SCARF, "owkkbbbvvbk.....", "wwkkBBBBBBBk....", ".kk.KKKKKKKKK..."], 1),
+    # 21 : accroche a un mur, une patte et un pied dessus
+    pose(HEAD, ["..tttttttttkbk..", ".okkbbvvvbbbk...", "owokbbbvvbkk....", "wwkkBBBBBBBKDK..",
+                ".k..KDK...KKK...", "....KKK........."]),
 ]
 
 def layout(index):

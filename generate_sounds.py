@@ -53,6 +53,7 @@ save("click", notes([72, 79], 0.05))
 save("win", notes([72, 76, 79, 84], 0.12) + notes([79], 0.12) + notes([84], 0.5))
 save("lose", notes([67, 63, 60], 0.22) + notes([55], 0.6))
 save("dash", mix(tone(1, 1, 0.2, "noise", 0.22), tone(900, 240, 0.2, "triangle", 0.3)))
+save("smash", mix(tone(1, 1, 0.22, "noise", 0.45), tone(180, 50, 0.2, "square", 0.25)))
 
 # Musique : 8 mesures de 8 croches, composees pour ce jeu (0 = silence).
 EIGHTH = 60 / 140 / 2

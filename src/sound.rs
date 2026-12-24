@@ -19,6 +19,7 @@ use crate::{
 pub enum Sfx {
     Jump,
     Dash,
+    Smash,
     Coin,
     Stomp,
     Hurt,
@@ -28,6 +29,7 @@ pub enum Sfx {
 struct Sounds {
     jump: Handle<AudioSource>,
     dash: Handle<AudioSource>,
+    smash: Handle<AudioSource>,
     coin: Handle<AudioSource>,
     stomp: Handle<AudioSource>,
     hurt: Handle<AudioSource>,
@@ -64,6 +66,7 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
     commands.insert_resource(Sounds {
         jump: assets.load("sounds/jump.ogg"),
         dash: assets.load("sounds/dash.ogg"),
+        smash: assets.load("sounds/smash.ogg"),
         coin: assets.load("sounds/coin.ogg"),
         stomp: assets.load("sounds/stomp.ogg"),
         hurt: assets.load("sounds/hurt.ogg"),
@@ -141,6 +144,7 @@ fn play_sfx(
         let sound = match sfx {
             Sfx::Jump => &sounds.jump,
             Sfx::Dash => &sounds.dash,
+            Sfx::Smash => &sounds.smash,
             Sfx::Coin => &sounds.coin,
             Sfx::Stomp => &sounds.stomp,
             Sfx::Hurt => &sounds.hurt,
