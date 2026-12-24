@@ -8,17 +8,25 @@ use crate::{
     player::Player,
 };
 
+/// Hauteur visible = hauteur du niveau, quelle que soit la fenetre.
+const VIEW: f32 = HEIGHT as f32 * TILE;
+
+/// La hauteur visible pour que l'arene, de largeur `width`, tienne a l'ecran
+/// avec ses grilles. `aspect` : largeur de l'ecran / hauteur.
+fn arena_view(width: f32, aspect: f32) -> f32 {
+    ((width + 2.0 * TILE) / aspect).max(VIEW)
+}
+
 pub fn spawn_camera(mut commands: Commands) {
-    // Hauteur visible fixe = hauteur du niveau, quelle que soit la fenetre.
     commands.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
             scaling_mode: ScalingMode::FixedVertical {
-                viewport_height: HEIGHT as f32 * TILE,
+                viewport_height: VIEW,
             },
             ..OrthographicProjection::default_2d()
         }),
-        Transform::from_xyz(0.0, HEIGHT as f32 * TILE / 2.0, 0.0),
+        Transform::from_xyz(0.0, VIEW / 2.0, 0.0),
     ));
 }
 
@@ -31,21 +39,58 @@ pub const SHAKE_TIME: f32 = 0.18;
 pub fn camera_follow(
     time: Res<Time>,
     mut shake: ResMut<Shake>,
+    mut lock: Local<f32>,
     level: Res<Level>,
     player: Single<&Transform, With<Player>>,
-    camera: Single<(&mut Transform, &Projection), (With<Camera2d>, Without<Player>)>,
+    camera: Single<(&mut Transform, &mut Projection), (With<Camera2d>, Without<Player>)>,
 ) {
-    let (mut transform, projection) = camera.into_inner();
-    let Projection::Orthographic(ortho) = projection else {
+    let (mut transform, mut projection) = camera.into_inner();
+    let Projection::Orthographic(ortho) = &mut *projection else {
         return;
     };
+    // Pendant un combat, elle glisse vers le milieu de l'arene.
+    let arena = level.boss.as_ref();
+    let fighting = arena.is_some_and(|boss| boss.is_fighting());
+    let change = time.delta_secs() * if fighting { 1.2 } else { -1.2 };
+    *lock = (*lock + change).clamp(0.0, 1.0);
+    let middle = arena.map_or(0.0, |boss| boss.center());
+    // Loin de l'arene (il vient de mourir), on revient tout de suite.
+    if (player.translation.x - middle).abs() > 20.0 * TILE {
+        *lock = 0.0;
+    }
+    let smooth = *lock * *lock * (3.0 - 2.0 * *lock);
+    // Sur un ecran peu large, elle recule pour montrer les deux grilles.
+    let aspect = ortho.area.width() / ortho.area.height();
+    let wanted = arena.map_or(VIEW, |boss| arena_view(boss.width(), aspect));
+    let view = VIEW.lerp(wanted, smooth);
+    ortho.scaling_mode = ScalingMode::FixedVertical {
+        viewport_height: view,
+    };
     // La camera ne sort pas du niveau.
-    let half = ortho.area.width() / 2.0;
+    let half = view * aspect / 2.0;
     let max = (level.width as f32 * TILE - half).max(half);
-    transform.translation.x = player.translation.x.clamp(half, max);
+    let x = player.translation.x.lerp(middle, smooth);
+    transform.translation.x = x.clamp(half, max);
     // Dans un trou, elle descend plus vite que lui : on voit ou il tombe.
     let dive = ((player.translation.y - 2.0 * TILE) * 2.0).clamp(-DEPTH as f32 * TILE, 0.0);
     shake.0 = (shake.0 - time.delta_secs()).max(0.0);
     let jolt = (shake.0 * 90.0).sin() * 7.0 * shake.0 / SHAKE_TIME;
-    transform.translation.y = level.height as f32 * TILE / 2.0 + dive + jolt.round();
+    // Le haut de l'ecran reste en haut du niveau : on voit plus de sol.
+    transform.translation.y = VIEW - view / 2.0 + dive + jolt.round();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_gates_are_always_visible() {
+        let arena = 24.0 * TILE;
+        // 16:9 n'a pas besoin de reculer.
+        assert_eq!(arena_view(arena, 16.0 / 9.0), VIEW);
+        for aspect in [2880.0 / 1864.0, 16.0 / 10.0, 4.0 / 3.0, 1.0] {
+            let width = arena_view(arena, aspect) * aspect;
+            assert!(width >= arena + 2.0 * TILE - 0.1, "{aspect} : {width}");
+        }
+    }
 }

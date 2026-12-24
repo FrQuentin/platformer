@@ -12,7 +12,7 @@ use crate::{
 /// Taille d'un chiffre dans digits.png.
 const DIGIT: Vec2 = Vec2::new(18.0, 21.0);
 /// Nombre maximum de chiffres du compteur de pieces.
-const DIGITS: u32 = 3;
+const DIGITS: u32 = 4;
 
 /// ":" et "." sont plus etroits.
 const NARROW: f32 = 9.0;

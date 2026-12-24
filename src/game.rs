@@ -185,6 +185,14 @@ pub fn interactions(
         }
     }
 
+    if let Some(boss) = &mut level.boss {
+        let bounce = velocity.0.y;
+        hurt |= boss.strike(position, &mut velocity.0, &mut player);
+        if velocity.0.y != bounce {
+            sfx.write(Sfx::Stomp);
+        }
+    }
+
     if hurt && !player.is_safe() {
         if player.bubble {
             player.bubble = false;

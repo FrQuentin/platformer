@@ -50,7 +50,7 @@ DRUMS = {
     "aucune": ". . . . . . . .",
 }
 
-# numero : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
+# numero du niveau, ou "boss" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
 #           accords A, theme A, accords B, theme B)
 SONGS = {
     1: (132, 60, "majeur", "carre", "saute", "marche", 0.1,  # La prairie
@@ -92,6 +92,9 @@ SONGS = {
     13: (156, 50, "harmonique", "scie", "galop", "guerre", 0.2,  # Le chateau final
         [0, 5, 3, 4], "7 . 7 7 4 - 7 - | 9 . 9 8 7 - 5 - | 10 . 10 9 7 - 5 - | 8 - 6 - 4 5 6 8",
         [5, 3, 0, 4], "9 - 7 5 7 - 9 - | 10 - 7 5 7 - 10 - | 11 - 9 7 9 - 11 - | 11 - 8 - 6 - 4 -"),
+    "boss": (172, 52, "harmonique", "carre", "moteur", "guerre", 0.12,  # Les boss
+        [0, 0, 5, 4], "0 . 7 0 4 . 7 . | 0 . 7 0 9 8 7 6 | 5 . 9 5 7 . 9 . | 4 6 8 11 11 8 6 4",
+        [3, 5, 1, 4], "10 - 9 10 7 - 5 - | 9 - 7 9 5 - 7 - | 8 - 7 8 5 - 3 - | 6 6 . 6 8 8 . 11"),
 }
 
 # Basses, en croches : 0 = fondamentale, 4 = quinte, 7 = octave.

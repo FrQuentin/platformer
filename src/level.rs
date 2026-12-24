@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use crate::{
     art::{Animated, Art, object},
+    boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     enemy::{self, Enemy, spawn_enemy},
     game::Game,
     hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
@@ -69,9 +70,9 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>";
+const SOLID: &str = "#B?TIS<>()";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*c";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZ";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -91,6 +92,9 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*c";
 /// * flamme (une charge de dash), c point de passage
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide
+///
+/// Boss : Z sa place, ( et ) les grilles a gauche et a droite de son arene.
+/// Son nom est dans `boss`.
 ///
 /// `under` : les 8 lignes du sous-sol, avec les memes symboles. On entre dans
 /// ses salles en cassant des briques du sol. Sans lui, le sol est plein.
@@ -114,6 +118,9 @@ pub struct LevelFile {
     /// On nage au lieu de sauter.
     #[serde(default)]
     water: bool,
+    /// Le boss qui garde la sortie.
+    #[serde(default)]
+    boss: Option<boss::Kind>,
     tiles: Vec<String>,
     #[serde(default)]
     under: Vec<String>,
@@ -192,6 +199,10 @@ impl LevelFile {
                     "il faut un seul portail {entrance} et sa sortie {exit}"
                 ));
             }
+        }
+        let arena = ['Z', '(', ')'].map(|symbol| self.count(&[symbol]) > 0);
+        if arena != [self.boss.is_some(); 3] || self.count(&['Z']) > 1 {
+            return Err("un boss a besoin de son nom, d'un seul Z, et de ( et )".into());
         }
         if !(0.1..=3.0).contains(&self.gravity) {
             return Err(format!("gravite {} hors de 0.1 a 3", self.gravity));
@@ -273,7 +284,10 @@ impl Levels {
     pub fn total_coins(&self) -> u32 {
         self.0
             .iter()
-            .map(|level| level.count(&['o', '?']) as u32 + level.count(&['$']) as u32 * GEM_VALUE)
+            .map(|level| {
+                let gems = level.count(&['$']) as u32 + level.count(&['Z']) as u32 * BOSS_GEMS;
+                level.count(&['o', '?']) as u32 + gems * GEM_VALUE
+            })
             .sum()
     }
 }
@@ -299,6 +313,10 @@ pub struct Level {
     /// (entree, sortie)
     pub portals: Vec<(Vec2, Vec2)>,
     pub items: Vec<(Item, Vec2)>,
+    pub boss: Option<Boss>,
+    /// Ferme les grilles tant que le boss n'est pas battu. Faux pour le
+    /// solveur, qui verifie seulement le reste du niveau.
+    pub guarded: bool,
     /// Les entites des blocs "?" et des briques.
     pub blocks: HashMap<IVec2, Entity>,
 }
@@ -325,6 +343,8 @@ impl Level {
             touched: Vec::new(),
             portals: Vec::new(),
             items: Vec::new(),
+            boss: None,
+            guarded: false,
             blocks: HashMap::default(),
         };
         // D'abord les blocs : certains pieges cherchent le sol sous eux.
@@ -346,6 +366,18 @@ impl Level {
         let mut trap = |trap| self.hazards.push(Hazard { trap, home });
         match symbol {
             'P' => self.spawn = home,
+            'Z' => {
+                // Son arene va d'une grille a l'autre.
+                let gate = |symbol| file.cells().find(|(_, c)| *c == symbol);
+                if let (Some(kind), Some((left, _)), Some((right, _))) =
+                    (file.boss, gate('('), gate(')'))
+                {
+                    let left = (left.x + 1) as f32 * TILE;
+                    let right = right.x as f32 * TILE;
+                    let floor = home.y - TILE / 2.0;
+                    self.boss = Some(Boss::new(kind, left, right, floor, home.x));
+                }
+            }
             'F' => self.flag = home,
             'L' => trap(Trap::Lava),
             'f' => {
@@ -421,7 +453,22 @@ impl Level {
         if cell.x < 0 || cell.x >= self.width || cell.y < -DEPTH || cell.y >= self.height {
             return '.';
         }
-        self.grid[self.index(cell)]
+        match self.grid[self.index(cell)] {
+            '(' | ')' if !self.gate_closed(self.grid[self.index(cell)] == ')') => '.',
+            symbol => symbol,
+        }
+    }
+
+    /// `exit` : la grille de sortie. L'autre se ferme pendant le combat.
+    pub fn gate_closed(&self, exit: bool) -> bool {
+        self.guarded
+            && self.boss.as_ref().is_some_and(|boss| {
+                if exit {
+                    !boss.is_beaten()
+                } else {
+                    boss.is_fighting()
+                }
+            })
     }
 
     pub fn is_solid(&self, cell: IVec2) -> bool {
@@ -463,6 +510,7 @@ pub struct LevelEntity;
 pub fn spawn_level(
     mut commands: Commands,
     art: Res<Art>,
+    boss_art: Res<BossArt>,
     levels: Res<Levels>,
     game: Res<Game>,
     old: Query<Entity, With<LevelEntity>>,
@@ -472,8 +520,19 @@ pub fn spawn_level(
     }
     let file = levels.get(game.level).expect("niveau inconnu");
     let mut level = Level::new(file);
+    level.guarded = true;
+    if level.boss.is_some() {
+        let gates: Vec<_> = file
+            .cells()
+            .filter(|(_, c)| matches!(c, '(' | ')'))
+            .map(|(cell, c)| (center(cell), c == ')'))
+            .collect();
+        spawn_boss(&mut commands, &boss_art, &gates);
+    }
 
-    for (cell, symbol) in file.cells().filter(|(_, c)| SOLID.contains(*c)) {
+    for (cell, symbol) in file.cells().filter(|(_, c)| {
+        SOLID.contains(*c) && !matches!(c, '(' | ')') // les grilles : voir boss.rs
+    }) {
         let mut entity = commands.spawn((
             LevelEntity,
             block_sprite(&art, file, cell, symbol),

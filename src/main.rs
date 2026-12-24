@@ -3,6 +3,7 @@
 
 mod art;
 mod background;
+mod boss;
 mod camera;
 mod display;
 mod enemy;
@@ -35,6 +36,7 @@ use bevy::prelude::*;
 use crate::{
     art::{animate, load_art},
     background::{Stroll, scroll_background, spawn_background},
+    boss::{BossPlugin, boss_fight},
     camera::{Shake, camera_follow, spawn_camera},
     display::DisplayPlugin,
     enemy::{enemy_look, enemy_movement, remove_dying},
@@ -92,6 +94,7 @@ fn main() {
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,
+            BossPlugin,
             MenuPlugin,
             DisplayPlugin,
             GamepadPlugin,
@@ -111,6 +114,7 @@ fn main() {
                     tick_time,
                     player_movement,
                     enemy_movement,
+                    boss_fight,
                     hazard_movement,
                     platform_movement,
                     interactions,

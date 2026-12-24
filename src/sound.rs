@@ -8,7 +8,7 @@ use bevy::{
 
 use crate::{
     game::Game,
-    level::Levels,
+    level::{Level, Levels},
     menu::{Action, AppState},
     settings::Settings,
     title::OnTitle,
@@ -42,7 +42,7 @@ struct Sounds {
 #[derive(Component, PartialEq)]
 struct Music(usize);
 
-/// La musique de l'accueil, puis celle de chaque niveau.
+/// La musique de l'accueil, puis celle de chaque niveau, puis celle des boss.
 #[derive(Resource)]
 struct Playlist(Vec<Handle<AudioSource>>);
 
@@ -79,7 +79,10 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
     let songs = levels.names().map(|(number, _)| level_song(number));
     // Un niveau sans musique garde celle de l'accueil.
     let songs = songs.map(|song| song.unwrap_or(title.clone()));
-    let songs = std::iter::once(title.clone()).chain(songs);
+    // La derniere : les combats de boss.
+    let songs = std::iter::once(title.clone())
+        .chain(songs)
+        .chain(["sounds/levels/boss.ogg".to_string()]);
     commands.insert_resource(Playlist(songs.map(|song| assets.load(song)).collect()));
 }
 
@@ -97,9 +100,18 @@ fn choose_music(
     playlist: Res<Playlist>,
     on_title: Res<OnTitle>,
     game: Res<Game>,
+    level: Option<Res<Level>>,
     playing: Query<(Entity, &Music)>,
 ) {
-    let wanted = Music(if on_title.0 { 0 } else { game.level });
+    let fighting = level.is_some_and(|level| {
+        let boss = level.boss.as_ref();
+        boss.is_some_and(|boss| boss.is_fighting())
+    });
+    let wanted = Music(match (on_title.0, fighting) {
+        (true, _) => 0,
+        (_, true) => playlist.0.len() - 1,
+        _ => game.level,
+    });
     if playing.iter().any(|(_, music)| *music == wanted) {
         return;
     }
