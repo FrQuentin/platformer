@@ -20,6 +20,7 @@ def frames(name, border):
 
 TILES, GROUNDS, OBJECTS, FOES = (frames(n, 1) for n in ("tiles", "grounds", "objects", "foes"))
 SLIME, COIN, FIRE = (frames(n, 0) for n in ("slime", "coin", "fireball"))
+CACTUS = load("cactus")
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
 # Les cases de objects.png et foes.png : voir src/art.rs.
@@ -64,7 +65,7 @@ def preview(number):
         if c in "Lf":
             return TILES[14 if above in "Lf" else 12]
         if c in "^v":
-            spikes = OBJECTS[31] if c == "^" and theme == "desert" else TILES[15]
+            spikes = TILES[15]
             if theme in ("ice", "clouds", "candy"):
                 tint = Image.new("RGBA", (16, 16), (97, 82, 158, 255))
                 tint.putalpha(spikes.getchannel("A"))
@@ -91,6 +92,9 @@ def preview(number):
                 continue
             if c == "f":
                 img.alpha_composite(FIRE[0], (px, py - 40))
+            if c == "^" and theme == "desert":
+                img.alpha_composite(CACTUS, (max(px - 4, 0), py - 16))
+                continue
             image = picture(x, y, c) if y >= FIRST else None
             if image:
                 img.alpha_composite(image, (px, py))

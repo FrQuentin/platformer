@@ -46,6 +46,8 @@ pub struct Art {
     pub objects: Sheet,
     /// Un ressort au repos, puis pendant son rebond (voir `Spring`).
     pub springs: Sheet,
+    /// Le grand cactus du desert.
+    pub cactus: Sprite,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -136,6 +138,7 @@ pub fn load_art(
         grounds,
         objects,
         springs,
+        cactus: Sprite::from_image(assets.load("cactus.png")),
     });
 }
 

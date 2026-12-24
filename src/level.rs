@@ -2,7 +2,9 @@
 
 use std::fs;
 
-use bevy::{asset::io::file::FileAssetReader, platform::collections::HashMap, prelude::*};
+use bevy::{
+    asset::io::file::FileAssetReader, platform::collections::HashMap, prelude::*, sprite::Anchor,
+};
 use serde::Deserialize;
 
 use crate::{
@@ -384,6 +386,8 @@ impl Level {
                 trap(Trap::Lava);
                 trap(Trap::Fireball);
             }
+            // Sous terre, les plateformes sont trop basses pour un grand cactus.
+            '^' if file.theme == Theme::Desert && cell.y >= 0 => trap(Trap::Cactus),
             '^' => trap(Trap::FloorSpikes),
             'v' => trap(Trap::CeilingSpikes),
             'X' => trap(Trap::Saw),
@@ -697,6 +701,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Lava if surface => (art.tiles.sprite(12), Some(animated(12, 2.0))),
         Trap::Lava => (art.tiles.sprite(14), None),
         Trap::FloorSpikes if file.theme == Theme::Desert => (objects(object::CACTUS), None),
+        Trap::Cactus => (art.cactus.clone(), None),
         Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(15), None),
         Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
         Trap::Saw => (objects(object::SAW), Some(animated(object::SAW, 12.0))),
@@ -706,16 +711,23 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Jelly => (objects(object::JELLY), Some(animated(object::JELLY, 3.0))),
         Trap::Laser { .. } => (objects(object::BEAM), None),
     };
+    let mut anchor = Anchor::CENTER;
     sprite.flip_y = hazard.trap == Trap::CeilingSpikes;
     // Des piques blancs ne se verraient pas dans les dimensions claires.
     let spikes = matches!(hazard.trap, Trap::FloorSpikes | Trap::CeilingSpikes);
     if spikes && matches!(file.theme, Theme::Ice | Theme::Clouds | Theme::Candy) {
         sprite.color = Color::srgb(0.38, 0.32, 0.62);
     }
+    if hazard.trap == Trap::Cactus {
+        // L'image depasse d'une case vers le haut, et un sur deux est retourne.
+        sprite.custom_size = Some(Vec2::new(1.5, 2.0) * TILE);
+        sprite.flip_x = (home.x / TILE) as i32 % 2 == 0;
+        anchor = Anchor(Vec2::new(0.0, -0.25));
+    }
     let depth = match hazard.trap {
         // Derriere la lave, pour en sortir.
         Trap::Fireball => -1.0,
-        Trap::Lava | Trap::FloorSpikes | Trap::CeilingSpikes => 0.0,
+        Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes => 0.0,
         _ => 2.5,
     };
     if let Trap::Laser { length } = hazard.trap {
@@ -731,6 +743,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         LevelEntity,
         *hazard,
         sprite,
+        anchor,
         Transform::from_translation(position),
     ));
     if let Some(animation) = animation {

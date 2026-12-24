@@ -11,6 +11,8 @@ use crate::{physics::TILE, times::LevelTime};
 pub enum Trap {
     Lava,
     FloorSpikes,
+    /// Les piques du desert, hautes de deux cases.
+    Cactus,
     CeilingSpikes,
     /// Saute hors de la lave.
     Fireball,
@@ -73,7 +75,7 @@ impl Hazard {
             deadly: true,
         };
         match self.trap {
-            Trap::Lava | Trap::FloorSpikes | Trap::CeilingSpikes => {}
+            Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes => {}
             Trap::Fireball => {
                 // Une parabole, puis un repos sous la lave.
                 let t = (clock % 2.5 / 1.3).min(1.0);
@@ -123,6 +125,7 @@ impl Hazard {
         let (offset, size) = match self.trap {
             Trap::Lava => (-6.0, Vec2::new(TILE, 20.0)),
             Trap::FloorSpikes => (-8.0, Vec2::new(22.0, 16.0)),
+            Trap::Cactus => (10.0, Vec2::new(22.0, 52.0)),
             Trap::CeilingSpikes => (8.0, Vec2::new(22.0, 16.0)),
             Trap::Fireball => (0.0, Vec2::splat(18.0)),
             Trap::Saw => (0.0, Vec2::splat(22.0)),

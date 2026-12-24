@@ -467,6 +467,38 @@ def cactus():
     d.rectangle([6, 0, 9, 1], fill=rgb("f58bb8"))
     return img
 
+def tall_cactus():
+    """Le grand cactus : 24x32, un tronc arrondi et deux bras."""
+    img = Image.new("RGBA", (24, 32))
+    d = ImageDraw.Draw(img)
+    dark, g, s = rgb("2f7040"), rgb("4a9a50"), rgb("8fd080")
+    # Le contour d'abord, puis le vert par-dessus.
+    trunk = (8, 3, 15, 31)
+    arms = [(1, 9, 5, 19), (1, 16, 9, 20), (18, 6, 22, 16), (14, 13, 22, 17)]
+    for x0, y0, x1, y1 in [trunk] + arms:
+        d.rounded_rectangle([x0, y0, x1, y1], 2, fill=INK)
+    for x0, y0, x1, y1 in arms + [trunk]:
+        d.rounded_rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], 1, fill=g)
+    # Les bras rejoignent le tronc.
+    d.rectangle([7, 17, 9, 19], fill=g)
+    d.rectangle([14, 14, 16, 16], fill=g)
+    # Lumiere a gauche, ombre a droite, puis les epines.
+    d.line([9, 5, 9, 30], fill=s)
+    d.line([2, 11, 2, 17], fill=s)
+    d.line([19, 8, 19, 13], fill=s)
+    d.line([14, 5, 14, 12], fill=dark)
+    d.line([14, 18, 14, 30], fill=dark)
+    for y in range(7, 30, 5):
+        d.point((11, y), fill=(255, 255, 255, 255))
+        d.point((13, y + 2), fill=(255, 255, 255, 255))
+    for x, y in ((4, 13), (21, 10)):
+        d.point((x, y), fill=(255, 255, 255, 255))
+    # La fleur.
+    d.rectangle([9, 1, 14, 3], fill=rgb("f58bb8"), outline=INK)
+    d.rectangle([10, 1, 13, 2], fill=rgb("f58bb8"))
+    d.rectangle([11, 0, 12, 1], fill=rgb("ffc4dc"))
+    return img
+
 # La flamme qui recharge le dash : bleue, pour ne pas la confondre avec
 # les boules de feu (la premiere image est aussi dans generate_ui.py).
 FLAME = {"K": "231928", "R": "2850d2", "O": "32a0ff", "Y": "96ebff", "W": "ffffff"}
@@ -513,4 +545,5 @@ sheet = Image.new("RGBA", (18 * len(springs), 34))
 for i, frame in enumerate(springs):
     sheet.paste(frame, (18 * i + 1, 1))
 sheet.save("assets/springs.png")
+tall_cactus().save("assets/cactus.png")
 print("Dimensions generees dans assets/")
