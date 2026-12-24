@@ -1,7 +1,7 @@
 //! Decor en parallaxe : plus un calque est loin, moins il defile.
 //! Les images viennent de generate_background.py.
 
-use bevy::prelude::*;
+use bevy::{camera::ScalingMode, prelude::*};
 
 use crate::{
     game::Game,
@@ -127,9 +127,18 @@ pub fn show_theme(
 pub fn scroll_background(
     time: Res<Time>,
     stroll: Res<Stroll>,
-    camera: Single<&Transform, With<Camera2d>>,
+    camera: Single<(&Transform, &Projection), With<Camera2d>>,
     mut layers: Query<(&Parallax, &mut Transform), Without<Camera2d>>,
 ) {
+    let (camera, projection) = camera.into_inner();
+    // Si la camera recule, le decor grandit pour couvrir tout l'ecran.
+    let zoom = match projection {
+        Projection::Orthographic(OrthographicProjection {
+            scaling_mode: ScalingMode::FixedVertical { viewport_height },
+            ..
+        }) => viewport_height / LAYER.y,
+        _ => 1.0,
+    };
     let camera = camera.translation.truncate();
     for (parallax, mut transform) in &mut layers {
         let mut scroll = camera.x * parallax.speed + time.elapsed_secs() * parallax.wind;
@@ -137,7 +146,8 @@ pub fn scroll_background(
             // Pas pour le soleil : il finirait par sortir de l'ecran.
             scroll = (scroll + stroll.0 * parallax.speed).rem_euclid(LAYER.x);
         }
-        transform.translation.x = camera.x + parallax.offset.x - scroll;
-        transform.translation.y = camera.y + parallax.offset.y;
+        transform.translation.x = camera.x + (parallax.offset.x - scroll) * zoom;
+        transform.translation.y = camera.y + parallax.offset.y * zoom;
+        transform.scale = Vec2::splat(zoom).extend(1.0);
     }
 }
