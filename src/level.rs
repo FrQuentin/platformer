@@ -67,7 +67,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWbc";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*c";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -84,7 +84,7 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWbc";
 /// plafond, X scie, C presse, M meteorites, G fantome, J meduse, l laser
 ///
 /// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
-/// c point de passage
+/// * flamme (une charge de dash), c point de passage
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide
 #[derive(Deserialize)]

@@ -35,7 +35,16 @@ const ICE_ACCEL: f32 = 420.0;
 const SPRING_SPEED: f32 = 1020.0;
 const BELT_SPEED: f32 = 130.0;
 
-#[derive(Component, Default, Clone)]
+/// Le dash : trois cases en ligne droite, sans tomber.
+const DASH_SPEED: f32 = 620.0;
+const DASH_TIME: f32 = 0.16;
+/// Charges de dash : au depart d'un niveau (et au moins apres une mort), au plus.
+pub const START_DASHES: u32 = 1;
+pub const MAX_DASHES: u32 = 3;
+/// Temps entre la fin d'un dash et le suivant.
+const DASH_REST: f32 = 0.35;
+
+#[derive(Component, Clone)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,
@@ -44,6 +53,16 @@ pub struct Player {
     launched: bool,
     /// Le second saut des ailes est disponible.
     air_jump: bool,
+    /// Charges de dash restantes : les flammes en redonnent.
+    pub dashes: u32,
+    /// Temps restant du dash en cours.
+    dash: f32,
+    /// Temps avant de pouvoir recommencer.
+    dash_wait: f32,
+    /// Un seul dash en l'air : il faut retoucher le sol.
+    air_dash: bool,
+    /// Il regarde (et part) vers la gauche.
+    facing_left: bool,
     /// La plateforme sur laquelle il est.
     riding: Option<usize>,
     /// Temps d'invincibilite restant : les ennemis ne blessent pas.
@@ -56,10 +75,38 @@ pub struct Player {
     pub death: Option<Death>,
 }
 
+impl Default for Player {
+    fn default() -> Self {
+        Self {
+            grounded: false,
+            coyote: 0.0,
+            jump_buffer: 0.0,
+            launched: false,
+            air_jump: false,
+            dashes: START_DASHES,
+            dash: 0.0,
+            dash_wait: 0.0,
+            air_dash: false,
+            facing_left: false,
+            riding: None,
+            invincible: 0.0,
+            star: 0.0,
+            wings: false,
+            bubble: false,
+            death: None,
+        }
+    }
+}
+
 impl Player {
     /// Les ennemis et les pieges (sauf la lave) ne peuvent rien contre lui.
     pub fn is_safe(&self) -> bool {
         self.invincible > 0.0 || self.star > 0.0
+    }
+
+    /// Il fonce : les ennemis qu'il touche sont assommes.
+    pub fn is_dashing(&self) -> bool {
+        self.dash > 0.0
     }
 }
 
@@ -93,6 +140,7 @@ pub struct Input {
     pub direction: f32,
     pub jump_held: bool,
     pub jump_pressed: bool,
+    pub dash_pressed: bool,
 }
 
 /// Ce qui vient de se passer, pour les sons et les blocs.
@@ -100,6 +148,7 @@ pub struct Input {
 pub struct Moved {
     pub jumped: bool,
     pub bounced: bool,
+    pub dashed: bool,
     pub ceiling: Option<IVec2>,
 }
 
@@ -136,6 +185,7 @@ pub fn advance(
     if player.grounded {
         player.coyote = COYOTE_TIME;
         player.air_jump = true;
+        player.air_dash = true;
     } else {
         player.coyote -= dt;
     }
@@ -159,6 +209,25 @@ pub fn advance(
         moved.jumped = true;
     }
 
+    if input.direction != 0.0 && !player.is_dashing() {
+        player.facing_left = input.direction < 0.0;
+    }
+    player.dash_wait -= dt;
+    let ready = player.dashes > 0 && player.dash_wait <= 0.0;
+    if input.dash_pressed && ready && (player.air_dash || level.water) {
+        player.dashes -= 1;
+        player.dash = DASH_TIME;
+        player.dash_wait = DASH_TIME + DASH_REST;
+        player.air_dash = false;
+        moved.dashed = true;
+    }
+    let forward = if player.facing_left { -1.0 } else { 1.0 };
+    if moved.jumped && !moved.dashed && player.is_dashing() {
+        // Sauter coupe le dash.
+        player.dash = 0.0;
+        velocity.x = forward * speed;
+    }
+
     if velocity.y <= 0.0 {
         player.launched = false;
     }
@@ -170,6 +239,12 @@ pub fn advance(
         (GRAVITY, MAX_FALL)
     };
     velocity.y = (velocity.y - gravity * level.gravity * dt).max(-max_fall);
+    if player.is_dashing() {
+        // Au sol, on appuie un peu vers le bas pour y rester colle.
+        let down = if player.grounded { -60.0 } else { 0.0 };
+        *velocity = Vec2::new(forward * DASH_SPEED, down);
+        player.launched = false;
+    }
 
     // Ce qui l'emporte : un tapis roulant ou sa plateforme.
     let mut carry = match floor {
@@ -191,6 +266,12 @@ pub fn advance(
     velocity.y = motion.y;
     if hits.wall {
         velocity.x = 0.0;
+        player.dash = 0.0;
+    } else if player.is_dashing() {
+        player.dash -= dt;
+        if !player.is_dashing() {
+            velocity.x = forward * speed;
+        }
     }
     player.grounded = hits.ground;
     player.riding = None;
@@ -219,6 +300,7 @@ pub fn advance(
     if hits.ground && under(*position) == 'S' {
         velocity.y = SPRING_SPEED;
         player.launched = true;
+        player.dash = 0.0;
         player.grounded = false;
         player.coyote = 0.0;
         moved.bounced = true;
@@ -270,6 +352,7 @@ pub fn player_movement(
         direction: ((right as i32 - left as i32) as f32 + pad.direction).clamp(-1.0, 1.0),
         jump_held: keys.any_pressed(settings.keys(GameKey::Jump)) || pad.jump_held,
         jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed,
+        dash_pressed: keys.any_just_pressed(settings.keys(GameKey::Dash)) || pad.dash_pressed,
     };
 
     let mut position = transform.translation.truncate();
@@ -291,6 +374,9 @@ pub fn player_movement(
     if moved.jumped || moved.bounced {
         sfx.write(Sfx::Jump);
     }
+    if moved.dashed {
+        sfx.write(Sfx::Dash);
+    }
     // Coup de tete dans un bloc "?"
     if let Some(cell) = moved.ceiling
         && level.open_block(cell)
@@ -305,5 +391,64 @@ pub fn player_movement(
             }
             commands.entity(block).remove::<Animated>();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::Levels;
+
+    /// Avance dans le vide pendant `frames` images, le dash appuye a la premiere.
+    fn dash(player: &mut Player, position: &mut Vec2, frames: usize) -> bool {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let mut velocity = Vec2::ZERO;
+        let mut dashed = false;
+        for frame in 0..frames {
+            let input = Input {
+                dash_pressed: frame == 0,
+                ..default()
+            };
+            let touched = &mut level.touched.clone();
+            let moved = advance(
+                player,
+                position,
+                &mut velocity,
+                input,
+                &level,
+                touched,
+                0.0,
+                1.0 / 60.0,
+            );
+            dashed |= moved.dashed;
+        }
+        dashed
+    }
+
+    #[test]
+    fn one_straight_dash_in_the_air() {
+        let mut player = Player {
+            air_dash: true,
+            dashes: 2,
+            ..default()
+        };
+        let start = Vec2::new(5.0 * TILE, 12.5 * TILE);
+        let mut position = start;
+        assert!(dash(&mut player, &mut position, 9));
+        assert_eq!(position.y, start.y);
+        let tiles = (position.x - start.x) / TILE;
+        assert!((2.5..3.5).contains(&tiles), "{tiles} cases");
+        // Il attend assez, mais n'a pas retouche le sol.
+        dash(&mut player, &mut position, 40);
+        assert!(!dash(&mut player, &mut position, 1));
+        player.grounded = true;
+        assert!(dash(&mut player, &mut position, 1));
+        // Plus de charge : meme au sol, il faut trouver une flamme.
+        dash(&mut player, &mut position, 40);
+        player.grounded = true;
+        assert!(!dash(&mut player, &mut position, 1));
+        player.dashes += 1;
+        player.grounded = true;
+        assert!(dash(&mut player, &mut position, 1));
     }
 }

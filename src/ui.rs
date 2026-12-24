@@ -34,6 +34,8 @@ pub struct UiArt {
     pub coin: Handle<Image>,
     pub heart_full: Handle<Image>,
     pub heart_empty: Handle<Image>,
+    pub flame_full: Handle<Image>,
+    pub flame_empty: Handle<Image>,
     pub clock: Handle<Image>,
     pub digits: Handle<Image>,
 }
@@ -64,6 +66,8 @@ impl FromWorld for UiArt {
             coin: assets.load("ui/coin.png"),
             heart_full: assets.load("ui/heart_full.png"),
             heart_empty: assets.load("ui/heart_empty.png"),
+            flame_full: assets.load("ui/flame_full.png"),
+            flame_empty: assets.load("ui/flame_empty.png"),
             clock: assets.load("ui/clock.png"),
             digits: assets.load("ui/digits.png"),
         }

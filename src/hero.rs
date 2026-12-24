@@ -1,13 +1,13 @@
 //! Les animations du renard, et sa mise en scene quand il est touche.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     art::{Animated, Art},
     game::{Game, Status},
-    level::Level,
+    level::{Level, LevelEntity},
     physics::{GRAVITY, TILE, Velocity, step},
-    player::{INVINCIBLE_TIME, Player},
+    player::{INVINCIBLE_TIME, Player, START_DASHES},
 };
 
 /// Les images de hero.png, dans l'ordre de generate_hero.py.
@@ -137,8 +137,11 @@ pub fn respawn(
 ) {
     transform.translation = level.spawn.extend(3.0);
     velocity.0 = Vec2::ZERO;
-    // Les bonus sont perdus.
+    // Les bonus sont perdus, sauf les charges de dash : les flammes prises
+    // ne reviennent pas.
+    let dashes = player.dashes.max(START_DASHES);
     *player = Player::default();
+    player.dashes = dashes;
     player.invincible = INVINCIBLE_TIME;
 }
 
@@ -189,6 +192,8 @@ pub fn animate_hero(
         }
     } else if won {
         (pose::WIN, 2, 6.0)
+    } else if player.is_dashing() {
+        (pose::JUMP, 1, 1.0)
     } else if !player.grounded && level.water {
         shown = Some(effect::BUBBLES);
         // Il brasse plus vite en remontant.
@@ -222,6 +227,7 @@ pub fn animate_hero(
         None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
             -side * (0.45 - velocity.y / 900.0)
         }
+        None if player.is_dashing() => -side * 0.3,
         _ => 0.0,
     };
     transform.rotation = Quat::from_rotation_z(tilt);
@@ -236,6 +242,50 @@ pub fn animate_hero(
     image.flip_x = sprite.flip_x;
     if let Some(atlas) = &mut image.texture_atlas {
         atlas.index = first + (time.elapsed_secs() * fps) as usize % frames;
+    }
+}
+
+/// La trainee de feu bleu du dash : des copies du renard qui s'effacent.
+#[derive(Component)]
+pub struct Trail {
+    age: f32,
+}
+
+const TRAIL_TIME: f32 = 0.3;
+const TRAIL_EVERY: f32 = 0.025;
+
+pub fn dash_trail(
+    mut commands: Commands,
+    time: Res<Time>,
+    game: Res<Game>,
+    mut wait: Local<f32>,
+    hero: Single<(&Player, &Sprite, &Anchor, &Transform), Without<Trail>>,
+    mut trails: Query<(Entity, &mut Trail, &mut Sprite)>,
+) {
+    let dt = step(&time);
+    for (entity, mut trail, mut sprite) in &mut trails {
+        trail.age += dt;
+        let left = 1.0 - trail.age / TRAIL_TIME;
+        if left <= 0.0 {
+            commands.entity(entity).despawn();
+        } else {
+            // Du bleu clair au bleu nuit, comme les flammes de la jauge.
+            // L'orange ne contient presque pas de bleu : il faut le pousser fort.
+            sprite.color = Color::linear_rgba(0.06, 2.4 * left, 40.0, left.sqrt());
+        }
+    }
+
+    let (player, sprite, anchor, transform) = hero.into_inner();
+    *wait -= dt;
+    if player.is_dashing() && game.status == Status::Playing && *wait <= 0.0 {
+        *wait = TRAIL_EVERY;
+        let mut place = *transform;
+        place.translation.z -= 0.1;
+        let sprite = Sprite {
+            color: Color::NONE, // colore des l'image suivante
+            ..sprite.clone()
+        };
+        commands.spawn((LevelEntity, Trail { age: 0.0 }, sprite, *anchor, place));
     }
 }
 

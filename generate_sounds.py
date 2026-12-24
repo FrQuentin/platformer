@@ -52,6 +52,7 @@ save("hurt", tone(440, 90, 0.45))
 save("click", notes([72, 79], 0.05))
 save("win", notes([72, 76, 79, 84], 0.12) + notes([79], 0.12) + notes([84], 0.5))
 save("lose", notes([67, 63, 60], 0.22) + notes([55], 0.6))
+save("dash", mix(tone(1, 1, 0.2, "noise", 0.22), tone(900, 240, 0.2, "triangle", 0.3)))
 
 # Musique : 8 mesures de 8 croches, composees pour ce jeu (0 = silence).
 EIGHTH = 60 / 140 / 2
@@ -70,4 +71,5 @@ for root in ROOTS:
     bass += notes([root, root + 12, root + 7, root + 12] * 2, EIGHTH,
                   shape="triangle", volume=0.22)
 save("music", mix(melody, bass))
+# Les musiques des niveaux : voir generate_music.py.
 print("Sons generes dans assets/sounds/")

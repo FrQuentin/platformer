@@ -8,7 +8,7 @@ use crate::{
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{Level, spawn_level},
     physics::{TILE, Velocity, overlaps},
-    player::{INVINCIBLE_TIME, PLAYER_SIZE, Player},
+    player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player},
     sound::Sfx,
     times::LevelTime,
 };
@@ -130,6 +130,9 @@ pub fn interactions(
             }
             continue;
         }
+        if *item == Item::Flame && player.dashes == MAX_DASHES {
+            continue; // elle attend qu'il en ait besoin
+        }
         match item {
             Item::Coin => game.coins += 1,
             Item::Gem => game.coins += GEM_VALUE,
@@ -138,6 +141,7 @@ pub fn interactions(
             Item::Star => player.star = STAR_TIME,
             Item::Wings => player.wings = true,
             Item::Bubble => player.bubble = true,
+            Item::Flame => player.dashes += 1,
             Item::Checkpoint => {}
         }
         commands.entity(entity).despawn();
@@ -155,8 +159,9 @@ pub fn interactions(
         let Some(contact) = enemy.contact(position, velocity.0) else {
             continue;
         };
+        let charging = player.star > 0.0 || player.is_dashing();
         let stomp = contact == Contact::Stomp;
-        if stomp || (player.star > 0.0 && contact == Contact::Body) {
+        if stomp || (charging && contact == Contact::Body) {
             squash(&mut commands, entity, look, &mut sprite);
             if stomp {
                 velocity.0.y = STOMP_BOUNCE;

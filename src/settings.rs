@@ -5,6 +5,10 @@ use std::{env, fs, path::PathBuf};
 use bevy::{
     input::keyboard::{Key, KeyboardInput},
     prelude::*,
+    ui_widgets::{
+        Slider, SliderDragState, SliderPrecision, SliderRange, SliderThumb, SliderValue,
+        TrackClick, ValueChange,
+    },
     window::{MonitorSelection, PresentMode, WindowMode},
 };
 use serde::{Deserialize, Serialize};
@@ -14,7 +18,8 @@ use crate::{
     gamepad::{Hint, Pad, button_name},
     lang::{Language, tr},
     menu::{Action, AppState, Hovered, Selection, spawn_screen},
-    ui::{MEDIUM, UiArt, button, framed, label},
+    sound::Sfx,
+    ui::{MEDIUM, MenuButton, UiArt, button, framed, label},
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -22,6 +27,11 @@ pub enum GameKey {
     Left,
     Right,
     Jump,
+    Dash,
+}
+
+impl GameKey {
+    const ALL: [Self; 4] = [Self::Left, Self::Right, Self::Jump, Self::Dash];
 }
 
 impl Binding {
@@ -51,7 +61,12 @@ pub enum PadKey {
     Left,
     Right,
     Jump,
+    Dash,
     Pause,
+}
+
+impl PadKey {
+    const ALL: [Self; 5] = [Self::Left, Self::Right, Self::Jump, Self::Dash, Self::Pause];
 }
 
 /// Un reglage qu'on change avec gauche / droite.
@@ -62,6 +77,8 @@ pub enum Field {
     Resolution,
     Vsync,
     Fps,
+    /// Le volume de tout le jeu.
+    General,
     Music,
     Sfx,
 }
@@ -91,6 +108,7 @@ pub struct PadBindings {
     pub left: GamepadButton,
     pub right: GamepadButton,
     pub jump: GamepadButton,
+    pub dash: GamepadButton,
     pub pause: GamepadButton,
 }
 
@@ -100,6 +118,8 @@ impl Default for PadBindings {
             left: GamepadButton::DPadLeft,
             right: GamepadButton::DPadRight,
             jump: GamepadButton::South,
+            // Carre ou X, juste a cote du saut.
+            dash: GamepadButton::West,
             pause: GamepadButton::Start,
         }
     }
@@ -111,6 +131,7 @@ impl PadBindings {
             PadKey::Left => &mut self.left,
             PadKey::Right => &mut self.right,
             PadKey::Jump => &mut self.jump,
+            PadKey::Dash => &mut self.dash,
             PadKey::Pause => &mut self.pause,
         }
     }
@@ -122,7 +143,7 @@ impl PadBindings {
     /// Comme au clavier : un bouton deja pris est echange.
     fn rebind(&mut self, key: PadKey, new: GamepadButton) {
         let old = self.get(key);
-        for other in [PadKey::Left, PadKey::Right, PadKey::Jump, PadKey::Pause] {
+        for other in PadKey::ALL {
             if other != key && self.get(other) == new {
                 *self.get_mut(other) = old;
             }
@@ -141,12 +162,22 @@ pub struct Settings {
     pub resolution: [u32; 2],
     pub vsync: bool,
     pub show_fps: bool,
-    /// Volumes de 0 a 10.
+    /// Volumes, de 0 a 100 %.
+    #[serde(rename = "general_volume")]
+    pub general: u8,
+    #[serde(rename = "music_volume")]
     pub music: u8,
+    #[serde(rename = "sfx_volume")]
     pub sfx: u8,
+    /// Les volumes d'avant les sliders allaient de 0 a 10.
+    #[serde(rename = "music", skip_serializing)]
+    old_music: Option<u8>,
+    #[serde(rename = "sfx", skip_serializing)]
+    old_sfx: Option<u8>,
     left: Binding,
     right: Binding,
     jump: Binding,
+    dash: Binding,
     pub pad: PadBindings,
 }
 
@@ -162,12 +193,16 @@ impl Default for Settings {
             resolution: [1280, 720],
             vsync: true,
             show_fps: false,
-            music: 4,
-            sfx: 7,
+            general: 100,
+            music: 40,
+            sfx: 70,
+            old_music: None,
+            old_sfx: None,
             // KeyA est la touche marquee Q en AZERTY.
             left: binding(KeyCode::KeyA, "Q"),
             right: binding(KeyCode::KeyD, "D"),
             jump: binding(KeyCode::Space, "Espace"),
+            dash: binding(KeyCode::KeyE, "E"),
             pad: PadBindings::default(),
         }
     }
@@ -179,6 +214,7 @@ impl Settings {
             GameKey::Left => &self.left,
             GameKey::Right => &self.right,
             GameKey::Jump => &self.jump,
+            GameKey::Dash => &self.dash,
         }
     }
 
@@ -187,6 +223,7 @@ impl Settings {
             GameKey::Left => &mut self.left,
             GameKey::Right => &mut self.right,
             GameKey::Jump => &mut self.jump,
+            GameKey::Dash => &mut self.dash,
         }
     }
 
@@ -198,17 +235,18 @@ impl Settings {
             GameKey::Left => KeyCode::ArrowLeft,
             GameKey::Right => KeyCode::ArrowRight,
             GameKey::Jump => KeyCode::ArrowUp,
+            GameKey::Dash => KeyCode::ArrowDown,
         };
-        let taken = [&self.left, &self.right, &self.jump]
+        let taken = GameKey::ALL
             .iter()
-            .any(|binding| binding.code == arrow);
+            .any(|&other| self.binding(other).code == arrow);
         [chosen, if taken { chosen } else { arrow }]
     }
 
     /// Attribue une touche. Si elle servait deja, les deux actions echangent.
     fn rebind(&mut self, key: GameKey, new: Binding) {
         let old = self.binding(key).clone();
-        for other in [GameKey::Left, GameKey::Right, GameKey::Jump] {
+        for other in GameKey::ALL {
             if other != key && self.binding(other).code == new.code {
                 *self.binding_mut(other) = old.clone();
             }
@@ -216,9 +254,73 @@ impl Settings {
         *self.binding_mut(key) = new;
     }
 
+    /// Un fichier d'avant le dash a pu donner sa touche a une autre action :
+    /// le dash en prend alors une libre.
+    fn free_dash(&mut self) {
+        let taken = [&self.left, &self.right, &self.jump].map(|binding| binding.code);
+        if taken.contains(&self.dash.code) {
+            let free = [
+                (KeyCode::KeyE, "E"),
+                (KeyCode::KeyF, "F"),
+                (KeyCode::KeyR, "R"),
+                (KeyCode::KeyC, "C"),
+            ]
+            .into_iter()
+            .find(|(code, _)| !taken.contains(code));
+            if let Some((code, name)) = free {
+                self.dash = Binding {
+                    code,
+                    name: name.into(),
+                };
+            }
+        }
+        let pad = &mut self.pad;
+        let taken = [pad.left, pad.right, pad.jump, pad.pause];
+        if taken.contains(&pad.dash) {
+            use GamepadButton::*;
+            let free = [West, RightTrigger, LeftTrigger, North, East]
+                .into_iter()
+                .find(|button| !taken.contains(button));
+            pad.dash = free.unwrap_or(pad.dash);
+        }
+    }
+
+    /// Le volume regle par un slider.
+    fn volume_mut(&mut self, field: Field) -> Option<&mut u8> {
+        match field {
+            Field::General => Some(&mut self.general),
+            Field::Music => Some(&mut self.music),
+            Field::Sfx => Some(&mut self.sfx),
+            _ => None,
+        }
+    }
+
+    fn volume(&self, field: Field) -> u8 {
+        match field {
+            Field::General => self.general,
+            Field::Music => self.music,
+            _ => self.sfx,
+        }
+    }
+
+    /// Verifie ce qu'on vient de lire : le fichier a pu etre modifie a la main,
+    /// ou dater d'une version precedente.
+    fn repair(&mut self) {
+        if let Some(old) = self.old_music.take() {
+            self.music = old.min(10) * 10;
+        }
+        if let Some(old) = self.old_sfx.take() {
+            self.sfx = old.min(10) * 10;
+        }
+        for volume in [&mut self.general, &mut self.music, &mut self.sfx] {
+            *volume = (*volume).min(100);
+        }
+        self.free_dash();
+        self.resolution = self.resolution.map(|side| side.clamp(360, 7680));
+    }
+
     /// `screen` : taille du plus grand ecran, pour la resolution.
     pub fn adjust(&mut self, field: Field, step: i8, screen: Vec2) {
-        let volume = |level: u8| level.saturating_add_signed(step).min(10);
         match field {
             Field::Language => {
                 self.language = self.language.other();
@@ -229,8 +331,11 @@ impl Settings {
             Field::Resolution => self.resolution = next_resolution(self.resolution, step, screen),
             Field::Vsync => self.vsync = !self.vsync,
             Field::Fps => self.show_fps = !self.show_fps,
-            Field::Music => self.music = volume(self.music),
-            Field::Sfx => self.sfx = volume(self.sfx),
+            Field::General | Field::Music | Field::Sfx => {
+                if let Some(volume) = self.volume_mut(field) {
+                    *volume = volume.saturating_add_signed(step).min(100);
+                }
+            }
         }
     }
 
@@ -281,11 +386,8 @@ impl Settings {
             eprintln!("Reglages illisibles, valeurs par defaut : {error}");
             Self::default()
         });
-        // Le fichier a pu etre modifie a la main.
-        settings.music = settings.music.min(10);
-        settings.sfx = settings.sfx.min(10);
+        settings.repair();
         settings.language.activate();
-        settings.resolution = settings.resolution.map(|side| side.clamp(360, 7680));
         settings
     }
 
@@ -298,13 +400,25 @@ impl Settings {
     }
 }
 
-/// Enregistre a chaque changement.
-fn save_settings(settings: Res<Settings>) {
+/// Enregistre peu apres un changement : un slider qu'on glisse change a chaque
+/// image. En quittant, on n'attend pas.
+fn save_settings(
+    time: Res<Time<Real>>,
+    settings: Res<Settings>,
+    mut wait: Local<Option<f32>>,
+    mut exit: MessageReader<AppExit>,
+) {
     // `is_added` : ne pas reecrire le fichier qu'on vient de lire.
-    if settings.is_changed()
-        && !settings.is_added()
-        && let Err(error) = settings.save()
-    {
+    if settings.is_changed() && !settings.is_added() {
+        *wait = Some(0.3);
+    }
+    let Some(left) = &mut *wait else { return };
+    *left -= time.delta_secs();
+    if *left > 0.0 && exit.read().next().is_none() {
+        return;
+    }
+    *wait = None;
+    if let Err(error) = settings.save() {
         warn!("Impossible d'enregistrer les reglages : {error}");
     }
 }
@@ -340,12 +454,12 @@ impl Plugin for SettingsPlugin {
             .add_systems(OnExit(AppState::Settings), cancel_rebinding)
             .add_systems(
                 Update,
-                (show_page, update_captions)
+                (show_page, slide_held, update_captions, update_sliders)
                     .chain()
                     .run_if(in_state(AppState::Settings)),
             )
-            // Apres les menus, qui modifient les reglages pendant Update.
-            .add_systems(PostUpdate, save_settings);
+            // En dernier, pour voir aussi la fermeture de la fenetre.
+            .add_systems(Last, save_settings);
     }
 }
 
@@ -428,8 +542,12 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
                     tr("Compteur de FPS :", "FPS counter:"),
                     on_off(settings.show_fps)
                 ),
-                Field::Music => format!("{} {}%", tr("Musique :", "Music:"), settings.music * 10),
-                Field::Sfx => format!("{} {}%", tr("Bruitages :", "Sounds:"), settings.sfx * 10),
+                Field::Music => format!("{} {}%", tr("Musique :", "Music:"), settings.music),
+                Field::Sfx => format!("{} {}%", tr("Bruitages :", "Sounds:"), settings.sfx),
+                Field::General => {
+                    let name = tr("Volume général :", "Master volume:");
+                    format!("{name} {}%", settings.general)
+                }
             };
         }
         Caption::Rebind(target) => target,
@@ -440,6 +558,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
                 GameKey::Left => tr("Gauche", "Left"),
                 GameKey::Right => tr("Droite", "Right"),
                 GameKey::Jump => tr("Sauter", "Jump"),
+                GameKey::Dash => "Dash",
             };
             (action, settings.binding(key).label())
         }
@@ -448,6 +567,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
                 PadKey::Left => tr("Gauche", "Left"),
                 PadKey::Right => tr("Droite", "Right"),
                 PadKey::Jump => tr("Sauter", "Jump"),
+                PadKey::Dash => "Dash",
                 PadKey::Pause => "Pause",
             };
             (action, button_name(settings.pad.get(key), pad.playstation))
@@ -548,21 +668,39 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
         }
         Page::Sound => {
             subtitle(panel, page.name());
-            field_row(panel, art, 0, Field::Music);
-            field_row(panel, art, 1, Field::Sfx);
-            text_row(panel, art, 2, tr("Retour", "Back"), Action::Back);
+            for (index, field) in VOLUMES.into_iter().enumerate() {
+                volume_row(panel, art, index, field);
+            }
+            text_row(
+                panel,
+                art,
+                VOLUMES.len(),
+                tr("Retour", "Back"),
+                Action::Back,
+            );
             Hint {
-                keyboard: tr("Gauche / droite pour changer", "Left / right to change"),
-                pad: tr("Gauche / droite pour changer", "Left / right to change"),
+                keyboard: tr(
+                    "Souris, ou gauche / droite (maintenir pour aller vite)",
+                    "Mouse, or left / right (hold to go fast)",
+                ),
+                pad: tr(
+                    "Gauche / droite (maintenir pour aller vite)",
+                    "Left / right (hold to go fast)",
+                ),
             }
         }
         Page::Keyboard => {
             subtitle(panel, page.name());
-            let keys = [GameKey::Left, GameKey::Right, GameKey::Jump];
-            for (index, key) in keys.into_iter().enumerate() {
+            for (index, key) in GameKey::ALL.into_iter().enumerate() {
                 rebind_row(panel, art, index, Target::Key(key));
             }
-            text_row(panel, art, 3, tr("Retour", "Back"), Action::Back);
+            text_row(
+                panel,
+                art,
+                GameKey::ALL.len(),
+                tr("Retour", "Back"),
+                Action::Back,
+            );
             Hint {
                 keyboard: tr(
                     "Les flèches restent actives. Échap : pause ou annuler.",
@@ -576,11 +714,16 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
         }
         Page::Gamepad => {
             subtitle(panel, page.name());
-            let keys = [PadKey::Left, PadKey::Right, PadKey::Jump, PadKey::Pause];
-            for (index, key) in keys.into_iter().enumerate() {
+            for (index, key) in PadKey::ALL.into_iter().enumerate() {
                 rebind_row(panel, art, index, Target::Pad(key));
             }
-            text_row(panel, art, 4, tr("Retour", "Back"), Action::Back);
+            text_row(
+                panel,
+                art,
+                PadKey::ALL.len(),
+                tr("Retour", "Back"),
+                Action::Back,
+            );
             Hint {
                 keyboard: tr("Aucune manette branchée", "No controller connected"),
                 pad: tr(
@@ -623,18 +766,219 @@ fn add_row<'a>(
     action: Action,
     size: Vec2,
 ) -> EntityCommands<'a> {
-    let mut row = panel.spawn(button(art, index, action, size));
+    let mut row = add_hover_row(panel, art, index, action, size);
     row.observe(
-        move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
-            hovered.write(Hovered(index));
-        },
-    )
-    .observe(
         move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
             actions.write(action);
         },
     );
     row
+}
+
+/// Comme `add_row`, mais cliquer dessus ne fait rien.
+fn add_hover_row<'a>(
+    panel: &'a mut ChildSpawnerCommands,
+    art: &UiArt,
+    index: usize,
+    action: Action,
+    size: Vec2,
+) -> EntityCommands<'a> {
+    let mut row = panel.spawn(button(art, index, action, size));
+    row.observe(
+        move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
+            hovered.write(Hovered(index));
+        },
+    );
+    row
+}
+
+/// Les sliders de la page du son, dans l'ordre.
+const VOLUMES: [Field; 3] = [Field::General, Field::Music, Field::Sfx];
+const VOLUME_ROW: Vec2 = Vec2::new(480.0, 84.0);
+const TRACK: Vec2 = Vec2::new(420.0, 24.0);
+const THUMB: f32 = 18.0;
+
+/// La barre d'un slider.
+#[derive(Component)]
+struct VolumeSlider(Field);
+
+/// Sa partie remplie.
+#[derive(Component)]
+struct VolumeFill(Field);
+
+/// Sa poignee.
+#[derive(Component)]
+struct VolumeThumb(Field);
+
+/// Une ligne avec le nom du volume, et son slider dessous.
+fn volume_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field: Field) {
+    let mut row = add_hover_row(panel, art, index, Action::Adjust(field, 1), VOLUME_ROW);
+    row.with_children(|row| {
+        // Le bouton aligne ses enfants cote a cote : une colonne a part.
+        row.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: Val::Px(2.0),
+            ..default()
+        })
+        .with_children(|column| {
+            column.spawn((label("", MEDIUM, INK), Caption::Field(field)));
+            column
+                .spawn(volume_slider(field))
+                .observe(slide_volume)
+                .observe(click_volume);
+        });
+    });
+}
+
+fn volume_slider(field: Field) -> impl Bundle {
+    let part = |width: f32, height: f32| Node {
+        position_type: PositionType::Absolute,
+        width: Val::Px(width),
+        height: Val::Px(height),
+        ..default()
+    };
+    (
+        VolumeSlider(field),
+        Slider {
+            // Cliquer sur la barre y amene la poignee.
+            track_click: TrackClick::Snap,
+            ..default()
+        },
+        SliderRange::new(0.0, 100.0),
+        SliderPrecision(0),
+        Node {
+            width: Val::Px(TRACK.x),
+            height: Val::Px(TRACK.y),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        children![
+            (
+                part(TRACK.x, 12.0),
+                BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
+            ),
+            (
+                VolumeFill(field),
+                part(0.0, 12.0),
+                BackgroundColor(Color::srgb(0.92, 0.49, 0.14)),
+            ),
+            (
+                VolumeThumb(field),
+                SliderThumb,
+                Node {
+                    border: UiRect::all(Val::Px(3.0)),
+                    ..part(THUMB, TRACK.y)
+                },
+                BackgroundColor(Color::srgb(1.0, 0.96, 0.85)),
+                BorderColor::all(INK),
+            ),
+        ],
+    )
+}
+
+/// La souris a glisse la poignee ou touche la barre.
+fn slide_volume(
+    change: On<ValueChange<f32>>,
+    sliders: Query<&VolumeSlider>,
+    mut settings: ResMut<Settings>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Ok(&VolumeSlider(field)) = sliders.get(change.source) else {
+        return;
+    };
+    let wanted = change.value.round() as u8;
+    if settings.volume(field) != wanted
+        && let Some(volume) = settings.volume_mut(field)
+    {
+        *volume = wanted;
+    }
+    if change.is_final && field != Field::Music {
+        sfx.write(Sfx::Coin); // pour juger du volume
+    }
+}
+
+/// Un simple clic sur la barre : meme essai qu'en relachant la poignee.
+fn click_volume(
+    click: On<PointerClick>,
+    sliders: Query<(&VolumeSlider, &SliderDragState)>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    if let Ok((slider, drag)) = sliders.get(click.entity)
+        && !drag.dragging
+        && slider.0 != Field::Music
+    {
+        sfx.write(Sfx::Coin);
+    }
+}
+
+/// Gauche ou droite maintenu : le volume defile. Le premier pas de 1 % est
+/// fait par les menus.
+fn slide_held(
+    time: Res<Time<Real>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    selection: Res<Selection>,
+    buttons: Query<&MenuButton>,
+    mut held: Local<f32>,
+    mut settings: ResMut<Settings>,
+) {
+    let pressed = |pair: [KeyCode; 2]| i32::from(keys.any_pressed(pair));
+    let side = pressed([KeyCode::ArrowRight, KeyCode::KeyD])
+        - pressed([KeyCode::ArrowLeft, KeyCode::KeyA])
+        + pad.held.x;
+    let selected = buttons.iter().find(|b| b.index == selection.index);
+    let Some(Action::Adjust(field, _)) = selected.map(|b| b.action) else {
+        *held = 0.0;
+        return;
+    };
+    if side == 0 || !VOLUMES.contains(&field) {
+        *held = 0.0;
+        return;
+    }
+    let steps = |held: f32| ((held - HOLD_DELAY).max(0.0) * HOLD_SPEED) as i32;
+    let before = steps(*held);
+    *held += time.delta_secs();
+    let change = (steps(*held) - before) * side.signum();
+    let wanted = (i32::from(settings.volume(field)) + change).clamp(0, 100) as u8;
+    if settings.volume(field) != wanted
+        && let Some(volume) = settings.volume_mut(field)
+    {
+        *volume = wanted;
+    }
+}
+
+/// Attente avant le defilement, puis % par seconde.
+const HOLD_DELAY: f32 = 0.35;
+const HOLD_SPEED: f32 = 45.0;
+
+/// Place les poignees, quelle que soit la facon dont le volume a change.
+fn update_sliders(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    sliders: Query<(Entity, &VolumeSlider, &SliderValue)>,
+    mut fills: Query<(&VolumeFill, &mut Node), Without<VolumeThumb>>,
+    mut thumbs: Query<(&VolumeThumb, &mut Node), Without<VolumeFill>>,
+) {
+    for (entity, slider, value) in &sliders {
+        let wanted = SliderValue(settings.volume(slider.0).into());
+        if *value != wanted {
+            commands.entity(entity).insert(wanted);
+        }
+    }
+    let left = |field| f32::from(settings.volume(field)) / 100.0 * (TRACK.x - THUMB);
+    for (thumb, mut node) in &mut thumbs {
+        let wanted = Val::Px(left(thumb.0));
+        if node.left != wanted {
+            node.left = wanted;
+        }
+    }
+    for (fill, mut node) in &mut fills {
+        let wanted = Val::Px(left(fill.0) + THUMB / 2.0);
+        if node.width != wanted {
+            node.width = wanted;
+        }
+    }
 }
 
 /// Une ligne [-] Reglage [+].
@@ -704,21 +1048,35 @@ mod tests {
         assert_eq!(pad.jump, GamepadButton::Start);
     }
 
+    /// E et Carre etaient deja choisis avant l'arrivee du dash.
+    #[test]
+    fn dash_takes_a_free_key() {
+        let old = r#"{"jump":{"code":"KeyE","name":"E"}}"#;
+        let mut settings: Settings = serde_json::from_str(old).unwrap();
+        settings.pad.jump = GamepadButton::West;
+        settings.free_dash();
+        assert_eq!(settings.jump.code, KeyCode::KeyE);
+        assert_eq!(settings.dash.code, KeyCode::KeyF);
+        assert_eq!(settings.pad.dash, GamepadButton::RightTrigger);
+    }
+
     /// Un fichier d'avant les nouvelles options garde ses valeurs.
     #[test]
     fn old_files_still_load() {
         let old = r#"{"music":2,"sfx":3,"jump":{"code":"KeyJ","name":"J"}}"#;
-        let settings: Settings = serde_json::from_str(old).unwrap();
-        assert_eq!((settings.music, settings.sfx), (2, 3));
+        let mut settings: Settings = serde_json::from_str(old).unwrap();
+        settings.repair();
+        assert_eq!((settings.music, settings.sfx), (20, 30));
+        assert_eq!(settings.general, 100);
         assert!(settings.jump.code == KeyCode::KeyJ);
         assert_eq!(settings.resolution, [1280, 720]);
         // Et les boutons de manette survivent a l'enregistrement.
-        let mut settings = settings;
         settings
             .pad
             .rebind(PadKey::Jump, GamepadButton::RightTrigger2);
         let text = serde_json::to_string(&settings).unwrap();
         let again: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!(again.pad.jump, GamepadButton::RightTrigger2);
+        assert_eq!((again.music, again.old_music), (20, None));
     }
 }

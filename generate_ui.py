@@ -129,6 +129,23 @@ HEART = [
 icon("heart_full", HEART, {"K": INK, "R": (220, 50, 60, 255), "W": (255, 190, 190, 255), "D": (150, 30, 50, 255)})
 icon("heart_empty", HEART, {"K": INK, "R": (105, 90, 125, 255), "W": (135, 120, 155, 255), "D": (85, 70, 105, 255)})
 
+# Une charge de dash (voir FLAME_1 dans generate_worlds.py).
+FLAME = [
+    "....K....",
+    "...KRK...",
+    "...KRRK..",
+    "K.KRORK..",
+    "KKROORRK.",
+    "KRROYORRK",
+    "KROYYOORK",
+    "KROYWYORK",
+    ".KROWWORK",
+    "..KRRRRK.",
+    "...KKKK..",
+]
+icon("flame_full", FLAME, {"K": INK, "R": (40, 80, 210, 255), "O": (50, 160, 255, 255), "Y": (150, 235, 255, 255), "W": (255, 255, 255, 255)})
+icon("flame_empty", FLAME, {"K": INK, "R": (85, 70, 105, 255), "O": (105, 90, 125, 255), "Y": (120, 105, 140, 255), "W": (135, 120, 155, 255)})
+
 icon("coin", [
     "...KKKKK...",
     ".KKGGGGGKK.",

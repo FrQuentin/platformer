@@ -40,8 +40,8 @@ use crate::{
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
     hazard::{hazard_movement, platform_movement},
-    hero::{animate_hero, play_death},
-    hud::{spawn_hud, spawn_timer, update_hud, update_timer},
+    hero::{animate_hero, dash_trail, play_death},
+    hud::{spawn_hud, spawn_timer, update_dashes, update_hud, update_timer},
     item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
@@ -119,7 +119,7 @@ fn main() {
                     .chain()
                     .run_if(in_state(AppState::Playing)),
                 // Il fete sa victoire pendant le fondu.
-                (animate_hero, animate).chain().run_if(
+                (animate_hero, dash_trail, animate).chain().run_if(
                     in_state(AppState::Playing)
                         .or_else(in_state(AppState::Transition))
                         .or_else(in_state(AppState::Won)),
@@ -128,6 +128,7 @@ fn main() {
                 camera_follow,
                 scroll_background,
                 update_hud,
+                update_dashes,
                 update_timer,
             )
                 .chain(),

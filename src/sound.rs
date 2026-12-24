@@ -1,16 +1,24 @@
 //! Musique et bruitages.
 
-use bevy::{audio::Volume, prelude::*};
+use bevy::{
+    asset::io::file::FileAssetReader,
+    audio::{PlaybackMode, Volume},
+    prelude::*,
+};
 
 use crate::{
+    game::Game,
+    level::Levels,
     menu::{Action, AppState},
     settings::Settings,
+    title::OnTitle,
 };
 
 /// Bruitage demande par le jeu.
 #[derive(Message, Clone, Copy)]
 pub enum Sfx {
     Jump,
+    Dash,
     Coin,
     Stomp,
     Hurt,
@@ -19,6 +27,7 @@ pub enum Sfx {
 #[derive(Resource)]
 struct Sounds {
     jump: Handle<AudioSource>,
+    dash: Handle<AudioSource>,
     coin: Handle<AudioSource>,
     stomp: Handle<AudioSource>,
     hurt: Handle<AudioSource>,
@@ -27,8 +36,13 @@ struct Sounds {
     lose: Handle<AudioSource>,
 }
 
-#[derive(Component)]
-struct Music;
+/// La musique en cours : 0 a l'accueil, sinon le numero du niveau.
+#[derive(Component, PartialEq)]
+struct Music(usize);
+
+/// La musique de l'accueil, puis celle de chaque niveau.
+#[derive(Resource)]
+struct Playlist(Vec<Handle<AudioSource>>);
 
 pub struct SoundPlugin;
 
@@ -39,13 +53,17 @@ impl Plugin for SoundPlugin {
             .add_systems(OnEnter(AppState::Won), play_win)
             .add_systems(OnEnter(AppState::Transition), play_win)
             .add_systems(OnEnter(AppState::Lost), play_lose)
-            .add_systems(Update, (play_sfx, play_clicks, update_music));
+            .add_systems(
+                Update,
+                (play_sfx, play_clicks, (choose_music, update_music).chain()),
+            );
     }
 }
 
-fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>) {
+fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Levels>) {
     commands.insert_resource(Sounds {
         jump: assets.load("sounds/jump.ogg"),
+        dash: assets.load("sounds/dash.ogg"),
         coin: assets.load("sounds/coin.ogg"),
         stomp: assets.load("sounds/stomp.ogg"),
         hurt: assets.load("sounds/hurt.ogg"),
@@ -54,24 +72,62 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>) {
         lose: assets.load("sounds/lose.ogg"),
     });
 
+    let title = "sounds/music.ogg".to_string();
+    let songs = levels.names().map(|(number, _)| level_song(number));
+    // Un niveau sans musique garde celle de l'accueil.
+    let songs = songs.map(|song| song.unwrap_or(title.clone()));
+    let songs = std::iter::once(title.clone()).chain(songs);
+    commands.insert_resource(Playlist(songs.map(|song| assets.load(song)).collect()));
+}
+
+/// Le fichier N.ogg du niveau N, s'il existe.
+fn level_song(number: usize) -> Option<String> {
+    let song = format!("sounds/levels/{number}.ogg");
+    let file = FileAssetReader::get_base_path().join("assets").join(&song);
+    file.exists().then_some(song)
+}
+
+/// Change de musique en arrivant dans un niveau ou a l'accueil. Une mort ou
+/// une pause ne la font pas repartir du debut.
+fn choose_music(
+    mut commands: Commands,
+    playlist: Res<Playlist>,
+    on_title: Res<OnTitle>,
+    game: Res<Game>,
+    playing: Query<(Entity, &Music)>,
+) {
+    let wanted = Music(if on_title.0 { 0 } else { game.level });
+    if playing.iter().any(|(_, music)| *music == wanted) {
+        return;
+    }
+    for (entity, _) in &playing {
+        commands.entity(entity).despawn();
+    }
+    let Some(song) = playlist.0.get(wanted.0) else {
+        return;
+    };
     commands.spawn((
-        Music,
-        AudioPlayer::new(assets.load("sounds/music.ogg")),
-        // Muette au depart : update_music applique le volume des reglages.
-        PlaybackSettings::LOOP.with_volume(Volume::Linear(0.0)),
+        wanted,
+        AudioPlayer::new(song.clone()),
+        PlaybackSettings {
+            mode: PlaybackMode::Loop,
+            // update_music la lance, au volume des reglages.
+            paused: true,
+            ..default()
+        },
     ));
 }
 
-/// Volume de 0 a 10 vers le volume de Bevy.
-fn volume(level: u8) -> Volume {
-    Volume::Linear(f32::from(level) / 10.0)
+/// Un volume des reglages (en %) vers celui de Bevy, volume general compris.
+fn volume(settings: &Settings, level: u8) -> Volume {
+    Volume::Linear(f32::from(settings.general) / 100.0 * f32::from(level) / 100.0)
 }
 
 /// Joue un son une seule fois, puis supprime son entite.
 fn play(commands: &mut Commands, sound: &Handle<AudioSource>, settings: &Settings) {
     commands.spawn((
         AudioPlayer::new(sound.clone()),
-        PlaybackSettings::DESPAWN.with_volume(volume(settings.sfx)),
+        PlaybackSettings::DESPAWN.with_volume(volume(settings, settings.sfx)),
     ));
 }
 
@@ -84,6 +140,7 @@ fn play_sfx(
     for sfx in requests.read() {
         let sound = match sfx {
             Sfx::Jump => &sounds.jump,
+            Sfx::Dash => &sounds.dash,
             Sfx::Coin => &sounds.coin,
             Sfx::Stomp => &sounds.stomp,
             Sfx::Hurt => &sounds.hurt,
@@ -120,7 +177,7 @@ fn update_music(
 ) {
     // L'AudioSink n'existe qu'une fois le fichier charge.
     for mut sink in &mut music {
-        sink.set_volume(volume(settings.music));
+        sink.set_volume(volume(&settings, settings.music));
         match state.get() {
             AppState::MainMenu
             | AppState::LevelSelect
@@ -128,6 +185,19 @@ fn update_music(
             | AppState::Playing
             | AppState::Settings => sink.play(),
             _ => sink.pause(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un nouveau niveau sans musique : l'ajouter dans generate_music.py.
+    #[test]
+    fn every_level_has_its_own_music() {
+        for (number, name) in Levels::load().names() {
+            assert!(level_song(number).is_some(), "{number}. {name}");
         }
     }
 }

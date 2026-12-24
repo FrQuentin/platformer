@@ -52,6 +52,7 @@ impl State {
             direction: direction.into(),
             jump_held: jump,
             jump_pressed: jump && !self.jump_held,
+            dash_pressed: false, // chaque niveau doit etre faisable sans
         };
         self.jump_held = jump;
         advance(

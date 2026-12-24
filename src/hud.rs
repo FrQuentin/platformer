@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     game::Game,
+    player::{MAX_DASHES, Player},
     times::{LevelTime, format_time},
     ui::{UiArt, framed},
 };
@@ -29,6 +30,10 @@ pub struct CoinDigit(u32);
 /// Un coeur, plein s'il reste plus de vies que son numero.
 #[derive(Component)]
 pub struct Heart(u32);
+
+/// Une charge de dash, allumee s'il en reste plus que son numero.
+#[derive(Component)]
+pub struct Flame(u32);
 
 /// Un caractere du chronometre, numerote de gauche a droite.
 #[derive(Component)]
@@ -58,6 +63,17 @@ pub fn spawn_hud(mut commands: Commands, art: Res<UiArt>) {
                 .with_children(|panel| {
                     for i in 0..Game::default().lives {
                         panel.spawn((Heart(i), ImageNode::new(art.heart_full.clone())));
+                    }
+                    for i in 0..MAX_DASHES {
+                        let left = if i == 0 { 18.0 } else { 0.0 };
+                        panel.spawn((
+                            Flame(i),
+                            ImageNode::new(art.flame_empty.clone()),
+                            Node {
+                                margin: UiRect::left(Val::Px(left)),
+                                ..default()
+                            },
+                        ));
                     }
                     panel.spawn((
                         ImageNode::new(art.coin.clone()),
@@ -181,6 +197,23 @@ pub fn update_timer(
 fn digit_rect(digit: u32) -> Rect {
     let min = Vec2::new(digit as f32 * DIGIT.x, 0.0);
     Rect::from_corners(min, min + DIGIT)
+}
+
+pub fn update_dashes(
+    player: Single<&Player>,
+    art: Res<UiArt>,
+    mut flames: Query<(&Flame, &mut ImageNode)>,
+) {
+    for (flame, mut image) in &mut flames {
+        let wanted = if flame.0 < player.dashes {
+            &art.flame_full
+        } else {
+            &art.flame_empty
+        };
+        if image.image != *wanted {
+            image.image = wanted.clone();
+        }
+    }
 }
 
 pub fn update_hud(

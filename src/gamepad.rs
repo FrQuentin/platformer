@@ -35,6 +35,7 @@ pub struct Pad {
     pub direction: f32,
     pub jump_held: bool,
     pub jump_pressed: bool,
+    pub dash_pressed: bool,
     /// Un pas dans un menu : x vers la droite, y vers le bas.
     pub step: IVec2,
     pub confirm: bool,
@@ -42,7 +43,7 @@ pub struct Pad {
     pub pause: bool,
     scroll: f32,
     /// Direction maintenue dans un menu, et temps avant de la repeter.
-    held: IVec2,
+    pub held: IVec2,
     repeat: f32,
 }
 
@@ -101,6 +102,7 @@ fn read_pads(
     pad.direction = (run_speed(stick) + sides).clamp(-1.0, 1.0);
     pad.jump_held = held(buttons.jump);
     pad.jump_pressed = pressed(buttons.jump);
+    pad.dash_pressed = pressed(buttons.dash);
     pad.pause = pressed(buttons.pause);
 
     // Dans les menus : toujours les memes, pour ne jamais rester bloque.

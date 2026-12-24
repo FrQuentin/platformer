@@ -22,6 +22,8 @@ pub enum Item {
     Wings,
     /// Encaisse un coup.
     Bubble,
+    /// Une charge de dash.
+    Flame,
     /// On repart d'ici apres une mort.
     Checkpoint,
 }
@@ -38,6 +40,7 @@ impl Item {
             's' => Self::Star,
             'W' => Self::Wings,
             'b' => Self::Bubble,
+            '*' => Self::Flame,
             'c' => Self::Checkpoint,
             _ => return None,
         })
@@ -61,6 +64,7 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         Item::Star => art.objects.sprite(object::STAR),
         Item::Wings => art.objects.sprite(object::WINGS),
         Item::Bubble => art.objects.sprite(object::SHIELD),
+        Item::Flame => art.objects.sprite(object::FLAME),
         Item::Checkpoint => art.objects.sprite(object::CHECKPOINT),
     };
     let mut entity = commands.spawn((
@@ -69,13 +73,13 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         sprite,
         Transform::from_translation(center.extend(1.0)),
     ));
-    if item == Item::Coin {
-        entity.insert(Animated {
-            first: 0,
-            frames: 4,
-            fps: 8.0,
-        });
-    }
+    let animation = match item {
+        Item::Coin => (0, 4, 8.0),
+        Item::Flame => (object::FLAME, 2, 6.0),
+        _ => return,
+    };
+    let (first, frames, fps) = animation;
+    entity.insert(Animated { first, frames, fps });
 }
 
 /// Ce que porte le heros, dessine sur lui.

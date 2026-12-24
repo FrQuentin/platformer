@@ -456,6 +456,36 @@ def cactus():
     d.rectangle([6, 0, 9, 1], fill=rgb("f58bb8"))
     return img
 
+# La flamme qui recharge le dash : bleue, pour ne pas la confondre avec
+# les boules de feu (la premiere image est aussi dans generate_ui.py).
+FLAME = {"K": "231928", "R": "2850d2", "O": "32a0ff", "Y": "96ebff", "W": "ffffff"}
+FLAME_1 = [
+    "....K....",
+    "...KRK...",
+    "...KRRK..",
+    "K.KRORK..",
+    "KKROORRK.",
+    "KRROYORRK",
+    "KROYYOORK",
+    "KROYWYORK",
+    ".KROWWORK",
+    "..KRRRRK.",
+    "...KKKK..",
+]
+FLAME_2 = [
+    "....K....",
+    "...KRK...",
+    "..KRRK...",
+    "..KRORK.K",
+    ".KRROORKK",
+    "KRROYORRK",
+    "KROOYYORK",
+    "KROYWYORK",
+    "KROWWORK.",
+    ".KRRRRK..",
+    "..KKKK...",
+]
+
 # L'ordre correspond aux constantes de art.rs.
 padded_sheet("objects", [
     moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(), spring(),
@@ -463,5 +493,6 @@ padded_sheet("objects", [
     jelly(0), jelly(1), emitter(), beam(),
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
     HEART, star(), WINGS, shield(), gem(), checkpoint(False), checkpoint(True), bubble(8), cactus(),
+    pixels(FLAME_1, FLAME), pixels(FLAME_2, FLAME),
 ])
 print("Dimensions generees dans assets/")

@@ -71,6 +71,7 @@ pub mod object {
     pub const CHECKPOINT: usize = 28; // eteint, puis allume
     pub const BUBBLE: usize = 30;
     pub const CACTUS: usize = 31;
+    pub const FLAME: usize = 32; // deux images
 }
 
 /// Les cases de foes.png, dans l'ordre de generate_foes.py : trois images par
@@ -109,7 +110,7 @@ pub fn load_art(
     };
     let tiles = grid("tiles.png", 16, 1);
     let grounds = grid("grounds.png", 20, 1);
-    let objects = grid("objects.png", 32, 1);
+    let objects = grid("objects.png", 34, 1);
     let foes = grid("foes.png", 25, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
