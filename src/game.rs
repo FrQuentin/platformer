@@ -7,6 +7,7 @@ use crate::{
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
+    particles::sparkle,
     physics::{Velocity, overlaps},
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player},
     sound::Sfx,
@@ -145,6 +146,7 @@ pub fn interactions(
             Item::Checkpoint => {}
         }
         commands.entity(entity).despawn();
+        sparkle(&mut commands, place, *item);
         sfx.write(Sfx::Coin);
     }
 

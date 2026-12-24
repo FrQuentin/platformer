@@ -15,6 +15,7 @@ use crate::{
     hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
+    particles::spawn_weather,
     physics::TILE,
     player::spawn_player,
     times::LevelTime,
@@ -305,6 +306,7 @@ pub struct Level {
     deep: Vec<bool>,
     pub gravity: f32,
     pub water: bool,
+    pub theme: Theme,
     pub spawn: Vec2,
     pub flag: Vec2,
     pub enemies: Vec<Enemy>,
@@ -337,6 +339,7 @@ impl Level {
                 .collect(),
             gravity: file.gravity,
             water: file.water,
+            theme: file.theme,
             spawn: Vec2::ZERO,
             flag: Vec2::ZERO,
             enemies: Vec::new(),
@@ -607,6 +610,7 @@ pub fn spawn_level(
     }
     spawn_flag(&mut commands, &art, level.flag);
     spawn_player(&mut commands, &art, level.spawn);
+    spawn_weather(&mut commands, &art, file.theme);
 
     commands.insert_resource(LevelTime::default());
     commands.insert_resource(level);

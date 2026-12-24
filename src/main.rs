@@ -16,6 +16,7 @@ mod item;
 mod lang;
 mod level;
 mod menu;
+mod particles;
 mod physics;
 mod player;
 mod save;
@@ -48,6 +49,7 @@ use crate::{
     item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
+    particles::drift,
     player::player_movement,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
@@ -141,6 +143,7 @@ fn main() {
                     ),
                 // Ceux-ci tournent tout le temps.
                 camera_follow,
+                drift.run_if(not(in_state(AppState::Paused))),
                 scroll_background,
                 update_hud,
                 update_dashes,

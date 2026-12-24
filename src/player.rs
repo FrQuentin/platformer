@@ -9,8 +9,10 @@ use crate::{
     gamepad::Pad,
     hazard::Spring,
     hero::{Acting, Death, spawn_effect},
+    item::Item,
     item::spawn_auras,
     level::{Level, LevelEntity},
+    particles::{blow_bubbles, puff, sparkle},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
     settings::{GameKey, Settings},
     shop::Dressed,
@@ -474,6 +476,8 @@ pub fn player_movement(
     mut commands: Commands,
     time: Res<Time>,
     level_time: Res<LevelTime>,
+    art: Res<Art>,
+    mut breath: Local<f32>,
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
     pad: Res<Pad>,
@@ -512,6 +516,7 @@ pub fn player_movement(
     };
 
     let mut position = transform.translation.truncate();
+    let (was_grounded, fall) = (player.grounded, -velocity.0.y);
     let mut touched = std::mem::take(&mut level.touched);
     let moved = advance(
         &mut player,
@@ -527,6 +532,23 @@ pub fn player_movement(
     transform.translation.x = position.x;
     transform.translation.y = position.y;
 
+    let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
+    if level.water {
+        // Une bulle de temps en temps, trois a chaque brasse.
+        *breath += dt;
+        let count = if moved.jumped { 3 } else { 1 };
+        if moved.jumped || *breath > 0.9 {
+            *breath = 0.0;
+            let side = if player.facing_left { -1.0 } else { 1.0 };
+            let mouth = position + Vec2::new(side * 16.0, 4.0);
+            blow_bubbles(&mut commands, &art, mouth, count);
+        }
+    } else {
+        let landing = player.grounded && !was_grounded && fall > 250.0;
+        if moved.jumped || (landing && !moved.landed) {
+            puff(&mut commands, feet, level.theme, landing);
+        }
+    }
     if moved.bounced.is_some() {
         sfx.write(Sfx::Boing);
     } else if moved.jumped {
@@ -541,7 +563,7 @@ pub fn player_movement(
     if moved.landed {
         sfx.write(Sfx::Stomp);
         shake.0 = SHAKE_TIME;
-        raise_dust(&mut commands, position - Vec2::Y * PLAYER_SIZE.y / 2.0);
+        raise_dust(&mut commands, feet);
     }
     for &cell in &moved.smashed {
         if let Some(brick) = level.break_brick(cell) {
@@ -557,6 +579,8 @@ pub fn player_movement(
             continue;
         }
         game.coins += 1;
+        let above = (cell.as_vec2() + Vec2::new(0.5, 1.4)) * TILE;
+        sparkle(&mut commands, above, Item::Coin);
         sfx.write(Sfx::Coin);
         if let Some(&block) = level.blocks.get(&cell) {
             if let Ok(mut sprite) = sprites.get_mut(block)

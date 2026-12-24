@@ -1,0 +1,280 @@
+//! Les petites particules : poussiere, eclats des pieces, et ce qui
+//! flotte dans l'air de certains mondes (neige, bulles, braises, sable, feuilles).
+
+use bevy::prelude::*;
+
+use crate::{
+    art::Art,
+    item::Item,
+    level::{LevelEntity, Theme},
+    physics::step,
+    smash::{Debris, spawn},
+};
+
+/// Les cases de particles.png (8x8 pixels), dans l'ordre de generate_worlds.py :
+/// une petite image, puis une grosse.
+mod image {
+    pub const SNOW: usize = 0;
+    pub const BUBBLE: usize = 2;
+    pub const EMBER: usize = 4;
+    pub const SAND: usize = 6;
+    pub const LEAF: usize = 8;
+}
+
+/// La poussiere a la couleur du sol, pour se voir sur les decors clairs.
+fn dust_color(theme: Theme) -> Color {
+    match theme {
+        Theme::Desert => Color::srgb_u8(240, 212, 150),
+        Theme::Ice => Color::srgb_u8(250, 253, 255),
+        Theme::Clouds => Color::srgb_u8(186, 170, 230),
+        Theme::Candy => Color::srgb_u8(226, 130, 180),
+        Theme::Meadow => Color::srgb_u8(226, 206, 172),
+        _ => Color::srgb_u8(190, 186, 204),
+    }
+}
+
+/// Un nuage sous les pieds : au depart d'un saut, plus large a l'atterrissage.
+pub fn puff(commands: &mut Commands, feet: Vec2, theme: Theme, landing: bool) {
+    let (speed, count) = if landing { (75.0, 3) } else { (40.0, 2) };
+    for side in [-1.0, 1.0] {
+        for i in 0..count {
+            let i = i as f32;
+            let debris = Debris {
+                velocity: Vec2::new(side * (speed + 30.0 * i), 45.0 - 14.0 * i),
+                gravity: 40.0,
+                spin: 5.0,
+                life: 0.32,
+                age: 0.0,
+            };
+            let place = feet + Vec2::new(side * (4.0 + 4.0 * i), 4.0);
+            let sprite = Sprite::from_color(dust_color(theme), Vec2::splat(8.0 - 1.5 * i));
+            spawn(commands, place, sprite, debris);
+        }
+    }
+}
+
+/// Les eclats d'un objet ramasse, a sa couleur.
+pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
+    let color = match item {
+        Item::Coin | Item::Star => Color::srgb_u8(255, 214, 64),
+        Item::Gem => Color::srgb_u8(70, 220, 180),
+        Item::Heart => Color::srgb_u8(240, 70, 90),
+        Item::Flame | Item::Bubble => Color::srgb_u8(110, 200, 255),
+        Item::Wings | Item::Checkpoint => Color::WHITE,
+    };
+    for i in 0..8 {
+        let direction = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 8.0);
+        // Un eclat sur deux est blanc, plus petit et plus lent.
+        let (color, size, speed) = if i % 2 == 0 {
+            (color, 6.0, 130.0)
+        } else {
+            (Color::WHITE, 4.0, 85.0)
+        };
+        let debris = Debris {
+            velocity: direction * speed,
+            gravity: 160.0,
+            spin: 8.0,
+            life: 0.4,
+            age: 0.0,
+        };
+        let sprite = Sprite::from_color(color, Vec2::splat(size));
+        spawn(commands, center + direction * 8.0, sprite, debris);
+    }
+}
+
+/// Les bulles que souffle le heros sous l'eau.
+pub fn blow_bubbles(commands: &mut Commands, art: &Art, mouth: Vec2, count: usize) {
+    for i in 0..count {
+        let shift = i as f32 - (count as f32 - 1.0) / 2.0;
+        let debris = Debris {
+            velocity: Vec2::new(shift * 22.0, 45.0 + 12.0 * i as f32),
+            gravity: -50.0,
+            spin: 0.0,
+            life: 1.1,
+            age: 0.0,
+        };
+        let sprite = picture(art, image::BUBBLE + usize::from(i % 3 == 1));
+        spawn(commands, mouth + Vec2::X * shift * 9.0, sprite, debris);
+    }
+}
+
+fn picture(art: &Art, index: usize) -> Sprite {
+    Sprite {
+        custom_size: Some(Vec2::splat(16.0)),
+        ..art.particles.sprite(index)
+    }
+}
+
+/// Ce qui flotte dans l'air d'un monde. Il y en a toujours autant : ce qui
+/// sort de l'ecran rentre de l'autre cote.
+#[derive(Component, Clone, Copy)]
+pub struct Drifting {
+    /// Sa place de depart, de 0 a 1.
+    seed: Vec2,
+    /// Vitesse, en unites par seconde.
+    speed: Vec2,
+    /// Largeur du balancement.
+    sway: f32,
+    /// Angle du balancement, pour les feuilles.
+    tilt: f32,
+    /// Scintille, pour les braises.
+    flicker: bool,
+}
+
+/// Marge autour de l'ecran, pour entrer et sortir sans etre vu.
+const MARGIN: f32 = 24.0;
+/// Assez grand pour le recul de la camera devant un boss : si la zone changeait
+/// de taille a ce moment, tout glisserait d'un coup.
+const SMALLEST: Vec2 = Vec2::new(960.0, 680.0);
+
+fn zone(view: Vec2) -> Vec2 {
+    (view + 2.0 * MARGIN).max(SMALLEST)
+}
+
+impl Drifting {
+    fn swing(&self, clock: f32) -> f32 {
+        (clock * 1.3 + self.seed.x * 40.0).sin()
+    }
+
+    /// Sa place dans le niveau, toujours autour de l'ecran.
+    fn place(&self, clock: f32, camera: Vec2, view: Vec2) -> Vec2 {
+        let size = zone(view);
+        let corner = camera - size / 2.0;
+        let moved = self.seed * size + self.speed * clock - corner;
+        let sway = self.sway * self.swing(clock);
+        corner
+            + Vec2::new(
+                moved.x.rem_euclid(size.x) + sway,
+                moved.y.rem_euclid(size.y),
+            )
+    }
+
+    fn alpha(&self, clock: f32) -> f32 {
+        if self.flicker {
+            0.65 + 0.35 * (clock * 7.0 + self.seed.y * 50.0).sin()
+        } else {
+            0.85
+        }
+    }
+}
+
+/// La meteo d'un monde.
+struct Weather {
+    count: usize,
+    /// Sa petite image ; la grosse est juste apres.
+    image: usize,
+    /// Vitesse la plus lente, et ce qui s'y ajoute au hasard.
+    speed: Vec2,
+    vary: Vec2,
+    sway: f32,
+    tilt: f32,
+}
+
+fn weather(theme: Theme) -> Option<Weather> {
+    let (count, image, speed, vary, sway, tilt) = match theme {
+        Theme::Ice => (125, image::SNOW, (-14.0, -38.0), (0.0, -40.0), 8.0, 0.0),
+        Theme::Ocean => (36, image::BUBBLE, (0.0, 26.0), (0.0, 26.0), 5.0, 0.0),
+        Theme::Castle => (60, image::EMBER, (10.0, 30.0), (16.0, 45.0), 12.0, 0.0),
+        // Le vent souffle fort, presque a l'horizontale.
+        Theme::Desert => (80, image::SAND, (-150.0, -8.0), (-170.0, -14.0), 0.0, 0.0),
+        Theme::Meadow => (24, image::LEAF, (-22.0, -24.0), (-20.0, -18.0), 22.0, 0.9),
+        _ => return None,
+    };
+    Some(Weather {
+        count,
+        image,
+        speed: speed.into(),
+        vary: vary.into(),
+        sway,
+        tilt,
+    })
+}
+
+pub fn spawn_weather(commands: &mut Commands, art: &Art, theme: Theme) {
+    let Some(weather) = weather(theme) else {
+        return;
+    };
+    for i in 0..weather.count {
+        // Bien reparties, sans alignement visible.
+        let n = i as f32 + 0.5;
+        let seed = Vec2::new((n * 0.754_877_7).fract(), (n * 0.569_840_3).fract());
+        let big = usize::from(i % 3 == 0);
+        commands.spawn((
+            LevelEntity,
+            Drifting {
+                seed,
+                speed: weather.speed + weather.vary * (n * 0.618_034).fract(),
+                sway: weather.sway,
+                tilt: weather.tilt,
+                flicker: theme == Theme::Castle,
+            },
+            picture(art, weather.image + big),
+            // Devant le decor, derriere le sol.
+            Transform::from_xyz(0.0, -1000.0, -1.0),
+        ));
+    }
+}
+
+pub fn drift(
+    time: Res<Time>,
+    mut clock: Local<f32>,
+    camera: Single<(&Transform, &Projection), With<Camera2d>>,
+    mut drifting: Query<(&Drifting, &mut Transform, &mut Sprite), Without<Camera2d>>,
+) {
+    *clock += step(&time);
+    let (camera, projection) = camera.into_inner();
+    let Projection::Orthographic(ortho) = projection else {
+        return;
+    };
+    for (particle, mut transform, mut sprite) in &mut drifting {
+        let place = particle.place(*clock, camera.translation.truncate(), ortho.area.size());
+        transform.translation.x = place.x;
+        transform.translation.y = place.y;
+        transform.rotation = Quat::from_rotation_z(particle.tilt * particle.swing(*clock));
+        // Rien sous terre : les salles secretes sont fermees.
+        let visible = place.y > 0.0;
+        sprite
+            .color
+            .set_alpha(if visible { particle.alpha(*clock) } else { 0.0 });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FLAKE: Drifting = Drifting {
+        seed: Vec2::new(0.3, 0.9),
+        speed: Vec2::new(-14.0, -60.0),
+        sway: 8.0,
+        tilt: 0.0,
+        flicker: false,
+    };
+
+    #[test]
+    fn the_weather_stays_around_the_screen() {
+        let view = Vec2::new(853.0, 480.0);
+        for i in 0..2000 {
+            let camera = Vec2::new(i as f32 * 7.0, 240.0);
+            let offset = (FLAKE.place(i as f32 * 0.1, camera, view) - camera).abs();
+            let half = zone(view) / 2.0;
+            assert!(offset.x <= half.x + FLAKE.sway + 0.1, "{offset}");
+            assert!(offset.y <= half.y + 0.1, "{offset}");
+        }
+        // Quand seule la camera bouge, le flocon ne la suit pas.
+        let still = |x| FLAKE.place(1.0, Vec2::new(x, 240.0), view);
+        assert!((still(500.0) - still(501.0)).length() < 0.01);
+    }
+
+    /// La camera recule de 480 a 538 sur un Mac, et a 624 en 4:3.
+    #[test]
+    fn nothing_slides_when_the_camera_backs_up() {
+        for (aspect, wanted) in [(2880.0 / 1864.0, 538.5), (4.0 / 3.0, 624.0)] {
+            let place = |height: f32| {
+                let view = Vec2::new(height * aspect, height);
+                FLAKE.place(3.0, Vec2::new(14000.0, 240.0), view)
+            };
+            assert_eq!(place(480.0), place(wanted), "{aspect}");
+        }
+    }
+}

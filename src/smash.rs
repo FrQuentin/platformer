@@ -10,17 +10,19 @@ use crate::{
 /// Un petit carre qui vole puis s'efface.
 #[derive(Component)]
 pub struct Debris {
-    velocity: Vec2,
-    gravity: f32,
-    life: f32,
-    age: f32,
+    pub velocity: Vec2,
+    pub gravity: f32,
+    /// Vitesse de rotation.
+    pub spin: f32,
+    pub life: f32,
+    pub age: f32,
 }
 
-fn spawn(commands: &mut Commands, place: Vec2, size: f32, color: Color, debris: Debris) {
+pub fn spawn(commands: &mut Commands, place: Vec2, sprite: Sprite, debris: Debris) {
     commands.spawn((
         LevelEntity,
         debris,
-        Sprite::from_color(color, Vec2::splat(size)),
+        sprite,
         Transform::from_translation(place.extend(3.5)),
     ));
 }
@@ -35,11 +37,13 @@ pub fn break_apart(commands: &mut Commands, center: Vec2) {
             let debris = Debris {
                 velocity: Vec2::new(x * (90.0 + 200.0 * shift), 260.0 + y * 90.0),
                 gravity: GRAVITY,
+                spin: 8.0,
                 life: 0.7,
                 age: 0.0,
             };
             let place = center + Vec2::new(x, y) * TILE * shift;
-            spawn(commands, place, size, color, debris);
+            let sprite = Sprite::from_color(color, Vec2::splat(size));
+            spawn(commands, place, sprite, debris);
         }
     }
 }
@@ -52,11 +56,13 @@ pub fn raise_dust(commands: &mut Commands, feet: Vec2) {
             let debris = Debris {
                 velocity: Vec2::new(side * (70.0 + 55.0 * i), 70.0 - 14.0 * i),
                 gravity: 60.0,
+                spin: 8.0,
                 life: 0.35,
                 age: 0.0,
             };
             let place = feet + Vec2::new(side * (8.0 + 3.0 * i), 4.0);
-            spawn(commands, place, 10.0 - 1.5 * i, Color::WHITE, debris);
+            let sprite = Sprite::from_color(Color::WHITE, Vec2::splat(10.0 - 1.5 * i));
+            spawn(commands, place, sprite, debris);
         }
     }
 }
@@ -75,7 +81,7 @@ pub fn move_debris(
         }
         debris.velocity.y -= debris.gravity * dt;
         transform.translation += (debris.velocity * dt).extend(0.0);
-        transform.rotate_z(-debris.velocity.x.signum() * 8.0 * dt);
+        transform.rotate_z(-debris.velocity.x.signum() * debris.spin * dt);
         let left = 1.0 - debris.age / debris.life;
         sprite.color.set_alpha((left * 2.0).min(1.0));
     }

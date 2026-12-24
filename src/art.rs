@@ -46,6 +46,8 @@ pub struct Art {
     pub objects: Sheet,
     /// Un ressort au repos, puis pendant son rebond (voir `Spring`).
     pub springs: Sheet,
+    /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
+    pub particles: Sheet,
     /// Le grand cactus du desert.
     pub cactus: Sprite,
 }
@@ -110,6 +112,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let particles = Sheet {
+        image: assets.load("particles.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(8),
+            10,
+            1,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     // `border` : marge autour de chaque case dans l'image.
     let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
@@ -138,6 +150,7 @@ pub fn load_art(
         grounds,
         objects,
         springs,
+        particles,
         cactus: Sprite::from_image(assets.load("cactus.png")),
     });
 }

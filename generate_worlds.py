@@ -545,5 +545,36 @@ sheet = Image.new("RGBA", (18 * len(springs), 34))
 for i, frame in enumerate(springs):
     sheet.paste(frame, (18 * i + 1, 1))
 sheet.save("assets/springs.png")
+def particle(rows):
+    """Un flocon, une bulle... au milieu d'une image de 8x8."""
+    img = Image.new("RGBA", (8, 8))
+    left, top = (8 - len(rows[0])) // 2, (8 - len(rows)) // 2
+    colors = {"W": rgb("ffffff"), "B": rgb("a8e4ff"), "b": rgb("6cc0ec"),
+              "Y": rgb("ffe08a"), "O": rgb("ff9a3c"), "R": rgb("e0482a"),
+              "S": rgb("fff0c0"), "s": rgb("b07a3c"),
+              "G": rgb("b4e04a"), "g": rgb("5c9a2c"), "A": rgb("ffb43c"), "a": rgb("d8702a")}
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != ".":
+                img.putpixel((left + x, top + y), colors[c])
+    return img
+
+# Voir src/particles.rs.
+particles = [
+    particle(["WW", "WW"]),
+    particle([".WW.", "WWWW", "WWWW", ".WW."]),
+    particle([".BB.", "BW.b", "B..b", ".bb."]),
+    particle(["..BBB..", ".B...B.", "B.WW..b", "B.W...b", "B.....b", ".b...b.", "..bbb.."]),
+    particle(["OR", "RR"]),
+    particle([".OR.", "OYOR", "ROOR", ".RR."]),
+    particle(["ss"]),
+    particle(["sSSSS"]),
+    particle(["..GG", ".GGg", "gGg.", "g..."]),
+    particle(["...AA.", "..AAAa", ".AAaa.", "AAaa..", "a....."]),
+]
+sheet = Image.new("RGBA", (10 * len(particles), 10))
+for i, frame in enumerate(particles):
+    sheet.paste(frame, (10 * i + 1, 1))
+sheet.save("assets/particles.png")
 tall_cactus().save("assets/cactus.png")
 print("Dimensions generees dans assets/")
