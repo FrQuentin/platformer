@@ -3,16 +3,18 @@
 use bevy::{
     prelude::*,
     ui_widgets::{ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb},
+    window::Monitor,
 };
 
 use crate::{
+    display::screen_size,
     game::{Game, Status},
     gamepad::{Hint, Pad},
     hud::spawn_time,
     level::{Levels, spawn_level},
     save::Save,
     select::move_in_grid,
-    settings::{Channel, GameKey, Rebinding, Settings, capture_key},
+    settings::{Field, Page, Rebinding, Settings, Target, capture_key},
     times::{BestTimes, LevelTime},
     title::Floating,
     ui::{MenuButton, UiArt, button, framed, label},
@@ -56,8 +58,10 @@ pub enum Action {
     Quit,
     OpenSettings,
     Back,
-    Volume(Channel, i8),
-    Rebind(GameKey),
+    OpenPage(Page),
+    /// Change un reglage, vers le bas (-1) ou le haut (1).
+    Adjust(Field, i8),
+    Rebind(Target),
     ResetSettings,
 }
 
@@ -113,7 +117,7 @@ pub fn spawn_screen(
     state: AppState,
     title: &Handle<Image>,
     content: impl FnOnce(&mut ChildSpawnerCommands),
-) {
+) -> Entity {
     // Apres une victoire ou une defaite, on attend un instant.
     let delay = match state {
         AppState::Won | AppState::Lost => 0.6,
@@ -163,7 +167,8 @@ pub fn spawn_screen(
                             content(panel);
                         });
                 });
-        });
+        })
+        .id()
 }
 
 /// Ajoute un bouton, cliquable et survolable a la souris.
@@ -512,15 +517,17 @@ fn menu_navigation(
     }
     let selected = buttons.iter().find(|b| b.index == selection.index);
 
-    // Gauche / droite reglent le volume selectionne.
-    if let Some(Action::Volume(channel, _)) = selected.map(|b| b.action)
+    // Gauche / droite changent le reglage selectionne.
+    if let Some(Action::Adjust(field, _)) = selected.map(|b| b.action)
         && right != 0
     {
-        actions.write(Action::Volume(channel, right as i8));
+        actions.write(Action::Adjust(field, right as i8));
     }
 
     // Start referme la pause qu'il a ouverte.
-    let unpause = pad.pause && *state.get() == AppState::Paused;
+    // Si Start a ete remplace par le bouton qui valide, il valide.
+    let unpause =
+        pad.pause && !pad.confirm && pad.step == IVec2::ZERO && *state.get() == AppState::Paused;
     if keys.just_pressed(KeyCode::Escape) || pad.back || unpause {
         match state.get() {
             AppState::Paused => {
@@ -569,6 +576,8 @@ fn apply_action(
     mut game: ResMut<Game>,
     mut exit: MessageWriter<AppExit>,
     levels: Res<Levels>,
+    mut page: ResMut<Page>,
+    monitors: Query<&Monitor>,
 ) {
     // Une seule action par image, meme si plusieurs arrivent.
     let Some(&action) = actions.read().last() else {
@@ -609,12 +618,18 @@ fn apply_action(
             exit.write(AppExit::Success);
         }
         Action::OpenSettings => {
+            *page = Page::Home;
             return_to.0 = state.get().clone();
             next.set(AppState::Settings);
         }
+        Action::OpenPage(target) => *page = target,
+        Action::Back if *page != Page::Home => {
+            *page = Page::Home;
+            rebinding.target = None;
+        }
         Action::Back => next.set(return_to.0.clone()),
-        Action::Volume(channel, step) => settings.change_volume(channel, step),
-        Action::Rebind(key) => rebinding.target = Some(key),
+        Action::Adjust(field, step) => settings.adjust(field, step, screen_size(&monitors)),
+        Action::Rebind(target) => rebinding.target = Some(target),
         Action::ResetSettings => {
             *settings = Settings::default();
             rebinding.target = None;

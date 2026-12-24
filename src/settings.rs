@@ -1,17 +1,19 @@
-//! Reglages : volumes, touches, sauvegarde et ecran.
+//! Reglages : affichage, son, clavier, manette, sauvegarde et ecran.
 
 use std::{env, fs, path::PathBuf};
 
 use bevy::{
     input::keyboard::{Key, KeyboardInput},
     prelude::*,
+    window::{MonitorSelection, PresentMode, WindowMode},
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    gamepad::{Hint, Pad},
-    menu::{Action, AppState, Hovered, spawn_screen},
-    ui::{MenuButton, UiArt, button, framed, label},
+    display::next_resolution,
+    gamepad::{Hint, Pad, button_name},
+    menu::{Action, AppState, Hovered, Selection, spawn_screen},
+    ui::{UiArt, button, framed, label},
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -22,9 +24,33 @@ pub enum GameKey {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Channel {
+pub enum PadKey {
+    Left,
+    Right,
+    Jump,
+    Pause,
+}
+
+/// Un reglage qu'on change avec gauche / droite.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Field {
+    Fullscreen,
+    Resolution,
+    Vsync,
+    Fps,
     Music,
     Sfx,
+}
+
+/// Les pages de l'ecran des reglages.
+#[derive(Resource, Clone, Copy, PartialEq, Default)]
+pub enum Page {
+    #[default]
+    Home,
+    Display,
+    Sound,
+    Keyboard,
+    Gamepad,
 }
 
 /// Une touche : sa position physique, et le nom ecrit dessus sur ton clavier.
@@ -34,16 +60,69 @@ pub struct Binding {
     pub name: String,
 }
 
+/// Les boutons de la manette. Le stick gauche deplace toujours le heros.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PadBindings {
+    pub left: GamepadButton,
+    pub right: GamepadButton,
+    pub jump: GamepadButton,
+    pub pause: GamepadButton,
+}
+
+impl Default for PadBindings {
+    fn default() -> Self {
+        Self {
+            left: GamepadButton::DPadLeft,
+            right: GamepadButton::DPadRight,
+            jump: GamepadButton::South,
+            pause: GamepadButton::Start,
+        }
+    }
+}
+
+impl PadBindings {
+    fn get_mut(&mut self, key: PadKey) -> &mut GamepadButton {
+        match key {
+            PadKey::Left => &mut self.left,
+            PadKey::Right => &mut self.right,
+            PadKey::Jump => &mut self.jump,
+            PadKey::Pause => &mut self.pause,
+        }
+    }
+
+    fn get(&self, key: PadKey) -> GamepadButton {
+        *self.clone().get_mut(key)
+    }
+
+    /// Comme au clavier : un bouton deja pris est echange.
+    fn rebind(&mut self, key: PadKey, new: GamepadButton) {
+        let old = self.get(key);
+        for other in [PadKey::Left, PadKey::Right, PadKey::Jump, PadKey::Pause] {
+            if other != key && self.get(other) == new {
+                *self.get_mut(other) = old;
+            }
+        }
+        *self.get_mut(key) = new;
+    }
+}
+
 #[derive(Resource, Serialize, Deserialize)]
 // Une valeur absente du fichier prend sa valeur par defaut.
 #[serde(default)]
 pub struct Settings {
+    pub fullscreen: bool,
+    /// Taille de la fenetre (sans effet en plein ecran).
+    pub resolution: [u32; 2],
+    pub vsync: bool,
+    pub show_fps: bool,
     /// Volumes de 0 a 10.
     pub music: u8,
     pub sfx: u8,
     left: Binding,
     right: Binding,
     jump: Binding,
+    pub pad: PadBindings,
 }
 
 impl Default for Settings {
@@ -53,12 +132,17 @@ impl Default for Settings {
             name: name.to_string(),
         };
         Self {
+            fullscreen: false,
+            resolution: [1280, 720],
+            vsync: true,
+            show_fps: false,
             music: 4,
             sfx: 7,
             // KeyA est la touche marquee Q en AZERTY.
             left: binding(KeyCode::KeyA, "Q"),
             right: binding(KeyCode::KeyD, "D"),
             jump: binding(KeyCode::Space, "Espace"),
+            pad: PadBindings::default(),
         }
     }
 }
@@ -106,12 +190,34 @@ impl Settings {
         *self.binding_mut(key) = new;
     }
 
-    pub fn change_volume(&mut self, channel: Channel, step: i8) {
-        let volume = match channel {
-            Channel::Music => &mut self.music,
-            Channel::Sfx => &mut self.sfx,
-        };
-        *volume = volume.saturating_add_signed(step).min(10);
+    /// `screen` : taille du plus grand ecran, pour la resolution.
+    pub fn adjust(&mut self, field: Field, step: i8, screen: Vec2) {
+        let volume = |level: u8| level.saturating_add_signed(step).min(10);
+        match field {
+            Field::Fullscreen => self.fullscreen = !self.fullscreen,
+            Field::Resolution if self.fullscreen => {}
+            Field::Resolution => self.resolution = next_resolution(self.resolution, step, screen),
+            Field::Vsync => self.vsync = !self.vsync,
+            Field::Fps => self.show_fps = !self.show_fps,
+            Field::Music => self.music = volume(self.music),
+            Field::Sfx => self.sfx = volume(self.sfx),
+        }
+    }
+
+    pub fn window_mode(&self) -> WindowMode {
+        if self.fullscreen {
+            WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+        } else {
+            WindowMode::Windowed
+        }
+    }
+
+    pub fn present_mode(&self) -> PresentMode {
+        if self.vsync {
+            PresentMode::AutoVsync
+        } else {
+            PresentMode::AutoNoVsync
+        }
     }
 }
 
@@ -128,17 +234,19 @@ pub fn data_path(file: &str) -> PathBuf {
 
 impl Settings {
     /// Relit les reglages enregistres, ou prend ceux par defaut.
-    fn load() -> Self {
+    pub fn load() -> Self {
         let Ok(text) = fs::read_to_string(data_path("settings.json")) else {
             return Self::default(); // premier lancement
         };
         let mut settings: Self = serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Reglages illisibles, valeurs par defaut : {error}");
+            // Lus avant la creation de la fenetre : `warn!` ne marche pas encore.
+            eprintln!("Reglages illisibles, valeurs par defaut : {error}");
             Self::default()
         });
         // Le fichier a pu etre modifie a la main.
         settings.music = settings.music.min(10);
         settings.sfx = settings.sfx.min(10);
+        settings.resolution = settings.resolution.map(|side| side.clamp(360, 7680));
         settings
     }
 
@@ -162,10 +270,16 @@ fn save_settings(settings: Res<Settings>) {
     }
 }
 
-/// L'action qui attend une nouvelle touche.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Target {
+    Key(GameKey),
+    Pad(PadKey),
+}
+
+/// L'action qui attend une nouvelle touche ou un nouveau bouton.
 #[derive(Resource, Default)]
 pub struct Rebinding {
-    pub target: Option<GameKey>,
+    pub target: Option<Target>,
     /// Vrai pendant l'image ou la touche est choisie, pour que les menus
     /// ne reagissent pas a cette meme touche.
     pub just_finished: bool,
@@ -174,19 +288,23 @@ pub struct Rebinding {
 /// Le texte d'un bouton de l'ecran des reglages.
 #[derive(Component, Clone, Copy)]
 enum Caption {
-    Volume(Channel),
-    Key(GameKey),
+    Field(Field),
+    Rebind(Target),
 }
 
 pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Settings::load())
-            .init_resource::<Rebinding>()
-            .add_systems(OnEnter(AppState::Settings), spawn_settings_menu)
+        app.init_resource::<Rebinding>()
+            .init_resource::<Page>()
             .add_systems(OnExit(AppState::Settings), cancel_rebinding)
-            .add_systems(Update, update_captions.run_if(in_state(AppState::Settings)))
+            .add_systems(
+                Update,
+                (show_page, update_captions)
+                    .chain()
+                    .run_if(in_state(AppState::Settings)),
+            )
             // Apres les menus, qui modifient les reglages pendant Update.
             .add_systems(PostUpdate, save_settings);
     }
@@ -205,22 +323,24 @@ pub fn capture_key(
         events.clear();
         return;
     };
-    // Rond ou B annule aussi.
-    if pad.back {
-        rebinding.target = None;
-        rebinding.just_finished = true;
-        return;
-    }
-    let Some(event) = events.read().find(|e| e.state.is_pressed() && !e.repeat) else {
-        return;
-    };
-    // Echap annule.
-    if event.key_code != KeyCode::Escape {
-        let binding = Binding {
-            code: event.key_code,
-            name: key_name(event),
-        };
-        settings.rebind(target, binding);
+    let key = events.read().find(|e| e.state.is_pressed() && !e.repeat);
+    let escape = key.is_some_and(|event| event.key_code == KeyCode::Escape);
+    match target {
+        // Echap annule ; Rond ou B aussi, sauf si on attend un bouton.
+        _ if escape => {}
+        Target::Key(_) if pad.back => {}
+        Target::Key(target) => {
+            let Some(event) = key else { return };
+            let binding = Binding {
+                code: event.key_code,
+                name: key_name(event),
+            };
+            settings.rebind(target, binding);
+        }
+        Target::Pad(target) => {
+            let Some(button) = pad.pressed else { return };
+            settings.pad.rebind(target, button);
+        }
     }
     rebinding.target = None;
     rebinding.just_finished = true;
@@ -241,54 +361,171 @@ fn key_name(event: &KeyboardInput) -> String {
     }
 }
 
-fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) -> String {
-    match caption {
-        Caption::Volume(Channel::Music) => format!("Musique : {} %", settings.music * 10),
-        Caption::Volume(Channel::Sfx) => format!("Bruitages : {} %", settings.sfx * 10),
-        Caption::Key(key) => {
+fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pad: &Pad) -> String {
+    let on_off = |on| if on { "oui" } else { "non" };
+    let target = match caption {
+        Caption::Field(field) => {
+            return match field {
+                Field::Fullscreen => format!("Plein ecran : {}", on_off(settings.fullscreen)),
+                Field::Resolution if settings.fullscreen => "Resolution : ecran entier".into(),
+                Field::Resolution => {
+                    let [width, height] = settings.resolution;
+                    format!("Resolution : {width} x {height}")
+                }
+                Field::Vsync => format!("Synchro verticale : {}", on_off(settings.vsync)),
+                Field::Fps => format!("Compteur de FPS : {}", on_off(settings.show_fps)),
+                Field::Music => format!("Musique : {} %", settings.music * 10),
+                Field::Sfx => format!("Bruitages : {} %", settings.sfx * 10),
+            };
+        }
+        Caption::Rebind(target) => target,
+    };
+    let (action, current) = match target {
+        Target::Key(key) => {
             let action = match key {
                 GameKey::Left => "Gauche",
                 GameKey::Right => "Droite",
                 GameKey::Jump => "Sauter",
             };
-            if rebinding.target == Some(key) {
-                format!("{action} : appuie...")
-            } else {
-                format!("{action} : {}", settings.binding(key).name)
-            }
+            (action, settings.binding(key).name.clone())
         }
+        Target::Pad(key) => {
+            let action = match key {
+                PadKey::Left => "Gauche",
+                PadKey::Right => "Droite",
+                PadKey::Jump => "Sauter",
+                PadKey::Pause => "Pause",
+            };
+            (action, button_name(settings.pad.get(key), pad.playstation))
+        }
+    };
+    if rebinding.target == Some(target) {
+        format!("{action} : appuie...")
+    } else {
+        format!("{action} : {current}")
     }
 }
 
 const ROW: Vec2 = Vec2::new(360.0, 44.0);
 
-fn spawn_settings_menu(mut commands: Commands, art: Res<UiArt>) {
-    spawn_screen(
+/// Les pages accessibles depuis la premiere, dans l'ordre des boutons.
+const PAGES: [(Page, &str); 4] = [
+    (Page::Display, "Affichage"),
+    (Page::Sound, "Son"),
+    (Page::Keyboard, "Clavier"),
+    (Page::Gamepad, "Manette"),
+];
+
+/// La page actuellement a l'ecran.
+#[derive(Component)]
+struct ShownPage(Page);
+
+/// Affiche la page demandee a la place de la precedente.
+fn show_page(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    page: Res<Page>,
+    shown: Query<(Entity, &ShownPage)>,
+) {
+    let previous = shown.iter().next();
+    if previous.is_some_and(|(_, shown)| shown.0 == *page) {
+        return;
+    }
+    let screen = spawn_screen(
         &mut commands,
         &art,
         AppState::Settings,
         &art.title_settings,
-        |panel| {
-            volume_row(panel, &art, 0, Channel::Music);
-            volume_row(panel, &art, 1, Channel::Sfx);
-            for (index, key) in [(2, GameKey::Left), (3, GameKey::Right), (4, GameKey::Jump)] {
-                add_row(panel, &art, index, Action::Rebind(key), ROW).insert(Caption::Key(key));
-            }
-            add_row(panel, &art, 5, Action::ResetSettings, ROW).insert(children![label(
-                "Par defaut",
-                22.0,
-                INK
-            )]);
-            add_row(panel, &art, 6, Action::Back, ROW)
-                .insert(children![label("Retour", 22.0, INK)]);
-            let hint = Hint {
-                keyboard: "Gauche / droite : volume. Les fleches restent actives.",
-                pad: "Manette : stick, A ou Croix = sauter, Start = pause",
-            };
-            let color = Color::srgb(0.75, 0.70, 0.85);
-            panel.spawn((label(hint.keyboard, 16.0, color), hint));
-        },
+        |panel| fill_page(panel, &art, *page),
     );
+    commands.entity(screen).insert(ShownPage(*page));
+    if let Some((entity, left)) = previous {
+        commands.entity(entity).despawn();
+        // De retour a la premiere page : on retrouve le bouton d'ou l'on vient.
+        if let Some(index) = PAGES.iter().position(|(page, _)| *page == left.0) {
+            commands.insert_resource(Selection::at(index));
+        }
+    }
+}
+
+fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
+    let hint = match page {
+        Page::Home => {
+            for (index, (page, name)) in PAGES.into_iter().enumerate() {
+                text_row(panel, art, index, name, Action::OpenPage(page));
+            }
+            text_row(panel, art, 4, "Tout par defaut", Action::ResetSettings);
+            text_row(panel, art, 5, "Retour", Action::Back);
+            return;
+        }
+        Page::Display => {
+            subtitle(panel, "Affichage");
+            field_row(panel, art, 0, Field::Fullscreen);
+            field_row(panel, art, 1, Field::Resolution);
+            field_row(panel, art, 2, Field::Vsync);
+            field_row(panel, art, 3, Field::Fps);
+            text_row(panel, art, 4, "Retour", Action::Back);
+            Hint {
+                keyboard: "Gauche / droite pour changer",
+                pad: "Gauche / droite pour changer",
+            }
+        }
+        Page::Sound => {
+            subtitle(panel, "Son");
+            field_row(panel, art, 0, Field::Music);
+            field_row(panel, art, 1, Field::Sfx);
+            text_row(panel, art, 2, "Retour", Action::Back);
+            Hint {
+                keyboard: "Gauche / droite pour changer",
+                pad: "Gauche / droite pour changer",
+            }
+        }
+        Page::Keyboard => {
+            subtitle(panel, "Clavier");
+            let keys = [GameKey::Left, GameKey::Right, GameKey::Jump];
+            for (index, key) in keys.into_iter().enumerate() {
+                rebind_row(panel, art, index, Target::Key(key));
+            }
+            text_row(panel, art, 3, "Retour", Action::Back);
+            Hint {
+                keyboard: "Les fleches restent actives. Echap : pause ou annuler.",
+                pad: "Les fleches restent actives. Echap : pause ou annuler.",
+            }
+        }
+        Page::Gamepad => {
+            subtitle(panel, "Manette");
+            let keys = [PadKey::Left, PadKey::Right, PadKey::Jump, PadKey::Pause];
+            for (index, key) in keys.into_iter().enumerate() {
+                rebind_row(panel, art, index, Target::Pad(key));
+            }
+            text_row(panel, art, 4, "Retour", Action::Back);
+            Hint {
+                keyboard: "Aucune manette branchee",
+                pad: "Le stick gauche deplace toujours le heros.",
+            }
+        }
+    };
+    let color = Color::srgb(0.75, 0.70, 0.85);
+    panel.spawn((label(hint.keyboard, 16.0, color), hint));
+}
+
+fn subtitle(panel: &mut ChildSpawnerCommands, text: &str) {
+    panel.spawn(label(text, 24.0, Color::srgb(1.0, 0.80, 0.25)));
+}
+
+fn text_row(
+    panel: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    index: usize,
+    text: &str,
+    action: Action,
+) {
+    add_row(panel, art, index, action, ROW).insert(children![label(text, 22.0, INK)]);
+}
+
+fn rebind_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, target: Target) {
+    add_row(panel, art, index, Action::Rebind(target), ROW)
+        .insert(children![(label("", 22.0, INK), Caption::Rebind(target))]);
 }
 
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
@@ -315,18 +552,18 @@ fn add_row<'a>(
     row
 }
 
-/// Une ligne [-] Volume [+].
-fn volume_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, channel: Channel) {
+/// Une ligne [-] Reglage [+].
+fn field_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field: Field) {
     panel
         .spawn(Node {
             column_gap: Val::Px(8.0),
             ..default()
         })
         .with_children(|row| {
-            side_button(row, art, "-", Action::Volume(channel, -1));
-            add_row(row, art, index, Action::Volume(channel, 1), ROW)
-                .insert(Caption::Volume(channel));
-            side_button(row, art, "+", Action::Volume(channel, 1));
+            side_button(row, art, "-", Action::Adjust(field, -1));
+            add_row(row, art, index, Action::Adjust(field, 1), ROW)
+                .insert(children![(label("", 22.0, INK), Caption::Field(field))]);
+            side_button(row, art, "+", Action::Adjust(field, 1));
         });
 }
 
@@ -349,26 +586,54 @@ fn side_button(row: &mut ChildSpawnerCommands, art: &UiArt, text: &str, action: 
     );
 }
 
-/// Ecrit (et remet a jour) le texte des boutons qui affichent un reglage.
+/// Ecrit (et remet a jour) les textes qui affichent un reglage.
 fn update_captions(
-    mut commands: Commands,
     settings: Res<Settings>,
     rebinding: Res<Rebinding>,
-    buttons: Query<(Entity, &Caption), With<MenuButton>>,
-    new: Query<(), Added<Caption>>,
+    pad: Res<Pad>,
+    mut captions: Query<(&Caption, &mut Text)>,
 ) {
-    if !settings.is_changed() && !rebinding.is_changed() && new.is_empty() {
-        return;
-    }
-    for (entity, &caption) in &buttons {
-        let text = caption_text(caption, &settings, &rebinding);
-        commands
-            .entity(entity)
-            .despawn_related::<Children>()
-            .with_child(label(&text, 22.0, INK));
+    for (&caption, mut text) in &mut captions {
+        let wanted = caption_text(caption, &settings, &rebinding, &pad);
+        if text.0 != wanted {
+            text.0 = wanted;
+        }
     }
 }
 
 fn cancel_rebinding(mut rebinding: ResMut<Rebinding>) {
     rebinding.target = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pad_buttons_are_swapped() {
+        let mut pad = PadBindings::default();
+        pad.rebind(PadKey::Jump, GamepadButton::West);
+        assert_eq!(pad.jump, GamepadButton::West);
+        pad.rebind(PadKey::Pause, GamepadButton::West);
+        assert_eq!(pad.pause, GamepadButton::West);
+        assert_eq!(pad.jump, GamepadButton::Start);
+    }
+
+    /// Un fichier d'avant les nouvelles options garde ses valeurs.
+    #[test]
+    fn old_files_still_load() {
+        let old = r#"{"music":2,"sfx":3,"jump":{"code":"KeyJ","name":"J"}}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!((settings.music, settings.sfx), (2, 3));
+        assert!(settings.jump.code == KeyCode::KeyJ);
+        assert_eq!(settings.resolution, [1280, 720]);
+        // Et les boutons de manette survivent a l'enregistrement.
+        let mut settings = settings;
+        settings
+            .pad
+            .rebind(PadKey::Jump, GamepadButton::RightTrigger2);
+        let text = serde_json::to_string(&settings).unwrap();
+        let again: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(again.pad.jump, GamepadButton::RightTrigger2);
+    }
 }

@@ -4,6 +4,7 @@
 mod art;
 mod background;
 mod camera;
+mod display;
 mod enemy;
 mod game;
 mod gamepad;
@@ -31,6 +32,7 @@ use crate::{
     art::{animate, load_art},
     background::{Stroll, scroll_background, spawn_background},
     camera::{camera_follow, spawn_camera},
+    display::DisplayPlugin,
     enemy::{enemy_movement, remove_dying},
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
@@ -41,7 +43,7 @@ use crate::{
     menu::{AppState, MenuPlugin},
     player::{animate_player, player_movement},
     select::SelectPlugin,
-    settings::SettingsPlugin,
+    settings::{Settings, SettingsPlugin},
     sound::SoundPlugin,
     times::{BestTimes, LevelTime, tick_time},
     title::TitlePlugin,
@@ -49,21 +51,20 @@ use crate::{
 };
 
 fn main() {
+    // Lus en premier : ils decident de la fenetre.
+    let settings = Settings::load();
     App::new()
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
-                    primary_window: Some(Window {
-                        title: "Platformer".into(),
-                        resolution: (1280, 720).into(),
-                        ..default()
-                    }),
+                    primary_window: Some(display::window(&settings)),
                     ..default()
                 })
                 // Pas de lissage : le pixel art reste net.
                 .set(ImagePlugin::default_nearest()),
         )
         .insert_resource(ClearColor(Color::srgb(0.45, 0.70, 0.98)))
+        .insert_resource(settings)
         .insert_resource(Levels::load())
         .insert_resource(BestTimes::load())
         .init_resource::<LevelTime>()
@@ -82,6 +83,7 @@ fn main() {
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             MenuPlugin,
+            DisplayPlugin,
             GamepadPlugin,
             SelectPlugin,
             SettingsPlugin,

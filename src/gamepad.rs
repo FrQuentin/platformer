@@ -7,8 +7,10 @@ use bevy::{
     ui_widgets::ScrollArea,
 };
 
-use crate::menu::AppState;
+use crate::{menu::AppState, settings::Settings};
 
+/// Identifiant USB de Sony.
+const SONY: u16 = 0x054c;
 /// En dessous, le stick est considere comme au repos.
 const DEAD_ZONE: f32 = 0.2;
 /// A partir d'ici, on court a pleine vitesse.
@@ -25,6 +27,10 @@ const SCROLL_SPEED: f32 = 400.0;
 #[derive(Resource, Default)]
 pub struct Pad {
     pub connected: bool,
+    /// Pour ecrire "Croix" plutot que "A".
+    pub playstation: bool,
+    /// Le bouton qui vient d'etre appuye, quel qu'il soit.
+    pub pressed: Option<GamepadButton>,
     /// De -1 (gauche) a 1 (droite) : un stick peu incline fait marcher.
     pub direction: f32,
     pub jump_held: bool,
@@ -64,7 +70,14 @@ impl Plugin for GamepadPlugin {
     }
 }
 
-fn read_pads(time: Res<Time>, pads: Query<&Gamepad>, mut pad: ResMut<Pad>) {
+fn read_pads(
+    time: Res<Time>,
+    settings: Res<Settings>,
+    pads: Query<&Gamepad>,
+    mut pad: ResMut<Pad>,
+) {
+    let buttons = &settings.pad;
+    let held = |button| pads.iter().any(|pad| pad.pressed(button));
     let pressed = |button| pads.iter().any(|pad| pad.just_pressed(button));
     // La manette dont le stick (ou la croix) est le plus incline.
     let strongest = |read: fn(&Gamepad) -> f32| {
@@ -77,15 +90,24 @@ fn read_pads(time: Res<Time>, pads: Query<&Gamepad>, mut pad: ResMut<Pad>) {
     let y = strongest(|pad| pad.left_stick().y + pad.dpad().y);
 
     pad.connected = !pads.is_empty();
-    pad.direction = run_speed(x);
-    pad.jump_held = pads.iter().any(|pad| pad.pressed(GamepadButton::South));
+    pad.playstation = pads.iter().any(|pad| pad.vendor_id() == Some(SONY));
+    pad.pressed = pads
+        .iter()
+        .find_map(|pad| pad.get_just_pressed().next().copied());
+
+    // En jeu : boutons choisis dans les reglages.
+    let stick = strongest(|pad| pad.left_stick().x);
+    let sides = f32::from(held(buttons.right)) - f32::from(held(buttons.left));
+    pad.direction = (run_speed(stick) + sides).clamp(-1.0, 1.0);
+    pad.jump_held = held(buttons.jump);
+    pad.jump_pressed = pressed(buttons.jump);
+    pad.pause = pressed(buttons.pause);
+
+    // Dans les menus : toujours les memes, pour ne jamais rester bloque.
     // Croix sur PS5, A sur Xbox.
-    pad.jump_pressed = pressed(GamepadButton::South);
-    pad.confirm = pad.jump_pressed;
+    pad.confirm = pressed(GamepadButton::South);
     // Rond ou B.
     pad.back = pressed(GamepadButton::East);
-    // Options sur PS5, Menu sur Xbox.
-    pad.pause = pressed(GamepadButton::Start);
     pad.scroll = strongest(|pad| pad.right_stick().y);
 
     let held = menu_direction(x, y);
@@ -107,6 +129,32 @@ fn menu_direction(x: f32, y: f32) -> IVec2 {
         // Le stick monte vers +1, les menus descendent.
         IVec2::new(0, -y.signum() as i32)
     }
+}
+
+/// Le nom ecrit sur le bouton, selon la marque.
+pub fn button_name(button: GamepadButton, playstation: bool) -> String {
+    use GamepadButton::*;
+    let (sony, xbox) = match button {
+        South => ("Croix", "A"),
+        East => ("Rond", "B"),
+        West => ("Carre", "X"),
+        North => ("Triangle", "Y"),
+        LeftTrigger => ("L1", "LB"),
+        RightTrigger => ("R1", "RB"),
+        LeftTrigger2 => ("L2", "LT"),
+        RightTrigger2 => ("R2", "RT"),
+        LeftThumb => ("L3", "Stick gauche"),
+        RightThumb => ("R3", "Stick droit"),
+        Select => ("Create", "Affichage"),
+        Start => ("Options", "Menu"),
+        Mode => ("PS", "Xbox"),
+        DPadUp => ("Fleche haut", "Fleche haut"),
+        DPadDown => ("Fleche bas", "Fleche bas"),
+        DPadLeft => ("Fleche gauche", "Fleche gauche"),
+        DPadRight => ("Fleche droite", "Fleche droite"),
+        other => return format!("{other:?}"),
+    };
+    if playstation { sony } else { xbox }.into()
 }
 
 impl Pad {
