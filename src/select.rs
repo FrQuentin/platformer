@@ -1,6 +1,10 @@
-//! L'ecran de choix du niveau : une grille de numeros.
+//! L'ecran de choix du niveau : une grille de mini images.
 
-use bevy::prelude::*;
+use bevy::{
+    asset::io::file::FileAssetReader,
+    image::{ImageLoaderSettings, ImageSampler},
+    prelude::*,
+};
 
 use crate::{
     lang::tr,
@@ -8,11 +12,14 @@ use crate::{
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     save::Save,
     times::{BestTimes, format_time},
-    ui::{BIG, MEDIUM, UiArt, button, framed, label},
+    ui::{MEDIUM, UiArt, button, framed, label},
 };
 
 pub const COLUMNS: usize = 5;
-const CELL: Vec2 = Vec2::new(84.0, 60.0);
+const CELL: Vec2 = Vec2::new(172.0, 100.0);
+/// Taille affichee d'une mini image (le fichier est deux fois plus grand).
+const PREVIEW: Vec2 = Vec2::new(152.0, 80.0);
+const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 
 /// Le nom et le record du niveau selectionne. Contient le nombre de niveaux
 /// debloques.
@@ -40,6 +47,7 @@ pub fn unlocked(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize
 fn spawn_level_select(
     mut commands: Commands,
     art: Res<UiArt>,
+    assets: Res<AssetServer>,
     levels: Res<Levels>,
     best: Res<BestTimes>,
 ) {
@@ -66,7 +74,7 @@ fn spawn_level_select(
                         .with_children(|row| {
                             for number in start..(start + COLUMNS).min(count + 1) {
                                 if number <= open {
-                                    add_level(row, &art, number);
+                                    add_level(row, &art, &assets, number);
                                 } else {
                                     add_locked(row, &art);
                                 }
@@ -82,27 +90,66 @@ fn spawn_level_select(
     commands.insert_resource(Selection::at(open - 1));
 }
 
-fn add_level(row: &mut ChildSpawnerCommands, art: &UiArt, number: usize) {
+/// La mini image du niveau (voir generate_previews.py), si elle existe.
+fn preview(number: usize) -> Option<String> {
+    let image = format!("previews/{number}.png");
+    let file = FileAssetReader::get_base_path().join("assets").join(&image);
+    file.exists().then_some(image)
+}
+
+fn add_level(row: &mut ChildSpawnerCommands, art: &UiArt, assets: &AssetServer, number: usize) {
     let index = number - 1;
     let action = Action::StartLevel(number);
-    row.spawn((
-        button(art, index, action, CELL),
-        children![label(
-            &number.to_string(),
-            BIG,
-            Color::srgb(0.14, 0.10, 0.16)
-        )],
-    ))
-    .observe(
-        move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
-            hovered.write(Hovered(index));
-        },
-    )
-    .observe(
-        move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
-            actions.write(action);
-        },
-    );
+    row.spawn(button(art, index, action, CELL))
+        .with_children(|cell| {
+            if let Some(image) = preview(number) {
+                // Lissee, car affichee plus petite que le fichier.
+                let image = assets
+                    .load_builder()
+                    .with_settings(|settings: &mut ImageLoaderSettings| {
+                        settings.sampler = ImageSampler::linear();
+                    })
+                    .load(image);
+                cell.spawn((
+                    ImageNode::new(image),
+                    Node {
+                        width: Val::Px(PREVIEW.x),
+                        height: Val::Px(PREVIEW.y),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+            // Le numero, dans le coin.
+            cell.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(10.0),
+                    top: Val::Px(10.0),
+                    min_width: Val::Px(28.0),
+                    height: Val::Px(26.0),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(INK),
+                Pickable::IGNORE,
+                children![(
+                    label(&number.to_string(), MEDIUM, Color::WHITE),
+                    Pickable::IGNORE
+                )],
+            ));
+        })
+        .observe(
+            move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
+                hovered.write(Hovered(index));
+            },
+        )
+        .observe(
+            move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                actions.write(action);
+            },
+        );
 }
 
 /// Une case grise, qui n'est pas un bouton.
@@ -170,6 +217,14 @@ pub fn move_in_grid(index: usize, levels: usize, columns: usize, right: i32, dow
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un nouveau niveau sans mini image : relancer generate_previews.py.
+    #[test]
+    fn every_level_has_a_preview() {
+        for (number, name) in Levels::load().names() {
+            assert!(preview(number).is_some(), "{number}. {name}");
+        }
+    }
 
     #[test]
     fn grid_navigation() {

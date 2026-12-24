@@ -24,6 +24,18 @@ def tone(start, end, duration, shape="square", volume=0.3):
         out.append(v * volume * envelope)
     return out
 
+def boing(duration=0.5):
+    """Un ressort : la note monte en tremblant, de moins en moins fort."""
+    n, phase, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        wobble = 1 + 0.32 * math.exp(-t * 5) * math.sin(2 * math.pi * 17 * t)
+        phase = (phase + (170 + 330 * t / duration) * wobble / RATE) % 1.0
+        v = 0.75 * (4 * abs(phase - 0.5) - 1) + 0.25 * (1.0 if phase < 0.5 else -1.0)
+        envelope = min(1.0, i / 150) * math.exp(-t * 6) * min(1.0, (n - i) / (n * 0.2))
+        out.append(v * 0.5 * envelope)
+    return out
+
 def notes(midis, duration, **kw):
     return [s for m in midis for s in tone(freq(m), freq(m), duration, **kw)]
 
@@ -54,6 +66,7 @@ save("win", notes([72, 76, 79, 84], 0.12) + notes([79], 0.12) + notes([84], 0.5)
 save("lose", notes([67, 63, 60], 0.22) + notes([55], 0.6))
 save("dash", mix(tone(1, 1, 0.2, "noise", 0.22), tone(900, 240, 0.2, "triangle", 0.3)))
 save("smash", mix(tone(1, 1, 0.22, "noise", 0.45), tone(180, 50, 0.2, "square", 0.25)))
+save("boing", boing())
 
 # Musique : 8 mesures de 8 croches, composees pour ce jeu (0 = silence).
 EIGHTH = 60 / 140 / 2

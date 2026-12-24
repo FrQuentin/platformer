@@ -527,7 +527,9 @@ pub fn player_movement(
     transform.translation.x = position.x;
     transform.translation.y = position.y;
 
-    if moved.jumped || moved.bounced.is_some() {
+    if moved.bounced.is_some() {
+        sfx.write(Sfx::Boing);
+    } else if moved.jumped {
         sfx.write(Sfx::Jump);
     }
     if let Some(&spring) = moved.bounced.and_then(|cell| level.blocks.get(&cell)) {

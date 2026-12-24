@@ -1,0 +1,104 @@
+"""Dessine les mini images de l'ecran des niveaux (pip install pillow) :
+assets/previews/N.png, 304x160, d'apres les fichiers des niveaux. A relancer
+apres avoir change un niveau, ou pour en montrer un autre endroit."""
+import json, math, os
+from PIL import Image
+
+# numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
+PLACES = {1: 28, 2: 52, 3: 94, 4: 60, 5: 35, 6: 68, 7: 24, 8: 13, 9: 24, 10: 38, 11: 50, 12: 60, 13: 25}
+COLUMNS, ROWS, FIRST = 19, 10, 5
+W, H = COLUMNS * 16, ROWS * 16
+
+def load(name):
+    return Image.open(f"assets/{name}.png").convert("RGBA")
+
+def frames(name, border):
+    img = load(name)
+    size = 16 + 2 * border
+    return [img.crop((i + border, border, i + border + 16, border + 16))
+            for i in range(0, img.width, size)]
+
+TILES, GROUNDS, OBJECTS, FOES = (frames(n, 1) for n in ("tiles", "grounds", "objects", "foes"))
+SLIME, COIN, FIRE = (frames(n, 0) for n in ("slime", "coin", "fireball"))
+SPRING = load("springs").crop((1, 17, 17, 33))
+WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
+# Les cases de objects.png et foes.png : voir src/art.rs.
+OBJECT = {"I": 4, "<": 6, ">": 6, "X": 8, "C": 10, "M": 11, "G": 13, "J": 15, "m": 0, "w": 0, "~": 1,
+          "1": 2, "2": 3, "A": 19, "D": 19, "a": 21, "d": 21, "h": 23, "s": 24, "W": 25, "b": 26,
+          "$": 27, "c": 28, "*": 32}
+FOE = {"H": 0, "R": 3, "N": 6, "K": 9}
+FLYERS = {"ocean": 18, "space": 21, "factory": 21, "neon": 21, "cave": 15, "haunted": 15, "castle": 15}
+
+def backdrop(theme):
+    if theme == "meadow":
+        sky, orb, layers = "sky", "sun", ["clouds", "mountains", "hills", "forest"]
+    elif theme == "cave":
+        sky, orb, layers = "cave_wall", None, ["cave_far", "cave_near"]
+    else:
+        sky, orb, layers = f"{theme}_sky", f"{theme}_orb", [f"{theme}_far", f"{theme}_near"]
+    img = load(f"background/{sky}").resize((W, 240), Image.NEAREST)
+    if orb:
+        disc = load(f"background/{orb}")
+        img.alpha_composite(disc, (W - 70 - disc.width // 2, 118 - disc.height // 2))
+    for layer in layers:
+        img.alpha_composite(load(f"background/{layer}").crop((60, 0, 60 + W, 240)))
+    return img.crop((0, 240 - H, W, 240))
+
+def preview(number):
+    with open(f"assets/levels/{number}.json") as file:
+        level = json.load(file)
+    theme, tiles = level.get("theme", "meadow"), level["tiles"]
+    first = PLACES.get(number, 0)
+    img = backdrop(theme)
+    at = lambda x, y: tiles[y][x] if 0 <= y < 15 and 0 <= x < len(tiles[0]) else "."
+
+    def picture(x, y, c):
+        above = at(x, y - 1)
+        if c == "#":
+            inside = above in "#Lf"
+            if theme in ("meadow", "cave"):
+                return TILES[(10 if theme == "cave" else 0) + inside]
+            return GROUNDS[2 * WORLDS.index(theme) + inside]
+        if c == "T":
+            return TILES[6 + 2 * (above == "T") + (at(x - 1, y) == "T")]
+        if c in "Lf":
+            return TILES[14 if above in "Lf" else 12]
+        if c in "^v":
+            spikes = OBJECTS[31] if c == "^" and theme == "desert" else TILES[15]
+            if theme in ("ice", "clouds", "candy"):
+                tint = Image.new("RGBA", (16, 16), (97, 82, 158, 255))
+                tint.putalpha(spikes.getchannel("A"))
+                spikes = tint
+            return spikes.transpose(Image.FLIP_TOP_BOTTOM) if c == "v" else spikes
+        if c == "V":
+            return FOES[FLYERS.get(theme, 12)]
+        simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "E": SLIME[0], "o": COIN[0]}
+        if c in simple:
+            return simple[c]
+        if c in FOE:
+            return FOES[FOE[c]]
+        return OBJECTS[OBJECT[c]] if c in OBJECT else None
+
+    for y in range(15):
+        for x in range(first, first + COLUMNS):
+            c = at(x, y)
+            px, py = (x - first) * 16, (y - FIRST) * 16
+            if c == "l":  # l'emetteur, et son rayon jusqu'au sol
+                end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>"), 15)
+                beam = OBJECTS[18].resize((16, (end - y - 1) * 16))
+                img.alpha_composite(beam, (px, max(py + 16, 0)))
+                img.alpha_composite(OBJECTS[17], (px, max(py, 0)))
+                continue
+            if c == "f":
+                img.alpha_composite(FIRE[0], (px, py - 40))
+            image = picture(x, y, c) if y >= FIRST else None
+            if image:
+                img.alpha_composite(image, (px, py))
+    img.convert("RGB").save(f"assets/previews/{number}.png")
+
+os.makedirs("assets/previews", exist_ok=True)
+number = 1
+while os.path.exists(f"assets/levels/{number}.json"):
+    preview(number)
+    number += 1
+print(f"{number - 1} mini images dans assets/previews/")
