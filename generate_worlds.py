@@ -302,13 +302,24 @@ def ice():
     d.line([8, 12, 12, 8], fill=rgb("e4f8ff"))
     return img
 
-def spring():
-    img, d = blank()
-    d.rectangle([1, 0, 14, 3], fill=rgb("dc323c"), outline=INK)
-    for y in (5, 8, 11):
-        d.line([3, y, 12, y + 2], fill=rgb("c2c8d4"), width=1)
-        d.line([12, y + 2, 3, y + 3], fill=rgb("7c8494"), width=1)
-    d.rectangle([1, 14, 14, 15], fill=INK)
+def spring(height=16):
+    """Un ressort plus ou moins etire, dans une image de deux cases de haut."""
+    img = Image.new("RGBA", (16, 32))
+    d = ImageDraw.Draw(img)
+    top = 32 - height
+    # Trois spires, reparties entre le plateau et le socle.
+    turn = (height - 6) / 3
+    for front in (False, True):
+        for i in range(3):
+            y = top + 4 + i * turn
+            a, b = (3, round(y)), (12, round(y + turn / 2))
+            if front:
+                d.line([a, b], fill=rgb("e4e8f0"), width=2)
+            else:
+                d.line([b, (3, round(y + turn))], fill=rgb("7c8494"), width=2)
+    d.rectangle([1, 29, 14, 31], fill=rgb("5b6270"), outline=INK)
+    d.rectangle([0, top, 15, top + 4], fill=rgb("dc323c"), outline=INK)
+    d.line([1, top + 1, 14, top + 1], fill=rgb("ff8278"))
     return img
 
 def belt(phase):
@@ -488,11 +499,18 @@ FLAME_2 = [
 
 # L'ordre correspond aux constantes de art.rs.
 padded_sheet("objects", [
-    moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(), spring(),
+    moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(),
+    spring().crop((0, 16, 16, 32)),
     belt(0), belt(4), saw(0), saw(1), crusher(), meteor(0), meteor(2), ghost(0), ghost(1),
     jelly(0), jelly(1), emitter(), beam(),
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
     HEART, star(), WINGS, shield(), gem(), checkpoint(False), checkpoint(True), bubble(8), cactus(),
     pixels(FLAME_1, FLAME), pixels(FLAME_2, FLAME),
 ])
+# Ses etapes quand il lance le heros : voir `Spring` dans src/hazard.rs.
+springs = [spring(height) for height in (16, 28, 9, 22, 13)]
+sheet = Image.new("RGBA", (18 * len(springs), 34))
+for i, frame in enumerate(springs):
+    sheet.paste(frame, (18 * i + 1, 1))
+sheet.save("assets/springs.png")
 print("Dimensions generees dans assets/")

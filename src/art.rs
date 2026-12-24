@@ -44,6 +44,8 @@ pub struct Art {
     pub grounds: Sheet,
     /// Pieges et bonus (voir `object`).
     pub objects: Sheet,
+    /// Un ressort au repos, puis pendant son rebond (voir `Spring`).
+    pub springs: Sheet,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -52,7 +54,6 @@ pub mod object {
     pub const CRUMBLE: usize = 1;
     pub const BLINK: usize = 2; // deux couleurs
     pub const ICE: usize = 4;
-    pub const SPRING: usize = 5;
     pub const BELT: usize = 6; // deux images
     pub const SAW: usize = 8;
     pub const CRUSHER: usize = 10;
@@ -97,6 +98,16 @@ pub fn load_art(
         image: assets.load("effects.png"),
         layout: layouts.add(effect_layout()),
     };
+    let springs = Sheet {
+        image: assets.load("springs.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::new(16, 32),
+            5,
+            1,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     // `border` : marge autour de chaque case dans l'image.
     let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
@@ -124,6 +135,7 @@ pub fn load_art(
         foes,
         grounds,
         objects,
+        springs,
     });
 }
 

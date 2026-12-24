@@ -206,6 +206,33 @@ impl Platform {
     }
 }
 
+/// Un ressort qui vient de lancer le heros, et depuis combien de temps.
+#[derive(Component, Default)]
+pub struct Spring(f32);
+
+/// Duree de chaque etape de son rebond.
+const SPRING_STEP: f32 = 0.08;
+/// Etire, ecrase, etire un peu, ecrase un peu, puis au repos.
+const SPRING_STEPS: [usize; 5] = [1, 2, 3, 4, 0];
+
+pub fn animate_springs(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut springs: Query<(Entity, &mut Spring, &mut Sprite)>,
+) {
+    for (entity, mut spring, mut sprite) in &mut springs {
+        let step = (spring.0 / SPRING_STEP) as usize;
+        let last = SPRING_STEPS.len() - 1;
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = SPRING_STEPS[step.min(last)];
+        }
+        if step >= last {
+            commands.entity(entity).remove::<Spring>();
+        }
+        spring.0 += time.delta_secs();
+    }
+}
+
 /// L'image d'une case de plateforme : son numero, et son decalage horizontal.
 #[derive(Component)]
 pub struct PlatformTile {

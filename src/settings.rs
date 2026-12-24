@@ -553,7 +553,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
     let target = match caption {
         Caption::Field(field) => {
             return match field {
-                Field::Language => tr("Langue : français", "Language: English").into(),
+                Field::Language => tr("Langue : Français", "Language: English").into(),
                 Field::Fullscreen => format!(
                     "{} {}",
                     tr("Plein écran :", "Fullscreen:"),

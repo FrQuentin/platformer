@@ -7,6 +7,7 @@ use crate::{
     camera::{SHAKE_TIME, Shake},
     game::{Game, Status},
     gamepad::Pad,
+    hazard::Spring,
     hero::{Acting, Death, spawn_effect},
     item::spawn_auras,
     level::{Level, LevelEntity},
@@ -211,7 +212,8 @@ pub struct Input {
 #[derive(Default)]
 pub struct Moved {
     pub jumped: bool,
-    pub bounced: bool,
+    /// Le ressort qui vient de le lancer.
+    pub bounced: Option<IVec2>,
     pub dashed: bool,
     pub ceiling: Option<IVec2>,
     /// L'attaque vers le bas s'est arretee sur quelque chose.
@@ -454,7 +456,8 @@ pub fn advance(
         player.dash = 0.0;
         player.grounded = false;
         player.coyote = 0.0;
-        moved.bounced = true;
+        let below = *position - Vec2::Y * (feet + 2.0);
+        moved.bounced = Some((below / TILE).floor().as_ivec2());
     }
 
     for (entrance, exit) in &level.portals {
@@ -524,8 +527,11 @@ pub fn player_movement(
     transform.translation.x = position.x;
     transform.translation.y = position.y;
 
-    if moved.jumped || moved.bounced {
+    if moved.jumped || moved.bounced.is_some() {
         sfx.write(Sfx::Jump);
+    }
+    if let Some(&spring) = moved.bounced.and_then(|cell| level.blocks.get(&cell)) {
+        commands.entity(spring).insert(Spring::default());
     }
     if moved.dashed {
         sfx.write(Sfx::Dash);

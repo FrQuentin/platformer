@@ -317,7 +317,7 @@ pub struct Level {
     /// Ferme les grilles tant que le boss n'est pas battu. Faux pour le
     /// solveur, qui verifie seulement le reste du niveau.
     pub guarded: bool,
-    /// Les entites des blocs "?" et des briques.
+    /// Les entites des blocs "?", des briques et des ressorts.
     pub blocks: HashMap<IVec2, Entity>,
 }
 
@@ -546,6 +546,12 @@ pub fn spawn_level(
             'B' => {
                 level.blocks.insert(cell, entity.id());
             }
+            'S' => {
+                // Son image fait deux cases de haut, pour s'etirer.
+                let place = center(cell) + Vec2::Y * TILE / 2.0;
+                entity.insert(Transform::from_translation(place.extend(0.0)));
+                level.blocks.insert(cell, entity.id());
+            }
             '<' | '>' => {
                 entity.insert(animated(object::BELT, 6.0));
             }
@@ -657,7 +663,11 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         'B' => 2,
         '?' => 3,
         'I' => return art.objects.sprite(object::ICE),
-        'S' => return art.objects.sprite(object::SPRING),
+        'S' => {
+            let mut sprite = art.springs.sprite(0);
+            sprite.custom_size = Some(Vec2::new(TILE, 2.0 * TILE));
+            return sprite;
+        }
         '<' | '>' => {
             let mut sprite = art.objects.sprite(object::BELT);
             sprite.flip_x = symbol == '<';
