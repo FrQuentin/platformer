@@ -14,8 +14,9 @@ use crate::{
     lang::tr,
     level::{Levels, spawn_level},
     save::Save,
-    select::move_in_grid,
+    select::{self, move_in_grid},
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
+    shop,
     shop::Wardrobe,
     times::{BestTimes, LevelTime},
     title::Floating,
@@ -596,7 +597,11 @@ fn menu_navigation(
     if matches!(state.get(), AppState::LevelSelect | AppState::Shop) {
         // Le dernier bouton est "Retour".
         if (right, down) != (0, 0) {
-            selection.index = move_in_grid(selection.index, count - 1, right, down);
+            let columns = match state.get() {
+                AppState::Shop => shop::COLUMNS,
+                _ => select::COLUMNS,
+            };
+            selection.index = move_in_grid(selection.index, count - 1, columns, right, down);
         }
     } else if down != 0 {
         selection.index = (selection.index + count).saturating_add_signed(down as isize) % count;

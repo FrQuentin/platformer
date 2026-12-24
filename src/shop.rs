@@ -14,7 +14,6 @@ use crate::{
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     physics::TILE,
     save::{Save, write_json},
-    select::COLUMNS,
     settings::data_path,
     sound::Sfx,
     ui::{MEDIUM, SMALL, UiArt, button, label},
@@ -43,12 +42,16 @@ const fn article(
     }
 }
 
-/// Une ligne par emplacement ; meme ordre que generate_outfits.py.
-const SLOTS: [(&str, &str); 4] = [
+/// Articles par emplacement, donc par ligne de la boutique.
+pub const COLUMNS: usize = 8;
+/// Une ligne par emplacement ; meme ordre que generate_outfits.py. Un nouvel
+/// emplacement va a la fin : shop.json garde les tenues dans cet ordre.
+const SLOTS: [(&str, &str); 5] = [
     ("Chapeaux", "Hats"),
     ("Manteaux", "Coats"),
     ("Bottes", "Boots"),
     ("Écharpes", "Scarves"),
+    ("Pelages", "Furs"),
 ];
 const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
     article("cap", "Casquette", "Cap", 15),
@@ -56,16 +59,25 @@ const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
     article("top_hat", "Haut-de-forme", "Top hat", 40),
     article("wizard_hat", "Chapeau de sorcier", "Wizard hat", 60),
     article("crown", "Couronne", "Crown", 100),
+    article("pirate_hat", "Chapeau de pirate", "Pirate hat", 120),
+    article("viking_helmet", "Casque viking", "Viking helmet", 160),
+    article("fire_crown", "Couronne de feu bleu", "Blue fire crown", 250),
     article("vest", "Gilet bleu", "Blue vest", 20),
     article("raincoat", "Imperméable", "Raincoat", 30),
     article("santa_coat", "Manteau de Noël", "Santa coat", 40),
     article("cape", "Cape de héros", "Hero cape", 60),
     article("armor", "Armure", "Armor", 80),
+    article("ninja_suit", "Tenue de ninja", "Ninja suit", 120),
+    article("vampire_cape", "Cape de vampire", "Vampire cape", 160),
+    article("nine_tails", "Neuf queues", "Nine tails", 250),
     article("sneakers", "Baskets rouges", "Red sneakers", 10),
     article("rubber_boots", "Bottes de pluie", "Rain boots", 15),
     article("leather_boots", "Bottes de cuir", "Leather boots", 20),
     article("snow_boots", "Bottes de neige", "Snow boots", 30),
     article("gold_boots", "Bottes en or", "Golden boots", 50),
+    article("space_boots", "Bottes de l'espace", "Space boots", 80),
+    article("lava_boots", "Bottes de lave", "Lava boots", 120),
+    article("rainbow_boots", "Bottes arc-en-ciel", "Rainbow boots", 180),
     article("red_scarf", "Écharpe rouge", "Red scarf", 10),
     article("green_scarf", "Écharpe verte", "Green scarf", 10),
     article("pink_scarf", "Écharpe rose", "Pink scarf", 15),
@@ -76,6 +88,17 @@ const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
         25,
     ),
     article("rainbow_scarf", "Écharpe arc-en-ciel", "Rainbow scarf", 40),
+    article("star_scarf", "Écharpe étoilée", "Starry scarf", 60),
+    article("fire_scarf", "Écharpe de feu", "Fire scarf", 90),
+    article("gold_scarf", "Écharpe en or", "Golden scarf", 150),
+    article("arctic_fur", "Renard polaire", "Arctic fox", 80),
+    article("panda_fur", "Panda roux", "Red panda", 100),
+    article("pink_fur", "Renard bonbon", "Candy fox", 120),
+    article("shadow_fur", "Renard de l'ombre", "Shadow fox", 150),
+    article("spirit_fur", "Esprit bleu", "Blue spirit", 200),
+    article("lava_fur", "Renard de lave", "Lava fox", 250),
+    article("rainbow_fur", "Renard arc-en-ciel", "Rainbow fox", 300),
+    article("gold_fur", "Renard en or", "Golden fox", 500),
 ];
 
 /// Le porte-monnaie et la garde-robe, enregistres dans shop.json.
@@ -85,7 +108,8 @@ pub struct Wardrobe {
     coins: u32,
     owned: BTreeSet<String>,
     /// Ce qui est porte, pour chaque emplacement.
-    worn: [Option<String>; SLOTS.len()],
+    /// Une ancienne sauvegarde peut avoir moins d'emplacements.
+    worn: Vec<Option<String>>,
 }
 
 impl Wardrobe {
@@ -121,7 +145,8 @@ impl Wardrobe {
     }
 
     fn wears(&self, index: usize) -> bool {
-        self.worn[index / COLUMNS].as_deref() == Some(ARTICLES[index].id)
+        let worn = self.worn.get(index / COLUMNS).and_then(Option::as_deref);
+        worn == Some(ARTICLES[index].id)
     }
 
     /// Le numero de l'article porte a cet emplacement.
@@ -140,7 +165,11 @@ impl Wardrobe {
             self.coins = left;
             self.owned.insert(article.id.into());
         }
-        self.worn[index / COLUMNS] = (!self.wears(index)).then(|| article.id.into());
+        let worn = (!self.wears(index)).then(|| article.id.into());
+        if self.worn.len() < SLOTS.len() {
+            self.worn.resize(SLOTS.len(), None);
+        }
+        self.worn[index / COLUMNS] = worn;
         true
     }
 }
@@ -156,8 +185,11 @@ struct OutfitArt {
 }
 
 const FRAMES: usize = pose::COUNT;
-/// Taille d'un vetement : le heros, plus la place d'un chapeau au-dessus.
-const CLOTH: UVec2 = UVec2::new(16, 24);
+/// Taille d'un vetement : le heros, plus la place d'un chapeau au-dessus et de
+/// neuf queues derriere.
+const CLOTH: UVec2 = UVec2::new(32, 24);
+/// Largeur du heros dans son image.
+const HERO: f32 = 16.0;
 
 impl FromWorld for OutfitArt {
     fn from_world(world: &mut World) -> Self {
@@ -228,9 +260,9 @@ impl Plugin for ShopPlugin {
     }
 }
 
-/// Ordre d'affichage : le chapeau par-dessus tout.
+/// Ordre d'affichage : le pelage sur le renard, le chapeau par-dessus tout.
 fn depth(slot: usize) -> f32 {
-    [0.4, 0.1, 0.2, 0.3][slot]
+    [0.4, 0.1, 0.2, 0.3, 0.05][slot]
 }
 
 fn add_clothes(hero: On<Add<Dressed>>, mut commands: Commands, art: Res<OutfitArt>) {
@@ -276,7 +308,7 @@ fn update_clothes(
     }
 }
 
-const CELL: Vec2 = Vec2::new(92.0, 74.0);
+const CELL: Vec2 = Vec2::new(86.0, 66.0);
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
 /// L'apercu agrandit le renard 8 fois.
@@ -298,7 +330,7 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, art: Res<OutfitArt>) {
                 .with_children(|row| {
                     row.spawn(Node {
                         flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(8.0),
+                        row_gap: Val::Px(6.0),
                         ..default()
                     })
                     .with_children(|grid| {
@@ -379,8 +411,8 @@ fn add_article(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, ind
                         ..ImageNode::new(art.icons.clone())
                     },
                     Node {
-                        width: Val::Px(40.0),
-                        height: Val::Px(40.0),
+                        width: Val::Px(36.0),
+                        height: Val::Px(36.0),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -402,18 +434,20 @@ fn add_article(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, ind
 
 fn add_preview(parent: &mut ChildSpawnerCommands, art: &OutfitArt) {
     let size = CLOTH.as_vec2() * ZOOM;
+    let hero = HERO * ZOOM;
     parent
         .spawn(Node {
-            width: Val::Px(size.x),
+            width: Val::Px(hero + 80.0), // les queues depassent un peu
             height: Val::Px(size.y),
             ..default()
         })
         .with_children(|stack| {
-            // Du fond vers l'avant : renard, manteau, bottes, echarpe, chapeau.
-            for layer in [None, Some(1), Some(2), Some(3), Some(0)] {
-                let (image, layout, height) = match layer {
-                    None => (&art.hero, &art.hero_layout, size.x),
-                    Some(_) => (&art.clothes, &art.layout, size.y),
+            // Du fond vers l'avant : renard, pelage, manteau, bottes, echarpe,
+            // chapeau.
+            for layer in [None, Some(4), Some(1), Some(2), Some(3), Some(0)] {
+                let (image, layout, width, height) = match layer {
+                    None => (&art.hero, &art.hero_layout, hero, hero),
+                    Some(_) => (&art.clothes, &art.layout, size.x, size.y),
                 };
                 let atlas = TextureAtlas {
                     layout: layout.clone(),
@@ -425,7 +459,8 @@ fn add_preview(parent: &mut ChildSpawnerCommands, art: &OutfitArt) {
                     Node {
                         position_type: PositionType::Absolute,
                         bottom: Val::Px(0.0),
-                        width: Val::Px(size.x),
+                        left: Val::Px((hero + 80.0 - width) / 2.0),
+                        width: Val::Px(width),
                         height: Val::Px(height),
                         ..default()
                     },
@@ -555,6 +590,20 @@ mod tests {
         assert!(wardrobe.choose(0)); // enleve
         assert_eq!((wardrobe.coins, wardrobe.worn(0)), (5, None));
         assert!(wardrobe.owns(0) && wardrobe.owns(1));
+    }
+
+    /// Les sauvegardes d'avant les pelages gardent leur tenue.
+    #[test]
+    fn old_wardrobes_are_kept() {
+        let text =
+            r#"{"coins": 90, "owned": ["cap", "vest"], "worn": ["cap", "vest", null, null]}"#;
+        let mut wardrobe: Wardrobe = serde_json::from_str(text).unwrap();
+        assert_eq!(wardrobe.worn(0), Some(0));
+        assert_eq!(wardrobe.worn(1), Some(COLUMNS));
+        assert_eq!(wardrobe.worn(4), None);
+        assert!(wardrobe.choose(4 * COLUMNS));
+        assert_eq!(wardrobe.worn(4), Some(4 * COLUMNS));
+        assert_eq!((wardrobe.coins, wardrobe.worn(0)), (10, Some(0)));
     }
 
     #[test]

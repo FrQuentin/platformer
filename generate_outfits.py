@@ -4,10 +4,13 @@
 Le meme ordre est utilise dans src/shop.rs. Les poses viennent de
 generate_hero.py."""
 import colorsys
+import math
 from PIL import Image
-from generate_hero import POSES, layout
+from generate_hero import COLORS, POSES, layout
 
 W, H, TOP = 16, 24, 8  # TOP : place au-dessus de la tete pour les chapeaux
+SIDE = 8           # place de chaque cote du heros, pour les queues
+WIDE = W + 2 * SIDE
 FRAMES = len(POSES)
 LAYOUTS = [layout(i) for i in range(FRAMES)]
 
@@ -36,6 +39,15 @@ HATS = [
     (["..k...kk...k....", ".kyk.kyyk.kyk...", ".kyykyyyykyyk...", ".kyyyyyyyyyyk...",
       ".kyryybbyyryk...", ".kYYYYYYYYYYk...", "..kkkkkkkkkk...."],
      {"y": rgb("ffcd28"), "Y": rgb("c88c14"), "r": rgb("dc323c"), "b": rgb("46a0f0")}),  # couronne
+    ([".....kkkkk......", "...kkBBwBBkk....", "..kBBBwwwBBBk...", ".kBBBBkwkBBBBk..",
+      "kBBBBBwwwBBBBBk.", "kyyyyyyyyyyyyyk.", ".kkkkkkkkkkkkk.."],
+     {"B": rgb("3a3650"), "w": rgb("fff8e8"), "y": rgb("ffcd28")}),  # pirate
+    (["kk..........kk..", "kwk........kwk..", "kwwk.kkkk.kwwk..", ".kwwkssSskwwk...",
+      "..kkssssSSkk....", "..kssssssSSk....", "..kyySyySyyk....", "...kkkkkkkk....."],
+     {"w": rgb("fff8e8"), "s": rgb("b4bed2"), "S": rgb("8089a5"), "y": rgb("c88c14")}),  # viking
+    (["......c.........", "..c...cc...c....", "..cc.cbbc.cc....", ".cbc.cbbc.cbc...",
+      ".cbbcbwwbcbbc...", ".cbwbbwwbbwbc...", "..bwwbwwbwwb....", "..BBBBBBBBBB...."],
+     {"c": rgb("2878f0"), "b": rgb("5ac8ff"), "w": rgb("f0ffff"), "B": rgb("1e46b4")}),  # feu bleu
 ]
 HAT_BOTTOM = 5  # ligne du front, tete haute
 
@@ -66,13 +78,54 @@ COATS = [
     (rgb("dc323c"), rgb("fff8e8"), None),               # Noel
     (rgb("453f5e"), rgb("ffcd28"), rgb("7d4bc8")),      # cape
     (rgb("b4bed2"), rgb("ffffff"), None),               # armure
+    (rgb("2d2a3e"), rgb("dc323c"), None),               # ninja
+    (rgb("2d2a3e"), rgb("fff8e8"), rgb("b01428")),      # vampire
+    (None, None, rgb("fff8e8")),                        # neuf queues
 ]
 
 # La cape flotte plus ou moins haut selon la pose.
 CAPE_LIFT = {2: 1, 3: 2, 4: 1, 5: 2, 6: 3, 7: 4, 9: 2, 10: 2, 11: 3, 12: 2, 13: 1,
              14: 3, 15: 2, 16: 3, 18: 1}
 
+def fan(color, cx, cy, step):
+    """Neuf queues en eventail derriere lui, le bout en feu bleu."""
+    img = Image.new("RGBA", (WIDE, H))
+    for x in range(WIDE):
+        for y in range(H):
+            dx, dy = x + 0.5 - cx, cy - y - 0.5
+            r, angle = math.hypot(dx, dy), math.degrees(math.atan2(dy, dx)) % 360
+            place = (angle - 62) / 15  # 9 queues, de 62 a 197 degres
+            if not 0 <= place < 9:
+                continue
+            tail, across = int(place), abs(place % 1 - 0.5) * 2
+            length = 12.8 + (0.8 if (tail + step) % 2 else 0) - 3.2 * across ** 2
+            if r > length:
+                continue
+            tone = 1 if tail % 2 else 0.84
+            tip = rgb("5ac8ff") if tail % 2 else rgb("3296f0")
+            img.putpixel((x, y), tip if r > length - 3 else shade(color, tone))
+    full = {(x, y) for x in range(WIDE) for y in range(H) if img.getpixel((x, y))[3]}
+    for x, y in full:
+        for px, py in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if (px, py) not in full and 0 <= px < WIDE and 0 <= py < H:
+                img.putpixel((px, py), INK)
+    return img
+
+def tails(color):
+    frames = []
+    for i, (rows, _) in enumerate(LAYOUTS):
+        scarf = min(y for y, row in enumerate(rows) if "ttt" in row)
+        img = fan(color, SIDE + 5, TOP + scarf + 3, i)
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != ".":  # il est devant
+                    img.putpixel((x + SIDE, y + TOP), (0, 0, 0, 0))
+        frames.append(img)
+    return frames
+
 def coat(main, front, cape):
+    if not main:
+        return tails(cape)
     frames = []
     for i, pixels in enumerate(each("bBv")):
         img = Image.new("RGBA", (W, H))
@@ -91,7 +144,14 @@ def coat(main, front, cape):
     return frames
 
 # --- Bottes ---
-BOOTS = [rgb("dc323c"), rgb("50b45a"), rgb("96562d"), rgb("e6f0ff"), rgb("ffb400")]
+BOOTS = [rgb("dc323c"), rgb("50b45a"), rgb("96562d"), rgb("e6f0ff"), rgb("ffb400"),
+         (rgb("f0f4ff"), rgb("28c8f0")), (rgb("ff9628"), rgb("dc281e")), None]
+
+def boot(color, x):
+    """La couleur du dessus et celle de la semelle."""
+    if color is None:
+        return rainbow(x * 1.3), rainbow(x * 1.3 + 3)
+    return color if isinstance(color[0], tuple) else (color, shade(color, 0.6))
 
 def boots(color):
     frames = []
@@ -99,7 +159,7 @@ def boots(color):
         img = Image.new("RGBA", (W, H))
         feet = {(x, y) for x, y, _ in pixels}
         for x, y in feet:
-            img.putpixel((x, y + TOP), color if (x, y + 1) in feet else shade(color, 0.6))
+            img.putpixel((x, y + TOP), boot(color, x)[(x, y + 1) not in feet])
         frames.append(img)
     return frames
 
@@ -109,7 +169,10 @@ def rainbow(x):
     return (int(r * 255), int(g * 255), int(b * 255), 255)
 
 SCARVES = [lambda x: rgb("dc323c"), lambda x: rgb("5fc850"), lambda x: rgb("ff8cc8"),
-           lambda x: rgb("fff8e8") if x % 4 < 2 else rgb("dc323c"), rainbow]
+           lambda x: rgb("fff8e8") if x % 4 < 2 else rgb("dc323c"), rainbow,
+           lambda x: rgb("ffe65a") if x % 3 == 0 else rgb("28328c"),
+           lambda x: [rgb("ffe65a"), rgb("ff9628"), rgb("dc281e")][x // 2 % 3],
+           lambda x: rgb("fff5b4") if x % 4 == 1 else rgb("ffbe14")]
 
 def scarf(color):
     frames = []
@@ -117,6 +180,43 @@ def scarf(color):
         img = Image.new("RGBA", (W, H))
         for x, y, _ in pixels:
             img.putpixel((x, y + TOP), color(x))
+        frames.append(img)
+    return frames
+
+# --- Pelages : poil, ombre, partie claire, contour, yeux ---
+FURS = [
+    (rgb("dcebfa"), rgb("96b4d7"), rgb("ffffff"), INK, rgb("1e6ed2")),           # polaire
+    (rgb("a83c1e"), rgb("46231e"), rgb("ffe6be"), INK, INK),                     # panda roux
+    (rgb("ff96c8"), rgb("d2559b"), rgb("fff0fa"), INK, rgb("7d28a0")),           # bonbon
+    (rgb("37324f"), rgb("231e32"), rgb("6e6491"), rgb("120e1c"), rgb("ff3c3c")), # ombre
+    (rgb("3cb4ff"), rgb("1e5adc"), rgb("e6ffff"), rgb("142864"), rgb("ffffff")), # esprit
+    (rgb("4b2828"), rgb("ff6414"), rgb("ffa01e"), rgb("1e0f0f"), rgb("ffe65a")), # lave
+    (None, None, rgb("ffffff"), INK, INK),                                       # arc-en-ciel
+    (rgb("ffc81e"), rgb("d28200"), rgb("fff5aa"), rgb("643200"), rgb("643200")), # or
+]
+
+def fur(main, dark, light, line, eyes):
+    frames = []
+    for i, (rows, _) in enumerate(LAYOUTS):
+        img = Image.new("RGBA", (W, H))
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c in ".t":
+                    continue  # l'echarpe reste celle du heros
+                # Un oeil : un point noir au milieu du visage.
+                eye = c == "k" and y - POSES[i][2] in (5, 6) \
+                    and row[x - 1] in "ow" and row[x + 1] in "ow" and rows[y - 1][x] in "owk"
+                if eye:
+                    color = eyes
+                elif c in "kK":
+                    color = line
+                elif c in "wv":
+                    color = light
+                elif main is None:
+                    color = shade(rainbow((x + y) * 0.6), 0.75 if c in "dD" else 1)
+                else:
+                    color = dark if c in "dD" else main
+                img.putpixel((x, y + TOP), color)
         frames.append(img)
     return frames
 
@@ -147,22 +247,35 @@ def icon(rows, colors, pick=None):
 
 articles = [(hat(*h), icon(*h)) for h in HATS]
 for main, front, cape in COATS:
-    if cape:
+    if not main:
+        image = fan(cape, 14.5, 16, 0).crop((0, 1, 16, 17))
+    elif cape:
         image = icon(CAPE_ICON, {"c": cape, "C": shade(cape, 0.7), "f": front})
     else:
         image = icon(COAT_ICON, {"m": main, "M": shade(main, 0.75), "f": front})
     articles.append((coat(main, front, cape), image))
 for color in BOOTS:
-    articles.append((boots(color), icon(BOOT_ICON, {"m": color, "M": shade(color, 0.6)})))
+    top, sole = boot(color, 0)
+    image = icon(BOOT_ICON, {"m": top, "M": sole})
+    if color is None:
+        image = icon([row.replace("m", "s").replace("M", "s") for row in BOOT_ICON], {"s": INK}, rainbow)
+    articles.append((boots(color), image))
 for color in SCARVES:
     articles.append((scarf(color), icon(SCARF_ICON, {"s": INK}, color)))
+for colors in FURS:
+    frames = fur(*colors)
+    image = Image.new("RGBA", (16, 16))  # sa tete, avec l'echarpe
+    put_rows(image, ["..tttttttttk...."], {"t": COLORS["t"]}, 0, 12)
+    image.alpha_composite(frames[0].crop((0, TOP, W, TOP + 9)), (0, 3))
+    articles.append((frames, image))
 
 # Marge transparente d'un pixel autour de chaque case.
-outfits = Image.new("RGBA", ((W + 2) * FRAMES, (H + 2) * len(articles)))
+outfits = Image.new("RGBA", ((WIDE + 2) * FRAMES, (H + 2) * len(articles)))
 icons = Image.new("RGBA", (18 * len(articles), 18))
 for row, (frames, image) in enumerate(articles):
     for i, frame in enumerate(frames):
-        outfits.paste(frame, ((W + 2) * i + 1, (H + 2) * row + 1))
+        side = (WIDE - frame.width) // 2
+        outfits.paste(frame, ((WIDE + 2) * i + 1 + side, (H + 2) * row + 1))
     icons.paste(image, (18 * row + 1, 1))
 outfits.save("assets/outfits.png")
 icons.save("assets/outfit_icons.png")

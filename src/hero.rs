@@ -337,7 +337,7 @@ mod tests {
             u32::from_be_bytes(bytes[16..20].try_into().unwrap()) as usize
         };
         assert_eq!(width("hero.png"), pose::COUNT * 16);
-        assert_eq!(width("outfits.png"), pose::COUNT * 18);
+        assert_eq!(width("outfits.png"), pose::COUNT * 34);
         assert_eq!(width("effects.png"), effect::COUNT * 18);
     }
 }

@@ -146,7 +146,7 @@ fn update_info(
 }
 
 /// Deplacement au clavier (la boutique s'en sert aussi) : `levels` cases numerotees de 0, puis "Retour".
-pub fn move_in_grid(index: usize, levels: usize, right: i32, down: i32) -> usize {
+pub fn move_in_grid(index: usize, levels: usize, columns: usize, right: i32, down: i32) -> usize {
     let back = levels;
     let last = levels - 1;
     if index >= back {
@@ -159,11 +159,11 @@ pub fn move_in_grid(index: usize, levels: usize, right: i32, down: i32) -> usize
     let index = index.saturating_add_signed(right as isize).min(last);
     match down {
         0 => index,
-        1 if index + COLUMNS <= last => index + COLUMNS,
+        1 if index + columns <= last => index + columns,
         // La derniere ligne peut etre plus courte.
-        1 if index / COLUMNS < last / COLUMNS => last,
+        1 if index / columns < last / columns => last,
         1 => back,
-        _ => index.checked_sub(COLUMNS).unwrap_or(back),
+        _ => index.checked_sub(columns).unwrap_or(back),
     }
 }
 
@@ -174,14 +174,14 @@ mod tests {
     #[test]
     fn grid_navigation() {
         // 0 1 2 3 4 / 5 6 7 / Retour (8)
-        let go = |index, right, down| move_in_grid(index, 8, right, down);
+        let go = |index, right, down| move_in_grid(index, 8, COLUMNS, right, down);
         assert_eq!([go(0, 1, 0), go(0, -1, 0), go(7, 1, 0)], [1, 0, 7]);
         assert_eq!([go(1, 0, 1), go(4, 0, 1), go(6, 0, 1)], [6, 7, 8]);
         assert_eq!([go(6, 0, -1), go(2, 0, -1)], [1, 8]);
         assert_eq!([go(8, 0, -1), go(8, 0, 1), go(8, 1, 0)], [7, 0, 8]);
         // Un seul niveau debloque.
-        assert_eq!(move_in_grid(0, 1, 0, 1), 1);
-        assert_eq!(move_in_grid(1, 1, 0, -1), 0);
+        assert_eq!(move_in_grid(0, 1, COLUMNS, 0, 1), 1);
+        assert_eq!(move_in_grid(1, 1, COLUMNS, 0, -1), 0);
     }
 
     #[test]
