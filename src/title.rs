@@ -11,6 +11,7 @@ use crate::{
     hud::Hud,
     level::LevelEntity,
     menu::AppState,
+    pet::TitlePet,
     physics::TILE,
     shop::Dressed,
 };
@@ -84,6 +85,12 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                     fps: 12.0,
                 },
                 Transform::from_xyz(-230.0, 79.0, 3.0),
+            ));
+            scene.spawn((
+                TitlePet,
+                art.pets.sprite(0),
+                Transform::from_xyz(-278.0, 80.0, 2.9),
+                Visibility::Hidden,
             ));
             scene.spawn((
                 art.slime.sprite(0),

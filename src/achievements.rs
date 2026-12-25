@@ -33,6 +33,7 @@ pub enum Feat {
     Brick,
     WallJump,
     Spring,
+    Geyser,
     Burn,
     Boss(Kind),
     /// Un niveau fini.
@@ -54,6 +55,7 @@ pub struct Progress {
     bricks: u32,
     wall_jumps: u32,
     springs: u32,
+    geysers: u32,
     burns: u32,
     secrets: u32,
     coins: u32,
@@ -88,6 +90,7 @@ impl Progress {
             Feat::Brick => self.bricks += 1,
             Feat::WallJump => self.wall_jumps += 1,
             Feat::Spring => self.springs += 1,
+            Feat::Geyser => self.geysers += 1,
             Feat::Burn => self.burns += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -115,6 +118,8 @@ struct Facts<'a> {
     levels: usize,
     /// Nombre de vetements portes en meme temps.
     outfit: usize,
+    /// Nombre de compagnons achetes.
+    pets: usize,
 }
 
 impl Facts<'_> {
@@ -138,7 +143,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 18;
+const COUNT: usize = 21;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -274,6 +279,27 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         value: |facts| facts.outfit as u32,
     },
     Achievement {
+        id: "pet",
+        names: ("Meilleurs amis", "Best friends"),
+        texts: ("Adopter un compagnon", "Adopt a pet"),
+        goal: 1,
+        value: |facts| facts.pets as u32,
+    },
+    Achievement {
+        id: "all_pets",
+        names: ("L'arche de Kitsu", "Kitsu's ark"),
+        texts: ("Adopter les 8 compagnons", "Adopt all 8 pets"),
+        goal: 8,
+        value: |facts| facts.pets as u32,
+    },
+    Achievement {
+        id: "geysers",
+        names: ("Haut vol", "High flyer"),
+        texts: ("S'envoler 20 fois sur un geyser", "Ride a geyser 20 times"),
+        goal: 20,
+        value: |facts| facts.progress.geysers,
+    },
+    Achievement {
         id: "legend",
         names: ("La légende de Kitsu", "The Legend of Kitsu"),
         texts: (
@@ -365,8 +391,9 @@ fn find_secrets(
 ) {
     let (transform, player) = player.into_inner();
     // Une fois suffit : `progress` n'est pas modifie pour rien.
-    if progress.secrets == 0 && !game.developer && player.grounded && transform.translation.y < 0.0
-    {
+    // Quand il meurt, il traverse le sol : ca ne compte pas.
+    let below = transform.translation.y < 0.0 && player.grounded && player.death.is_none();
+    if progress.secrets == 0 && !game.developer && below {
         progress.secrets = 1;
     }
 }
@@ -387,6 +414,7 @@ fn unlock(
         best: &best,
         levels: levels.names().count(),
         outfit: wardrobe.outfit(),
+        pets: wardrobe.pets(),
     });
     if reached.is_empty() {
         return;
@@ -498,7 +526,7 @@ fn toast_top(left: f32) -> f32 {
 }
 
 const COLUMNS: usize = 3;
-const CARD: Vec2 = Vec2::new(352.0, 58.0);
+const CARD: Vec2 = Vec2::new(352.0, 52.0);
 
 fn spawn_achievements(
     mut commands: Commands,
@@ -514,6 +542,7 @@ fn spawn_achievements(
         best: &best,
         levels: levels.names().count(),
         outfit: wardrobe.outfit(),
+        pets: wardrobe.pets(),
     };
     let done = ACHIEVEMENTS.iter().filter(|a| progress.has(a)).count();
     spawn_screen(
@@ -525,7 +554,7 @@ fn spawn_achievements(
             panel
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
+                    row_gap: Val::Px(4.0),
                     ..default()
                 })
                 .with_children(|grid| {
@@ -616,12 +645,18 @@ mod tests {
 
     const LEVELS: usize = 13;
 
-    fn reached(progress: &Progress, best: &BestTimes, outfit: usize) -> Vec<&'static str> {
+    fn reached(
+        progress: &Progress,
+        best: &BestTimes,
+        outfit: usize,
+        pets: usize,
+    ) -> Vec<&'static str> {
         let facts = Facts {
             progress,
             best,
             levels: LEVELS,
             outfit,
+            pets,
         };
         let new = newly_reached(&facts);
         new.into_iter().map(|i| ACHIEVEMENTS[i].id).collect()
@@ -629,7 +664,7 @@ mod tests {
 
     #[test]
     fn a_new_player_has_nothing() {
-        assert!(reached(&Progress::default(), &BestTimes::default(), 0).is_empty());
+        assert!(reached(&Progress::default(), &BestTimes::default(), 0, 0).is_empty());
         let ids: BTreeSet<_> = ACHIEVEMENTS.iter().map(|a| a.id).collect();
         assert_eq!(ids.len(), COUNT);
         // Le succes "tous les niveaux" suit le vrai nombre de niveaux.
@@ -645,6 +680,7 @@ mod tests {
             (Feat::Brick, 50),
             (Feat::WallJump, 50),
             (Feat::Spring, 30),
+            (Feat::Geyser, 20),
             (Feat::Burn, 1),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
@@ -662,24 +698,27 @@ mod tests {
         (1..=LEVELS).for_each(|level| {
             best.improve(level, FAST);
         });
-        let first = reached(&progress, &best, 5);
+        let first = reached(&progress, &best, 5, crate::shop::COLUMNS);
         assert_eq!(first.len(), COUNT - 1, "{first:?}");
         progress
             .unlocked
             .extend(first.iter().map(|id| id.to_string()));
-        assert_eq!(reached(&progress, &best, 5), ["legend"]);
+        assert_eq!(
+            reached(&progress, &best, 5, crate::shop::COLUMNS),
+            ["legend"]
+        );
         // Deja obtenus : ils ne reviennent pas, meme sans la tenue.
         progress.unlocked.insert("legend".into());
-        assert!(reached(&progress, &best, 0).is_empty());
+        assert!(reached(&progress, &best, 0, 0).is_empty());
     }
 
     #[test]
     fn counters_need_the_exact_goal() {
         let (mut progress, best) = (Progress::default(), BestTimes::default());
         (0..99).for_each(|_| progress.count(Feat::Enemy));
-        assert!(reached(&progress, &best, 4).is_empty());
+        assert!(reached(&progress, &best, 4, 0).is_empty());
         progress.count(Feat::Enemy);
-        assert_eq!(reached(&progress, &best, 4), ["enemies"]);
+        assert_eq!(reached(&progress, &best, 4, 0), ["enemies"]);
         // La sauvegarde garde tout, et une ancienne peut avoir moins de champs.
         let text = serde_json::to_string(&progress).unwrap();
         let read: Progress = serde_json::from_str(&text).unwrap();

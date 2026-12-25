@@ -9,7 +9,7 @@ use crate::{
     finish::Finale,
     game::{Game, Status},
     gamepad::Pad,
-    geyser::LIFT,
+    geyser::{FLIGHT, LIFT},
     hazard::Spring,
     hero::{Acting, Death, spawn_effect},
     item::Item,
@@ -93,6 +93,8 @@ pub struct Player {
     jump_buffer: f32,
     /// Lance par un ressort : relacher le saut ne freine pas.
     pub launched: bool,
+    /// L'instant de son dernier envol sur un geyser.
+    pub flown: f32,
     /// Le second saut des ailes est disponible.
     air_jump: bool,
     /// Charges de dash restantes : les flammes en redonnent.
@@ -120,7 +122,7 @@ pub struct Player {
     /// Faux pour verifier que les niveaux sont faisables sans (solver.rs).
     pub wall_jumps: bool,
     /// La plateforme sur laquelle il est.
-    riding: Option<usize>,
+    pub riding: Option<usize>,
     /// Temps d'invincibilite restant : les ennemis ne blessent pas.
     pub invincible: f32,
     /// Temps restant de l'etoile.
@@ -140,6 +142,7 @@ impl Default for Player {
             coyote: 0.0,
             jump_buffer: 0.0,
             launched: false,
+            flown: f32::NEG_INFINITY,
             air_jump: false,
             dashes: START_DASHES,
             dash: 0.0,
@@ -224,6 +227,8 @@ pub struct Moved {
     pub off_wall: bool,
     /// Le ressort qui vient de le lancer.
     pub bounced: Option<IVec2>,
+    /// Un geyser vient de l'emporter.
+    pub blown: bool,
     pub dashed: bool,
     /// Il vient de passer un portail.
     pub teleported: bool,
@@ -380,6 +385,11 @@ pub fn advance(
         .any(|geyser| geyser.lifts(*position, time))
     {
         velocity.y = velocity.y.max(LIFT);
+        // Un dash ou une attaque ne font que traverser le jet.
+        if time - player.flown > FLIGHT && !player.is_dashing() && player.pound.is_none() {
+            player.flown = time;
+            moved.blown = true;
+        }
         player.launched = true;
         player.sliding = false;
     }
@@ -574,6 +584,9 @@ pub fn player_movement(
     if moved.off_wall {
         feats.write(Feat::WallJump);
     }
+    if moved.blown {
+        feats.write(Feat::Geyser);
+    }
     if moved.bounced.is_some() {
         feats.write(Feat::Spring);
         sfx.write(Sfx::Boing);
@@ -652,6 +665,31 @@ mod tests {
             dashed |= moved.dashed;
         }
         dashed
+    }
+
+    /// Immobile sur un geyser : un seul envol par jet.
+    #[test]
+    fn each_eruption_is_one_flight() {
+        let level = Level::new(Levels::load().get(4).unwrap());
+        let mut player = Player::default();
+        let mut position = level.geysers[0].0;
+        let mut velocity = Vec2::ZERO;
+        let mut flights = 0;
+        // Trois cycles de 3,6 secondes, a partir d'un moment calme.
+        for frame in 30..678 {
+            let moved = advance(
+                &mut player,
+                &mut position,
+                &mut velocity,
+                Input::default(),
+                &level,
+                &mut level.touched.clone(),
+                frame as f32 / 60.0,
+                1.0 / 60.0,
+            );
+            flights += u32::from(moved.blown);
+        }
+        assert_eq!(flights, 3);
     }
 
     #[test]

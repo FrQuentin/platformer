@@ -28,6 +28,8 @@ const HEIGHT: f32 = 4.5 * TILE;
 /// Demi-largeur du jet, et vitesse a laquelle il emporte le heros.
 const REACH: f32 = 18.0;
 pub const LIFT: f32 = 560.0;
+/// Retomber dans le meme jet ne compte pas comme un nouvel envol.
+pub const FLIGHT: f32 = CYCLE - ERUPT + 0.1;
 
 /// Les cases de geyser.png (voir generate_worlds.py).
 mod image {

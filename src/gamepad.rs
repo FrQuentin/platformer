@@ -45,6 +45,8 @@ pub struct Pad {
     /// Un pas dans un menu : x vers la droite, y vers le bas.
     pub step: IVec2,
     pub confirm: bool,
+    /// Onglet precedent (-1) ou suivant (1), avec L1 et R1.
+    pub turn: i32,
     pub back: bool,
     pub pause: bool,
     scroll: f32,
@@ -119,6 +121,8 @@ fn read_pads(
     // Dans les menus : toujours les memes, pour ne jamais rester bloque.
     // Croix sur PS5, A sur Xbox.
     pad.confirm = pressed(GamepadButton::South);
+    pad.turn = i32::from(pressed(GamepadButton::RightTrigger))
+        - i32::from(pressed(GamepadButton::LeftTrigger));
     // Rond ou B.
     pad.back = pressed(GamepadButton::East);
     pad.scroll = strongest(|pad| pad.right_stick().y);

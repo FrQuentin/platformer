@@ -198,7 +198,8 @@ fn update_info(
     }
 }
 
-/// Deplacement au clavier (la boutique s'en sert aussi) : `levels` cases numerotees de 0, puis "Retour".
+/// Deplacement au clavier (la boutique s'en sert aussi) : `levels` cases
+/// numerotees de 0, puis "Retour".
 pub fn move_in_grid(index: usize, levels: usize, columns: usize, right: i32, down: i32) -> usize {
     let back = levels;
     let last = levels - 1;

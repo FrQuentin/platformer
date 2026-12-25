@@ -17,8 +17,7 @@ use crate::{
     save::Save,
     select::{self, move_in_grid},
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
-    shop,
-    shop::Wardrobe,
+    shop::{self, Wardrobe},
     times::{BestTimes, LevelTime},
     title::Floating,
     ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
@@ -58,8 +57,10 @@ pub enum Action {
     StartLevel(usize),
     OpenShop,
     OpenAchievements,
-    /// Achete, met ou enleve un vetement (voir shop.rs).
+    /// Achete, met ou enleve l'article de cette case (voir shop.rs).
     Article(usize),
+    /// Ouvre un onglet de la boutique.
+    ShopTab(usize),
     /// Ferme la pause.
     Resume,
     /// Recommence le niveau en cours.
@@ -613,6 +614,7 @@ fn menu_navigation(
     rebinding: Res<Rebinding>,
     pad: Res<Pad>,
     buttons: Query<&MenuButton>,
+    tab: Res<shop::Tab>,
     mut hovered: MessageReader<Hovered>,
     mut selection: ResMut<Selection>,
     mut actions: MessageWriter<Action>,
@@ -639,14 +641,20 @@ fn menu_navigation(
     // Clavier et manette ensemble ne font qu'un pas.
     let down = (down + pad.step.y).signum();
     let right = (right + pad.step.x).signum();
-    if matches!(state.get(), AppState::LevelSelect | AppState::Shop) {
+    if *state.get() == AppState::Shop {
+        let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+        let next = i32::from(keys.just_pressed(KeyCode::Tab)) * if back { -1 } else { 1 };
+        let turn = (next + pad.turn).signum();
+        let (index, open) = shop::navigate(selection.index, tab.0, right, down, turn);
+        selection.index = index;
+        if open != tab.0 {
+            actions.write(Action::ShopTab(open));
+        }
+    } else if *state.get() == AppState::LevelSelect {
         // Le dernier bouton est "Retour".
         if (right, down) != (0, 0) {
-            let columns = match state.get() {
-                AppState::Shop => shop::COLUMNS,
-                _ => select::COLUMNS,
-            };
-            selection.index = move_in_grid(selection.index, count - 1, columns, right, down);
+            selection.index =
+                move_in_grid(selection.index, count - 1, select::COLUMNS, right, down);
         }
     } else if down != 0 {
         selection.index = (selection.index + count).saturating_add_signed(down as isize) % count;
@@ -748,7 +756,7 @@ fn apply_action(
         // Deja faites ci-dessus.
         Action::NewGame | Action::Continue | Action::StartLevel(_) | Action::Restart => {}
         Action::Resume => next.set(AppState::Playing),
-        Action::Article(_) => {}
+        Action::Article(_) | Action::ShopTab(_) => {}
         Action::OpenAchievements => next.set(AppState::Achievements),
         Action::OpenShop => next.set(AppState::Shop),
         Action::OpenLevels => next.set(AppState::LevelSelect),

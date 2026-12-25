@@ -20,6 +20,13 @@ def flag():
     img.alpha_composite(cell("flag", 0), (10, 0))
     return img
 
+def geyser():
+    """Le sommet du jet, et un bout de sa colonne."""
+    img = Image.new("RGBA", (48, 48))
+    for x, y in ((1, 32), (4 * 26 + 1, 0)):
+        img.alpha_composite(load("geyser").crop((x, 1, x + 24, 17)).resize((48, 32), Image.NEAREST).crop((0, 0, 48, 48 - y)), (0, y))
+    return img
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -39,6 +46,9 @@ ICONS = [
     cell("fireball", 0),
     cell("coin", 0),
     cell("outfit_icons", 4 * 18 + 1, y=1),  # couronne
+    cell("pets", 1, y=1),                # chien
+    cell("pets", 1, y=7 * 18 + 1),       # dragon
+    geyser(),
     small("ui/trophy"),
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))

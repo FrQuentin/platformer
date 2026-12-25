@@ -4,7 +4,9 @@ use bevy::prelude::*;
 
 use crate::{
     hero::{effect_layout, pose},
+    pet,
     physics::TILE,
+    shop,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -47,6 +49,8 @@ pub struct Art {
     pub objects: Sheet,
     /// Un ressort au repos, puis pendant son rebond (voir `Spring`).
     pub springs: Sheet,
+    /// Les compagnons (voir pet.rs).
+    pub pets: Sheet,
     /// Le geyser de sable (voir geyser.rs).
     pub geyser: Sheet,
     /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
@@ -112,6 +116,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let pets = Sheet {
+        image: assets.load("pets.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(16),
+            pet::FRAMES as u32,
+            shop::COLUMNS as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let geyser = Sheet {
         image: assets.load("geyser.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -169,6 +183,7 @@ pub fn load_art(
         grounds,
         objects,
         springs,
+        pets,
         geyser,
         particles,
         cactus: Sprite::from_image(assets.load("cactus.png")),

@@ -1,0 +1,426 @@
+//! Le compagnon achete dans la boutique : il suit le chemin du heros, un peu
+//! en retrait. Il ne touche a rien et ne craint rien.
+
+use std::collections::VecDeque;
+
+use bevy::prelude::*;
+
+use crate::{
+    art::Art,
+    game::{Game, Status},
+    level::{Level, LevelEntity},
+    particles::puff,
+    physics::{TILE, step},
+    player::{PLAYER_SIZE, Player},
+    shop::Wardrobe,
+    times::LevelTime,
+};
+
+/// Images par compagnon dans pets.png (voir generate_pets.py).
+pub const FRAMES: usize = 2;
+/// Ceux qui volent : la chouette, le fantome et le dragon.
+const FLYING: [usize; 3] = [5, 6, 7];
+
+/// Distance gardee derriere le heros.
+const GAP: f32 = 36.0;
+/// Il ne saute pas quand le heros saute sur place, mais suit au-dela.
+const TOO_HIGH: f32 = 5.0 * TILE;
+/// Vitesse, et ce qui s'y ajoute par unite de retard.
+const SPEED: f32 = 200.0;
+const HURRY: f32 = 4.0;
+/// Le heros ne va jamais aussi loin en une image : c'est un portail ou une
+/// reapparition.
+const JUMP_CUT: f32 = 2.0 * TILE;
+
+/// Un endroit ou le heros est passe, et la plateforme qui le portait.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Place {
+    at: Vec2,
+    riding: Option<usize>,
+}
+
+impl Place {
+    /// La meme place, un peu plus loin sur le cote.
+    fn beside(self, x: f32) -> Self {
+        Self {
+            at: self.at + Vec2::X * x,
+            ..self
+        }
+    }
+
+    /// Y a-t-il la place, et de quoi se tenir debout ?
+    fn is_free(&self, level: &Level, time: f32) -> bool {
+        let on_platform = self.riding.is_none_or(|index| {
+            let platform = &level.platforms[index];
+            (self.at.x - platform.top(time).x).abs() < platform.width / 2.0
+        });
+        on_platform
+            && !level.is_solid((self.at / TILE).floor().as_ivec2())
+            && self.holds(level, time)
+    }
+
+    /// Peut-on s'y tenir debout ?
+    fn holds(&self, level: &Level, time: f32) -> bool {
+        if let Some(index) = self.riding {
+            return level.platforms[index].present(time, level.touched[index]);
+        }
+        let feet = self.at.y - PLAYER_SIZE.y / 2.0 - 1.2;
+        [-10.0, 0.0, 10.0].into_iter().any(|x| {
+            let cell = Vec2::new(self.at.x + x, feet) / TILE;
+            level.is_solid(cell.floor().as_ivec2())
+        })
+    }
+}
+
+#[derive(Component)]
+pub struct Pet {
+    /// Le numero du compagnon : sa ligne dans pets.png.
+    kind: usize,
+    place: Place,
+    /// Le chemin du heros, du plus ancien au plus recent.
+    trail: VecDeque<Place>,
+    /// La derniere place du heros.
+    hero: Vec2,
+    /// L'instant de l'image d'avant, pour suivre les plateformes.
+    before: f32,
+    left: bool,
+    /// Temps depuis son dernier pas.
+    still: f32,
+}
+
+impl Pet {
+    fn new(kind: usize, hero: Vec2, level: &Level, time: f32) -> Self {
+        let mut pet = Self {
+            kind,
+            place: Place {
+                at: hero,
+                riding: None,
+            },
+            trail: VecDeque::new(),
+            hero,
+            before: time,
+            left: false,
+            still: 1.0,
+        };
+        pet.appear(hero, level, time);
+        pet
+    }
+
+    /// A cote du heros s'il y a la place, sinon au meme endroit.
+    fn appear(&mut self, hero: Vec2, level: &Level, time: f32) {
+        self.trail.clear();
+        let here = Place {
+            at: hero,
+            riding: None,
+        };
+        self.place = [-GAP, GAP]
+            .map(|x| here.beside(x))
+            .into_iter()
+            .find(|place| place.is_free(level, time))
+            .unwrap_or(here);
+    }
+
+    /// Avance d'une image. Repond vrai s'il a du reapparaitre pres du heros.
+    fn follow(
+        &mut self,
+        hero: Vec2,
+        riding: Option<usize>,
+        level: &Level,
+        time: f32,
+        dt: f32,
+    ) -> bool {
+        // Les plateformes emportent ceux qui sont dessus.
+        let before = std::mem::replace(&mut self.before, time);
+        for place in self.trail.iter_mut().chain([&mut self.place]) {
+            if let Some(index) = place.riding {
+                let platform = &level.platforms[index];
+                place.at += platform.top(time) - platform.top(before);
+            }
+        }
+
+        let step = hero.distance(std::mem::replace(&mut self.hero, hero));
+        let cut = step > JUMP_CUT;
+        if cut {
+            self.appear(hero, level, time);
+        }
+        let here = Place { at: hero, riding };
+        let hero_stands = here.holds(level, time);
+        self.remember(here, hero_stands, level, time);
+
+        let start = self.place.at;
+        let mut budget = (SPEED + HURRY * self.length()) * dt;
+        while budget > 0.0 && !self.may_stop(hero, hero_stands, level, time) {
+            let Some(&next) = self.trail.front() else {
+                break;
+            };
+            let gap = next.at - self.place.at;
+            if gap.length() <= budget {
+                budget -= gap.length();
+                self.place = next;
+                self.trail.pop_front();
+            } else {
+                self.place = Place {
+                    at: self.place.at + gap.normalize() * budget,
+                    riding: self.place.riding.filter(|_| next.riding.is_some()),
+                };
+                budget = 0.0;
+            }
+        }
+
+        if hero_stands && step < 0.1 && self.place.riding == riding {
+            self.step_aside(here, level, time, SPEED * dt);
+        }
+
+        let moved = self.place.at - start;
+        if moved.length() > 0.1 {
+            self.still = 0.0;
+        } else {
+            self.still += dt;
+        }
+        // En marche, il regarde devant lui ; a l'arret, le heros.
+        let toward = if self.still == 0.0 {
+            moved.x
+        } else {
+            hero.x - self.place.at.x
+        };
+        if toward.abs() > 0.1 {
+            self.left = toward < 0.0;
+        }
+        cut
+    }
+
+    /// Arrive au meme endroit que le heros arrete, il serait cache derriere
+    /// lui : il s'ecarte.
+    fn step_aside(&mut self, here: Place, level: &Level, time: f32, reach: f32) {
+        let gap = self.place.at - here.at;
+        if gap.y.abs() > 1.5 || gap.x.abs() >= GAP - 6.0 {
+            return;
+        }
+        // Du cote ou il est deja, si possible.
+        let side = if gap.x > 0.1 { GAP } else { -GAP };
+        let goal = [side, -side]
+            .map(|x| here.beside(x))
+            .into_iter()
+            .find(|place| place.is_free(level, time));
+        if let Some(goal) = goal {
+            let way = goal.at.x - self.place.at.x;
+            self.place.at.x += way.clamp(-reach, reach);
+            self.place.at.y = here.at.y;
+        }
+    }
+
+    /// Ajoute la place du heros au chemin, sans garder les boucles : apres un
+    /// saut sur place ou un demi-tour, le chemin repart du premier passage.
+    fn remember(&mut self, here: Place, stands: bool, level: &Level, time: f32) {
+        let same = |place: &Place| place.at.distance(here.at) < 6.0 && place.holds(level, time);
+        if stands {
+            if same(&self.place) {
+                self.trail.clear();
+            } else if let Some(first) = self.trail.iter().position(same) {
+                self.trail.truncate(first);
+            }
+        }
+        let last = self.trail.back().unwrap_or(&self.place);
+        if last.at.distance(here.at) > 1.0 {
+            self.trail.push_back(here);
+        }
+    }
+
+    /// Longueur du chemin qui reste.
+    fn length(&self) -> f32 {
+        let mut from = self.place.at;
+        self.trail
+            .iter()
+            .map(|place| std::mem::replace(&mut from, place.at).distance(place.at))
+            .sum()
+    }
+
+    fn may_stop(&self, hero: Vec2, hero_stands: bool, level: &Level, time: f32) -> bool {
+        let gap = (hero - self.place.at).abs();
+        if self.place.holds(level, time) {
+            // Il le rejoint si le heros s'est pose plus haut ou plus bas.
+            gap.x <= GAP && gap.y <= if hero_stands { 20.0 } else { TOO_HIGH }
+        } else {
+            // En l'air ou dans l'eau, il attend seulement si le heros y est.
+            !hero_stands && gap.length() <= GAP
+        }
+    }
+}
+
+/// L'image a montrer. Les ailes battent toujours, les pattes en marchant.
+pub fn frame(kind: usize, clock: f32, moving: bool) -> usize {
+    let flies = FLYING.contains(&kind);
+    let step = if flies || moving {
+        (clock * if flies { 5.0 } else { 9.0 }) as usize % FRAMES
+    } else {
+        0
+    };
+    kind * FRAMES + step
+}
+
+/// Ceux qui volent flottent un peu au-dessus du sol.
+pub fn height(kind: usize, clock: f32) -> f32 {
+    if FLYING.contains(&kind) {
+        12.0 + 4.0 * (clock * 3.0).sin()
+    } else {
+        0.0
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn pet_movement(
+    mut commands: Commands,
+    clock: Res<Time>,
+    time: Res<LevelTime>,
+    art: Res<Art>,
+    level: Res<Level>,
+    game: Res<Game>,
+    wardrobe: Res<Wardrobe>,
+    hero: Single<(&Transform, &Player), Without<Pet>>,
+    mut pets: Query<(&mut Pet, &mut Transform, &mut Sprite)>,
+) {
+    let (hero, player) = hero.into_inner();
+    let place = hero.translation.truncate();
+    let now = time.seconds();
+    let Ok((mut pet, mut transform, mut sprite)) = pets.single_mut() else {
+        if let Some(kind) = wardrobe.pet() {
+            commands.spawn((
+                LevelEntity,
+                Pet::new(kind, place, &level, now),
+                art.pets.sprite(frame(kind, 0.0, false)),
+                // Il prend sa place a l'image suivante.
+                Transform::from_xyz(place.x, -1000.0, 2.9),
+            ));
+        }
+        return;
+    };
+    // Il attend pendant que le heros est assomme.
+    if player.death.is_none() {
+        // Pendant la fin du niveau, `riding` n'est plus a jour.
+        let riding = player.riding.filter(|_| game.status == Status::Playing);
+        if pet.follow(place, riding, &level, now, step(&clock)) {
+            let feet = pet.place.at - Vec2::Y * PLAYER_SIZE.y / 2.0;
+            puff(&mut commands, feet, level.theme, false);
+        }
+    }
+    let clock = clock.elapsed_secs();
+    // Son image touche le sol une unite plus haut que le corps du heros.
+    let y = pet.place.at.y + 1.0 + height(pet.kind, clock);
+    transform.translation.x = pet.place.at.x;
+    transform.translation.y = y;
+    sprite.flip_x = pet.left;
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = frame(pet.kind, clock, pet.still < 0.1);
+    }
+}
+
+/// Le compagnon qui court derriere le heros sur l'ecran-titre.
+#[derive(Component)]
+pub struct TitlePet;
+
+pub fn update_title_pet(
+    time: Res<Time>,
+    wardrobe: Res<Wardrobe>,
+    pet: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<TitlePet>>,
+    mut ground: Local<Option<f32>>,
+) {
+    let (mut sprite, mut transform, mut visibility) = pet.into_inner();
+    let ground = *ground.get_or_insert(transform.translation.y);
+    let Some(kind) = wardrobe.pet() else {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    visibility.set_if_neq(Visibility::Inherited);
+    let clock = time.elapsed_secs();
+    transform.translation.y = ground + height(kind, clock);
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = frame(kind, clock, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::Levels;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// Le premier niveau, dont le depart est plat.
+    fn scene() -> (Level, Pet, Vec2) {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let hero = Vec2::new(level.spawn.x, 2.0 * TILE + PLAYER_SIZE.y / 2.0);
+        let pet = Pet::new(0, hero, &level, 0.0);
+        (level, pet, hero)
+    }
+
+    #[test]
+    fn it_walks_behind_the_hero() {
+        let (level, mut pet, mut hero) = scene();
+        for _ in 0..60 {
+            hero.x += 260.0 * DT;
+            pet.follow(hero, None, &level, 0.0, DT);
+        }
+        let gap = hero.x - pet.place.at.x;
+        assert!((GAP - 8.0..GAP + 12.0).contains(&gap), "{gap}");
+        assert!(!pet.left && pet.place.at.y == hero.y);
+    }
+
+    #[test]
+    fn a_jump_on_the_spot_is_forgotten() {
+        let (level, mut pet, hero) = scene();
+        let start = pet.place;
+        for i in 0..=60 {
+            let up = (i as f32 / 60.0 * std::f32::consts::PI).sin() * 140.0;
+            let hero = if i == 60 { hero } else { hero + Vec2::Y * up };
+            pet.follow(hero, None, &level, 0.0, DT);
+        }
+        assert_eq!(pet.place, start);
+        assert!(pet.length() < GAP + 2.0, "{}", pet.length());
+    }
+
+    /// Le heros atterrit : le compagnon ne reste pas suspendu en l'air.
+    #[test]
+    fn it_never_hangs_in_the_air() {
+        let (level, mut pet, hero) = scene();
+        for i in 0..=40 {
+            let part = i as f32 / 40.0;
+            let up = (part * std::f32::consts::PI).sin() * 140.0;
+            let hero = hero + Vec2::new(part * 120.0, if i == 40 { 0.0 } else { up });
+            pet.follow(hero, None, &level, 0.0, DT);
+        }
+        for _ in 0..90 {
+            pet.follow(hero + Vec2::X * 120.0, None, &level, 0.0, DT);
+        }
+        assert!(pet.place.holds(&level, 0.0), "{:?}", pet.place);
+        // Ni cache derriere le heros.
+        let gap = (hero.x + 120.0 - pet.place.at.x).abs();
+        assert!(gap > GAP - 8.0, "{gap}");
+    }
+
+    /// Quelle que soit la fin de la chute, il finit au sol, a cote du heros.
+    #[test]
+    fn it_lands_beside_the_hero() {
+        for tenths in 0..60 {
+            let (level, mut pet, hero) = scene();
+            let mut fall = Vec2::new(-30.0, 100.0 + tenths as f32 / 10.0);
+            while fall.y > 0.0 {
+                pet.follow(hero + fall, None, &level, 0.0, DT);
+                fall += Vec2::new(0.7, -4.0);
+            }
+            for _ in 0..120 {
+                pet.follow(hero, None, &level, 0.0, DT);
+            }
+            let gap = hero - pet.place.at;
+            assert!(gap.y.abs() < 1.3 && gap.x.abs() > GAP - 8.0, "{gap}");
+        }
+    }
+
+    #[test]
+    fn it_takes_the_portals_too() {
+        let (level, mut pet, hero) = scene();
+        assert!(!pet.follow(hero, None, &level, 0.0, DT));
+        let far = hero + Vec2::X * 10.0 * TILE;
+        assert!(pet.follow(far, None, &level, 0.0, DT));
+        assert!(pet.place.at.distance(far) <= GAP + 1.0);
+    }
+}

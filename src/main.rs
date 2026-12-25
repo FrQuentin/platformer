@@ -24,6 +24,7 @@ mod lang;
 mod level;
 mod menu;
 mod particles;
+mod pet;
 mod physics;
 mod player;
 mod save;
@@ -64,6 +65,7 @@ use crate::{
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
     particles::drift,
+    pet::{pet_movement, update_title_pet},
     player::player_movement,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
@@ -146,6 +148,7 @@ fn main() {
                 // Il fete sa victoire pendant le fondu.
                 (
                     animate_hero,
+                    pet_movement,
                     dash_trail,
                     move_debris,
                     animate_springs,
@@ -160,6 +163,7 @@ fn main() {
                 // Ceux-ci tournent tout le temps.
                 camera_follow,
                 drift.run_if(not(in_state(AppState::Paused))),
+                update_title_pet,
                 scroll_background,
                 update_hud,
                 update_dashes,
