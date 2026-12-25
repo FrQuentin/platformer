@@ -9,7 +9,7 @@ use crate::{
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
-    particles::{ice_shards, sparkle},
+    particles::{ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
     save::Save,
@@ -250,6 +250,27 @@ pub fn interactions(
 
     let mut areas = level.icicles.iter().filter_map(|icicle| icicle.area());
     hurt |= areas.any(|(center, size)| overlaps(position, PLAYER_SIZE, center, size));
+
+    hurt |= level.mines.iter().any(|mine| mine.hurts(position, 0.0));
+
+    let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
+    let touches = |area: Option<(Vec2, Vec2)>| {
+        area.is_some_and(|(center, size)| overlaps(position, PLAYER_SIZE, center, size))
+    };
+    for plant in &mut level.plants {
+        if touches(plant.area()) {
+            if charging {
+                leaves(&mut commands, plant.defeat());
+                feats.write(Feat::Enemy);
+                sfx.write(Sfx::Stomp);
+            } else {
+                hurt = true;
+            }
+        }
+        if touches(plant.fire_area()) {
+            (hurt, burning) = (true, true);
+        }
+    }
 
     if let Some((cannon, place)) = broken {
         level.shatter(cannon, now);

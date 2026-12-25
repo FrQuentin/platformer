@@ -34,7 +34,7 @@ pub const INVINCIBLE_TIME: f32 = 1.5;
 pub const PLAYER_SIZE: Vec2 = Vec2::new(22.0, 30.0);
 
 /// Dans l'eau, on nage : chaque appui donne une impulsion.
-const SWIM_SPEED: f32 = 190.0;
+pub const SWIM_SPEED: f32 = 190.0;
 const SWIM_STROKE: f32 = 270.0;
 const SWIM_GRAVITY: f32 = 560.0;
 const SWIM_FALL: f32 = 160.0;

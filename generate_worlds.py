@@ -997,6 +997,103 @@ frozen = "2f5d9b", "f2fcff", "8fd4f6", "5aa4dc", "ffffff", "e4f8ff"
 stone = "2a2440", "c0b8d4", "8a81a6", "655d80", "5f5878", "5f5878"  # celle de la grotte
 strip("icicle", [icicle(s, *colors) for colors in (frozen, stone) for s in spikes])
 
+def plant(kind, opened):
+    """Une plante carnivore, sur sa longue tige. La tete fait 16 de large."""
+    skin, shade, spots = {"biter": ("e23c50", "a8243c", "fff8e8"), "spitter": ("f08a28", "b85a18", "ffe08a"),
+                          "sneaky": ("9a58d0", "6a349c", "a8f070")}[kind]
+    img = Image.new("RGBA", (20, 32))
+    d = ImageDraw.Draw(img)
+    d.rectangle([8, 14, 11, 31], fill=rgb("3f9a3c"), outline=INK)
+    d.line([9, 15, 9, 31], fill=rgb("8fdc6a"))
+    low = 27 if kind == "sneaky" else 20
+    for side in (-1, 1):  # deux feuilles
+        x = 10 if side > 0 else 9
+        d.polygon([(x + side * 2, low + 2), (x + side * 5, low - 3), (x + side * 9, low - 3), (x + side * 7, low + 1)],
+                  fill=rgb("5cc050"), outline=INK)
+    # Ses feuilles depassent du tuyau avant elle.
+    if kind == "sneaky":
+        for side in (-1, 1):
+            x = 10 if side > 0 else 9
+            d.polygon([(x + side * 4, 7), (x + side * 9, 1), (x + side * 8, 9)], fill=rgb("5cc050"), outline=INK)
+    d.ellipse([2, 1, 17, 16], fill=rgb(skin), outline=INK)
+    d.arc([3, 2, 16, 15], 20, 160, fill=rgb(shade))
+    for x, y in ((5, 9), (13, 9), (8, 13), (12, 5) if kind == "spitter" else (12, 13)):
+        d.rectangle([x, y, x + 1, y + 1], fill=rgb(spots))
+    lip, throat = rgb("fff8e8"), rgb("5a1428")
+    if kind == "spitter":  # la gueule a gauche
+        if opened:
+            d.polygon([(1, 4), (10, 9), (1, 14)], fill=throat)
+            d.line([2, 3, 10, 8], fill=lip, width=2)
+            d.line([2, 14, 10, 10], fill=lip, width=2)
+            d.rectangle([4, 8, 6, 10], fill=rgb("ffd840"))
+        else:
+            d.line([1, 9, 9, 9], fill=lip, width=2)
+        d.rectangle([9, 4, 10, 6], fill=INK)
+    else:  # la gueule en haut
+        if opened:
+            for y in range(0, 10):
+                half = (9 - y) * 5 // 9
+                d.line([9 - half, y, 10 + half, y], fill=throat if y > 1 else (0, 0, 0, 0))
+            d.line([3, 1, 9, 9], fill=lip, width=2)
+            d.line([16, 1, 10, 9], fill=lip, width=2)
+            d.point([(7, 3), (12, 3), (8, 5), (11, 5)], fill=lip)
+        else:
+            d.rectangle([8, 1, 11, 8], fill=lip)
+            d.line([9, 1, 9, 8], fill=INK)
+            d.line([10, 1, 10, 8], fill=INK)
+        d.rectangle([4, 6, 5, 7], fill=INK)
+        d.rectangle([14, 6, 15, 7], fill=INK)
+    return img
+
+strip("plant", [plant(kind, opened) for kind in ("biter", "spitter", "sneaky") for opened in (False, True)])
+
+# Les mines des abysses : voir src/mine.rs.
+def mine(lit):
+    img = Image.new("RGBA", (22, 22))
+    d = ImageDraw.Draw(img)
+    for k in range(8):  # les pointes
+        a = k * math.pi / 4
+        x, y = 10.5 + 9 * math.cos(a), 10.5 + 9 * math.sin(a)
+        d.rectangle([round(x - 1), round(y - 1), round(x + 1), round(y + 1)], fill=rgb("a9b3c8"), outline=INK)
+    d.ellipse([3, 3, 18, 18], fill=rgb("565f78"), outline=INK)
+    d.arc([5, 5, 16, 16], 20, 150, fill=rgb("3a4158"))
+    d.arc([5, 5, 16, 16], 190, 260, fill=rgb("a9b3c8"))
+    d.ellipse([8, 8, 13, 13], fill=rgb("ff4040" if lit else "7a2434"), outline=INK)
+    if lit:
+        d.rectangle([9, 9, 10, 10], fill=rgb("ffe0d0"))
+        d.arc([3, 3, 18, 18], 0, 360, fill=rgb("ff4040"))
+    return img
+
+def underwater_blast(step):
+    """Un eclair, une boule de feu, puis un anneau de bulles."""
+    img = Image.new("RGBA", (72, 72))
+    d = ImageDraw.Draw(img)
+    disc = lambda r, color: d.ellipse([36 - r, 36 - r, 35 + r, 35 + r], fill=rgb(color))
+    if step < 3:
+        for r, color in (((18, "ff8a30"), (14, "ffd860"), (9, "ffffff")), ((33, "e8502c"), (26, "ff9a38"), (17, "ffe078"), (7, "ffffff")),
+                         ((35, "cfeeff"), (32, "7fb8e8"), (25, "e8502c"), (15, "ffb848")))[step]:
+            disc(r, color)
+    if step == 2:
+        for k in range(10):  # le feu se dechire
+            a = k * 2.4
+            x, y, r = 36 + 20 * math.cos(a), 36 + 20 * math.sin(a), 3 + k % 4
+            d.ellipse([x - r, y - r, x + r, y + r], fill=rgb("7fb8e8"))
+    if step >= 2:
+        for k in range(16):
+            a, r = k * math.pi / 8, 2 + k % 3
+            far = 32 if k % 2 else 26
+            x, y = 36 + far * math.cos(a), 36 + far * math.sin(a)
+            d.ellipse([x - r, y - r, x + r, y + r], fill=rgb("cfeeff"), outline=rgb("ffffff"))
+    return img
+
+strip("mine", [mine(False), mine(True)])
+strip("blast", [underwater_blast(k) for k in range(4)])
+link = Image.new("RGBA", (6, 8))
+ImageDraw.Draw(link).rectangle([1, 0, 4, 4], outline=rgb("8d97ae"))
+ImageDraw.Draw(link).line([2, 5, 2, 7], fill=rgb("565f78"))
+ImageDraw.Draw(link).line([3, 5, 3, 7], fill=rgb("565f78"))
+link.save("assets/chain.png")
+
 # Le bout gauche, deux milieux, le bout droit, puis le visage : voir
 # `cloud_image` dans src/hazard.rs.
 whole = soft_cloud(4)

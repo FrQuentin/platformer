@@ -21,8 +21,10 @@ use crate::{
     icicle::{Icicle, spawn_icicles},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
+    mine::{Mine, spawn_mines},
     particles::spawn_weather,
     physics::TILE,
+    plant::{Plant, Species, spawn_plants},
     player::spawn_player,
     scroll::Scroll,
     times::LevelTime,
@@ -95,7 +97,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%i";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyze";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -112,6 +114,11 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%i";
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser
+///
+/// Plantes carnivores, au-dessus de la moitie gauche d'un tuyau : x croque,
+/// y crache du feu, z jaillit d'un coup
+///
+/// e mine sous-marine, accrochee au fond
 ///
 /// Y geyser de sable, pose sur le sol : il lance le heros sans le blesser
 ///
@@ -357,6 +364,8 @@ pub struct Level {
     pub platforms: Vec<Platform>,
     pub geysers: Vec<Geyser>,
     pub icicles: Vec<Icicle>,
+    pub plants: Vec<Plant>,
+    pub mines: Vec<Mine>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus.
     pub touched: Vec<f32>,
     /// Les blocs de glace casses : la case du canon, et quand.
@@ -396,6 +405,8 @@ impl Level {
             platforms: Vec::new(),
             geysers: Vec::new(),
             icicles: Vec::new(),
+            plants: Vec::new(),
+            mines: Vec::new(),
             touched: Vec::new(),
             shattered: Vec::new(),
             portals: Vec::new(),
@@ -476,9 +487,15 @@ impl Level {
                 };
                 self.hazards.push(Hazard { trap, home });
             }
+            'x' | 'y' | 'z' => {
+                let top = home + Vec2::new(TILE, -TILE) / 2.0;
+                let species = Species::from_symbol(symbol);
+                self.plants
+                    .extend(species.map(|species| Plant::new(species, top)));
+            }
             'G' => trap(Trap::Ghost),
             'J' => trap(Trap::Jelly),
-            'C' | 'M' | 'l' | 'i' => {
+            'C' | 'M' | 'l' | 'i' | 'e' => {
                 // La place libre en dessous, jusqu'au sol ou au vide.
                 let free = (cell.y.min(0)..cell.y)
                     .rev()
@@ -486,6 +503,10 @@ impl Level {
                 let free = free.count();
                 if symbol == 'i' {
                     self.icicles.push(Icicle::new(home, free));
+                    return;
+                }
+                if symbol == 'e' {
+                    self.mines.push(Mine::new(home, free));
                     return;
                 }
                 let length = free as f32 * TILE;
@@ -694,6 +715,8 @@ pub fn spawn_level(
     }
     spawn_geysers(&mut commands, &art, &level);
     spawn_icicles(&mut commands, &art, &level);
+    spawn_plants(&mut commands, &art, &level);
+    spawn_mines(&mut commands, &art, &level);
     for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
         spawn_scenery(&mut commands, &art, file.theme, cell);
     }
@@ -1078,7 +1101,7 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level("##x#")).contains("symbole inconnu 'x'"));
+        assert!(error(&level("##k#")).contains("symbole inconnu 'k'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));

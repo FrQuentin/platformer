@@ -281,6 +281,10 @@ mod tests {
             "ice_shot",
             "crack",
             "rubble",
+            "chomp",
+            "spit",
+            "beep",
+            "explosion",
         ] {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }

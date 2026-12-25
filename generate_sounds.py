@@ -245,3 +245,38 @@ def rubble(duration=0.6):
     return out
 
 save("rubble", rubble())
+
+# Une plante carnivore : deux coups de dents, puis une qui crache du feu.
+save("chomp", mix(tone(210, 330, 0.09, "triangle", 0.4), tone(1, 1, 0.03, "noise", 0.12))
+     + [0.0] * int(RATE * 0.05) + mix(tone(180, 290, 0.1, "triangle", 0.4), tone(1, 1, 0.03, "noise", 0.12)))
+
+def fire_spit(duration=0.45):
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * (0.08 + 0.4 * math.exp(-t * 12))
+        thump = math.sin(2 * math.pi * (190 - 160 * t) * t) * math.exp(-t * 16)
+        out.append((0.9 * low * math.exp(-t * 5) + 0.35 * thump) * min(1.0, t / 0.015) * (1 - t / duration))
+    return out
+
+save("spit", fire_spit())
+
+# Une mine : son bip, puis l'explosion etouffee par l'eau, et ses bulles.
+save("beep", tone(1180, 1180, 0.07, "square", 0.16))
+
+def deep_blast(duration=1.1):
+    bubbles = [(random.uniform(0.15, 0.8), random.uniform(260, 620)) for _ in range(12)]
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * (0.03 + 0.3 * math.exp(-t * 18))
+        boom = math.sin(2 * math.pi * (38 * t + 4 * (1 - math.exp(-t * 20))))
+        v = 0.75 * boom * math.exp(-t * 5) + 1.6 * low * math.exp(-t * 4)
+        for start, f in bubbles:
+            if start < t < start + 0.08:
+                s = t - start
+                v += 0.08 * math.sin(2 * math.pi * (f + 2500 * s) * s) * math.sin(math.pi * s / 0.08)
+        out.append(v * min(1.0, i / 60) * (1 - t / duration))
+    return out
+
+save("explosion", deep_blast())

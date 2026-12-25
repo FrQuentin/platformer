@@ -89,6 +89,16 @@ pub fn stone_shards(commands: &mut Commands, place: Vec2) {
     shards(commands, place, colors);
 }
 
+/// Ce qui reste d'une plante carnivore.
+pub fn leaves(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(74, 170, 70),
+        Color::srgb_u8(220, 60, 80),
+        Color::srgb_u8(150, 220, 100),
+    ];
+    shards(commands, place, colors);
+}
+
 fn shards(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
     for i in 0..10 {
         let turn = i as f32 / 10.0 * std::f32::consts::TAU;

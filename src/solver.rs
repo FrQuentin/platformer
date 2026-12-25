@@ -18,7 +18,9 @@ use crate::{
     icicle::Icicle,
     item::Item,
     level::{BOTTOM, DEPTH, Level, Levels},
+    mine::{self, Mine},
     physics::{TILE, overlaps},
+    plant::Plant,
     player::{Input, PLAYER_SIZE, Player, advance},
 };
 
@@ -37,6 +39,8 @@ struct State {
     touched: Vec<f32>,
     enemies: Vec<Enemy>,
     icicles: Vec<Icicle>,
+    plants: Vec<Plant>,
+    mines: Vec<Mine>,
     frame: usize,
 }
 
@@ -95,6 +99,13 @@ impl State {
                     .is_some_and(|(center, size)| overlaps(hero, hero_size, center, size))
         });
 
+        for plant in &mut self.plants {
+            plant.act(hero, level, DT);
+            let mut areas = plant.area().into_iter().chain(plant.fire_area());
+            dead |= areas.any(|(center, size)| overlaps(hero, hero_size, center, size));
+        }
+        mine::act_all(&mut self.mines, hero, DT);
+        dead |= self.mines.iter().any(|mine| mine.hurts(hero, 4.0));
         for icicle in &mut self.icicles {
             icicle.act(hero, DT);
             let area = icicle.area();
@@ -169,6 +180,8 @@ fn start(level: &Level, position: Vec2) -> State {
         touched: level.touched.clone(),
         enemies: level.enemies.clone(),
         icicles: level.icicles.clone(),
+        plants: level.plants.clone(),
+        mines: level.mines.clone(),
         frame: 0,
     }
 }

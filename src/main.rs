@@ -24,9 +24,11 @@ mod item;
 mod lang;
 mod level;
 mod menu;
+mod mine;
 mod particles;
 mod pet;
 mod physics;
+mod plant;
 mod player;
 mod save;
 mod scroll;
@@ -70,8 +72,10 @@ use crate::{
     item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
+    mine::{load_alarms, mine_movement},
     particles::drift,
     pet::{pet_movement, update_title_pet},
+    plant::{load_growls, plant_movement},
     player::player_movement,
     scroll::measure_view,
     select::SelectPlugin,
@@ -118,6 +122,8 @@ fn main() {
                 spawn_developer_tag,
                 load_roar,
                 load_cracks,
+                load_growls,
+                load_alarms,
             ),
         )
         // Apres DefaultPlugins, dont les etats ont besoin.
@@ -151,6 +157,8 @@ fn main() {
                         cannon_shots,
                         geyser_eruptions,
                         icicle_movement,
+                        plant_movement,
+                        mine_movement,
                     ),
                     (platform_movement, cloud_movement, whale_movement),
                     interactions,

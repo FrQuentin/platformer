@@ -1,0 +1,382 @@
+//! Les plantes carnivores des tuyaux : elles sortent, puis y rentrent. Elles
+//! restent cachees tant que le heros est sur leur tuyau ou juste a cote.
+
+use bevy::{audio::Volume, prelude::*};
+
+use crate::{
+    ambience::nearness,
+    art::Art,
+    level::{Level, LevelEntity},
+    physics::{TILE, step},
+    player::Player,
+    settings::Settings,
+    sound::volume,
+};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Species {
+    /// Claque des dents.
+    Biter,
+    /// Crache une boule de feu vers le heros.
+    Spitter,
+    /// Ses feuilles depassent, puis elle jaillit d'un coup, tres haut.
+    Sneaky,
+}
+
+/// Cachee, montee, dehors, descente (en secondes), et sa hauteur.
+struct Habits {
+    rest: f32,
+    rise: f32,
+    stay: f32,
+    sink: f32,
+    height: f32,
+}
+
+/// Le heros la garde cachee s'il est plus pres que ca du milieu du tuyau.
+const SHY: f32 = 1.7 * TILE;
+/// Plus loin que ca, elle dort.
+const SLEEP: f32 = 18.0 * TILE;
+/// La sournoise previent pendant ce temps, avec ses feuilles.
+const PEEK: f32 = 0.6;
+const PEEK_HEIGHT: f32 = 12.0;
+/// Trop basse pour mordre.
+const HARMLESS: f32 = 16.0;
+/// La cracheuse tire apres ce temps dehors, la gueule ouverte juste avant.
+const AIM: f32 = 1.0;
+const OPEN: f32 = 0.35;
+
+const FIRE_SPEED: Vec2 = Vec2::new(135.0, 230.0);
+const FIRE_GRAVITY: f32 = 520.0;
+const FIRE_SIZE: Vec2 = Vec2::splat(16.0);
+
+/// Les images de plant.png : gueule fermee puis ouverte, pour chaque espece.
+pub const FRAMES: usize = 6;
+const SIZE: Vec2 = Vec2::new(40.0, 64.0);
+
+#[derive(Clone, Copy)]
+pub struct Fire {
+    position: Vec2,
+    velocity: Vec2,
+}
+
+#[derive(Clone, Copy)]
+pub struct Plant {
+    species: Species,
+    /// Le milieu du haut de son tuyau.
+    home: Vec2,
+    clock: f32,
+    /// Le heros est a sa gauche (-1) ou a sa droite (1).
+    side: f32,
+    eaten: bool,
+    fire: Option<Fire>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Event {
+    Rise,
+    Spit,
+}
+
+impl Species {
+    pub fn from_symbol(symbol: char) -> Option<Self> {
+        Some(match symbol {
+            'x' => Self::Biter,
+            'y' => Self::Spitter,
+            'z' => Self::Sneaky,
+            _ => return None,
+        })
+    }
+
+    fn habits(self) -> Habits {
+        let (rest, rise, stay, sink, height) = match self {
+            Self::Biter => (1.3, 0.45, 1.6, 0.45, 48.0),
+            Self::Spitter => (1.3, 0.45, 2.0, 0.45, 48.0),
+            Self::Sneaky => (1.6, 0.12, 0.8, 0.5, 62.0),
+        };
+        Habits {
+            rest,
+            rise,
+            stay,
+            sink,
+            height,
+        }
+    }
+}
+
+impl Plant {
+    pub fn new(species: Species, home: Vec2) -> Self {
+        Self {
+            species,
+            home,
+            clock: 0.0,
+            side: -1.0,
+            eaten: false,
+            fire: None,
+        }
+    }
+
+    /// Un pas de temps. Ne depend que de ses arguments, pour le solveur.
+    pub fn act(&mut self, hero: Vec2, level: &Level, dt: f32) -> Option<Event> {
+        if let Some(fire) = &mut self.fire {
+            fire.velocity.y -= FIRE_GRAVITY * dt;
+            fire.position += fire.velocity * dt;
+            let cell = (fire.position / TILE).floor().as_ivec2();
+            if fire.position.y < 0.0 || level.is_solid(cell) {
+                self.fire = None;
+            }
+        }
+        let gap = hero.x - self.home.x;
+        if self.eaten || gap.abs() > SLEEP {
+            return None;
+        }
+        self.side = if gap < 0.0 { -1.0 } else { 1.0 };
+        let Habits {
+            rest,
+            rise,
+            stay,
+            sink,
+            ..
+        } = self.species.habits();
+        if self.clock < rest && gap.abs() < SHY {
+            self.clock = 0.0;
+            return None;
+        }
+        let before = self.clock;
+        self.clock += dt;
+        let passes = |instant: f32| before < instant && self.clock >= instant;
+        if passes(rest) {
+            return Some(Event::Rise);
+        }
+        if self.species == Species::Spitter && passes(rest + rise + AIM) {
+            self.fire = Some(Fire {
+                position: self.home + Vec2::new(self.side * 14.0, 34.0),
+                velocity: FIRE_SPEED * Vec2::new(self.side, 1.0),
+            });
+            return Some(Event::Spit);
+        }
+        if self.clock > rest + rise + stay + sink {
+            self.clock = 0.0;
+        }
+        None
+    }
+
+    /// De combien elle depasse du tuyau.
+    fn height(&self) -> f32 {
+        let habits = self.species.habits();
+        let out = self.clock - habits.rest;
+        if self.eaten {
+            0.0
+        } else if out < 0.0 {
+            let peeks = self.species == Species::Sneaky && out > -PEEK;
+            if peeks { PEEK_HEIGHT } else { 0.0 }
+        } else {
+            let up = out / habits.rise;
+            let down = (habits.rise + habits.stay + habits.sink - out) / habits.sink;
+            habits.height * up.min(down).clamp(0.0, 1.0)
+        }
+    }
+
+    /// Zone mortelle (centre, taille).
+    pub fn area(&self) -> Option<(Vec2, Vec2)> {
+        let height = self.height();
+        let center = self.home + Vec2::Y * (height - 4.0) / 2.0;
+        (height > HARMLESS).then_some((center, Vec2::new(22.0, height - 4.0)))
+    }
+
+    pub fn fire_area(&self) -> Option<(Vec2, Vec2)> {
+        self.fire.map(|fire| (fire.position, FIRE_SIZE))
+    }
+
+    /// Le heros l'a battue : elle ne ressort plus. Donne sa place.
+    pub fn defeat(&mut self) -> Vec2 {
+        let place = self.home + Vec2::Y * self.height() / 2.0;
+        self.eaten = true;
+        place
+    }
+
+    fn mouth_open(&self) -> bool {
+        let habits = self.species.habits();
+        let out = self.clock - habits.rest;
+        match self.species {
+            Species::Biter => (self.clock * 5.0) as u32 % 2 == 0,
+            Species::Spitter => (out - habits.rise - AIM).abs() < OPEN,
+            Species::Sneaky => out > 0.0 && (self.clock * 9.0) as u32 % 2 == 0,
+        }
+    }
+}
+
+/// L'image d'une plante, ou de sa boule de feu : son numero dans le niveau.
+#[derive(Component)]
+pub struct Sprout {
+    index: usize,
+    fire: bool,
+}
+
+/// Elle sort, ou elle crache.
+#[derive(Resource)]
+pub struct Growls([Handle<AudioSource>; 2]);
+
+pub fn load_growls(mut commands: Commands, assets: Res<AssetServer>) {
+    let sounds = ["chomp", "spit"];
+    commands.insert_resource(Growls(
+        sounds.map(|name| assets.load(format!("sounds/{name}.ogg"))),
+    ));
+}
+
+pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
+    for (index, plant) in level.plants.iter().enumerate() {
+        commands.spawn((
+            LevelEntity,
+            Sprout { index, fire: false },
+            Sprite {
+                custom_size: Some(SIZE),
+                ..art.plant.sprite(0)
+            },
+            // Derriere son tuyau : elle en sort.
+            Transform::from_translation(plant.home.extend(-0.5)),
+        ));
+        if plant.species == Species::Spitter {
+            commands.spawn((
+                LevelEntity,
+                Sprout { index, fire: true },
+                art.fireball.sprite(0),
+                Transform::from_translation(plant.home.extend(2.5)),
+            ));
+        }
+    }
+}
+
+pub fn plant_movement(
+    mut commands: Commands,
+    time: Res<Time>,
+    growls: Res<Growls>,
+    settings: Res<Settings>,
+    mut level: ResMut<Level>,
+    hero: Single<&Transform, (With<Player>, Without<Sprout>)>,
+    mut sprouts: Query<(&Sprout, &mut Transform, &mut Sprite)>,
+) {
+    let place = hero.translation.truncate();
+    let mut near = [0.0_f32; 2];
+    let mut plants = std::mem::take(&mut level.plants);
+    for plant in &mut plants {
+        let sound = match plant.act(place, &level, step(&time)) {
+            Some(Event::Rise) => 0,
+            Some(Event::Spit) => 1,
+            None => continue,
+        };
+        near[sound] = near[sound].max(nearness(place.distance(plant.home), 14.0));
+    }
+    for (near, sound) in near.into_iter().zip(&growls.0) {
+        if near > 0.0 {
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
+            commands.spawn((
+                AudioPlayer::new(sound.clone()),
+                PlaybackSettings::DESPAWN.with_volume(volume),
+            ));
+        }
+    }
+    for (sprout, mut transform, mut sprite) in &mut sprouts {
+        let plant = &plants[sprout.index];
+        if sprout.fire {
+            sprite
+                .color
+                .set_alpha(if plant.fire.is_some() { 1.0 } else { 0.0 });
+            if let Some(fire) = plant.fire {
+                transform.translation.x = fire.position.x;
+                transform.translation.y = fire.position.y;
+                // La queue de flamme est a l'arriere.
+                sprite.flip_y = fire.velocity.y < 0.0;
+            }
+            continue;
+        }
+        let height = plant.height();
+        transform.translation.x = plant.home.x;
+        if height == PEEK_HEIGHT {
+            transform.translation.x += (plant.clock * 60.0).sin() * 1.5; // elle fremit
+        }
+        transform.translation.y = plant.home.y + height - SIZE.y / 2.0;
+        sprite.color.set_alpha(if height > 0.0 { 1.0 } else { 0.0 });
+        sprite.flip_x = plant.species == Species::Spitter && plant.side > 0.0;
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = 2 * plant.species as usize + usize::from(plant.mouth_open());
+        }
+    }
+    level.plants = plants;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::Levels;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// La plus grande hauteur atteinte, et le nombre de boules de feu.
+    fn watch(species: Species, distance: f32) -> (f32, usize) {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let home = Vec2::new(33.0, 4.0) * TILE;
+        let mut plant = Plant::new(species, home);
+        let (mut highest, mut shots) = (0.0_f32, 0);
+        for _ in 0..240 {
+            let event = plant.act(home + Vec2::X * distance, &level, DT);
+            shots += usize::from(event == Some(Event::Spit));
+            highest = highest.max(plant.height());
+        }
+        (highest, shots)
+    }
+
+    #[test]
+    fn plants_come_out_unless_the_hero_is_too_close() {
+        for (species, shots) in [
+            (Species::Biter, 0),
+            (Species::Spitter, 1),
+            (Species::Sneaky, 0),
+        ] {
+            let height = species.habits().height;
+            assert_eq!(watch(species, 150.0), (height, shots), "{species:?}");
+            // Sur le tuyau, puis tres loin.
+            assert_eq!(watch(species, 20.0), (0.0, 0), "{species:?}");
+            assert_eq!(watch(species, 900.0), (0.0, 0), "{species:?}");
+        }
+    }
+
+    #[test]
+    fn a_defeated_plant_never_comes_back() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let mut plant = Plant::new(Species::Biter, Vec2::new(1056.0, 128.0));
+        let hero = plant.home + Vec2::X * 150.0;
+        while plant.area().is_none() {
+            plant.act(hero, &level, DT);
+        }
+        plant.defeat();
+        for _ in 0..600 {
+            assert_eq!(plant.act(hero, &level, DT), None);
+            assert!(plant.area().is_none());
+        }
+    }
+
+    /// Chaque tuyau a la sienne, et chaque plante a son tuyau.
+    #[test]
+    fn every_pipe_has_a_plant() {
+        let levels = Levels::load();
+        for (number, _) in levels.names() {
+            let level = Level::new(levels.get(number).unwrap());
+            let pipe = |x, y| level.solid(IVec2::new(x, y)) == 'T';
+            let mut tops = Vec::new();
+            for y in 0..level.height {
+                for x in 0..level.width {
+                    if pipe(x, y) && pipe(x + 1, y) && !pipe(x - 1, y) && !pipe(x, y + 1) {
+                        // Assez haut pour la cacher.
+                        assert!(pipe(x, y - 1), "niveau {number}, {x} {y}");
+                        tops.push(Vec2::new(x as f32 + 1.0, y as f32 + 1.0) * TILE);
+                    }
+                }
+            }
+            let mut homes: Vec<_> = level.plants.iter().map(|plant| plant.home).collect();
+            for list in [&mut tops, &mut homes] {
+                list.sort_by(|a, b| a.x.total_cmp(&b.x));
+            }
+            assert_eq!(tops, homes, "niveau {number}");
+        }
+    }
+}

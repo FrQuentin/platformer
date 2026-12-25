@@ -5,9 +5,9 @@ use bevy::prelude::*;
 use crate::{
     geyser, hazard,
     hero::{effect_layout, pose},
-    icicle, pet,
+    icicle, mine, pet,
     physics::TILE,
-    shop,
+    plant, shop,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -72,6 +72,12 @@ pub struct Art {
     pub ice_block: Sheet,
     /// Voir icicle.rs.
     pub icicle: Sheet,
+    /// Voir plant.rs.
+    pub plant: Sheet,
+    /// Voir mine.rs.
+    pub mine: Sheet,
+    pub blast: Sheet,
+    pub chain: Handle<Image>,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -194,6 +200,9 @@ pub fn load_art(
     let whale = strip("whale.png", UVec2::new(56, 26), hazard::WHALE_FRAMES);
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
+    let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
+    let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
+    let plant = strip("plant.png", UVec2::new(20, 32), plant::FRAMES);
     let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
     let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
@@ -240,6 +249,10 @@ pub fn load_art(
         cloud,
         ice_block,
         icicle,
+        plant,
+        mine,
+        blast,
+        chain: assets.load("chain.png"),
     });
 }
 

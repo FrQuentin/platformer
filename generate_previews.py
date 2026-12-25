@@ -130,6 +130,22 @@ def preview(number):
                 layer.paste(load("cloud").crop((18 * part + 1, 1, 18 * part + 17, 25)), (px, py - 5))
                 img.alpha_composite(layer)
                 continue
+            if c in "xyz":  # au milieu du tuyau, sortie de 24
+                left = 22 * (2 * "xyz".index(c) + 1) + 1
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("plant").crop((left, 1, left + 20, 25)), (px + 6, py - 8))
+                img.alpha_composite(layer)
+                continue
+            if c == "e":  # la mine et sa chaine
+                layer = Image.new("RGBA", img.size)
+                end = next((k for k in range(y + 1, 15) if at(x, k) == "#"), 15)
+                for k in range(py + 8, (end - FIRST) * 16, 8):
+                    layer.paste(load("chain"), (px + 5, k))
+                img.alpha_composite(layer)
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("mine").crop((1, 1, 23, 23)), (px - 3, py - 3))
+                img.alpha_composite(layer)
+                continue
             if c == "i":
                 layer = Image.new("RGBA", img.size)
                 layer.paste(load("icicle").crop((37, 1, 53, 25) if theme == "cave" else (1, 1, 17, 25)), (px, py))
