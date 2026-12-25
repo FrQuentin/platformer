@@ -12,6 +12,9 @@ use crate::{
 
 /// Taille affichee d'un calque (512x240 pixels, affiches en double).
 const LAYER: Vec2 = Vec2::new(1024.0, HEIGHT as f32 * TILE);
+/// Le paysage descend moins vite qu'il ne defile sur les cotes : il en reste
+/// toujours un peu.
+const SINK: f32 = 0.45;
 /// Assez de copies cote a cote pour couvrir aussi les ecrans tres larges.
 const COPIES: i32 = 4;
 
@@ -128,7 +131,7 @@ pub fn scroll_background(
     time: Res<Time>,
     stroll: Res<Stroll>,
     camera: Single<(&Transform, &Projection), With<Camera2d>>,
-    mut layers: Query<(&Parallax, &mut Transform), Without<Camera2d>>,
+    mut layers: Query<(&Theme, &Parallax, &mut Transform), Without<Camera2d>>,
 ) {
     let (camera, projection) = camera.into_inner();
     // Si la camera recule, le decor grandit pour couvrir tout l'ecran.
@@ -140,14 +143,22 @@ pub fn scroll_background(
         _ => 1.0,
     };
     let camera = camera.translation.truncate();
-    for (parallax, mut transform) in &mut layers {
+    // En haut d'une tour, le paysage descend. Pas dans une grotte : ses images
+    // vont jusqu'en haut.
+    let lift = (camera.y - LAYER.y / 2.0).max(0.0);
+    for (theme, parallax, mut transform) in &mut layers {
         let mut scroll = camera.x * parallax.speed + time.elapsed_secs() * parallax.wind;
         if parallax.looping {
             // Pas pour le soleil : il finirait par sortir de l'ecran.
             scroll = (scroll + stroll.0 * parallax.speed).rem_euclid(LAYER.x);
         }
         transform.translation.x = camera.x + (parallax.offset.x - scroll) * zoom;
-        transform.translation.y = camera.y + parallax.offset.y * zoom;
+        let sink = if *theme == Theme::Cave {
+            0.0
+        } else {
+            lift * parallax.speed * SINK
+        };
+        transform.translation.y = camera.y + parallax.offset.y * zoom - sink;
         transform.scale = Vec2::splat(zoom).extend(1.0);
     }
 }

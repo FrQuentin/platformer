@@ -13,6 +13,10 @@ use crate::{
 /// Hauteur visible = hauteur du niveau, quelle que soit la fenetre.
 const VIEW: f32 = HEIGHT as f32 * TILE;
 
+/// Au-dessus de cette hauteur, la camera monte avec le heros dans une tour.
+const LIFT_FROM: f32 = 0.5 * VIEW;
+const LIFT_PACE: f32 = 7.0;
+
 /// La hauteur visible pour que l'arene, de largeur `width`, tienne a l'ecran
 /// avec ses grilles. `aspect` : largeur de l'ecran / hauteur.
 fn arena_view(width: f32, aspect: f32) -> f32 {
@@ -51,6 +55,7 @@ pub fn camera_follow(
     time: Res<Time>,
     mut shake: ResMut<Shake>,
     mut lock: Local<f32>,
+    mut lift: Local<f32>,
     on_title: Res<OnTitle>,
     level: Res<Level>,
     level_time: Res<LevelTime>,
@@ -64,7 +69,7 @@ pub fn camera_follow(
     // Le heros est peut-etre reste dans un trou ou face a un boss : la scene
     // de titre, elle, veut toujours la meme vue.
     if on_title.0 {
-        (*lock, shake.0) = (0.0, 0.0);
+        (*lock, *lift, shake.0) = (0.0, 0.0, 0.0);
         ortho.scaling_mode = ScalingMode::FixedVertical {
             viewport_height: VIEW,
         };
@@ -111,10 +116,19 @@ pub fn camera_follow(
         2.0
     };
     let dive = ((player.translation.y - 2.0 * TILE) * pace).clamp(-DEPTH as f32 * TILE, 0.0);
+    // Dans une tour, elle monte avec lui.
+    let top = level.headroom(player.translation.x);
+    let wanted = (player.translation.y - LIFT_FROM).clamp(0.0, top);
+    let gap = wanted - *lift;
+    *lift = if gap.abs() > VIEW {
+        wanted // il est reparti d'un point de passage
+    } else {
+        *lift + gap * (1.0 - (-LIFT_PACE * time.delta_secs()).exp())
+    };
     shake.0 = (shake.0 - time.delta_secs()).max(0.0);
     let jolt = (shake.0 * 90.0).sin() * 7.0 * shake.0 / SHAKE_TIME;
     // Le haut de l'ecran reste en haut du niveau : on voit plus de sol.
-    transform.translation.y = VIEW - view / 2.0 + dive + jolt.round() + roll;
+    transform.translation.y = VIEW - view / 2.0 + *lift + dive + jolt.round() + roll;
 }
 
 #[cfg(test)]
@@ -122,7 +136,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
 
     use super::*;
-    use crate::level::Levels;
+    use crate::{item::Item, level::Levels};
 
     /// Quitter le niveau du fond d'un trou ne decale pas l'ecran titre.
     #[test]
@@ -143,6 +157,46 @@ mod tests {
         };
         assert!(look(false) < 0.0);
         assert_eq!(look(true), VIEW / 2.0);
+    }
+
+    /// En haut de chaque tour, on voit le heros et rien au-dessus du plafond.
+    #[test]
+    fn it_climbs_the_towers() {
+        let levels = Levels::load();
+        let mut towers = 0;
+        for (number, _) in levels.names() {
+            let level = Level::new(levels.get(number).unwrap());
+            let checkpoints = level.items.iter().map(|(item, place)| (*item, *place));
+            let high =
+                checkpoints.filter(|(item, place)| *item == Item::Checkpoint && place.y > VIEW);
+            let places: Vec<_> = high.map(|(_, place)| place).collect();
+            let height = level.height as f32 * TILE;
+            let mut world = World::new();
+            world.insert_resource(level);
+            world.insert_resource(OnTitle(false));
+            world.init_resource::<Time>();
+            world.init_resource::<Shake>();
+            world.init_resource::<LevelTime>();
+            world.run_system_once(spawn_camera).unwrap();
+            for place in places {
+                let hero = (
+                    Player::default(),
+                    Transform::from_translation(place.extend(0.0)),
+                );
+                let hero = world.spawn(hero).id();
+                world.run_system_once(camera_follow).unwrap();
+                world.despawn(hero);
+                let mut camera = world.query_filtered::<&Transform, With<Camera2d>>();
+                let y = camera.single(&world).unwrap().translation.y;
+                assert!(
+                    (y - place.y).abs() < VIEW / 2.0 - TILE,
+                    "niveau {number} : {y}"
+                );
+                assert!(y + VIEW / 2.0 <= height, "niveau {number} : {y}");
+                towers += 1;
+            }
+        }
+        assert_eq!(towers, 5);
     }
 
     #[test]

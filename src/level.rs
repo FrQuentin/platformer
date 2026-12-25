@@ -31,7 +31,8 @@ use crate::{
     times::LevelTime,
 };
 
-/// Hauteur de tous les niveaux, en tuiles : la camera et le decor en dependent.
+/// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
+/// camera et le decor en dependent.
 pub const HEIGHT: usize = 15;
 /// Le sous-sol, en lignes : des trous profonds, et des salles secretes.
 pub const DEPTH: i32 = 8;
@@ -151,6 +152,9 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntU";
 ///
 /// `under` : les 8 lignes du sous-sol, avec les memes symboles. On entre dans
 /// ses salles en cassant des briques du sol. Sans lui, le sol est plein.
+///
+/// `towers` : des morceaux de niveau a poser au-dessus de `tiles`, a partir de
+/// la colonne `x`, pour grimper. Ailleurs, le haut de l'ecran est ferme.
 #[derive(Deserialize)]
 pub struct LevelFile {
     name: String,
@@ -180,6 +184,20 @@ pub struct LevelFile {
     tiles: Vec<String>,
     #[serde(default)]
     under: Vec<String>,
+    #[serde(default)]
+    towers: Vec<Tower>,
+}
+
+#[derive(Deserialize)]
+struct Tower {
+    x: usize,
+    tiles: Vec<String>,
+}
+
+impl Tower {
+    fn columns(&self) -> std::ops::Range<usize> {
+        self.x..self.x + self.tiles.first().map_or(0, String::len)
+    }
 }
 
 fn translated<'a>(french: &'a str, english: &'a str) -> &'a str {
@@ -246,6 +264,22 @@ impl LevelFile {
                 ));
             }
         }
+        let mut end = 0;
+        for tower in &self.towers {
+            let columns = tower.columns();
+            let uneven = tower.tiles.iter().any(|line| line.len() != columns.len());
+            // De gauche a droite, sans se toucher.
+            if columns.is_empty() || uneven || columns.start < end || columns.end > width {
+                return Err(format!("tour en colonne {} mal placee", tower.x));
+            }
+            end = columns.end;
+        }
+        if let Some((_, symbol)) = self
+            .cells()
+            .find(|&(_, c)| c != '.' && !SOLID.contains(c) && !OTHERS.contains(c))
+        {
+            return Err(format!("tour : symbole inconnu '{symbol}'"));
+        }
         for (symbol, name) in [('P', "depart P"), ('F', "drapeau F")] {
             let count = self.count(&[symbol]);
             if count != 1 {
@@ -281,26 +315,55 @@ impl LevelFile {
         self.tiles.iter().chain(&self.under)
     }
 
-    /// Toutes les cases. La ligne 0 est en haut, alors que l'axe Y de Bevy monte.
+    /// Toutes les cases, tours comprises. La ligne 0 est en haut, alors que
+    /// l'axe Y de Bevy monte.
     fn cells(&self) -> impl Iterator<Item = (IVec2, char)> {
-        self.lines().enumerate().flat_map(|(row, line)| {
-            let y = HEIGHT as i32 - 1 - row as i32;
+        let ground = self
+            .lines()
+            .zip(0..)
+            .map(|(line, row)| (line, 0, HEIGHT as i32 - 1 - row));
+        let towers = self.towers.iter().flat_map(|tower| {
+            let top = (HEIGHT + tower.tiles.len()) as i32 - 1;
+            let rows = tower.tiles.iter().zip(0..);
+            rows.map(move |(line, row)| (line, tower.x as i32, top - row))
+        });
+        ground.chain(towers).flat_map(|(line, first, y)| {
             line.chars()
-                .enumerate()
-                .map(move |(x, c)| (IVec2::new(x as i32, y), c))
+                .zip(first..)
+                .map(move |(c, x)| (IVec2::new(x, y), c))
         })
     }
 
     /// Le symbole d'une case, '.' hors du niveau.
     fn at(&self, cell: IVec2) -> char {
         let row = HEIGHT as i32 - 1 - cell.y;
-        let line = usize::try_from(row)
-            .ok()
-            .and_then(|row| self.lines().nth(row));
-        let column = usize::try_from(cell.x).ok();
+        let mut column = usize::try_from(cell.x).ok();
+        let line = match usize::try_from(row) {
+            Ok(row) => self.lines().nth(row),
+            Err(_) => self.tower(cell.x).and_then(|tower| {
+                column = column.map(|x| x - tower.x);
+                let row = tower.tiles.len() as i32 + row;
+                usize::try_from(row)
+                    .ok()
+                    .and_then(|row| tower.tiles.get(row))
+            }),
+        };
         line.zip(column)
             .and_then(|(line, x)| line.as_bytes().get(x))
             .map_or('.', |&c| c as char)
+    }
+
+    /// La tour au-dessus de cette colonne.
+    fn tower(&self, x: i32) -> Option<&Tower> {
+        let x = usize::try_from(x).ok()?;
+        self.towers
+            .iter()
+            .find(|tower| tower.columns().contains(&x))
+    }
+
+    /// La premiere ligne fermee, en haut de cette colonne.
+    fn ceiling(&self, x: i32) -> i32 {
+        (HEIGHT + self.tower(x).map_or(0, |tower| tower.tiles.len())) as i32
     }
 
     /// Les pieces du niveau, blocs "?" et gemmes compris.
@@ -317,10 +380,7 @@ impl LevelFile {
     }
 
     fn count(&self, symbols: &[char]) -> usize {
-        self.lines()
-            .flat_map(|line| line.chars())
-            .filter(|c| symbols.contains(c))
-            .count()
+        self.cells().filter(|(_, c)| symbols.contains(c)).count()
     }
 }
 
@@ -369,7 +429,10 @@ impl Levels {
 #[derive(Resource)]
 pub struct Level {
     pub width: i32,
+    /// Tours comprises.
     pub height: i32,
+    /// Pour chaque colonne, la premiere ligne fermee en haut.
+    ceilings: Vec<i32>,
     /// Symbole de chaque case solide (sinon '.'), ligne du bas d'abord.
     grid: Vec<char>,
     /// Pour chaque colonne : la derniere ligne n'est pas un trou.
@@ -409,11 +472,13 @@ pub struct Level {
 impl Level {
     pub fn new(file: &LevelFile) -> Self {
         let tiles = &file.tiles;
-        let height = HEIGHT as i32;
         let width = tiles[0].len() as i32;
+        let ceilings: Vec<_> = (0..width).map(|x| file.ceiling(x)).collect();
+        let height = ceilings.iter().copied().max().unwrap_or(HEIGHT as i32);
         let mut level = Self {
             width,
             height,
+            ceilings,
             grid: vec!['.'; (width * (height + DEPTH)) as usize],
             deep: (0..width)
                 .map(|x| file.at(IVec2::new(x, 0)) != '.')
@@ -656,7 +721,20 @@ impl Level {
 
     pub fn is_solid(&self, cell: IVec2) -> bool {
         // Les cotes et le haut sont fermes ; le bas est ouvert (trous).
-        cell.x < 0 || cell.x >= self.width || cell.y >= self.height || self.solid(cell) != '.'
+        cell.x < 0
+            || cell.x >= self.width
+            || cell.y >= self.ceilings[cell.x as usize]
+            || self.solid(cell) != '.'
+    }
+
+    /// De combien la camera peut monter au-dessus de cette place : la hauteur
+    /// de la tour.
+    pub fn headroom(&self, x: f32) -> f32 {
+        let x = ((x / TILE).floor() as i32).clamp(0, self.width - 1);
+        let tower = HEIGHT as i32..self.ceilings[x as usize];
+        // La roche autour d'une tour n'en fait pas partie.
+        let open = tower.clone().any(|y| self.solid(IVec2::new(x, y)) == '.');
+        if open { tower.len() as f32 * TILE } else { 0.0 }
     }
 
     /// Vide un bloc "?". Faux si ce n'en est pas un.
@@ -942,8 +1020,8 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
         // rebord clair au plafond des grottes.
         '#' => {
-            let ceiling =
-                matches!(file.theme, Theme::Cave | Theme::Ice) && cell.y == HEIGHT as i32 - 1;
+            let ceiling = matches!(file.theme, Theme::Cave | Theme::Ice)
+                && cell.y == file.ceiling(cell.x) - 1;
             let inside = matches!(above, '#' | 'L' | 'f') || ceiling;
             return ground_sprite(art, file.theme, inside);
         }
@@ -1153,5 +1231,35 @@ mod tests {
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
         assert!(error(r#"{"name": "a", "tiles": []}"#).contains("0 lignes"));
+    }
+
+    #[test]
+    fn towers_are_above_the_level() {
+        let tower = |x: usize, tiles: &[&str]| {
+            let mut file: serde_json::Value = serde_json::from_str(&level("####")).unwrap();
+            file["towers"] = serde_json::json!([{ "x": x, "tiles": tiles }]);
+            LevelFile::parse(&file.to_string())
+        };
+        assert!(tower(3, &["##"]).is_err());
+        assert!(tower(1, &["##", "#"]).is_err());
+        assert!(tower(1, &["#k"]).is_err());
+        let file = tower(1, &["#o", ".#"]).unwrap();
+        let (low, high) = (HEIGHT as i32, HEIGHT as i32 + 1);
+        assert_eq!(file.at(IVec2::new(1, high)), '#');
+        assert_eq!(file.at(IVec2::new(2, high)), 'o');
+        assert_eq!(file.at(IVec2::new(2, low)), '#');
+        assert_eq!(file.at(IVec2::new(0, low)), '.');
+        assert_eq!(file.at(IVec2::new(1, high + 1)), '.');
+        assert_eq!(file.total_coins(), 1);
+        let level = Level::new(&file);
+        assert_eq!(level.height, high + 1);
+        // Ferme a cote de la tour et au-dessus, ouvert dedans.
+        assert!(level.is_solid(IVec2::new(0, low)) && !level.is_solid(IVec2::new(0, low - 1)));
+        assert!(!level.is_solid(IVec2::new(1, low)) && level.is_solid(IVec2::new(2, low)));
+        assert!(!level.is_solid(IVec2::new(2, high)) && level.is_solid(IVec2::new(2, high + 1)));
+        assert_eq!(
+            [0.5, 1.5].map(|x| level.headroom(x * TILE)),
+            [0.0, 2.0 * TILE]
+        );
     }
 }

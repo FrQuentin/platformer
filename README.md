@@ -21,6 +21,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 👑 **5 boss**, chacun avec sa façon d'être battu.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
+- 🗼 **Des tours à grimper**, hautes de trois écrans, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
 - 🏆 **25 succès** et un chrono pour battre tes records.
 - 🎵 **Une musique différente** dans chaque niveau.

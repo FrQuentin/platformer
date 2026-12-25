@@ -848,8 +848,15 @@ mod tests {
     #[test]
     fn clouds_hold_at_any_frame_rate() {
         let level = Level::new(Levels::load().get(7).unwrap());
+        // Au-dessus du vide : il ne doit pas retomber sur le sol.
+        let over_void = |place: Vec2| {
+            let cell = (place / TILE).floor().as_ivec2();
+            (-crate::level::DEPTH..cell.y).all(|y| !level.is_solid(IVec2::new(cell.x, y)))
+        };
         let mut platforms = level.platforms.iter();
-        let cloud = platforms.find(|p| p.kind == Kind::Cloud).unwrap();
+        let cloud = platforms
+            .find(|p| p.kind == Kind::Cloud && over_void(p.home))
+            .unwrap();
         for rate in [30, 60, 75, 120, 144, 240, 500] {
             let mut position = cloud.home + Vec2::Y * (PLAYER_SIZE.y / 2.0 + 0.5);
             let mut velocity = Vec2::ZERO;
