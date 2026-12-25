@@ -421,7 +421,7 @@ fn add_time_rows(list: &mut ChildSpawnerCommands, art: &UiArt, levels: &Levels, 
 }
 
 /// Une barre verticale, a faire glisser a la souris.
-fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
+pub fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
     parent.spawn((
         Scrollbar::new(list, ControlOrientation::Vertical, 24.0),
         Node {

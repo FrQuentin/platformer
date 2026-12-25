@@ -6,15 +6,16 @@ use std::{
     fs,
 };
 
-use bevy::prelude::*;
+use bevy::{prelude::*, ui_widgets::ScrollArea};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     boss::Kind,
     game::Game,
+    gamepad::Pad,
     lang::tr,
     level::{Level, Levels},
-    menu::{Action, AppState, add_button, spawn_screen},
+    menu::{Action, AppState, add_button, add_scrollbar, spawn_screen},
     player::Player,
     save::write_json,
     settings::data_path,
@@ -35,6 +36,8 @@ pub enum Feat {
     Spring,
     Geyser,
     Burn,
+    /// Un animal pris dans l'explosion d'une mine.
+    Blast,
     Boss(Kind),
     /// Un niveau fini.
     Finish {
@@ -57,6 +60,7 @@ pub struct Progress {
     springs: u32,
     geysers: u32,
     burns: u32,
+    blasts: u32,
     secrets: u32,
     coins: u32,
     unhurt: u32,
@@ -94,6 +98,7 @@ impl Progress {
             Feat::Spring => self.springs += 1,
             Feat::Geyser => self.geysers += 1,
             Feat::Burn => self.burns += 1,
+            Feat::Blast => self.blasts += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -146,7 +151,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 22;
+const COUNT: usize = 23;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -310,6 +315,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         value: |facts| facts.progress.geysers,
     },
     Achievement {
+        id: "blasts",
+        names: ("Pêche à la dynamite", "Dynamite fishing"),
+        texts: (
+            "Éliminer 10 animaux marins avec des mines",
+            "Blow up 10 sea creatures with mines",
+        ),
+        goal: 10,
+        value: |facts| facts.progress.blasts,
+    },
+    Achievement {
         id: "legend",
         names: ("La légende de Kitsu", "The Legend of Kitsu"),
         texts: (
@@ -366,6 +381,10 @@ impl Plugin for AchievementsPlugin {
             .add_message::<Feat>()
             .add_systems(OnEnter(AppState::Achievements), spawn_achievements)
             .add_systems(OnExit(AppState::Playing), store_progress)
+            .add_systems(
+                Update,
+                scroll_achievements.run_if(in_state(AppState::Achievements)),
+            )
             .add_systems(
                 Update,
                 (
@@ -547,8 +566,37 @@ fn toast_top(left: f32) -> f32 {
     -100.0 + 112.0 * shown
 }
 
-const COLUMNS: usize = 3;
-const CARD: Vec2 = Vec2::new(352.0, 46.0);
+const CARD: Vec2 = Vec2::new(680.0, 60.0);
+const CARD_GAP: f32 = 6.0;
+/// Hauteur visible de la liste : six succes.
+const LIST_HEIGHT: f32 = 6.0 * (CARD.y + CARD_GAP) - CARD_GAP;
+/// Vitesse au clavier et a la croix de la manette, en pixels par seconde.
+const SCROLL_SPEED: f32 = 640.0;
+
+/// La liste qui defile.
+#[derive(Component)]
+struct AchievementList;
+
+/// Haut et bas font defiler la liste : l'ecran n'a qu'un bouton. La molette, la
+/// barre et le stick droit marchent comme dans les autres listes.
+fn scroll_achievements(
+    time: Res<Time<Real>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    list: Single<(&mut ScrollPosition, &ComputedNode), With<AchievementList>>,
+) {
+    let held = |pair: [KeyCode; 2]| i32::from(keys.any_pressed(pair));
+    // KeyW = Z en AZERTY.
+    let down = held([KeyCode::ArrowDown, KeyCode::KeyS]) - held([KeyCode::ArrowUp, KeyCode::KeyW]);
+    let down = (down + pad.held.y).signum();
+    if down == 0 {
+        return;
+    }
+    let (mut position, node) = list.into_inner();
+    let hidden = (node.content_size().y - node.size().y) * node.inverse_scale_factor();
+    let step = down as f32 * SCROLL_SPEED * time.delta_secs().min(0.1);
+    position.y = (position.y + step).clamp(0.0, hidden.max(0.0));
+}
 
 fn spawn_achievements(
     mut commands: Commands,
@@ -575,23 +623,30 @@ fn spawn_achievements(
         |panel| {
             panel
                 .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(3.0),
+                    column_gap: Val::Px(14.0),
                     ..default()
                 })
-                .with_children(|grid| {
-                    for row in 0..COUNT.div_ceil(COLUMNS) {
-                        grid.spawn(Node {
-                            column_gap: Val::Px(10.0),
-                            justify_content: JustifyContent::Center,
-                            ..default()
-                        })
-                        .with_children(|line| {
-                            for index in row * COLUMNS..((row + 1) * COLUMNS).min(COUNT) {
-                                add_card(line, &icons, index, &facts);
+                .with_children(|row| {
+                    let list = row
+                        .spawn((
+                            AchievementList,
+                            ScrollArea,
+                            ScrollPosition::default(),
+                            Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(CARD_GAP),
+                                max_height: Val::Px(LIST_HEIGHT),
+                                overflow: Overflow::scroll_y(),
+                                ..default()
+                            },
+                        ))
+                        .with_children(|list| {
+                            for index in 0..COUNT {
+                                add_card(list, &icons, index, &facts);
                             }
-                        });
-                    }
+                        })
+                        .id();
+                    add_scrollbar(row, list);
                 });
             let total = format!("{done} / {COUNT}");
             panel.spawn(label(&total, MEDIUM, GOLD));
@@ -600,7 +655,7 @@ fn spawn_achievements(
     );
 }
 
-fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts: &Facts) {
+fn add_card(list: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts: &Facts) {
     let achievement = &ACHIEVEMENTS[index];
     let done = facts.progress.has(achievement);
     let (name_color, text_color, border) = if done {
@@ -609,13 +664,15 @@ fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts:
         let gray = Color::srgb(0.62, 0.57, 0.72);
         (gray, gray, Color::srgb(0.30, 0.24, 0.40))
     };
-    line.spawn((
+    list.spawn((
         Node {
             width: Val::Px(CARD.x),
             height: Val::Px(CARD.y),
+            // Sinon les cartes s'ecrasent au lieu de defiler.
+            flex_shrink: 0.0,
             align_items: AlignItems::Center,
-            column_gap: Val::Px(10.0),
-            padding: UiRect::horizontal(Val::Px(6.0)),
+            column_gap: Val::Px(14.0),
+            padding: UiRect::new(Val::Px(8.0), Val::Px(14.0), Val::ZERO, Val::ZERO),
             border: UiRect::all(Val::Px(2.0)),
             ..default()
         },
@@ -630,9 +687,8 @@ fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts:
         card.spawn((
             image,
             Node {
-                // Un peu plus petite que dans l'annonce, pour tenir dans la carte.
-                width: Val::Px(ICON - 8.0),
-                height: Val::Px(ICON - 8.0),
+                width: Val::Px(ICON),
+                height: Val::Px(ICON),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -650,11 +706,11 @@ fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts:
                 })
                 .with_children(|top| {
                     let (french, english) = achievement.names;
-                    top.spawn(label(tr(french, english), SMALL, name_color));
+                    top.spawn(label(tr(french, english), MEDIUM, name_color));
                     if !done && achievement.goal > 1 {
                         let value = (achievement.value)(facts).min(achievement.goal);
                         let count = format!("{value}/{}", achievement.goal);
-                        top.spawn(label(&count, SMALL, GOLD));
+                        top.spawn(label(&count, MEDIUM, GOLD));
                     }
                 });
             let (french, english) = achievement.texts;
@@ -706,6 +762,7 @@ mod tests {
             (Feat::Spring, 30),
             (Feat::Geyser, 20),
             (Feat::Burn, 1),
+            (Feat::Blast, 10),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

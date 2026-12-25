@@ -28,6 +28,10 @@ def geyser():
         img.alpha_composite(load("geyser").crop((x, 1, x + 24, 17)).resize((48, 32), Image.NEAREST).crop((0, 0, 48, 48 - y)), (0, y))
     return img
 
+def mine():
+    """Une mine allumee, agrandie deux fois."""
+    return load("mine").crop((25, 1, 47, 23)).resize((44, 44), Image.NEAREST)
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -50,6 +54,7 @@ ICONS = [
     cell("pets", 1, y=1),                # chien
     cell("pets", 1, y=7 * 18 + 1),       # dragon
     geyser(),
+    mine(),
     small("ui/trophy"),
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))

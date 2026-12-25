@@ -1,19 +1,23 @@
 //! Les mines des abysses : elles bipent quand le heros approche, puis
 //! explosent. Les toucher les fait sauter tout de suite, et une explosion
-//! declenche les mines voisines.
+//! declenche les mines voisines. Les animaux trop pres n'y survivent pas.
 
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
+    achievements::Feat,
     ambience::nearness,
     art::Art,
     camera::{SHAKE_TIME, Shake},
+    enemy::{Enemy, Look, squash},
+    hazard::{Hazard, Trap},
     level::{Level, LevelEntity},
-    particles::blow_bubbles,
+    particles::{blow_bubbles, jelly_bits},
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
     sound::volume,
+    times::LevelTime,
 };
 
 /// A cette distance du heros, elle s'arme.
@@ -29,6 +33,10 @@ const FLASH: f32 = 0.4;
 /// Elle fait sauter les mines plus proches que ca, un instant apres.
 const CHAIN_REACH: f32 = 3.2 * TILE;
 const CHAIN_DELAY: f32 = 0.15;
+
+/// Les animaux plus proches que ca sautent avec elle. Le solveur l'ignore :
+/// le niveau doit etre faisable sans.
+const CATCH: f32 = 2.6 * TILE;
 
 const BODY: Vec2 = Vec2::splat(26.0);
 /// Les images de mine.png : eteinte, puis allumee.
@@ -128,6 +136,21 @@ pub fn act_all(mines: &mut [Mine], hero: Vec2, dt: f32) -> Vec<(Event, Vec2)> {
     events
 }
 
+/// Les meduses prises dans cette explosion quittent le niveau. Donne leur case
+/// de depart, et l'endroit ou elles etaient.
+fn catch_jellies(hazards: &mut Vec<Hazard>, center: Vec2, time: f32) -> Vec<(Vec2, Vec2)> {
+    let mut caught = Vec::new();
+    hazards.retain(|hazard| {
+        let place = hazard.pose(time).center;
+        let hit = hazard.trap == Trap::Jelly && place.distance(center) < CATCH;
+        if hit {
+            caught.push((hazard.home, place));
+        }
+        !hit
+    });
+    caught
+}
+
 /// Une image d'une mine : son numero dans le niveau, et ce que c'est.
 #[derive(Component)]
 pub struct Floater {
@@ -183,16 +206,20 @@ pub fn spawn_mines(commands: &mut Commands, art: &Art, level: &Level) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn mine_movement(
     mut commands: Commands,
     time: Res<Time>,
+    level_time: Res<LevelTime>,
     art: Res<Art>,
     alarms: Res<Alarms>,
     settings: Res<Settings>,
     mut level: ResMut<Level>,
     hero: Single<&Transform, (With<Player>, Without<Floater>)>,
     mut floaters: Query<(&Floater, &mut Transform, &mut Sprite)>,
+    mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite), Without<Floater>>,
+    hazards: Query<(Entity, &Hazard)>,
+    mut feats: MessageWriter<Feat>,
     mut shake: ResMut<Shake>,
 ) {
     let place = hero.translation.truncate();
@@ -203,6 +230,21 @@ pub fn mine_movement(
         if event == Event::Blast {
             blow_bubbles(&mut commands, &art, center, 12);
             shake.0 = shake.0.max(1.3 * loud * SHAKE_TIME);
+            for (entity, enemy, look, mut sprite) in &mut enemies {
+                if enemy.position.distance(center) < CATCH {
+                    squash(&mut commands, entity, look, &mut sprite);
+                    feats.write_batch([Feat::Enemy, Feat::Blast]);
+                }
+            }
+            let now = level_time.seconds();
+            for (home, place) in catch_jellies(&mut level.hazards, center, now) {
+                jelly_bits(&mut commands, place);
+                feats.write_batch([Feat::Enemy, Feat::Blast]);
+                let jelly = |hazard: &Hazard| hazard.trap == Trap::Jelly && hazard.home == home;
+                for (entity, _) in hazards.iter().filter(|(_, hazard)| jelly(hazard)) {
+                    commands.entity(entity).despawn();
+                }
+            }
         }
     }
     for (near, sound) in near.into_iter().zip(&alarms.0) {
@@ -282,6 +324,29 @@ mod tests {
         }
         assert_eq!(blasts.len(), 2);
         assert!(mines[2].fuse.is_none());
+    }
+
+    #[test]
+    fn a_blast_only_catches_close_jellies() {
+        let center = Vec2::new(1000.0, 200.0);
+        let at = |trap, x: f32| Hazard {
+            trap,
+            home: center + Vec2::X * x,
+        };
+        let mut hazards = vec![
+            at(Trap::Jelly, 10.0),
+            at(Trap::Jelly, 200.0),
+            at(Trap::FloorSpikes, 10.0),
+        ];
+        // Au moment ou la premiere passe a la hauteur de la mine.
+        let time = (0..500).map(|i| i as f32 / 100.0);
+        let time = time
+            .min_by_key(|&time| hazards[0].pose(time).center.distance(center) as i32)
+            .unwrap();
+        let caught = catch_jellies(&mut hazards, center, time);
+        assert_eq!(caught.len(), 1);
+        assert_eq!(caught[0].0, center + Vec2::X * 10.0);
+        assert_eq!(hazards.len(), 2);
     }
 
     /// Dans l'eau, et loin de l'endroit ou l'on revient.

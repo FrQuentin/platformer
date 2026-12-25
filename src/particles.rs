@@ -89,6 +89,16 @@ pub fn stone_shards(commands: &mut Commands, place: Vec2) {
     shards(commands, place, colors);
 }
 
+/// Ce qui reste d'une meduse.
+pub fn jelly_bits(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(245, 139, 224),
+        Color::srgb_u8(255, 224, 250),
+        Color::srgb_u8(176, 74, 168),
+    ];
+    shards(commands, place, colors);
+}
+
 /// Ce qui reste d'une plante carnivore.
 pub fn leaves(commands: &mut Commands, place: Vec2) {
     let colors = [
