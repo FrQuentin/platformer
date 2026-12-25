@@ -1,0 +1,103 @@
+<div align="center">
+
+<img src="icon/icon.png" width="180" alt="L'icône de Kitsu : un renard avec une écharpe bleue">
+
+# Kitsu et les 15 mondes
+
+**Un jeu de plateforme en pixel art, écrit en Rust avec [Bevy](https://bevy.org).**
+
+Cours, saute et glisse avec Kitsu, le petit renard à l'écharpe bleue,<br>
+de sa prairie jusqu'au galion du capitaine pirate.
+
+</div>
+
+![La carte des mondes](docs/carte.png)
+
+## Le jeu
+
+- 🗺️ **15 mondes sur une carte** où Kitsu marche d'un niveau à l'autre : lave, pyramides, bois hanté, lune, bonbons, abysses, ville néon…
+- 🦊 **Des mouvements qui s'enchaînent** : saut contre les murs, dash à recharger avec des flammes bleues, et attaque vers le bas qui casse les briques.
+- 👑 **5 boss**, chacun avec sa façon d'être battu.
+- 💎 **Des salles secrètes** cachées sous les niveaux.
+- 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
+- 🏆 **22 succès** et un chrono pour battre tes records.
+- 🎵 **Une musique différente** dans chaque niveau.
+- 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
+- 🌍 En **français** et en **anglais**.
+
+| | |
+|:---:|:---:|
+| ![Le pic gelé](docs/glace.png) | ![Le royaume des nuages](docs/nuages.png) |
+| ![L'île au trésor](docs/ile.png) | ![Le galion pirate](docs/galion.png) |
+
+<div align="center">
+<img src="docs/boutique.png" width="60%" alt="La boutique">
+</div>
+
+## Les touches
+
+| Action | Clavier | Manette PlayStation | Manette Xbox |
+|---|---|---|---|
+| Marcher | `Q` `D` ou `←` `→` | Stick gauche ou croix | Stick gauche ou croix |
+| Sauter | `Espace` ou `↑` | ✕ | A |
+| Dash | `E` | ▢ | X |
+| Attaque vers le bas (en l'air) | `S` ou `↓` | ◯ | B |
+| Recommencer le niveau | `R` | | |
+| Pause | `Échap` | Options | Menu |
+
+Pour sauter contre un mur, laisse-toi glisser dessus et saute. Les actions se
+changent dans **Réglages**.
+
+## Lancer le jeu
+
+Il faut [Rust](https://rustup.rs) :
+
+```sh
+git clone https://github.com/FrQuentin/platformer.git
+cd platformer
+cargo run --release
+```
+
+La première fois, la compilation prend plusieurs minutes : Bevy est un gros moteur.
+
+### L'application pour macOS
+
+```sh
+./make_app.sh
+```
+
+Le script fabrique `target/Kitsu.app`, avec son icône. Glisse-la dans
+**Applications** et c'est prêt.
+
+### La version Windows
+
+Sur GitHub : onglet **Actions** → **Windows** → **Run workflow**. À la fin, télécharge
+`Kitsu-Windows` en bas de la page, décompresse-le et lance `kitsu.exe`.
+
+## Comment c'est fait
+
+| | |
+|---|---|
+| `src/` | Le code du jeu |
+| `assets/levels/` | Les niveaux, en JSON : chaque caractère est une case |
+| `assets/map.json` | Le chemin de la carte |
+| `generate_*.py` | Les scripts qui dessinent les images et composent les sons |
+
+Les images, les musiques et les bruitages sont **générés par du code Python**.
+Pour les refaire, il faut `pip install pillow numpy`, et `ffmpeg` pour les sons.
+
+Pour créer un niveau, tous les symboles sont expliqués au-dessus de `LevelFile` dans
+[`src/level.rs`](src/level.rs).
+
+```sh
+cargo test
+```
+
+Les tests comprennent un petit **robot qui joue aux niveaux** : il vérifie que chacun
+peut être fini, et que toutes les pièces peuvent être ramassées.
+
+## Crédits
+
+- Moteur : [Bevy](https://bevy.org)
+- Police : [Jersey 10](https://fonts.google.com/specimen/Jersey+10), sous
+  [licence OFL](assets/fonts/Jersey10-OFL.txt)

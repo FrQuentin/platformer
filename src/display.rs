@@ -1,10 +1,15 @@
 //! Fenetre, taille de l'interface et compteur de FPS.
 
 use bevy::{
+    asset::RenderAssetUsages,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    ecs::system::NonSendMarker,
+    image::{CompressedImageFormats, ImageSampler, ImageType},
     prelude::*,
     window::{Monitor, PrimaryWindow, WindowMode},
+    winit::WINIT_WINDOWS,
 };
+use winit::window::Icon;
 
 use crate::{
     settings::Settings,
@@ -37,7 +42,7 @@ impl Plugin for DisplayPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(FrameTimeDiagnosticsPlugin::default())
             .add_systems(Startup, spawn_fps)
-            .add_systems(Update, (apply_display, scale_ui, update_fps));
+            .add_systems(Update, (apply_display, scale_ui, update_fps, set_icon));
     }
 }
 
@@ -50,6 +55,39 @@ pub fn window(settings: &Settings) -> Window {
         present_mode: settings.present_mode(),
         ..default()
     }
+}
+
+/// L'image de icon/window.png, au format de winit.
+fn window_icon() -> Option<Icon> {
+    let image = Image::from_buffer(
+        include_bytes!("../icon/window.png"),
+        ImageType::Extension("png"),
+        CompressedImageFormats::NONE,
+        true,
+        ImageSampler::Default,
+        RenderAssetUsages::default(),
+    )
+    .ok()?;
+    let size = image.size();
+    Icon::from_rgba(image.data?, size.x, size.y).ok()
+}
+
+/// L'icone de la fenetre et de la barre des taches, sous Windows et Linux.
+/// macOS prend celle de l'application.
+fn set_icon(
+    mut done: Local<bool>,
+    window: Single<Entity, With<PrimaryWindow>>,
+    _main_thread: NonSendMarker,
+) {
+    if *done {
+        return;
+    }
+    WINIT_WINDOWS.with_borrow(|windows| {
+        if let Some(window) = windows.get_window(*window) {
+            window.set_window_icon(window_icon());
+            *done = true;
+        }
+    });
 }
 
 /// Taille du plus grand ecran, dans la meme unite que la fenetre.
@@ -158,6 +196,11 @@ fn update_fps(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_window_has_an_icon() {
+        assert!(window_icon().is_some());
+    }
 
     #[test]
     fn resolutions_fit_the_screen() {
