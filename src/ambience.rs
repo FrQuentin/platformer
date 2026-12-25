@@ -78,7 +78,7 @@ fn spawn_ambience(mut commands: Commands, assets: Res<AssetServer>) {
 }
 
 /// 1 tout pres, 0 a `reach` cases ou plus.
-fn nearness(distance: f32, reach: f32) -> f32 {
+pub fn nearness(distance: f32, reach: f32) -> f32 {
     (1.0 - distance / (reach * TILE)).clamp(0.0, 1.0).powi(2)
 }
 

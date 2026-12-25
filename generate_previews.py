@@ -22,6 +22,7 @@ TILES, GROUNDS, OBJECTS = (frames(n, 1) for n in ("tiles", "grounds", "objects")
 COIN, FIRE = (frames(n, 0) for n in ("coin", "fireball"))
 FOES = load("foes")
 CACTUS = load("cactus")
+GEYSER = load("geyser")
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
 # Les cases de objects.png : voir src/art.rs.
@@ -92,6 +93,11 @@ def preview(number):
                 beam = OBJECTS[18].resize((16, (end - y - 1) * 16))
                 img.alpha_composite(beam, (px, max(py + 16, 0)))
                 img.alpha_composite(OBJECTS[17], (px, max(py, 0)))
+                continue
+            if c == "Y":  # le jet, sommet compris
+                for part in range(5):
+                    left = 105 if part == 4 else 1
+                    img.alpha_composite(GEYSER.crop((left, 1, left + 24, 17)), (max(px - 4, 0), py - 16 * part))
                 continue
             if c == "f":
                 img.alpha_composite(FIRE[0], (px, py - 40))

@@ -9,6 +9,7 @@ use crate::{
     finish::Finale,
     game::{Game, Status},
     gamepad::Pad,
+    geyser::LIFT,
     hazard::Spring,
     hero::{Acting, Death, spawn_effect},
     item::Item,
@@ -373,6 +374,15 @@ pub fn advance(
     player.sliding = pushing && velocity.y < 0.0 && !player.is_dashing();
     let max_fall = if player.sliding { SLIDE_FALL } else { max_fall };
     velocity.y = (velocity.y - gravity * level.gravity * dt).max(-max_fall);
+    if level
+        .geysers
+        .iter()
+        .any(|geyser| geyser.lifts(*position, time))
+    {
+        velocity.y = velocity.y.max(LIFT);
+        player.launched = true;
+        player.sliding = false;
+    }
     if player.is_dashing() {
         // Au sol, on appuie un peu vers le bas pour y rester colle.
         let down = if player.grounded { -60.0 } else { 0.0 };

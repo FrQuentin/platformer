@@ -15,6 +15,7 @@ mod enemy;
 mod finish;
 mod game;
 mod gamepad;
+mod geyser;
 mod hazard;
 mod hero;
 mod hud;
@@ -52,6 +53,7 @@ use crate::{
     finish::play_finale,
     game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
+    geyser::{geyser_eruptions, load_roar},
     hazard::{animate_springs, hazard_movement, platform_movement},
     hero::{animate_hero, dash_trail, play_death},
     hud::{
@@ -104,6 +106,7 @@ fn main() {
                 spawn_hud,
                 spawn_timer,
                 spawn_developer_tag,
+                load_roar,
             ),
         )
         // Apres DefaultPlugins, dont les etats ont besoin.
@@ -130,7 +133,7 @@ fn main() {
                     player_movement,
                     enemy_movement,
                     boss_fight,
-                    (hazard_movement, crusher_impacts),
+                    (hazard_movement, crusher_impacts, geyser_eruptions),
                     platform_movement,
                     interactions,
                     enemy_look,

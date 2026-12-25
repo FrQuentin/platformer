@@ -577,4 +577,39 @@ for i, frame in enumerate(particles):
     sheet.paste(frame, (10 * i + 1, 1))
 sheet.save("assets/particles.png")
 tall_cactus().save("assets/cactus.png")
+
+# --- Le geyser de sable du desert : cases de 24x16, voir src/geyser.rs ---
+SAND = [rgb(c) for c in ("fff0c0", "f0cf8a", "dcae66", "b98444")]
+
+def jet(phase, top):
+    """Quatre images qui montent en boucle ; `top` : le panache du sommet."""
+    img = Image.new("RGBA", (24, 16))
+    for y in range(16):
+        flow = (y + phase * 4) % 16
+        wave = [0, 1, 1, 0, 0, -1, -1, 0][flow // 2]
+        left, right = 5 + wave, 18 + wave
+        if top:
+            # Une boule qui deborde de chaque cote, et retombe en gouttes.
+            spread = [3, 6, 8, 9, 10, 11, 11, 11, 10, 9, 8, 8, 7, 7, 7, 7][y] + (y + phase) % 2
+            left, right = 12 - spread, 11 + spread
+        for x in range(max(left, 0), min(right, 23) + 1):
+            # Des trainees irregulieres, claires au milieu, sombres aux bords.
+            streak = (x * 37 + (flow + x * 7) % 16 // 6 * 53) % 11 + abs(x - 11.5) * 0.7
+            shade = 0 if streak < 5 else 1 if streak < 11 else 2
+            if x in (left, right) and (x + flow) % 3 or (top and y == 0):
+                shade = 3
+            img.putpixel((x, y), SAND[shade])
+    return img
+
+vent = Image.new("RGBA", (24, 16))
+for y, (left, right) in enumerate([(8, 15), (5, 18), (3, 20), (1, 22)]):
+    for x in range(left, right + 1):
+        hole = y == 0 and 9 <= x <= 14
+        edge = x in (left, right) or y == 0
+        vent.putpixel((x, 12 + y), SAND[3] if hole or edge else SAND[(x * 5 + y * 3) % 3])
+geyser = [jet(i, False) for i in range(4)] + [jet(i, True) for i in range(4)] + [vent]
+sheet = Image.new("RGBA", (26 * len(geyser), 18))
+for i, frame in enumerate(geyser):
+    sheet.paste(frame, (26 * i + 1, 1))
+sheet.save("assets/geyser.png")
 print("Dimensions generees dans assets/")

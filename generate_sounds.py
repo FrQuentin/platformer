@@ -111,6 +111,18 @@ def clang(duration=0.45):
 
 save("crusher", mix(mix(tone(130, 38, 0.28, "triangle", 0.6), tone(1, 1, 0.07, "noise", 0.2)), clang()))
 
+# Un geyser de sable : un grondement, puis un souffle qui retombe.
+def gush(duration=1.4):
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * (0.05 + 0.16 * math.exp(-t * 3))
+        rumble = math.sin(2 * math.pi * (62 - 14 * t) * t)
+        out.append((1.1 * low + 0.16 * rumble) * min(1.0, t / 0.05) * (1 - t / duration) ** 1.2)
+    return out
+
+save("geyser", gush())
+
 # Les ambiances, en boucle : voir src/ambience.rs. Chaque frequence fait un
 # nombre entier de tours dans la boucle, pour qu'on n'entende pas le raccord.
 def hum(duration, waves, pulse, depth, volume):

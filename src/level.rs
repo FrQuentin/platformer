@@ -13,6 +13,7 @@ use crate::{
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
     game::Game,
+    geyser::{Geyser, spawn_geysers},
     hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
@@ -77,7 +78,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZ";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZY";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -92,6 +93,8 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZ";
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, X scie, C presse, M meteorites, G fantome, J meduse, l laser
+///
+/// Y geyser de sable, pose sur le sol : il lance le heros sans le blesser
 ///
 /// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
 /// * flamme (une charge de dash), c point de passage
@@ -314,6 +317,7 @@ pub struct Level {
     pub enemies: Vec<Enemy>,
     pub hazards: Vec<Hazard>,
     pub platforms: Vec<Platform>,
+    pub geysers: Vec<Geyser>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus.
     pub touched: Vec<f32>,
     /// (entree, sortie)
@@ -347,6 +351,7 @@ impl Level {
             enemies: Vec::new(),
             hazards: Vec::new(),
             platforms: Vec::new(),
+            geysers: Vec::new(),
             touched: Vec::new(),
             portals: Vec::new(),
             items: Vec::new(),
@@ -396,6 +401,7 @@ impl Level {
             '^' => trap(Trap::FloorSpikes),
             'v' => trap(Trap::CeilingSpikes),
             'X' => trap(Trap::Saw),
+            'Y' => self.geysers.push(Geyser(home)),
             'G' => trap(Trap::Ghost),
             'J' => trap(Trap::Jelly),
             'C' | 'M' | 'l' => {
@@ -571,6 +577,7 @@ pub fn spawn_level(
     for hazard in &level.hazards {
         spawn_hazard(&mut commands, &art, file, hazard);
     }
+    spawn_geysers(&mut commands, &art, &level);
     for (index, platform) in level.platforms.iter().enumerate() {
         let count = (platform.width / TILE) as usize;
         for i in 0..count {

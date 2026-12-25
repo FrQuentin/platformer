@@ -47,6 +47,8 @@ pub struct Art {
     pub objects: Sheet,
     /// Un ressort au repos, puis pendant son rebond (voir `Spring`).
     pub springs: Sheet,
+    /// Le geyser de sable (voir geyser.rs).
+    pub geyser: Sheet,
     /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
     pub particles: Sheet,
     /// Le grand cactus du desert.
@@ -110,6 +112,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let geyser = Sheet {
+        image: assets.load("geyser.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::new(24, 16),
+            9,
+            1,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let particles = Sheet {
         image: assets.load("particles.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -157,6 +169,7 @@ pub fn load_art(
         grounds,
         objects,
         springs,
+        geyser,
         particles,
         cactus: Sprite::from_image(assets.load("cactus.png")),
     });
