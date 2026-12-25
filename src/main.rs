@@ -56,7 +56,7 @@ use crate::{
     game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
-    hazard::{animate_springs, hazard_movement, platform_movement, whale_movement},
+    hazard::{animate_springs, gun_movement, hazard_movement, platform_movement, whale_movement},
     hero::{animate_hero, dash_trail, play_death},
     hud::{
         spawn_developer_tag, spawn_hud, spawn_timer, update_dashes, update_developer_tag,
@@ -139,7 +139,7 @@ fn main() {
                     enemy_movement,
                     boss_fight,
                     (
-                        hazard_movement,
+                        (hazard_movement, gun_movement),
                         crusher_impacts,
                         cannon_shots,
                         geyser_eruptions,

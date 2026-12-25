@@ -165,10 +165,10 @@ pub fn spawn_developer_tag(mut commands: Commands) {
     ));
 }
 
-/// Reste affiche jusqu'a la fin du niveau, meme si on coupe le mode : on ne
-/// peut pas filmer un faux record.
+/// Affiche tant que le mode est actif. Une fois coupe, la partie ne compte
+/// toujours pas (voir `mark_developer`) : le chrono reste rouge, et l'ecran de
+/// fin le dit.
 pub fn update_developer_tag(
-    game: Res<Game>,
     settings: Res<Settings>,
     on_title: Res<OnTitle>,
     tag: Single<(Entity, &mut Node), With<DeveloperTag>>,
@@ -176,7 +176,7 @@ pub fn update_developer_tag(
     mut texts: Query<&mut Text>,
 ) {
     let (entity, mut node) = tag.into_inner();
-    let shown = settings.developer || (game.developer && !on_title.0);
+    let shown = settings.developer;
     let (top, bottom, justify_content) = if on_title.0 {
         (Val::Auto, Val::Px(12.0), JustifyContent::FlexStart)
     } else {
@@ -234,16 +234,24 @@ fn glyph_rect(c: char) -> Rect {
     }
 }
 
+/// En rouge si le mode developpeur a servi : ce temps ne comptera pas.
 pub fn update_timer(
     time: Res<LevelTime>,
-    mut shown: Local<Option<u32>>,
+    game: Res<Game>,
+    mut shown: Local<Option<(u32, bool)>>,
     mut glyphs: Query<(&TimeGlyph, &mut ImageNode, &mut Node)>,
 ) {
     // Dix fois par seconde suffisent.
-    if *shown == Some(time.tenths()) {
+    let wanted = Some((time.tenths(), game.developer));
+    if *shown == wanted {
         return;
     }
-    *shown = Some(time.tenths());
+    *shown = wanted;
+    let color = if game.developer {
+        Color::srgb(1.0, 0.25, 0.3)
+    } else {
+        Color::WHITE
+    };
     // Cale a droite : les cases vides de gauche sont cachees.
     let text = format!("{:>TIME_LENGTH$}", format_time(time.tenths()));
     let text: Vec<char> = text.chars().collect();
@@ -251,6 +259,7 @@ pub fn update_timer(
         let c = text[glyph.0];
         let rect = glyph_rect(c);
         image.rect = Some(rect);
+        image.color = color;
         node.width = Val::Px(rect.width());
         node.display = if c == ' ' {
             Display::None
@@ -308,5 +317,26 @@ pub fn update_hud(
         } else {
             Display::None
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn the_developer_tag_follows_the_mode() {
+        let mut world = World::new();
+        world.insert_resource(Settings::default());
+        world.insert_resource(OnTitle(false));
+        world.run_system_once(spawn_developer_tag).unwrap();
+        for on in [false, true, false] {
+            world.resource_mut::<Settings>().developer = on;
+            world.run_system_once(update_developer_tag).unwrap();
+            let mut tags = world.query_filtered::<&Node, With<DeveloperTag>>();
+            let shown = tags.single(&world).unwrap().display != Display::None;
+            assert_eq!(shown, on);
+        }
     }
 }

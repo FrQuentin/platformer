@@ -774,21 +774,75 @@ def mast():
     return img
 mast().save("assets/mast.png")
 
-def whale():
-    """Son dos est le haut de l'image : 56x26."""
+def whale(tail=0, blink=False, puff=False):
+    """Son dos est le haut de l'image : 56x26. `tail` : la queue, de -2 a 2."""
     img = Image.new("RGBA", (56, 26))
     d = ImageDraw.Draw(img)
     body, light, belly = rgb("4a78c8"), rgb("86b0ee"), rgb("e4f0ff")
-    d.polygon([(44, 12), (50, 4), (47, 0), (52, 2), (55, 0), (54, 7), (50, 16), (44, 20)], fill=body, outline=INK)
+    d.polygon([(44, 12), (50, 4 + tail), (47, max(0, tail)), (52, 2 + tail), (55, max(0, tail)), (54, 7 + tail), (50, 16), (44, 20)],
+              fill=body, outline=INK)
     d.rounded_rectangle([0, 0, 47, 25], 9, fill=body, outline=INK)
-    d.rounded_rectangle([2, 15, 40, 24], 5, fill=belly)
+    d.rounded_rectangle([2, 13 if puff else 15, 42 if puff else 40, 24], 5, fill=belly)
     for x in range(6, 38, 5):
-        d.line([x, 19, x, 23], fill=rgb("b0c8e8"))
+        d.line([x, 17 if puff else 19, x, 23], fill=rgb("b0c8e8"))
     d.line([8, 1, 40, 1], fill=light)
-    d.rectangle([8, 9, 10, 12], fill=INK)
-    d.point((8, 9), fill=(255, 255, 255, 255))
-    d.line([2, 15, 13, 15], fill=INK)
-    d.rectangle([21, 0, 26, 1], fill=INK)
+    if blink or puff:  # les yeux fermes, ou plisses par l'effort
+        d.line([7, 11, 11, 11], fill=INK)
+        d.point([(7, 10), (11, 10)] if puff else [(7, 12), (11, 12)], fill=INK)
+    else:
+        d.rectangle([8, 9, 10, 12], fill=INK)
+        d.point((8, 9), fill=(255, 255, 255, 255))
+    if puff:
+        d.ellipse([2, 14, 7, 19], fill=rgb("f0a0b4"))
+        d.line([9, 16, 12, 16], fill=INK)
+    else:
+        d.line([2, 15, 13, 15], fill=INK)
+    d.rectangle([20 if puff else 21, 0, 27 if puff else 26, 1], fill=INK)
     return img
-whale().save("assets/whale.png")
+
+def strip(name, frames):
+    """Une bande d'images, avec une marge transparente d'un pixel."""
+    w, h = frames[0].width + 2, frames[0].height + 2
+    sheet = Image.new("RGBA", (w * len(frames), h))
+    for i, frame in enumerate(frames):
+        sheet.paste(frame, (w * i + 1, 1))
+    sheet.save(f"assets/{name}.png")
+
+# Voir `whale_movement` dans src/hazard.rs.
+strip("whale", [whale(-2), whale(0), whale(3), whale(0, blink=True), whale(1, puff=True)])
+
+def gun(back=0, up=0, flash=0, spark=0, smoke=False):
+    """Un canon de 40x16 : sa case est entre 20 et 35, l'eclair devant. Le tube
+    recule de `back` sur son affut, qui suit a moitie."""
+    img = Image.new("RGBA", (40, 16))
+    d = ImageDraw.Draw(img)
+    x, y = 20 + back, -up
+    base = 20 + (back + 1) // 2
+    d.rectangle([base + 6, y + 8, base + 11, 11], fill=rgb("6b4329"), outline=INK)  # son support
+    d.rectangle([x + 2, y + 3, x + 13, y + 10], fill=rgb("3c4256"), outline=INK)
+    d.rectangle([x, y + 2, x + 3, y + 11], fill=rgb("5a6280"), outline=INK)
+    d.rectangle([x + 13, y + 5, x + 15, y + 8], fill=rgb("5a6280"), outline=INK)
+    d.line([x + 4, y + 4, x + 12, y + 4], fill=rgb("9aa4c0"))
+    d.line([x + 8, y + 4, x + 8, y + 9], fill=rgb("ffcd28"))
+    d.rectangle([base + 4, 11, base + 14, 12], fill=rgb("8a5a38"))
+    for wheel in (4, 11):
+        d.ellipse([base + wheel - 1, 10, base + wheel + 4, 15], fill=rgb("b57d4c"), outline=INK)
+    if spark:  # la meche, de plus en plus courte
+        d.line([x + 11, y + 2, x + 12, y + 1], fill=rgb("f0e6d2"))
+        d.ellipse([x + 12 - spark, 1 - spark, x + 12 + spark, 1 + spark], fill=rgb("ff8c28"))
+        d.point((x + 12, 1), fill=rgb("fff5b4"))
+        d.line([x, y + 5, x, y + 8], fill=rgb("ff8c28"))
+    if flash:
+        tip, mid = x - 4 * flash, y + 6
+        d.polygon([(x - 1, mid - 2), (x - flash, mid - 2 * flash), (x - 2 * flash, mid - 2), (tip, mid), (x - 2 * flash, mid + 2),
+                   (x - flash, mid + 2 * flash), (x - 1, mid + 3)], fill=rgb("ff8c28"))
+        d.polygon([(x - 1, mid - 1), (x - 2 * flash, mid), (x - 1, mid + 1)], fill=rgb("fff5b4"))
+    if smoke:
+        for a, b, r in ((13, 5, 3), (8, 3, 2), (15, 1, 2)):
+            d.ellipse([a - r, b - r, a + r, b + r], fill=rgb("d6d0dc"))
+    return img
+
+# Repos, meche (2), eclair (2), recul, retour : voir `Gun` dans src/hazard.rs.
+strip("cannon", [gun(), gun(spark=1), gun(back=1, spark=2), gun(back=3, up=1, flash=4), gun(back=4, up=2, flash=2),
+                 gun(back=3, up=1, smoke=True), gun(back=1)])
 print("Dimensions generees dans assets/")

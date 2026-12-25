@@ -14,7 +14,9 @@ use crate::{
     finish::{FLAG_TOP, Flag, POLE},
     game::Game,
     geyser::{Geyser, spawn_geysers},
-    hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, SHOT_REACH, Trap, WHALE, Whale},
+    hazard::{
+        GUN, Gun, Hazard, INTACT, Kind, Platform, PlatformTile, SHOT_REACH, Trap, WHALE, Whale,
+    },
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
     particles::spawn_weather,
@@ -632,6 +634,14 @@ pub fn spawn_level(
                 entity.insert(Transform::from_translation(place.extend(0.0)));
                 level.blocks.insert(cell, entity.id());
             }
+            'Q' | 'q' => {
+                let home = center(cell);
+                let mut hazards = level.hazards.iter();
+                if let Some(hazard) = hazards.find(|hazard| hazard.home == home) {
+                    // gun_movement le place.
+                    entity.insert((Gun(*hazard), Transform::from_translation(home.extend(0.3))));
+                }
+            }
             '<' | '>' => {
                 entity.insert(animated(object::BELT, 6.0));
             }
@@ -653,7 +663,7 @@ pub fn spawn_level(
                 Whale(index),
                 Sprite {
                     custom_size: Some(WHALE),
-                    ..art.whale.clone()
+                    ..art.whale.sprite(1)
                 },
                 // whale_movement la place. Sous la surface de la mer.
                 Transform::from_xyz(-WHALE.x, 0.0, 2.2),
@@ -819,7 +829,8 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         'B' if file.theme.has_sea() => return art.objects.sprite(object::CRATE),
         'B' => 2,
         'Q' | 'q' => {
-            let mut sprite = art.objects.sprite(object::CANNON);
+            let mut sprite = art.cannon.sprite(0);
+            sprite.custom_size = Some(GUN);
             sprite.flip_x = symbol == 'q';
             return sprite;
         }

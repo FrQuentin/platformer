@@ -69,6 +69,8 @@ enum Mood {
 const INTRO: f32 = 1.5;
 const HURT: f32 = 1.0;
 const DYING: f32 = 1.8;
+/// Duree de son recul apres un tir.
+const RECOIL: f32 = 0.3;
 const LEAP_TIME: f32 = 0.95;
 const LEAP_GRAVITY: f32 = 1500.0;
 /// Hauteur du vol au-dessus du sol.
@@ -165,6 +167,8 @@ pub struct Boss {
     /// Nombre d'attaques deja faites.
     attacks: u32,
     shots: Vec<Shot>,
+    /// Le temps depuis son dernier tir, et sa place : pour l'affichage.
+    fired: (f32, Vec2),
 }
 
 impl Boss {
@@ -185,6 +189,7 @@ impl Boss {
             aim: home,
             attacks: 0,
             shots: Vec::new(),
+            fired: (RECOIL, home),
         }
     }
 
@@ -251,6 +256,7 @@ impl Boss {
         let mut cue = Cue::default();
         let old_clock = self.clock;
         self.clock += dt;
+        self.fired.0 += dt;
         let crossed = |moment: f32| (old_clock..old_clock + dt).contains(&moment);
         self.move_shots(dt);
 
@@ -465,6 +471,7 @@ impl Boss {
         let side = if self.facing_left { -1.0 } else { 1.0 };
         let height = if high { 62.0 } else { 15.0 };
         let muzzle = Vec2::new(self.position.x + side * 34.0, self.floor + height);
+        self.fired = (0.0, muzzle);
         self.shots.push(Shot {
             kind: ShotKind::Ball,
             position: muzzle,
@@ -475,6 +482,7 @@ impl Boss {
 
     /// Un eventail de tirs vers le heros.
     fn shoot_at(&mut self, hero: Vec2, count: i32, kind: ShotKind, speed: f32) {
+        self.fired = (0.0, self.position);
         let way = (hero - self.position).normalize_or(Vec2::NEG_Y);
         for i in 0..count {
             let angle = (i as f32 - (count - 1) as f32 / 2.0) * 0.38;
@@ -628,14 +636,26 @@ fn size(kind: Kind) -> Vec2 {
 
 /// Taille d'une image de bosses.png, affichee deux fois plus grande.
 const IMAGE: u32 = 48;
-/// Les images par boss.
-const POSES: usize = 4;
+/// Les images par boss, une ligne chacun : voir `pose`.
+const POSES: usize = 12;
+
+/// Meme ordre que POSES dans generate_bosses.py.
+mod pose {
+    pub const MOVE: usize = 0; // quatre images
+    pub const WARN: usize = 4; // deux images
+    pub const ATTACK: usize = 6; // deux images
+    pub const DAZED: usize = 8; // deux images
+    pub const OUCH: usize = 10;
+    pub const ROAR: usize = 11; // il crie, ou tire
+}
 /// L'etoile et la grille dans boss_shots.png. Voir `Shot::image`.
 const STAR: usize = 4;
 const BARS: usize = 5;
 /// Les tirs et les etoiles sont des sprites reutilises.
 const SHOTS: usize = 16;
 const STARS: usize = 3;
+/// L'eclair du canon, dans boss_shots.png : deux images.
+const FLASH: usize = BARS + 3;
 
 #[derive(Resource)]
 pub struct BossArt {
@@ -648,17 +668,17 @@ pub struct BossArt {
 impl FromWorld for BossArt {
     fn from_world(world: &mut World) -> Self {
         let mut layouts = world.resource_mut::<Assets<TextureAtlasLayout>>();
-        let mut grid = |side: u32, count: u32| {
+        let mut grid = |side: u32, count: u32, rows: u32| {
             layouts.add(TextureAtlasLayout::from_grid(
                 UVec2::splat(side),
                 count,
-                1,
+                rows,
                 Some(UVec2::splat(2)),
                 Some(UVec2::splat(1)),
             ))
         };
-        let boss_layout = grid(IMAGE, 5 * POSES as u32);
-        let shot_layout = grid(16, BARS as u32 + 3);
+        let boss_layout = grid(IMAGE, POSES as u32, Kind::Captain as u32 + 1);
+        let shot_layout = grid(16, FLASH as u32 + 2, 1);
         let assets = world.resource::<AssetServer>();
         Self {
             bosses: assets.load("bosses.png"),
@@ -685,7 +705,7 @@ impl BossArt {
 #[derive(Component)]
 struct BossSprite;
 
-/// Un tir, ou une etoile a partir de `SHOTS`.
+/// Un tir, ou une etoile a partir de `SHOTS`, puis l'eclair du canon.
 #[derive(Component)]
 struct ShotSprite(usize);
 
@@ -737,7 +757,7 @@ pub fn spawn_boss(commands: &mut Commands, art: &BossArt, gates: &[(Vec2, bool)]
         },
         Transform::from_xyz(0.0, 0.0, 2.5),
     ));
-    for i in 0..SHOTS + STARS {
+    for i in 0..=SHOTS + STARS {
         commands.spawn((
             LevelEntity,
             ShotSprite(i),
@@ -822,6 +842,113 @@ pub fn boss_fight(
     }
 }
 
+/// Sa deformation, autour de ses pieds.
+struct Shape {
+    scale: Vec2,
+    /// Penche vers l'avant (positif) ou l'arriere.
+    lean: f32,
+    /// Recule de quelques pixels.
+    back: f32,
+}
+
+impl Boss {
+    fn image(&self, time: f32) -> usize {
+        let step = |fps: f32, count: usize| (time * fps) as usize % count;
+        let style = self.style();
+        let fires = self.fired.0 < 0.2;
+        let airborne = self.velocity.y != 0.0;
+        match self.state {
+            Mood::Asleep | Mood::Gone => pose::MOVE + step(1.2, 2),
+            // Il se ramasse, puis pousse un cri.
+            Mood::Intro if self.clock < 0.4 => pose::WARN + step(8.0, 2),
+            Mood::Intro => pose::ROAR,
+            Mood::Idle | Mood::Attack if fires => pose::ROAR,
+            Mood::Idle if style == Style::Fly => pose::MOVE + step(22.0, 4),
+            Mood::Idle if style == Style::Barrage && airborne => {
+                pose::ATTACK + usize::from(self.velocity.y < 0.0)
+            }
+            Mood::Idle => pose::MOVE + step(9.0, 4),
+            Mood::Warn => pose::WARN + step(12.0, 2),
+            // Entre deux boulets, la meche brule.
+            Mood::Attack if style == Style::Barrage => pose::WARN + step(12.0, 2),
+            Mood::Attack if style == Style::Leap => {
+                pose::ATTACK + usize::from(self.velocity.y < 0.0)
+            }
+            Mood::Attack => pose::ATTACK + step(16.0, 2),
+            Mood::Stunned => pose::DAZED + step(3.0, 2),
+            Mood::Hurt if self.clock < 0.6 => pose::OUCH,
+            Mood::Hurt => pose::DAZED,
+            Mood::Dying => [pose::OUCH, pose::DAZED][step(5.0, 2)],
+        }
+    }
+
+    fn shape(&self, time: f32) -> Shape {
+        // Plus haut et plus mince si `amount` est positif, tasse sinon.
+        let stretch = |amount: f32| Vec2::new(1.0 - 0.8 * amount, 1.0 + amount);
+        // Un rebond qui s'amortit.
+        let wobble = |force: f32| -force * (-6.0 * self.clock).exp() * (self.clock * 24.0).cos();
+        let mut shape = Shape {
+            scale: Vec2::ONE,
+            lean: 0.0,
+            back: 0.0,
+        };
+        let style = self.style();
+        let flight = stretch((self.velocity.y.abs() / 710.0).min(1.0) * 0.16);
+        match self.state {
+            Mood::Asleep => shape.scale = stretch(0.02 * (time * 2.0).sin()),
+            Mood::Intro => {
+                let pushed = if self.clock < 0.4 { -0.12 } else { 0.08 };
+                shape.scale = stretch(pushed + 0.02 * (time * 40.0).sin());
+            }
+            Mood::Idle => {
+                shape.scale = match style {
+                    Style::Barrage if self.velocity.y != 0.0 => flight,
+                    _ if self.kind == Kind::Jelly => stretch(0.05 * (time * 7.0).sin()),
+                    _ => stretch(0.015 * (time * 6.0).sin()),
+                };
+            }
+            // Il prend son elan : tasse, et penche en arriere.
+            Mood::Warn => {
+                let ready = (self.clock / 0.3).min(1.0);
+                shape.scale = stretch(-0.14 * ready);
+                if style == Style::Charge {
+                    shape.lean = -0.1 * ready;
+                    shape.back = 8.0 * ready;
+                }
+            }
+            Mood::Attack => match style {
+                Style::Charge => shape.lean = 0.1,
+                Style::Fly => {
+                    shape.lean = 0.3;
+                    shape.scale = stretch(0.06);
+                }
+                Style::Leap => shape.scale = flight,
+                Style::Barrage => {}
+            },
+            Mood::Stunned => {
+                shape.scale = stretch(wobble(0.24));
+                shape.lean = 0.05 * (time * 3.0).sin();
+            }
+            Mood::Hurt => shape.scale = stretch(wobble(0.34)),
+            Mood::Dying => {
+                // Il gonfle, puis disparait d'un coup.
+                let end = ((self.clock - (DYING - 0.25)) / 0.25).clamp(0.0, 1.0);
+                shape.scale = Vec2::splat((1.0 + 0.12 * self.clock / DYING) * (1.0 - end));
+                shape.lean = 0.12 * (time * 22.0).sin();
+            }
+            Mood::Gone => {}
+        }
+        // Le recul d'un tir, par-dessus le reste.
+        let kick = (1.0 - self.fired.0 / RECOIL).max(0.0).powi(2);
+        if kick > 0.0 && matches!(self.state, Mood::Idle | Mood::Attack) {
+            shape.back += 12.0 * kick;
+            shape.lean -= 0.12 * kick;
+            shape.scale *= stretch(-0.08 * kick);
+        }
+        shape
+    }
+}
+
 fn show_boss(
     time: Res<Time>,
     level: Res<Level>,
@@ -833,16 +960,8 @@ fn show_boss(
     let (mut transform, mut sprite, mut visibility) = sprite.into_inner();
     let clock = time.elapsed_secs();
     let blink = (clock * 16.0) as usize % 2 == 0;
-    let step = |fps: f32| (clock * fps) as usize % 2;
-    let flying = boss.style() == Style::Fly;
-    let pose = match boss.state {
-        Mood::Idle => step(if flying { 14.0 } else { 6.0 }),
-        Mood::Asleep | Mood::Gone => 0,
-        Mood::Intro | Mood::Warn | Mood::Attack => 2,
-        Mood::Stunned | Mood::Hurt | Mood::Dying => 3,
-    };
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = boss.kind as usize * POSES + pose;
+        atlas.index = boss.kind as usize * POSES + boss.image(clock);
     }
     sprite.flip_x = !boss.facing_left;
     sprite.color = match boss.state {
@@ -857,10 +976,16 @@ fn show_boss(
     } else {
         0.0
     };
-    // Les pieds du dessin au bas de sa zone.
-    let lift = IMAGE as f32 - 2.0 - size(boss.kind).y / 2.0;
-    transform.translation.x = boss.position.x + shift;
-    transform.translation.y = boss.position.y + lift;
+    let shape = boss.shape(clock);
+    let forward = if boss.facing_left { -1.0 } else { 1.0 };
+    // Ses pieds restent en place : le dessin a deux pixels de marge en bas.
+    let feet = boss.position - Vec2::Y * size(boss.kind).y / 2.0;
+    let turn = Quat::from_rotation_z(-forward * shape.lean);
+    let middle = turn * Vec3::Y * (IMAGE as f32 - 2.0) * shape.scale.y;
+    transform.translation.x = feet.x + middle.x + shift - forward * shape.back;
+    transform.translation.y = feet.y + middle.y;
+    transform.rotation = turn;
+    transform.scale = shape.scale.extend(1.0);
     visibility.set_if_neq(if boss.is_beaten() {
         Visibility::Hidden
     } else {
@@ -884,7 +1009,17 @@ fn show_shots(
                 ShotKind::Wave | ShotKind::Shell => 0.0,
                 ShotKind::Rock | ShotKind::Fire | ShotKind::Ball => clock * 7.0,
             };
-            Some((shot.image(), shot.position, angle, 1.0))
+            // Le feu et les ondes palpitent.
+            let scale = match shot.kind {
+                ShotKind::Wave | ShotKind::Fire => 1.0 + 0.15 * (clock * 18.0 + i as f32).sin(),
+                _ => 1.0,
+            };
+            Some((shot.image(), shot.position, angle, scale))
+        } else if i == SHOTS + STARS {
+            // Seulement pour un canon.
+            let (age, muzzle) = boss.fired;
+            let shown = boss.kind == Kind::Captain && age < 0.12;
+            shown.then(|| (FLASH + usize::from(age > 0.06), muzzle, 0.0, 1.5))
         } else if i >= SHOTS && boss.state == Mood::Stunned {
             // Des etoiles tournent au-dessus de sa tete.
             let turn = clock * 5.0 + (i - SHOTS) as f32 * std::f32::consts::TAU / STARS as f32;
@@ -1192,6 +1327,15 @@ mod tests {
             results.iter().all(|(_, result)| result.is_ok()),
             "{results:?}"
         );
+    }
+
+    /// Les dessins ont une ligne par boss : relancer generate_bosses.py.
+    #[test]
+    fn every_boss_has_its_images() {
+        let png = include_bytes!("../assets/bosses.png");
+        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+        let wanted = [POSES, Kind::Captain as usize + 1].map(|cells| (IMAGE + 2) * cells as u32);
+        assert_eq!([side(16), side(20)], wanted);
     }
 
     #[test]

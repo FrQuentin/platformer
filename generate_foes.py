@@ -1,7 +1,7 @@
 """Genere assets/foes.png (pip install pillow) : les ennemis de chaque monde.
 Ils regardent a gauche. Une ligne par monde, dans l'ordre de `Theme`
 (src/level.rs) ; sur chaque ligne, un ennemi par comportement, dans l'ordre de
-`Kind` (src/enemy.rs) : deux images, puis l'ennemi ecrase. La derniere ligne
+`Kind` (src/enemy.rs), en six images : voir `frames`. La derniere ligne
 contient le reste : la graine, et le pingouin qui glisse."""
 from PIL import Image, ImageOps
 
@@ -27,9 +27,30 @@ def flat(img):
     out.paste(small, (0, 11))
     return out
 
+def crouch(img, count=1):
+    """Il se tasse : on retire les lignes qui se remarquent le moins."""
+    for _ in range(count):
+        box = img.getbbox()
+        lines = [[img.getpixel((x, y)) for x in range(16)] for y in range(16)]
+        height = box[3] - box[1]
+        body = range(box[1] + height * 2 // 5, box[3] - 3)
+        def change(y):
+            return sum(a != b for a, b in zip(lines[y], lines[y + 1]))
+        gone = min(body, key=change)
+        out = Image.new("RGBA", (16, 16))
+        out.paste(img.crop((0, 0, 16, gone)), (0, 1))
+        out.paste(img.crop((0, gone + 1, 16, 16)), (0, gone + 1))
+        img = out
+    return img
+
+def frames(a, b, squashed):
+    """Quatre images qui s'enchainent (le corps se tasse entre deux pas), la
+    prise d'elan ou le contrecoup, puis l'ennemi ecrase."""
+    return [a, crouch(a), b, crouch(b), crouch(a, 2), squashed]
+
 def foe(colors, first, second):
     a, b = art(first, colors), art(second, colors)
-    return [a, b, flat(a)]
+    return frames(a, b, flat(a))
 
 def tint(colors, changes):
     """Les memes couleurs, sauf celles qu'on change."""
@@ -55,14 +76,19 @@ frog = lambda **colors: foe(tint(FROG_COLORS, colors), [
 
 STEM = ["....kkkgkk......", ".kk...kgk..kk...", "kGgkkkkgkkkgGk..", ".kGggggggggGk...", "..kkkkkkkkkk...."]
 PLANT_COLORS = {"r": rgb("e03c5a"), "R": rgb("a8243c"), "g": rgb("5fc850"), "G": rgb("2d873c"), "y": rgb("ffcd28")}
-plant = lambda **colors: foe(tint(PLANT_COLORS, colors), [
+def recoil(images):
+    """La plante recule la bouche encore ouverte."""
+    images[4] = crouch(images[2], 2)
+    return images
+
+plant = lambda **colors: recoil(foe(tint(PLANT_COLORS, colors), [
     "....kkkkk.......", "..kkrrrrrkk.....", ".krrwrrrwrrk....", "krrrrrrrrrrrk...",
     "kkkkkkkrrwrrk...", "krrrrrrrrrrRk...", ".kRrwrrrrrRk....", "..kkRRRRRkk.....",
 ] + STEM, [
     "..kkkkkkk.......", ".krrwrrrrkk.....", "krrrrrrwrrrk....", "kkwkwkrrrrrrk...",
     ".kyyyykrrwrrk...", ".kyyyykrrrrRk...", "kkwkwkrrrrRk....", "kRrrrrrRRRkk....",
     ".kkkkkkgkk......",
-] + STEM[1:])
+] + STEM[1:]))
 
 SHELL = ["k.......kkkk....", "kk....kkcccCkk..", ".kk..kchhccCcck.", ".kkkkkchcccCccck",
          "..kddkkccccCccck", ".kdwkdkcccCcccck",
@@ -129,7 +155,7 @@ def animal(rows, colors):
 def beast(first, second, **colors):
     colors = {key: rgb(value) for key, value in colors.items()}
     a, b = animal(first, colors), animal(second, colors)
-    return [a, b, flat(a)]
+    return frames(a, b, flat(a))
 
 PENGUIN = ["....bbbbb.....", "...bbbbbbb....", "..bwwbbbbbb...", "..bwkwbbbbb...", ".yywwwbbbbb...",
            "yyywwbbbbbbb..", "..bwwwwbbbbb..", "..wwwwwwbBbbb.", "..wwwwwwbBBbb.", "..wwwwwwbBBb..",
@@ -294,8 +320,8 @@ pirate_rat = beast(["..rrrr........", ".rrrrrr......."] + RAT[2:] + ["...gg...gg
                    ["..rrrr........", ".rrrrrr......."] + RAT[2:] + ["....gg.ggg..pp", "....pp..pp...."],
                    g="9b8c82", G="6e5f5a", p="f0969b", r="dc323c")
 
-slime = [ImageOps.mirror(Image.open("assets/slime.png").convert("RGBA").crop((i * 16, 0, i * 16 + 16, 16)))
-         for i in range(3)]
+slime = frames(*[ImageOps.mirror(Image.open("assets/slime.png").convert("RGBA").crop((i * 16, 0, i * 16 + 16, 16)))
+         for i in range(3)])
 
 # Marche, pique, saute, crache, charge, vole.
 WORLDS = {
@@ -336,7 +362,7 @@ WORLDS = {
 }
 rows = [sum(world, []) for world in WORLDS.values()] + [[seed, penguin_slide]]
 # Une marge transparente d'un pixel entoure chaque case.
-sheet = Image.new("RGBA", (18 * 18, 18 * len(rows)))
+sheet = Image.new("RGBA", (18 * 36, 18 * len(rows)))
 for y, row in enumerate(rows):
     for x, frame in enumerate(row):
         sheet.paste(frame, (18 * x + 1, 18 * y + 1))

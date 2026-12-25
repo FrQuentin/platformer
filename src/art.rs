@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    geyser,
+    geyser, hazard,
     hero::{effect_layout, pose},
     pet,
     physics::TILE,
@@ -61,7 +61,9 @@ pub struct Art {
     /// Les grands decors de l'ile et du bateau.
     pub palm: Sprite,
     pub mast: Sprite,
-    pub whale: Sprite,
+    /// Voir `whale_movement` et `Gun` dans hazard.rs.
+    pub whale: Sheet,
+    pub cannon: Sheet,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -91,7 +93,7 @@ pub mod object {
     pub const FLAME: usize = 32; // deux images
     pub const SEA: usize = 34; // deux images
     pub const SEA_BODY: usize = 36;
-    pub const CANNON: usize = 37;
+    // 37 : le canon des mini images (en jeu, c'est cannon.png).
     pub const CANNONBALL: usize = 38;
     pub const SHELL: usize = 39; // deux images
     pub const CRATE: usize = 41;
@@ -102,7 +104,12 @@ pub mod object {
 pub mod foe {
     use crate::level::Theme;
 
-    pub const COLUMNS: usize = 18;
+    /// Les images par ennemi : quatre pour bouger, l'elan (ou le contrecoup),
+    /// puis ecrase.
+    pub const FRAMES: usize = 6;
+    pub const EFFORT: usize = 4;
+    pub const FLAT: usize = 5;
+    pub const COLUMNS: usize = 6 * FRAMES;
     pub const ROWS: usize = Theme::Pirate as usize + 2;
     pub const SEED: usize = (ROWS - 1) * COLUMNS;
     pub const PENGUIN_SLIDE: usize = SEED + 1;
@@ -167,6 +174,18 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
+        image: assets.load(path),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            size,
+            frames as u32,
+            1,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
+    let whale = strip("whale.png", UVec2::new(56, 26), hazard::WHALE_FRAMES);
+    let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     // `border` : marge autour de chaque case dans l'image.
     let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
@@ -200,7 +219,8 @@ pub fn load_art(
         cactus: Sprite::from_image(assets.load("cactus.png")),
         palm: Sprite::from_image(assets.load("palm.png")),
         mast: Sprite::from_image(assets.load("mast.png")),
-        whale: Sprite::from_image(assets.load("whale.png")),
+        whale,
+        cannon,
     });
 }
 

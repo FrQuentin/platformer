@@ -24,17 +24,18 @@ FOES = load("foes")
 CACTUS = load("cactus")
 GEYSER = load("geyser")
 PALM, MAST, WHALE = (load(n) for n in ("palm", "mast", "whale"))
+WHALE = WHALE.crop((1, 1, 57, 27))  # sa premiere image
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 # Les cases de objects.png : voir src/art.rs.
 OBJECT = {"I": 4, "<": 6, ">": 6, "X": 8, "C": 10, "M": 11, "G": 13, "J": 15, "m": 0, "w": 0, "~": 1,
           "1": 2, "2": 3, "A": 19, "D": 19, "a": 21, "d": 21, "h": 23, "s": 24, "W": 25, "b": 26,
           "$": 27, "c": 28, "*": 32, "Q": 37, "q": 37}
-# foes.png : une ligne par monde, trois images par ennemi (voir generate_foes.py).
+# foes.png : une ligne par monde, six images par ennemi (voir generate_foes.py).
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
 def foe(theme, symbol):
-    x, y = "EHRNKV".index(symbol) * 54 + 1, FOE_ROWS.index(theme) * 18 + 1
+    x, y = "EHRNKV".index(symbol) * 108 + 1, FOE_ROWS.index(theme) * 18 + 1
     return FOES.crop((x, y, x + 16, y + 16))
 
 def backdrop(theme):

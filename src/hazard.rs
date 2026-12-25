@@ -302,20 +302,86 @@ pub struct PlatformTile {
     pub offset: f32,
 }
 
+/// L'image d'un canon, avec son piege.
+#[derive(Component)]
+pub struct Gun(pub Hazard);
+
+/// Les images de cannon.png : repos, meche (deux), eclair (deux), recul,
+/// retour. Elles debordent de la case, vers l'avant pour l'eclair.
+pub const GUN_FRAMES: usize = 7;
+pub const GUN: Vec2 = Vec2::new(80.0, 32.0);
+/// Du milieu de l'image a celui de la case.
+const GUN_SHIFT: f32 = 16.0;
+/// La meche brule un peu avant le tir.
+const FUSE: f32 = 0.7;
+
+/// Son image, `clock` secondes apres le tir, et son recul.
+fn gun_look(clock: f32) -> (usize, f32) {
+    let image = match clock {
+        c if c < 0.06 => 3,
+        c if c < 0.14 => 4,
+        c if c < 0.32 => 5,
+        c if c < 0.45 => 6,
+        c if c > SHOT_CYCLE - FUSE => 1 + (c * 12.0) as usize % 2,
+        _ => 0,
+    };
+    // Il part d'un coup en arriere, puis revient doucement.
+    let back = if clock < 0.6 {
+        7.0 * (clock / 0.04).min(1.0) * (1.0 - clock / 0.6).powi(2)
+    } else if clock > SHOT_CYCLE - FUSE {
+        (clock * 70.0).sin() * 0.8
+    } else {
+        0.0
+    };
+    (image, back)
+}
+
+pub fn gun_movement(time: Res<LevelTime>, mut guns: Query<(&Gun, &mut Transform, &mut Sprite)>) {
+    for (Gun(hazard), mut transform, mut sprite) in &mut guns {
+        let Trap::Cannon { side, .. } = hazard.trap else {
+            continue;
+        };
+        let (image, back) = gun_look(hazard.clock(time.seconds()) % SHOT_CYCLE);
+        transform.translation.x = hazard.home.x + side * (GUN_SHIFT - back);
+        if let Some(atlas) = &mut sprite.texture_atlas
+            && atlas.index != image
+        {
+            atlas.index = image;
+        }
+    }
+}
+
 /// L'image d'une baleine : le numero de sa plateforme.
 #[derive(Component)]
 pub struct Whale(pub usize);
 
 /// Taille affichee ; son dos est le haut de l'image.
 pub const WHALE: Vec2 = Vec2::new(112.0, 52.0);
+/// La queue (trois), un clin d'oeil, et les joues gonflees avant le jet.
+pub const WHALE_FRAMES: usize = 5;
 
 pub fn whale_movement(
     time: Res<LevelTime>,
     level: Res<crate::level::Level>,
-    mut whales: Query<(&Whale, &mut Transform)>,
+    mut whales: Query<(&Whale, &mut Transform, &mut Sprite)>,
 ) {
-    for (whale, mut transform) in &mut whales {
-        let top = level.platforms[whale.0].top(time.seconds());
+    let now = time.seconds();
+    for (whale, mut transform, mut sprite) in &mut whales {
+        let platform = level.platforms[whale.0];
+        let top = platform.top(now);
+        let mut geysers = level.geysers.iter();
+        let rumbles = geysers.any(|geyser| geyser.0.x == platform.home.x && geyser.rumbles(now));
+        let clock = now + platform.home.x / TILE * 0.7;
+        let image = if rumbles {
+            4
+        } else if clock % 3.7 < 0.15 {
+            3
+        } else {
+            [1, 0, 1, 2][(clock * 4.0) as usize % 4]
+        };
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = image;
+        }
         // La queue depasse a droite : le dos est un peu a gauche du milieu.
         transform.translation.x = top.x + 8.0;
         transform.translation.y = top.y - WHALE.y / 2.0;
@@ -353,5 +419,19 @@ pub fn platform_movement(
         transform.translation.x = top.x + tile.offset;
         transform.translation.y = top.y - TILE / 2.0;
         sprite.color.set_alpha(alpha);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Il recule au moment exact ou le boulet part, puis revient a sa place.
+    #[test]
+    fn a_cannon_kicks_back_when_it_fires() {
+        assert!(gun_look(0.05).1 > 5.0);
+        assert_eq!(gun_look(1.5), (0, 0.0));
+        assert!((0..300).all(|i| gun_look(i as f32 / 100.0).0 < GUN_FRAMES));
+        assert_eq!(gun_look(0.0).0, 3);
     }
 }

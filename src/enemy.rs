@@ -68,10 +68,10 @@ impl Kind {
         })
     }
 
-    /// La premiere de ses trois images (la troisieme : ecrase). Une ligne de
+    /// La premiere de ses images (voir `foe`). Une ligne de
     /// foes.png par monde, et les comportements dans l'ordre de `Kind`.
     fn first_image(self, theme: Theme) -> usize {
-        theme as usize * foe::COLUMNS + self as usize * 3
+        theme as usize * foe::COLUMNS + self as usize * foe::FRAMES
     }
 
     /// L'image de sa charge, s'il en a une a lui.
@@ -310,8 +310,8 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         Anchor(Vec2::new(0.0, -4.0 / TILE)),
         Animated {
             first,
-            frames: 2,
-            fps: 4.0,
+            frames: 4,
+            fps: 8.0,
         },
         Transform::from_translation(enemy.position.extend(2.0)),
     ));
@@ -330,7 +330,7 @@ pub struct Look {
 /// Remplace l'ennemi par son image ecrasee, bientot effacee.
 pub fn squash(commands: &mut Commands, entity: Entity, look: &Look, sprite: &mut Sprite) {
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = look.first + 2;
+        atlas.index = look.first + foe::FLAT;
     }
     sprite.color = Color::WHITE;
     commands
@@ -364,12 +364,21 @@ pub fn enemy_look(
     mut seeds: Query<(&ChildOf, &mut Transform, &mut Visibility), With<SeedSprite>>,
 ) {
     for (enemy, look, mut sprite, mut animation) in &mut enemies {
-        let still = |second: bool| (look.first + usize::from(second), 1, 1.0);
+        let still = |image: usize| (look.first + image, 1, 1.0);
+        // Au repos, il respire.
+        let breathe = |fps: f32| (look.first, 2, fps);
+        let walk = |fps: f32| (look.first, 4, fps);
         let mut color = Color::WHITE;
         let (first, frames, fps) = match enemy.kind {
-            Kind::Walker | Kind::Spiky => (look.first, 2, 4.0),
-            Kind::Hopper => still(!enemy.grounded),
-            Kind::Spitter => still(enemy.clock > SPIT_EVERY - SPIT_WARNING),
+            Kind::Walker | Kind::Spiky => walk(8.0),
+            Kind::Hopper if !enemy.grounded => still(if enemy.velocity.y > 0.0 { 2 } else { 3 }),
+            // Il se tasse avant de sauter.
+            Kind::Hopper if enemy.clock > HOP_REST - 0.22 => still(foe::EFFORT),
+            Kind::Hopper => breathe(2.5),
+            Kind::Spitter if enemy.clock > SPIT_EVERY - SPIT_WARNING => (look.first + 2, 2, 10.0),
+            // Le contrecoup, quand la graine part.
+            Kind::Spitter if enemy.seed.is_some_and(|seed| seed.age < 0.2) => still(foe::EFFORT),
+            Kind::Spitter => breathe(2.0),
             Kind::Charger if enemy.clock > 0.0 && enemy.clock < CHARGE_END => {
                 color = Color::srgb(1.0, 0.45, 0.45);
                 match look.charge {
@@ -378,11 +387,15 @@ pub fn enemy_look(
                         color = Color::WHITE;
                         (image, 1, 1.0)
                     }
-                    _ => (look.first, 2, 16.0),
+                    // Il gratte le sol, puis fonce.
+                    _ if enemy.is_charging() => walk(24.0),
+                    _ => (look.first + 3, 2, 14.0),
                 }
             }
-            Kind::Charger => (look.first, 2, 4.0),
-            Kind::Flyer => (look.first, 2, 8.0),
+            // Essouffle apres sa charge.
+            Kind::Charger if enemy.clock > 0.0 => breathe(7.0),
+            Kind::Charger => walk(8.0),
+            Kind::Flyer => walk(14.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
         sprite.color = color;
@@ -457,7 +470,7 @@ mod tests {
     /// Un nouveau monde ou un nouvel ennemi : relancer generate_foes.py.
     #[test]
     fn every_world_has_its_animals() {
-        assert_eq!((Kind::Flyer as usize + 1) * 3, foe::COLUMNS);
+        assert_eq!((Kind::Flyer as usize + 1) * foe::FRAMES, foe::COLUMNS);
         let png = include_bytes!("../assets/foes.png");
         let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
         let wanted = [foe::COLUMNS, foe::ROWS].map(|cells| 18 * cells as u32);

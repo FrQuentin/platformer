@@ -10,8 +10,8 @@ def cell(name, x, size=16, y=0):
     return load(name).crop((x, y, x + size, y + size)).resize((size * 3, size * 3), Image.NEAREST)
 
 def boss(kind):
-    # Quatre poses de 48x48 par boss, avec une marge d'un pixel.
-    return load("bosses").crop((kind * 200 + 1, 1, kind * 200 + 49, 49))
+    # Une ligne de poses de 48x48 par boss, avec une marge d'un pixel.
+    return load("bosses").crop((1, kind * 50 + 1, 49, kind * 50 + 49))
 
 def flag():
     """Le drapeau, avec un mat blanc."""

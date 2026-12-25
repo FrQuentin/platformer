@@ -59,7 +59,7 @@ impl Geyser {
         time + self.0.x / TILE * 0.37
     }
 
-    fn rumbles(&self, time: f32) -> bool {
+    pub fn rumbles(&self, time: f32) -> bool {
         (RUMBLE..ERUPT).contains(&(self.clock(time) % CYCLE))
     }
 
