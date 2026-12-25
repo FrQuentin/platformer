@@ -71,6 +71,14 @@ impl Geyser {
         HEIGHT * rising.min(falling).clamp(0.0, 1.0)
     }
 
+    /// Ou dessiner un morceau du jet. Rien sous la premiere case du sol : il
+    /// se verrait dans les salles secretes, ou sous une baleine.
+    fn part_place(&self, part: usize, time: f32) -> Option<f32> {
+        let height = self.height(time);
+        let y = self.ground() + height - (part as f32 + 0.5) * TILE;
+        (height > 0.0 && y >= self.ground() - TILE / 2.0).then_some(y)
+    }
+
     /// Vient-il de jaillir, entre ces deux instants ?
     fn bursts(&self, before: f32, now: f32) -> bool {
         let count = |time| ((self.clock(time) - ERUPT) / CYCLE).floor();
@@ -150,13 +158,8 @@ pub fn geyser_eruptions(
     let now = time.seconds();
     for (jet, mut transform, mut sprite) in &mut jets {
         let geyser = level.geysers[jet.geyser];
-        let height = geyser.height(now);
-        let y = geyser.ground() + height - (jet.part as f32 + 0.5) * TILE;
-        // Rien ne depasse sous une baleine ; ailleurs, le sol cache le reste.
-        let hidden = level.theme.has_sea() && y < geyser.ground() - TILE / 2.0;
         // Range loin du niveau : title.rs decide deja de sa visibilite.
-        let shown = height > 0.0 && !hidden;
-        transform.translation.y = if shown { y } else { AWAY };
+        transform.translation.y = geyser.part_place(jet.part, now).unwrap_or(AWAY);
         let first = if jet.part == 0 {
             image::TOP
         } else {
@@ -240,6 +243,23 @@ fn throw_grain(commands: &mut Commands, geyser: &Geyser, now: f32, chance: f32, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_jet_never_shows_underground() {
+        let geyser = Geyser(Vec2::new(0.0, 80.0));
+        for step in 0..360 {
+            let time = step as f32 * 0.01;
+            let places: Vec<f32> = (0..PARTS)
+                .filter_map(|part| geyser.part_place(part, time))
+                .collect();
+            // Il reste dans la premiere case du sol, et part bien du sol.
+            let bottom = places
+                .iter()
+                .fold(f32::MAX, |low, y| low.min(y - TILE / 2.0));
+            assert!(bottom >= geyser.ground() - TILE);
+            assert!(places.is_empty() || bottom <= geyser.ground());
+        }
+    }
 
     #[test]
     fn a_geyser_warns_then_lifts() {
