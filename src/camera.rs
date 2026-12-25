@@ -79,14 +79,17 @@ pub fn camera_follow(
     // La camera ne sort pas du niveau.
     let half = view * aspect / 2.0;
     let max = (level.width as f32 * TILE - half).max(half);
-    let mut x = player.translation.x.lerp(middle, smooth);
+    let mut x = player.translation.x;
     // Le bateau tangue doucement.
     let mut roll = 0.0;
     if let Some(scroll) = &level.scroll {
-        x = scroll.left(level_time.seconds()) + half;
+        // Le boss battu, elle suit le heros jusqu'au drapeau.
+        if !arena.is_some_and(|boss| boss.is_beaten()) {
+            x = scroll.left(level_time.seconds()) + half;
+        }
         roll = 3.0 * (level_time.seconds() * 1.1).sin();
     }
-    transform.translation.x = x.clamp(half, max);
+    transform.translation.x = x.lerp(middle, smooth).clamp(half, max);
     // Dans un trou, elle descend plus vite que lui : on voit ou il tombe.
     let dive = ((player.translation.y - 2.0 * TILE) * 2.0).clamp(-DEPTH as f32 * TILE, 0.0);
     shake.0 = (shake.0 - time.delta_secs()).max(0.0);

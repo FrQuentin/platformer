@@ -33,7 +33,7 @@ def small(name):
 
 # Meme ordre que ACHIEVEMENTS dans src/achievements.rs.
 ICONS = [
-    flag(), boss(0), boss(1), boss(2), boss(3),
+    flag(), boss(0), boss(1), boss(2), boss(3), boss(4),
     small("background/space_orb"),
     small("ui/heart_full"),
     cell("objects", 27 * 18 + 1, y=1),   # gemme

@@ -8,6 +8,7 @@ use bevy::{
 };
 
 use crate::{
+    boss::Kind,
     game::{Game, Status},
     level::{Level, Levels},
     menu::{Action, AppState},
@@ -22,6 +23,8 @@ pub enum Sfx {
     Dash,
     /// Il tombe dans la mer.
     Splash,
+    /// Le canon d'un boss.
+    Cannon,
     Smash,
     Boing,
     Coin,
@@ -45,9 +48,10 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 20] = [
+    const ALL: [(Self, &str); 21] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
+        (Self::Cannon, "cannon"),
         (Self::Splash, "splash"),
         (Self::Smash, "smash"),
         (Self::Boing, "boing"),
@@ -80,7 +84,8 @@ struct Sounds {
 #[derive(Component, PartialEq)]
 struct Music(usize);
 
-/// La musique de l'accueil, puis celle de chaque niveau, puis celle des boss.
+/// La musique de l'accueil, puis celle de chaque niveau, puis celle des boss,
+/// et celle du capitaine.
 #[derive(Resource)]
 struct Playlist(Vec<Handle<AudioSource>>);
 
@@ -111,11 +116,16 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
     let songs = levels.names().map(|(number, _)| level_song(number));
     // Un niveau sans musique garde celle de l'accueil.
     let songs = songs.map(|song| song.unwrap_or(title.clone()));
-    // La derniere : les combats de boss.
+    // Les dernieres : les combats de boss. Voir `boss_song`.
     let songs = std::iter::once(title.clone())
         .chain(songs)
-        .chain(["sounds/levels/boss.ogg".to_string()]);
+        .chain(["boss", "captain"].map(|name| format!("sounds/levels/{name}.ogg")));
     commands.insert_resource(Playlist(songs.map(|song| assets.load(song)).collect()));
+}
+
+/// La place de la musique de ce combat, dans une liste de `count` musiques.
+fn boss_song(kind: Kind, count: usize) -> usize {
+    count - if kind == Kind::Captain { 1 } else { 2 }
 }
 
 /// Le fichier N.ogg du niveau N, s'il existe.
@@ -135,13 +145,13 @@ fn choose_music(
     level: Option<Res<Level>>,
     playing: Query<(Entity, &Music)>,
 ) {
-    let fighting = level.is_some_and(|level| {
-        let boss = level.boss.as_ref();
-        boss.is_some_and(|boss| boss.is_fighting())
+    let fight = level.and_then(|level| {
+        let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;
+        Some(boss_song(boss.kind, playlist.0.len()))
     });
-    let wanted = Music(match (on_title.0, fighting) {
+    let wanted = Music(match (on_title.0, fight) {
         (true, _) => 0,
-        (_, true) => playlist.0.len() - 1,
+        (_, Some(song)) => song,
         _ => game.level,
     });
     if playing.iter().any(|(_, music)| *music == wanted) {
@@ -250,7 +260,13 @@ mod tests {
         for (_, name) in Sfx::ALL {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }
-        for name in ["crusher", "geyser", "cannon"] {
+        for name in [
+            "levels/boss",
+            "levels/captain",
+            "crusher",
+            "geyser",
+            "cannon",
+        ] {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }
         for name in ["portal", "laser", "bonus", "star"] {

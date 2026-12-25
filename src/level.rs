@@ -397,7 +397,7 @@ impl Level {
             level.place(file, cell, symbol);
         }
         level.touched = vec![INTACT; level.platforms.len()];
-        let scroll = |speed| Scroll::new(speed, level.spawn, level.flag);
+        let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
         level.scroll = file.scroll.map(scroll);
         level
     }

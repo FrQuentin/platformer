@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    boss::Boss,
     camera::view_width,
     level::Level,
     physics::{TILE, is_stuck},
@@ -14,7 +15,8 @@ use crate::{
 const REST: f32 = 1.5;
 /// Le heros commence a cette distance du bord gauche...
 const START: f32 = 7.0 * TILE;
-/// ... et l'ecran s'arrete a cette distance avant le drapeau.
+/// ... et l'ecran s'arrete a cette distance avant le drapeau, s'il n'y a pas
+/// de boss.
 const END: f32 = 13.0 * TILE;
 /// L'ecran le moins large (4:3) : le solveur joue avec celui-la.
 const NARROWEST: f32 = 640.0;
@@ -32,12 +34,12 @@ pub struct Scroll {
 }
 
 impl Scroll {
-    pub fn new(speed: f32, spawn: Vec2, flag: Vec2) -> Self {
+    pub fn new(speed: f32, spawn: Vec2, flag: Vec2, boss: Option<&Boss>) -> Self {
         let mut scroll = Self {
             speed,
             from: 0.0,
             since: 0.0,
-            end: flag.x - END,
+            end: boss.map_or(flag.x - END, Boss::entrance),
             view: NARROWEST,
         };
         scroll.restart(spawn, 0.0);
@@ -58,6 +60,11 @@ impl Scroll {
 
     /// Garde le heros dans l'ecran. Vrai s'il est ecrase.
     pub fn hold(&self, position: &mut Vec2, velocity: &mut Vec2, level: &Level, time: f32) -> bool {
+        // Dans l'arene, ce sont les grilles qui le retiennent.
+        let arena = level.boss.as_ref();
+        if arena.is_some_and(|boss| boss.is_beaten() || position.x > boss.entrance() + TILE) {
+            return false;
+        }
         let half = PLAYER_SIZE.x / 2.0;
         let left = self.left(time) + half;
         let right = self.left(time) + self.view - half;
@@ -91,7 +98,7 @@ mod tests {
     #[test]
     fn it_waits_then_moves_then_stops() {
         let spawn = Vec2::new(400.0, 80.0);
-        let mut scroll = Scroll::new(100.0, spawn, Vec2::new(2416.0, 80.0));
+        let mut scroll = Scroll::new(100.0, spawn, Vec2::new(2416.0, 80.0), None);
         assert_eq!(scroll.left(REST), 176.0);
         assert_eq!(scroll.left(REST + 2.0), 376.0);
         assert_eq!(scroll.left(1000.0), 2000.0);

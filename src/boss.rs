@@ -14,6 +14,7 @@ use crate::{
     lang::tr,
     level::{Level, LevelEntity},
     menu::AppState,
+    particles::smoke,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player},
     smash::{break_apart, raise_dust},
@@ -33,6 +34,7 @@ pub enum Kind {
     Queen,
     Jelly,
     Kuro,
+    Captain,
 }
 
 /// Une facon d'attaquer, et donc un point faible quand il est sonne.
@@ -44,6 +46,9 @@ pub enum Style {
     Fly,
     /// Bondit et fait trembler le sol : on l'ecrase par le haut.
     Leap,
+    /// Tire une salve depuis un coin, puis son canon surchauffe : on lui saute
+    /// dessus.
+    Barrage,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -75,6 +80,10 @@ pub enum ShotKind {
     Wave,
     Rock,
     Fire,
+    /// Boulet qui file au ras du pont, ou a hauteur de saut.
+    Ball,
+    /// Boulet enflamme qui tombe du ciel.
+    Shell,
 }
 
 #[derive(Clone, Copy)]
@@ -91,6 +100,20 @@ impl Shot {
             ShotKind::Wave => Vec2::new(16.0, 20.0),
             ShotKind::Rock => Vec2::splat(20.0),
             ShotKind::Fire => Vec2::splat(14.0),
+            ShotKind::Ball | ShotKind::Shell => Vec2::splat(18.0),
+        }
+    }
+
+    fn falls(self) -> bool {
+        matches!(self.kind, ShotKind::Rock | ShotKind::Shell)
+    }
+
+    /// Sa case dans boss_shots.png, ou l'etoile et la grille sont au milieu.
+    fn image(self) -> usize {
+        match self.kind {
+            ShotKind::Ball => BARS + 1,
+            ShotKind::Shell => BARS + 2,
+            kind => kind as usize,
         }
     }
 }
@@ -118,6 +141,8 @@ pub enum Touch {
 pub struct Cue {
     slam: bool,
     shoot: bool,
+    /// Un coup de canon part d'ici.
+    cannon: Option<Vec2>,
     /// Il vient de disparaitre.
     beaten: bool,
 }
@@ -172,6 +197,11 @@ impl Boss {
         self.state == Mood::Gone
     }
 
+    /// La grille d'entree : l'ecran qui avance seul s'arrete la.
+    pub fn entrance(&self) -> f32 {
+        self.left - TILE
+    }
+
     pub fn center(&self) -> f32 {
         (self.left + self.right) / 2.0
     }
@@ -192,6 +222,9 @@ impl Boss {
                 3..5 => Style::Leap,
                 _ => Style::Fly,
             },
+            // Au milieu du combat, il charge une fois avec son crochet.
+            Kind::Captain if self.hp == 3 => Style::Charge,
+            Kind::Captain => Style::Barrage,
         }
     }
 
@@ -253,6 +286,28 @@ impl Boss {
                         }
                     }
                     Style::Leap => {}
+                    Style::Barrage => {
+                        // Il bondit par-dessus le heros, vers le coin oppose.
+                        if old_clock == 0.0 {
+                            let corner = if hero.x < self.center() {
+                                self.right - half.x
+                            } else {
+                                self.left + half.x
+                            };
+                            let gap = corner - self.position.x;
+                            let up = if gap.abs() > TILE { 1.0 } else { 0.0 };
+                            self.velocity =
+                                Vec2::new(gap, up * LEAP_GRAVITY / 2.0 * LEAP_TIME.powi(2))
+                                    / LEAP_TIME;
+                        }
+                        self.velocity.y -= LEAP_GRAVITY * dt;
+                        target = self.position + self.velocity * dt;
+                        if target.y <= ground {
+                            target.y = ground;
+                            self.velocity = Vec2::ZERO;
+                        }
+                        (pull, rest) = (1.0 / dt, LEAP_TIME + 0.3);
+                    }
                     Style::Fly => {
                         let wave = 12.0 * (self.clock * 4.0).sin();
                         target = Vec2::new(hero.x, self.floor + FLIGHT + wave);
@@ -297,11 +352,29 @@ impl Boss {
                         let up = LEAP_GRAVITY * LEAP_TIME / 2.0;
                         (0.45, Vec2::new(gap / LEAP_TIME, up))
                     }
+                    Style::Barrage => (0.6, Vec2::ZERO),
                 };
                 if self.clock > length {
                     self.velocity = velocity;
                     self.attacks += 1;
                     self.enter(Mood::Attack);
+                }
+            }
+            Mood::Attack if self.style() == Style::Barrage => {
+                // Un boulet haut de temps en temps : la, il ne faut pas sauter.
+                let count = if rage > 0.5 { 5 } else { 4 };
+                let pause = 1.05 - 0.25 * rage;
+                for i in 0..count {
+                    if crossed(0.1 + i as f32 * pause) {
+                        let high = (i + self.attacks) % 3 == 0;
+                        cue.cannon = Some(self.fire(high, 240.0 + 50.0 * rage));
+                        if rage > 0.5 && i % 2 == 1 {
+                            self.drop(ShotKind::Shell, hero.x);
+                        }
+                    }
+                }
+                if self.clock > count as f32 * pause {
+                    self.enter(Mood::Stunned);
                 }
             }
             Mood::Attack => {
@@ -322,11 +395,7 @@ impl Boss {
                         // Le choc fait tomber des pierres du plafond.
                         Style::Charge if rage > 0.5 || kuro => {
                             for shift in [-95.0, 0.0, 95.0] {
-                                self.shots.push(Shot {
-                                    kind: ShotKind::Rock,
-                                    position: Vec2::new(hero.x + shift, self.floor + 400.0),
-                                    velocity: Vec2::ZERO,
-                                });
+                                self.drop(ShotKind::Rock, hero.x + shift);
                             }
                         }
                         Style::Leap => {
@@ -354,6 +423,8 @@ impl Boss {
                     (Style::Charge | Style::Fly, false) => 2.8,
                     (Style::Charge | Style::Fly, true) => 2.1,
                     (Style::Leap, _) => 1.6,
+                    // Le temps de traverser l'arene.
+                    (Style::Barrage, _) => 3.4,
                 };
                 if self.clock > length {
                     self.enter(Mood::Idle);
@@ -380,6 +451,28 @@ impl Boss {
         cue
     }
 
+    /// Tombe du haut de l'arene.
+    fn drop(&mut self, kind: ShotKind, x: f32) {
+        self.shots.push(Shot {
+            kind,
+            position: Vec2::new(x, self.floor + 400.0),
+            velocity: Vec2::ZERO,
+        });
+    }
+
+    /// Un boulet a l'horizontale. Donne la place de la fumee.
+    fn fire(&mut self, high: bool, speed: f32) -> Vec2 {
+        let side = if self.facing_left { -1.0 } else { 1.0 };
+        let height = if high { 62.0 } else { 15.0 };
+        let muzzle = Vec2::new(self.position.x + side * 34.0, self.floor + height);
+        self.shots.push(Shot {
+            kind: ShotKind::Ball,
+            position: muzzle,
+            velocity: Vec2::X * side * speed,
+        });
+        muzzle
+    }
+
     /// Un eventail de tirs vers le heros.
     fn shoot_at(&mut self, hero: Vec2, count: i32, kind: ShotKind, speed: f32) {
         let way = (hero - self.position).normalize_or(Vec2::NEG_Y);
@@ -395,7 +488,7 @@ impl Boss {
 
     fn move_shots(&mut self, dt: f32) {
         for shot in &mut self.shots {
-            if shot.kind == ShotKind::Rock {
+            if shot.falls() {
                 shot.velocity.y -= 480.0 * dt;
             }
             shot.position += shot.velocity * dt;
@@ -417,7 +510,7 @@ impl Boss {
             let above = velocity.y < 0.0 && hero.y > self.position.y + body.y * 0.25;
             let stunned = self.state == Mood::Stunned;
             let right_blow = match self.style() {
-                Style::Charge => above,
+                Style::Charge | Style::Barrage => above,
                 Style::Fly => blow.dash,
                 Style::Leap => blow.pound && above,
             };
@@ -485,6 +578,7 @@ impl Boss {
             Kind::Queen => tr("La Reine des abeilles", "The Queen Bee"),
             Kind::Jelly => tr("Le Géant de gelée", "The Jelly Giant"),
             Kind::Kuro => tr("Kuro, le renard noir", "Kuro, the Black Fox"),
+            Kind::Captain => tr("Le capitaine Croc-Salé", "Captain Saltfang"),
         }
     }
 
@@ -498,6 +592,10 @@ impl Boss {
                 "Sonné au sol ? Fonce dessus avec le dash !",
                 "Dazed on the ground? Dash right into it!",
             ),
+            Style::Barrage => tr(
+                "Son canon fume ? Saute-lui sur la tête !",
+                "Is his cannon smoking? Jump on his head!",
+            ),
             Style::Leap => tr(
                 "Sonné après son bond ? Attaque vers le bas !",
                 "Dazed after its leap? Ground pound it!",
@@ -510,6 +608,7 @@ fn max_hp(kind: Kind) -> u32 {
     match kind {
         Kind::Scarab | Kind::Queen => 3,
         Kind::Jelly => 4,
+        Kind::Captain => 5,
         Kind::Kuro => 6,
     }
 }
@@ -521,6 +620,7 @@ fn size(kind: Kind) -> Vec2 {
         Kind::Queen => Vec2::new(62.0, 62.0),
         Kind::Jelly => Vec2::new(72.0, 60.0),
         Kind::Kuro => Vec2::new(62.0, 60.0),
+        Kind::Captain => Vec2::new(56.0, 66.0),
     }
 }
 
@@ -530,7 +630,7 @@ fn size(kind: Kind) -> Vec2 {
 const IMAGE: u32 = 48;
 /// Les images par boss.
 const POSES: usize = 4;
-/// Les cases de boss_shots.png apres celles de `ShotKind`.
+/// L'etoile et la grille dans boss_shots.png. Voir `Shot::image`.
 const STAR: usize = 4;
 const BARS: usize = 5;
 /// Les tirs et les etoiles sont des sprites reutilises.
@@ -557,8 +657,8 @@ impl FromWorld for BossArt {
                 Some(UVec2::splat(1)),
             ))
         };
-        let boss_layout = grid(IMAGE, 4 * POSES as u32);
-        let shot_layout = grid(16, 6);
+        let boss_layout = grid(IMAGE, 5 * POSES as u32);
+        let shot_layout = grid(16, BARS as u32 + 3);
         let assets = world.resource::<AssetServer>();
         Self {
             bosses: assets.load("bosses.png"),
@@ -699,6 +799,10 @@ pub fn boss_fight(
     if cue.shoot {
         sfx.write(Sfx::Dash);
     }
+    if let Some(muzzle) = cue.cannon {
+        sfx.write(Sfx::Cannon);
+        smoke(&mut commands, muzzle);
+    }
     if cue.beaten {
         sfx.write(Sfx::Coin);
         feats.write(Feat::Boss(boss.kind));
@@ -777,10 +881,10 @@ fn show_shots(
         let shown = if let Some(shot) = boss.shots.get(i).filter(|_| i < SHOTS) {
             let angle = match shot.kind {
                 ShotKind::Sting => shot.velocity.to_angle(),
-                ShotKind::Wave => 0.0,
-                ShotKind::Rock | ShotKind::Fire => clock * 7.0,
+                ShotKind::Wave | ShotKind::Shell => 0.0,
+                ShotKind::Rock | ShotKind::Fire | ShotKind::Ball => clock * 7.0,
             };
-            Some((shot.kind as usize, shot.position, angle, 1.0))
+            Some((shot.image(), shot.position, angle, 1.0))
         } else if i >= SHOTS && boss.state == Mood::Stunned {
             // Des etoiles tournent au-dessus de sa tete.
             let turn = clock * 5.0 + (i - SHOTS) as f32 * std::f32::consts::TAU / STARS as f32;
@@ -1074,7 +1178,7 @@ mod tests {
     #[test]
     fn every_boss_can_be_beaten() {
         let results: Vec<_> = std::thread::scope(|scope| {
-            let fights: Vec<_> = [4, 7, 10, 13]
+            let fights: Vec<_> = [4, 7, 10, 13, 15]
                 .into_iter()
                 .map(|number| scope.spawn(move || (number, duel(number))))
                 .collect();
@@ -1105,6 +1209,7 @@ mod tests {
             (Kind::Scarab, true, false, true),
             (Kind::Queen, false, true, false),
             (Kind::Jelly, false, false, true),
+            (Kind::Captain, true, false, true),
         ] {
             let hit = |falling: Vec2, height: f32, blow: Blow| {
                 let mut boss = Boss::new(kind, 0.0, 800.0, 64.0, 400.0);

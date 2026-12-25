@@ -63,6 +63,8 @@ pub struct Progress {
     complete: u32,
     /// Victoires contre chaque boss, dans l'ordre de `Kind`.
     bosses: [u32; 4],
+    /// Arrive apres : a part, pour lire les anciennes sauvegardes.
+    captain: u32,
 }
 
 impl Progress {
@@ -92,6 +94,7 @@ impl Progress {
             Feat::Spring => self.springs += 1,
             Feat::Geyser => self.geysers += 1,
             Feat::Burn => self.burns += 1,
+            Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
                 coins,
@@ -143,7 +146,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 21;
+const COUNT: usize = 22;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -181,6 +184,13 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         texts: ("Battre Kuro, le renard noir", "Beat Kuro, the Black Fox"),
         goal: 1,
         value: |facts| facts.progress.bosses[Kind::Kuro as usize],
+    },
+    Achievement {
+        id: "captain",
+        names: ("À l'abordage !", "Boarding party"),
+        texts: ("Battre le capitaine Croc-Salé", "Beat Captain Saltfang"),
+        goal: 1,
+        value: |facts| facts.progress.captain,
     },
     Achievement {
         id: "all_levels",
@@ -526,7 +536,7 @@ fn toast_top(left: f32) -> f32 {
 }
 
 const COLUMNS: usize = 3;
-const CARD: Vec2 = Vec2::new(352.0, 52.0);
+const CARD: Vec2 = Vec2::new(352.0, 46.0);
 
 fn spawn_achievements(
     mut commands: Commands,
@@ -554,13 +564,14 @@ fn spawn_achievements(
             panel
                 .spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
+                    row_gap: Val::Px(3.0),
                     ..default()
                 })
                 .with_children(|grid| {
                     for row in 0..COUNT.div_ceil(COLUMNS) {
                         grid.spawn(Node {
                             column_gap: Val::Px(10.0),
+                            justify_content: JustifyContent::Center,
                             ..default()
                         })
                         .with_children(|line| {
@@ -607,8 +618,9 @@ fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts:
         card.spawn((
             image,
             Node {
-                width: Val::Px(ICON),
-                height: Val::Px(ICON),
+                // Un peu plus petite que dans l'annonce, pour tenir dans la carte.
+                width: Val::Px(ICON - 8.0),
+                height: Val::Px(ICON - 8.0),
                 flex_shrink: 0.0,
                 ..default()
             },
@@ -686,6 +698,7 @@ mod tests {
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),
             (Feat::Boss(Kind::Kuro), 1),
+            (Feat::Boss(Kind::Captain), 1),
         ] {
             (0..times).for_each(|_| progress.count(feat));
         }
@@ -723,7 +736,8 @@ mod tests {
         let text = serde_json::to_string(&progress).unwrap();
         let read: Progress = serde_json::from_str(&text).unwrap();
         assert_eq!(read.enemies, 100);
-        let old: Progress = serde_json::from_str(r#"{"bricks": 3}"#).unwrap();
-        assert_eq!((old.bricks, old.enemies), (3, 0));
+        let old: Progress =
+            serde_json::from_str(r#"{"bricks": 3, "bosses": [1, 0, 0, 2]}"#).unwrap();
+        assert_eq!((old.bricks, old.enemies, old.captain), (3, 0, 0));
     }
 }

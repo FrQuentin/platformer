@@ -180,6 +180,59 @@ def kuro(pose):
         d.line((5, y + 17, 13, y + 17), WHITE)
     return outlined(img)
 
+def captain(pose):
+    """Un morse pirate : tricorne, defenses, canon a la main et crochet."""
+    img, d = canvas()
+    skin, light, dark = rgb("a5786e"), rgb("d2aa96"), rgb("73504f")
+    coat, shade, gold = rgb("be2d37"), rgb("82192d"), rgb("ffcd28")
+    hat, iron, shine = rgb("2d2846"), rgb("4b5069"), rgb("8c96b4")
+    down = [0, 1, 1, 5][pose]
+    step = [0, 2, 3, 0][pose]
+    d.rectangle((17 - step, 40, 22 - step, 46), rgb("503228"))  # botte
+    d.rectangle((14 - step, 44, 22 - step, 46), rgb("503228"))
+    d.rectangle((32 + step, 40, 35 + step, 46), rgb("c89650"))  # jambe de bois
+    y = 21 + down
+    d.ellipse((12, y, 41, 43), coat)  # manteau
+    d.pieslice((12, y, 41, 43), 290, 70, shade)
+    d.ellipse((13, y + 4, 25, 42), rgb("f0e6d2"))  # chemise
+    d.rectangle((14, 36, 38, 38), hat)
+    d.rectangle((17, 35, 21, 39), gold)  # boucle
+    d.point([(27, y + 5), (27, y + 9)], gold)
+    d.line((36, y + 6, 42, y + 11), shade, 5)  # le bras du crochet
+    d.arc((40, y + 10, 46, y + 17), 270, 160, shine, 2)
+    y = 9 + down
+    d.ellipse((10, y, 32, y + 18), skin)  # tete
+    d.arc((10, y, 32, y + 18), 300, 80, dark, 2)
+    d.ellipse((6, y + 9, 16, y + 17), light)  # museau
+    d.ellipse((14, y + 9, 25, y + 17), light)
+    d.point([(9, y + 13), (11, y + 15), (18, y + 13), (21, y + 15), (20, y + 11)], dark)
+    d.rectangle((11, y + 8, 15, y + 10), INK)  # truffe
+    for x in (8, 17):  # defenses
+        d.polygon([(x, y + 15), (x + 3, y + 15), (x + 2, y + 23), (x + 1, y + 23)], rgb("fff8e6"))
+        d.line((x + 3, y + 15, x + 2, y + 23), rgb("c8b496"))
+    if pose == 2:
+        d.rectangle((13, y + 17, 17, y + 19), rgb("8c1e28"))
+    eye(d, 11, y + 4, pose, rgb("ff5a3c") if pose == 2 else WHITE, size=4)
+    d.rectangle((19, y + 3, 24, y + 7), INK)  # bandeau
+    d.line((24, y + 4, 31, y + 1), INK)
+    d.polygon([(4, y + 3), (8, y - 5), (18, y - 9), (29, y - 6), (37, y + 2), (22, y), (12, y + 2)], hat)
+    d.line([(4, y + 3), (12, y + 2), (22, y), (37, y + 2)], gold)
+    d.rectangle((15, y - 6, 19, y - 3), WHITE)  # tete de mort
+    d.point([(16, y - 5), (18, y - 5)], INK)
+    d.rectangle((16, y - 2, 18, y - 2), WHITE)
+    d.line((29, y - 7, 35, y - 8), rgb("5ad7c3"), 2)  # plume
+    # Le canon : leve, pointe, ou tombe et fumant.
+    y = [30, 31, 28, 38][pose]
+    d.rectangle((3, y, 18, y + 6), iron)
+    d.line((4, y + 1, 17, y + 1), shine)
+    d.rectangle((1, y - 1, 4, y + 7), hat)
+    d.rectangle((13, y, 14, y + 6), gold)
+    d.ellipse((15, y + 1, 21, y + 7), skin)
+    if pose == 3:
+        for x, top, r in ((3, 30, 2), (1, 25, 2), (5, 21, 1)):
+            d.ellipse((x, top, x + 2 * r, top + 2 * r), rgb("d7d2e1"))
+    return outlined(img)
+
 def shots():
     frames = []
     def new():
@@ -216,6 +269,16 @@ def shots():
     d.rectangle((0, 6, 15, 9), rgb("646e87"))
     d.line((0, 5, 15, 5), INK)
     d.line((0, 10, 15, 10), INK)
+    d = new()  # boulet
+    d.ellipse((2, 2, 13, 13), rgb("37374b"))
+    d.ellipse((4, 4, 7, 7), rgb("8c96b4"))
+    frames[-1] = outlined(frames[-1])
+    d = new()  # boulet enflamme, qui tombe
+    d.polygon([(2, 9), (4, 1), (7, 4), (9, 0), (11, 4), (13, 2), (13, 9)], rgb("ff821e"))
+    d.polygon([(4, 8), (6, 4), (8, 6), (10, 4), (11, 8)], rgb("ffe15a"))
+    d.ellipse((3, 5, 12, 14), rgb("37374b"))
+    d.point([(5, 8), (6, 7)], rgb("8c96b4"))
+    frames[-1] = outlined(frames[-1])
     return frames
 
 def sheet(path, frames):
@@ -226,5 +289,5 @@ def sheet(path, frames):
         img.paste(frame, (size * i + 1, 1))
     img.save(path)
 
-sheet("assets/bosses.png", [draw(p) for draw in (scarab, queen, jelly, kuro) for p in range(4)])
+sheet("assets/bosses.png", [draw(p) for draw in (scarab, queen, jelly, kuro, captain) for p in range(4)])
 sheet("assets/boss_shots.png", shots())
