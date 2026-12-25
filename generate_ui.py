@@ -331,3 +331,28 @@ for y, row in enumerate((SONY, XBOX)):
 save(sheet, "pad_buttons", 2)
 
 print("Interfaces generees dans assets/ui/")
+
+# --- La barre d'avancement : la tete de Kitsu, le drapeau et le boss ---
+from generate_hero import HEAD, draw
+save(draw(0).crop((1, 1, 15, 1 + len(HEAD))), "progress_hero", 3)
+icon("progress_flag", [
+    "KKKKKKKK..",
+    "KWKRRRRKK.",
+    "KWKRRRRRRK",
+    "KWKRRRRKK.",
+    "KWKKKKK...",
+    "KWK.......",
+    "KWK.......",
+    "KWK.......",
+    "KKK.......",
+], {"K": INK, "W": (255, 255, 255, 255), "R": (220, 50, 60, 255)})
+icon("progress_boss", [
+    ".KKKKKKK.",
+    "KWWWWWWWK",
+    "KWKKWKKWK",
+    "KWKRWRKWK",
+    "KWWWKWWWK",
+    ".KWWWWWK.",
+    ".KWKWKWK.",
+    "..KKKKK..",
+], {"K": INK, "W": (255, 248, 232, 255), "R": (255, 80, 60, 255)})

@@ -16,6 +16,7 @@ use crate::{
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     pet,
     physics::TILE,
+    player::Player,
     save::{Save, write_json},
     select::move_in_grid,
     settings::data_path,
@@ -209,7 +210,7 @@ impl Wardrobe {
 
 /// outfits.png (une ligne par article, une image par pose) et outfit_icons.png.
 #[derive(Resource)]
-struct OutfitArt {
+pub struct OutfitArt {
     clothes: Handle<Image>,
     layout: Handle<TextureAtlasLayout>,
     icons: Handle<Image>,
@@ -362,6 +363,88 @@ fn update_clothes(
         let size = CLOTH.as_vec2() * 2.0 * acting.map_or(Vec2::ONE, Acting::shape);
         sprite.custom_size = Some(size);
         transform.translation.y = size.y / 2.0 - FEET;
+    }
+}
+
+/// Une couche de la tete du heros sur la barre d'avancement : la tete, ou ce
+/// qu'il porte a cet emplacement.
+#[derive(Component)]
+pub struct Head(Option<usize>);
+
+/// Le chapeau et le pelage, dans SLOTS.
+const HATS: usize = 0;
+const FURS: usize = 4;
+/// Pixels de l'image -> pixels de l'interface.
+const HEAD_ZOOM: f32 = 3.0;
+/// La tete dans progress_hero.png, et dans la case d'un vetement : tout ce qui
+/// est au-dessus de l'echarpe, avec la place d'un chapeau.
+const HEAD: Vec2 = Vec2::new(14.0, 9.0);
+const HEAD_CLOTH: Vec2 = Vec2::new(16.0, 18.0);
+
+/// Le morceau de outfits.png qui habille la tete, dans la premiere pose.
+fn head_rect(article: usize) -> Rect {
+    let cell = CLOTH.y as f32 + 2.0;
+    let left = 1.0 + (CLOTH.x as f32 - HEAD_CLOTH.x) / 2.0;
+    let min = Vec2::new(left, article as f32 * cell + 1.0);
+    Rect::from_corners(min, min + HEAD_CLOTH)
+}
+
+/// La tete, centree sur son parent, puis son pelage et son chapeau.
+pub fn spawn_head(parent: &mut ChildSpawnerCommands, head: Handle<Image>, art: &OutfitArt) {
+    let layers = [
+        (None, head, HEAD),
+        (Some(FURS), art.clothes.clone(), HEAD_CLOTH),
+        (Some(HATS), art.clothes.clone(), HEAD_CLOTH),
+    ];
+    for (slot, image, size) in layers {
+        let size = size * HEAD_ZOOM;
+        parent.spawn((
+            Head(slot),
+            ImageNode::new(image),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Px(size.x),
+                height: Val::Px(size.y),
+                left: Val::Px(-size.x / 2.0),
+                // Le bas de toutes les couches est au meme endroit.
+                bottom: Val::Px(-HEAD.y * HEAD_ZOOM / 2.0),
+                display: if slot.is_some() {
+                    Display::None
+                } else {
+                    Display::Flex
+                },
+                ..default()
+            },
+        ));
+    }
+}
+
+/// La tete regarde du meme cote que le heros, avec sa tenue.
+pub fn update_head(
+    wardrobe: Res<Wardrobe>,
+    hero: Single<&Player>,
+    mut layers: Query<(&Head, &mut ImageNode, &mut Node)>,
+) {
+    for (&Head(slot), mut image, mut node) in &mut layers {
+        if image.flip_x != hero.facing_left {
+            image.flip_x = hero.facing_left;
+        }
+        let Some(slot) = slot else {
+            continue;
+        };
+        let article = wardrobe.worn(slot);
+        let rect = article.map(head_rect);
+        if rect.is_some() && image.rect != rect {
+            image.rect = rect;
+        }
+        let display = if article.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
     }
 }
 

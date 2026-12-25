@@ -341,6 +341,8 @@ pub struct Level {
     pub water: bool,
     pub scroll: Option<Scroll>,
     pub theme: Theme,
+    /// Le debut du niveau ; `spawn` avance avec les points de controle.
+    pub start: Vec2,
     pub spawn: Vec2,
     pub flag: Vec2,
     pub enemies: Vec<Enemy>,
@@ -376,6 +378,7 @@ impl Level {
             water: file.water,
             scroll: None,
             theme: file.theme,
+            start: Vec2::ZERO,
             spawn: Vec2::ZERO,
             flag: Vec2::ZERO,
             enemies: Vec::new(),
@@ -409,7 +412,7 @@ impl Level {
         let home = center(cell);
         let mut trap = |trap| self.hazards.push(Hazard { trap, home });
         match symbol {
-            'P' => self.spawn = home,
+            'P' => (self.start, self.spawn) = (home, home),
             'Z' => {
                 // Son arene va d'une grille a l'autre.
                 let gate = |symbol| file.cells().find(|(_, c)| *c == symbol);

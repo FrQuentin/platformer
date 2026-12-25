@@ -1,12 +1,16 @@
-//! Panneaux du jeu : vies et pieces a gauche, chronometre a droite.
+//! Panneaux du jeu : vies et pieces a gauche, avancement au milieu,
+//! chronometre a droite.
 
 use bevy::prelude::*;
 
 use crate::{
     game::Game,
+    item::Item,
     lang::tr,
+    level::Level,
     player::{MAX_DASHES, Player},
     settings::Settings,
+    shop::{OutfitArt, spawn_head},
     times::{LevelTime, format_time},
     title::OnTitle,
     ui::{MEDIUM, UiArt, framed, label},
@@ -136,7 +140,166 @@ pub fn spawn_timer(mut commands: Commands, art: Res<UiArt>) {
         });
 }
 
-/// Le bandeau du mode developpeur : en haut au milieu pendant le jeu, dans un
+/// Longueur de la barre d'avancement, et place gardee a sa droite pour le
+/// drapeau.
+const TRACK: f32 = 310.0;
+const TRACK_HEIGHT: f32 = 12.0;
+const GOAL: f32 = 38.0;
+/// Le niveau 13 a 7 points de controle.
+const MARKS: usize = 8;
+
+/// Ce qui bouge ou change sur la barre d'avancement.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub enum Progress {
+    Fill,
+    /// Un point de controle, dans l'ordre du niveau.
+    Mark(usize),
+    Boss,
+    Hero,
+}
+
+pub fn spawn_progress(mut commands: Commands, art: Res<UiArt>, outfits: Res<OutfitArt>) {
+    // Une image de cette taille, centree sur le point `left` de la barre.
+    let centered = |size: Vec2| Node {
+        position_type: PositionType::Absolute,
+        width: Val::Px(size.x),
+        height: Val::Px(size.y),
+        top: Val::Px((TRACK_HEIGHT - size.y) / 2.0),
+        margin: UiRect::left(Val::Px(-size.x / 2.0)),
+        ..default()
+    };
+    commands
+        .spawn((
+            Hud,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(12.0),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|line| {
+            line.spawn((framed(art.panel.clone()), Node::default()))
+                .with_children(|frame| {
+                    frame
+                        .spawn(Node {
+                            // Aussi haut que les autres panneaux.
+                            padding: UiRect::new(
+                                Val::Px(36.0),
+                                Val::Px(20.0),
+                                Val::Px(30.0),
+                                Val::Px(30.0),
+                            ),
+                            ..default()
+                        })
+                        .with_children(|panel| {
+                            panel
+                                .spawn((
+                                    Node {
+                                        width: Val::Px(TRACK),
+                                        height: Val::Px(TRACK_HEIGHT),
+                                        margin: UiRect::right(Val::Px(GOAL)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb(0.14, 0.1, 0.2)),
+                                ))
+                                .with_children(|track| {
+                                    track.spawn((
+                                        Progress::Fill,
+                                        Node {
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(1.0, 0.8, 0.16)),
+                                    ));
+                                    for i in 0..MARKS {
+                                        track.spawn((
+                                            Progress::Mark(i),
+                                            centered(Vec2::new(6.0, 24.0)),
+                                            BackgroundColor::default(),
+                                        ));
+                                    }
+                                    track.spawn((
+                                        Progress::Boss,
+                                        ImageNode::new(art.progress_boss.clone()),
+                                        centered(Vec2::new(27.0, 24.0)),
+                                    ));
+                                    let mut goal = centered(Vec2::new(30.0, 27.0));
+                                    goal.left = Val::Px(TRACK + 23.0);
+                                    track.spawn((ImageNode::new(art.progress_flag.clone()), goal));
+                                    track
+                                        .spawn((Progress::Hero, centered(Vec2::ZERO)))
+                                        .with_children(|hero| {
+                                            spawn_head(hero, art.progress_hero.clone(), &outfits);
+                                        });
+                                });
+                        });
+                });
+        });
+}
+
+/// Ou se trouve `x` dans le niveau : 0 au depart, 1 au drapeau.
+fn progress(level: &Level, x: f32) -> f32 {
+    ((x - level.start.x) / (level.flag.x - level.start.x)).clamp(0.0, 1.0)
+}
+
+pub fn update_progress(
+    time: Res<Time>,
+    level: Res<Level>,
+    hero: Single<&Transform, With<Player>>,
+    mut shown: Local<f32>,
+    mut parts: Query<(&Progress, &mut Node, Option<&mut BackgroundColor>)>,
+) {
+    // Il glisse vers sa place : un portail ou une chute se suivent des yeux.
+    let gap = progress(&level, hero.translation.x) - *shown;
+    *shown += gap * (1.0 - (-10.0 * time.delta_secs()).exp());
+    let mut marks: Vec<f32> = level
+        .items
+        .iter()
+        .filter(|(item, _)| *item == Item::Checkpoint)
+        .map(|(_, place)| place.x)
+        .collect();
+    marks.sort_by(f32::total_cmp);
+    for (part, mut node, color) in &mut parts {
+        let mut wanted = node.clone();
+        let place = match *part {
+            Progress::Fill => {
+                wanted.width = Val::Px(*shown * TRACK);
+                Some(0.0)
+            }
+            Progress::Hero => Some(*shown),
+            Progress::Boss => level
+                .boss
+                .as_ref()
+                .map(|boss| progress(&level, boss.center())),
+            Progress::Mark(i) => {
+                let mark = marks.get(i).copied();
+                // Vert des qu'on peut repartir de la, ou de plus loin.
+                let reached = mark.is_some_and(|x| x <= level.spawn.x);
+                let paint = if reached {
+                    Color::srgb(0.35, 0.8, 0.3)
+                } else {
+                    Color::srgb(0.6, 0.55, 0.7)
+                };
+                if let Some(mut color) = color {
+                    color.set_if_neq(BackgroundColor(paint));
+                }
+                mark.map(|x| progress(&level, x))
+            }
+        };
+        wanted.left = Val::Px(place.unwrap_or(0.0) * TRACK);
+        wanted.display = if place.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        node.set_if_neq(wanted);
+    }
+}
+
+/// Le bandeau du mode developpeur : sous la barre d'avancement pendant le jeu, dans un
 /// coin sur l'accueil et ses menus.
 #[derive(Component)]
 pub struct DeveloperTag;
@@ -180,7 +343,7 @@ pub fn update_developer_tag(
     let (top, bottom, justify_content) = if on_title.0 {
         (Val::Auto, Val::Px(12.0), JustifyContent::FlexStart)
     } else {
-        (Val::Px(4.0), Val::Auto, JustifyContent::Center)
+        (Val::Px(88.0), Val::Auto, JustifyContent::Center)
     };
     node.set_if_neq(Node {
         display: if shown { Display::Flex } else { Display::None },
@@ -323,7 +486,23 @@ pub fn update_hud(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::Levels;
     use bevy::ecs::system::RunSystemOnce;
+
+    /// Du depart au drapeau, avec tous les points de controle entre les deux.
+    #[test]
+    fn progress_goes_from_the_start_to_the_flag() {
+        let levels = Levels::load();
+        for number in 1..=15 {
+            let level = Level::new(levels.get(number).unwrap());
+            assert_eq!(progress(&level, level.start.x), 0.0);
+            assert_eq!(progress(&level, level.flag.x + 99.0), 1.0);
+            let marks = level.items.iter().filter(|i| i.0 == Item::Checkpoint);
+            let places: Vec<f32> = marks.map(|(_, at)| progress(&level, at.x)).collect();
+            assert!(places.len() <= MARKS, "niveau {number}");
+            assert!(places.iter().all(|at| (0.01..0.99).contains(at)));
+        }
+    }
 
     #[test]
     fn the_developer_tag_follows_the_mode() {
