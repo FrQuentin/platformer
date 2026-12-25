@@ -507,6 +507,12 @@ impl Boss {
         });
     }
 
+    /// Arrete-t-il ce projectile ? Rien d'autre ne lui arrive.
+    pub fn blocks(&self, place: Vec2, reach: Vec2) -> bool {
+        !matches!(self.state, Mood::Dying | Mood::Gone)
+            && overlaps(place, reach, self.position, size(self.kind))
+    }
+
     /// Le contact avec le heros, tirs compris. Un coup reussi est compte.
     pub fn touch(&mut self, hero: Vec2, velocity: Vec2, blow: Blow) -> Option<Touch> {
         if matches!(self.state, Mood::Dying | Mood::Gone) {

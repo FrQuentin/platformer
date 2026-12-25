@@ -107,7 +107,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyze";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzernt";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -136,6 +136,11 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyze";
 ///
 /// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
 /// * flamme (une charge de dash), c point de passage
+///
+/// Pouvoirs : r feu de renard, n ronde de flammes, t eclair
+///
+/// Un pouvoir, une etoile, des ailes ou une bulle juste au-dessus d'un bloc "?"
+/// sont caches dedans, a la place de sa piece
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
 /// ! grand decor du theme (palmier ou mat)
@@ -300,7 +305,14 @@ impl LevelFile {
     /// Les pieces du niveau, blocs "?" et gemmes compris.
     pub fn total_coins(&self) -> u32 {
         let gems = self.count(&['$']) as u32 + self.count(&['Z']) as u32 * BOSS_GEMS;
-        self.count(&['o', '?']) as u32 + gems * GEM_VALUE
+        let gifts = self.cells().filter(|&(cell, _)| self.gift(cell).is_some());
+        (self.count(&['o', '?']) - gifts.count()) as u32 + gems * GEM_VALUE
+    }
+
+    /// Le bonus cache dans ce bloc "?" : celui ecrit juste au-dessus.
+    fn gift(&self, cell: IVec2) -> Option<Item> {
+        Item::from_symbol(self.at(cell + IVec2::Y))
+            .filter(|item| self.at(cell) == '?' && item.hides())
     }
 
     fn count(&self, symbols: &[char]) -> usize {
@@ -383,6 +395,8 @@ pub struct Level {
     /// (entree, sortie)
     pub portals: Vec<(Vec2, Vec2)>,
     pub items: Vec<(Item, Vec2)>,
+    /// Les bonus caches dans des blocs "?", par la case du bloc.
+    pub gifts: HashMap<IVec2, Item>,
     pub boss: Option<Boss>,
     /// Ferme les grilles tant que le boss n'est pas battu. Faux pour le
     /// solveur, qui verifie seulement le reste du niveau.
@@ -421,6 +435,7 @@ impl Level {
             shattered: Vec::new(),
             portals: Vec::new(),
             items: Vec::new(),
+            gifts: HashMap::default(),
             boss: None,
             guarded: false,
             blocks: HashMap::default(),
@@ -551,6 +566,11 @@ impl Level {
                 self.portals.push((home, center(exit)));
             }
             _ => {
+                let block = cell - IVec2::Y;
+                if let Some(item) = file.gift(block) {
+                    self.gifts.insert(block, item);
+                    return;
+                }
                 let enemy = enemy::Kind::from_symbol(symbol);
                 self.enemies
                     .extend(enemy.map(|kind| Enemy::new(kind, home)));

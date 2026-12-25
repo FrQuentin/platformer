@@ -30,6 +30,7 @@ mod pet;
 mod physics;
 mod plant;
 mod player;
+mod power;
 mod save;
 mod scroll;
 mod select;
@@ -69,7 +70,7 @@ use crate::{
         update_developer_tag, update_hud, update_progress, update_timer,
     },
     icicle::{icicle_movement, load_cracks},
-    item::update_auras,
+    item::{raise_gifts, update_auras},
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
@@ -77,6 +78,7 @@ use crate::{
     pet::{pet_movement, update_title_pet},
     plant::{load_growls, plant_movement},
     player::player_movement,
+    power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
     scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
@@ -113,7 +115,7 @@ fn main() {
         .add_systems(
             Startup,
             (
-                (load_art, spawn_level).chain(),
+                (load_art, spawn_level, spawn_power_tag).chain(),
                 spawn_camera,
                 spawn_background,
                 spawn_hud,
@@ -161,10 +163,10 @@ fn main() {
                         mine_movement,
                     ),
                     (platform_movement, cloud_movement, whale_movement),
-                    interactions,
+                    (raise_gifts, interactions, use_powers).chain(),
                     enemy_look,
                     (play_death, play_finale),
-                    update_auras,
+                    (update_auras, update_glows),
                     remove_dying,
                 )
                     .chain()
@@ -192,7 +194,7 @@ fn main() {
                 update_hud,
                 update_dashes,
                 update_timer,
-                (update_progress, update_head),
+                (update_progress, update_head, update_power_tag),
                 update_developer_tag,
             )
                 .chain(),

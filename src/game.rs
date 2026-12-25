@@ -7,12 +7,13 @@ use crate::{
     enemy::{Contact, Enemy, Look, squash},
     finish::Finale,
     hero::{Death, respawn},
-    item::{GEM_VALUE, Item, STAR_TIME},
+    item::{Emerging, GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
     particles::{ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
+    power::{RING_TIME, SHOTS},
     save::Save,
     settings::Settings,
     sound::Sfx,
@@ -146,7 +147,10 @@ pub fn interactions(
     settings: Res<Settings>,
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
-    mut items: Query<(Entity, &Transform, &Item, &mut Sprite), (Without<Player>, Without<Enemy>)>,
+    mut items: Query<
+        (Entity, &Transform, &Item, &mut Sprite),
+        (Without<Player>, Without<Enemy>, Without<Emerging>),
+    >,
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite), Without<Player>>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
@@ -190,6 +194,9 @@ pub fn interactions(
             Item::Wings => player.wings = true,
             Item::Bubble => player.bubble = true,
             Item::Flame => player.dashes += 1,
+            Item::Fox => player.shots = SHOTS,
+            Item::Ring => player.ring = RING_TIME,
+            Item::Thunder => player.thunder = true,
             Item::Checkpoint => {}
         }
         commands.entity(entity).despawn();

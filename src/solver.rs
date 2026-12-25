@@ -72,7 +72,8 @@ impl State {
             enemy.act(hero, level, DT);
         }
 
-        // L'etoile et les ailes changeraient la suite : on les evite.
+        // L'etoile et les ailes changeraient la suite : on les evite. Les
+        // pouvoirs, eux, ne font qu'enlever des ennemis.
         let avoided = |item: &Item| matches!(item, Item::Star | Item::Wings);
         let mut dead = self.player.crushed
             || hero.y < BOTTOM
@@ -349,7 +350,15 @@ fn every_item_can_be_taken() {
     });
     let jobs: Vec<_> = all
         .iter()
-        .flat_map(|level| level.1.items.iter().map(move |item| (level, *item)))
+        .flat_map(|level| {
+            // Un bloc "?" se frappe par en dessous, et son bonus sort au-dessus.
+            let gifts = level.1.gifts.iter().map(|(cell, item)| {
+                assert!(!level.1.is_solid(*cell - IVec2::Y), "{cell} : bloc bouche");
+                (*item, (cell.as_vec2() + Vec2::new(0.5, 1.5)) * TILE)
+            });
+            let items = level.1.items.iter().copied().chain(gifts);
+            items.map(move |item| (level, item)).collect::<Vec<_>>()
+        })
         .collect();
     let next = AtomicUsize::new(0);
     let missing = Mutex::new(Vec::new());

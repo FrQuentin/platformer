@@ -42,6 +42,7 @@ pub struct Pad {
     pub jump_pressed: bool,
     pub dash_pressed: bool,
     pub pound_pressed: bool,
+    pub throw_pressed: bool,
     /// Un pas dans un menu : x vers la droite, y vers le bas.
     pub step: IVec2,
     pub confirm: bool,
@@ -116,6 +117,7 @@ fn read_pads(
     pad.jump_pressed = pressed(buttons.jump);
     pad.dash_pressed = pressed(buttons.dash);
     pad.pound_pressed = pressed(buttons.pound);
+    pad.throw_pressed = pressed(buttons.throw);
     pad.pause = pressed(buttons.pause);
 
     // Dans les menus : toujours les memes, pour ne jamais rester bloque.

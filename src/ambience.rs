@@ -123,7 +123,10 @@ fn wanted<'a>(
             .fold(0.0, f32::max),
         Ambience::Bonus => items
             .filter(|(_, item)| {
-                matches!(item, Item::Star | Item::Wings | Item::Bubble | Item::Heart)
+                !matches!(
+                    item,
+                    Item::Coin | Item::Gem | Item::Flame | Item::Checkpoint
+                )
             })
             .map(|(transform, _)| nearness(place.distance(transform.translation.truncate()), 7.0))
             .fold(0.0, f32::max),

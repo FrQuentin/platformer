@@ -76,6 +76,9 @@ pub struct Art {
     pub icicle: Sheet,
     /// Voir plant.rs.
     pub plant: Sheet,
+    /// Les pouvoirs (voir `power`), et la foudre.
+    pub power: Sheet,
+    pub bolt: Sheet,
     pub pipes: Sheet,
     pub spit: Sheet,
     /// Voir mine.rs.
@@ -114,6 +117,17 @@ pub mod object {
     pub const CANNONBALL: usize = 38;
     pub const SHELL: usize = 39; // deux images
     pub const CRATE: usize = 41;
+}
+
+/// power.png
+pub mod power {
+    pub const FOX: usize = 0; // deux images
+    pub const RING: usize = 2;
+    pub const THUNDER: usize = 3;
+    pub const FIRE: usize = 4;
+    pub const FIRE_FRAMES: usize = 4;
+    /// Dans bolt.png.
+    pub const BOLT_FRAMES: usize = 3;
 }
 
 /// foes.png : une ligne par monde (voir `Kind::first_image` dans enemy.rs),
@@ -219,6 +233,12 @@ pub fn load_art(
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
     let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
+    let powers = strip(
+        "power.png",
+        UVec2::splat(16),
+        power::FIRE + power::FIRE_FRAMES,
+    );
+    let bolt = strip("bolt.png", UVec2::new(24, 96), power::BOLT_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
     let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
@@ -267,6 +287,8 @@ pub fn load_art(
         ice_block,
         icicle,
         plant,
+        power: powers,
+        bolt,
         pipes,
         spit,
         mine,

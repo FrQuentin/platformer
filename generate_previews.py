@@ -96,6 +96,11 @@ def preview(number):
             return simple[c]
         if c in "EHRNKV":
             return foe(theme, c)
+        if c in "rntsWb" and at(x, y + 1) == "?":
+            return None  # cache dans le bloc
+        if c in "rnt":  # les pouvoirs
+            left = 18 * {"r": 0, "n": 2, "t": 3}[c] + 1
+            return load("power").crop((left, 1, left + 16, 17))
         return OBJECTS[OBJECT[c]] if c in OBJECT else None
 
     for y in range(15):  # les grands decors, derriere tout

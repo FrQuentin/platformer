@@ -280,3 +280,19 @@ def deep_blast(duration=1.1):
     return out
 
 save("explosion", deep_blast())
+
+def thunder(duration=1.0):
+    """Un claquement, puis un grondement qui s'eloigne."""
+    n, low, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        noise = random.uniform(-1, 1)
+        low += (noise - low) * 0.035
+        snap = noise * math.exp(-t * 26) * 0.5
+        roll = low * 2.6 * math.exp(-t * 3.6) * (0.75 + 0.25 * math.sin(2 * math.pi * 9 * t))
+        out.append((snap + roll) * min(1.0, i / 60, (n - i) / (n * 0.3)))
+    return out
+
+save("thunder", thunder())
+save("power", bells([67, 71, 74, 79, 83], 0.07, 0.5, 0.3))
+save("fire", mix(tone(1, 1, 0.16, "noise", 0.12), tone(380, 950, 0.16, "triangle", 0.32)))

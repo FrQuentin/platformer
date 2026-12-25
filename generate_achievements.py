@@ -55,6 +55,7 @@ ICONS = [
     cell("pets", 1, y=7 * 18 + 1),       # dragon
     geyser(),
     mine(),
+    cell("power", 1, y=1),               # feu de renard
     small("ui/trophy"),
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))

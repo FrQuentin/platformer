@@ -17,10 +17,11 @@ de sa prairie jusqu'au galion du capitaine pirate.
 
 - 🗺️ **15 mondes sur une carte** où Kitsu marche d'un niveau à l'autre : lave, pyramides, bois hanté, lune, bonbons, abysses, ville néon…
 - 🦊 **Des mouvements qui s'enchaînent** : saut contre les murs, dash à recharger avec des flammes bleues, et attaque vers le bas qui casse les briques.
+- 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran.
 - 👑 **5 boss**, chacun avec sa façon d'être battu.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
-- 🏆 **23 succès** et un chrono pour battre tes records.
+- 🏆 **24 succès** et un chrono pour battre tes records.
 - 🎵 **Une musique différente** dans chaque niveau.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
 - 🌍 En **français** et en **anglais**.
@@ -42,6 +43,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 | Sauter | `Espace` ou `↑` | ✕ | A |
 | Dash | `E` | ▢ | X |
 | Attaque vers le bas (en l'air) | `S` ou `↓` | ◯ | B |
+| Lancer le feu (avec le pouvoir) | `F` | R1 | RB |
 | Recommencer le niveau | `R` | | |
 | Pause | `Échap` | Options | Menu |
 

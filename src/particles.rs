@@ -99,6 +99,16 @@ pub fn jelly_bits(commands: &mut Commands, place: Vec2) {
     shards(commands, place, colors);
 }
 
+/// Le feu de renard qui eclate.
+pub fn violet_bits(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(160, 76, 240),
+        Color::srgb_u8(236, 208, 255),
+        Color::srgb_u8(96, 36, 180),
+    ];
+    shards(commands, place, colors);
+}
+
 /// Ce qui reste d'une plante carnivore.
 pub fn leaves(commands: &mut Commands, place: Vec2) {
     let colors = [
@@ -153,7 +163,8 @@ pub fn splash(commands: &mut Commands, place: Vec2) {
 /// Les eclats d'un objet ramasse, a sa couleur.
 pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
     let color = match item {
-        Item::Coin | Item::Star => Color::srgb_u8(255, 214, 64),
+        Item::Fox | Item::Ring => Color::srgb_u8(178, 104, 255),
+        Item::Coin | Item::Star | Item::Thunder => Color::srgb_u8(255, 214, 64),
         Item::Gem => Color::srgb_u8(70, 220, 180),
         Item::Heart => Color::srgb_u8(240, 70, 90),
         Item::Flame | Item::Bubble => Color::srgb_u8(110, 200, 255),

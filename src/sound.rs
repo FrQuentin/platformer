@@ -41,6 +41,10 @@ pub enum Sfx {
     /// La bulle eclate en encaissant un coup.
     Pop,
     Flame,
+    /// Un pouvoir ramasse, un feu lance, la foudre (voir power.rs).
+    Power,
+    Fire,
+    Thunder,
     Checkpoint,
     Achievement,
     /// Le long du mat du drapeau.
@@ -50,7 +54,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 22] = [
+    const ALL: [(Self, &str); 25] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -69,6 +73,9 @@ impl Sfx {
         (Self::Bubble, "bubble"),
         (Self::Pop, "pop"),
         (Self::Flame, "flame"),
+        (Self::Power, "power"),
+        (Self::Fire, "fire"),
+        (Self::Thunder, "thunder"),
         (Self::Checkpoint, "checkpoint"),
         (Self::Achievement, "achievement"),
         (Self::Slide, "slide"),

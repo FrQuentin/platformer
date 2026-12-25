@@ -14,9 +14,11 @@ use crate::{
     hero::{Acting, Death, spawn_effect},
     item::Item,
     item::spawn_auras,
+    item::spawn_gift,
     level::{Level, LevelEntity, SEA_LEVEL, Theme},
     particles::{blow_bubbles, puff, sparkle, splash},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, is_stuck, move_and_collide, overlaps, step},
+    power::spawn_glows,
     settings::{GameKey, Settings},
     shop::Dressed,
     smash::{break_apart, raise_dust},
@@ -145,6 +147,12 @@ pub struct Player {
     pub star: f32,
     pub wings: bool,
     pub bubble: bool,
+    /// Feux de renard qu'il peut encore lancer (voir power.rs).
+    pub shots: u32,
+    /// Temps restant de la ronde de flammes.
+    pub ring: f32,
+    /// Il vient de prendre l'eclair.
+    pub thunder: bool,
     /// Il vient d'etre touche (voir hero.rs).
     pub death: Option<Death>,
     /// Il a touche le drapeau (voir finish.rs).
@@ -181,6 +189,9 @@ impl Default for Player {
             star: 0.0,
             wings: false,
             bubble: false,
+            shots: 0,
+            ring: 0.0,
+            thunder: false,
             death: None,
             finale: None,
         }
@@ -223,6 +234,7 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2) {
         ))
         .with_children(|player| {
             spawn_auras(player, art);
+            spawn_glows(player, art);
             spawn_effect(player, art);
         });
 }
@@ -709,10 +721,15 @@ pub fn player_movement(
         if !level.open_block(cell) {
             continue;
         }
-        game.coins += 1;
-        let above = (cell.as_vec2() + Vec2::new(0.5, 1.4)) * TILE;
-        sparkle(&mut commands, above, Item::Coin);
-        sfx.write(Sfx::Coin);
+        if let Some(item) = level.gifts.remove(&cell) {
+            spawn_gift(&mut commands, &art, item, (cell.as_vec2() + 0.5) * TILE);
+            sfx.write(Sfx::Bubble);
+        } else {
+            game.coins += 1;
+            let above = (cell.as_vec2() + Vec2::new(0.5, 1.4)) * TILE;
+            sparkle(&mut commands, above, Item::Coin);
+            sfx.write(Sfx::Coin);
+        }
         if let Some(&block) = level.blocks.get(&cell) {
             if let Ok(mut sprite) = sprites.get_mut(block)
                 && let Some(atlas) = &mut sprite.texture_atlas

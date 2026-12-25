@@ -38,6 +38,8 @@ pub enum Feat {
     Burn,
     /// Un animal pris dans l'explosion d'une mine.
     Blast,
+    /// Un ennemi battu avec un pouvoir (voir power.rs).
+    Power,
     Boss(Kind),
     /// Un niveau fini.
     Finish {
@@ -61,6 +63,7 @@ pub struct Progress {
     geysers: u32,
     burns: u32,
     blasts: u32,
+    powers: u32,
     secrets: u32,
     coins: u32,
     unhurt: u32,
@@ -99,6 +102,7 @@ impl Progress {
             Feat::Geyser => self.geysers += 1,
             Feat::Burn => self.burns += 1,
             Feat::Blast => self.blasts += 1,
+            Feat::Power => self.powers += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -151,7 +155,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 23;
+const COUNT: usize = 24;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -323,6 +327,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         ),
         goal: 10,
         value: |facts| facts.progress.blasts,
+    },
+    Achievement {
+        id: "powers",
+        names: ("Super Kitsu", "Super Kitsu"),
+        texts: (
+            "Éliminer 50 ennemis avec des pouvoirs",
+            "Defeat 50 enemies with power-ups",
+        ),
+        goal: 50,
+        value: |facts| facts.progress.powers,
     },
     Achievement {
         id: "legend",
@@ -763,6 +777,7 @@ mod tests {
             (Feat::Geyser, 20),
             (Feat::Burn, 1),
             (Feat::Blast, 10),
+            (Feat::Power, 50),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

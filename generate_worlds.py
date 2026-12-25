@@ -1186,3 +1186,53 @@ def rod():
 # Repos, alerte (2), chute, choc, remontee, puis le verin.
 strip("crusher", [crusher(mood) for mood in ("repos", "alerte", "alerte2", "chute", "choc", "fatigue")] + [rod()])
 print("Dimensions generees dans assets/")
+
+# --- Les pouvoirs : voir `power` dans src/art.rs ---
+VIOLET = {"V": "5a1ea8", "P": "a04cf0", "L": "e6c0ff", "W": "ffffff", "K": "241433"}
+def fox_flame(tips):
+    """Une flamme a tete de renard, dont les oreilles dansent."""
+    return pixels([tips, "...VVV...VVV...", "...VPVV.VVPV...", "..VVPPVVVPPVV..", "..VPPPPPPPPPV..", ".VVPPLLLLLPPVV.",
+                   ".VPPLKLLLKLPPV.", ".VPPLKLLLKLPPV.", ".VVPLLWKWLLPVV.", "..VPPLWWWLPPV..", "..VVPPLLLPPVV..",
+                   "....VVPPPVV....", "......VVV......"], VIOLET)
+
+def fire_ball(turn):
+    img, d = blank()
+    d.pieslice([1, 1, 14, 14], 200, 330, fill=rgb("5a1ea8"))
+    d.pieslice([1, 1, 14, 14], 20, 150, fill=rgb("5a1ea8"))
+    d.ellipse([3, 3, 12, 12], fill=rgb("a04cf0"), outline=rgb("5a1ea8"))
+    d.ellipse([5, 5, 10, 10], fill=rgb("e6c0ff"))
+    d.rectangle([7, 6, 8, 8], fill=rgb("ffffff"))
+    return img.rotate(-90 * turn)
+
+def fire_ring():
+    img, d = blank()
+    d.ellipse([3, 3, 12, 12], outline=rgb("a04cf0"))
+    for x, y in ((8, 3), (3, 11), (12, 11)):
+        d.ellipse([x - 3, y - 3, x + 2, y + 3], fill=rgb("a04cf0"), outline=rgb("5a1ea8"))
+        d.rectangle([x - 1, y - 1, x, y + 1], fill=rgb("f4e4ff"))
+    return img
+
+def storm():
+    img, d = blank()
+    for box in ([1, 3, 7, 9], [5, 1, 12, 9], [9, 3, 14, 9]):
+        d.ellipse(box, fill=rgb("5c6c98"), outline=INK)
+    d.rectangle([4, 4, 11, 8], fill=rgb("5c6c98"))
+    d.line([6, 3, 9, 3], fill=rgb("9cacd4"))
+    d.polygon([(8, 6), (4, 11), (7, 11), (6, 15), (12, 9), (9, 9), (11, 6)], fill=rgb("ffe040"), outline=INK)
+    return img
+
+strip("power", [fox_flame("....V.....V...."), fox_flame("...V.......V..."), fire_ring(), storm()] + [fire_ball(k) for k in range(4)])
+
+def bolt(seed, width):
+    """Un eclair de 24x96, qui frappe en bas au milieu."""
+    dice = random.Random(seed)
+    img = Image.new("RGBA", (24, 96))
+    d = ImageDraw.Draw(img)
+    points = [(dice.randint(5, 18), y) for y in range(0, 90, 13)] + [(12, 95)]
+    if width:
+        d.line(points, fill=rgb("ffb020"), width=width + 4)
+        d.line(points, fill=rgb("ffe95a"), width=width + 2)
+    d.line(points, fill=rgb("ffffff"), width=max(width, 1))
+    return img
+
+strip("bolt", [bolt(3, 3), bolt(8, 2), bolt(5, 0)])

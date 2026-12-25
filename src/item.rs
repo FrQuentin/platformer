@@ -3,9 +3,9 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, object},
+    art::{Animated, Art, object, power},
     level::LevelEntity,
-    physics::TILE,
+    physics::{TILE, step},
     player::Player,
     sound::Sfx,
 };
@@ -25,6 +25,12 @@ pub enum Item {
     Bubble,
     /// Une charge de dash.
     Flame,
+    /// Le feu de renard : il peut en lancer, jusqu'a la prochaine mort.
+    Fox,
+    /// Des flammes tournent autour de lui un moment.
+    Ring,
+    /// Foudroie tous les ennemis a l'ecran.
+    Thunder,
     /// On repart d'ici apres une mort.
     Checkpoint,
 }
@@ -42,9 +48,20 @@ impl Item {
             'W' => Self::Wings,
             'b' => Self::Bubble,
             '*' => Self::Flame,
+            'r' => Self::Fox,
+            'n' => Self::Ring,
+            't' => Self::Thunder,
             'c' => Self::Checkpoint,
             _ => return None,
         })
+    }
+
+    /// Peut-il sortir d'un bloc "?" ?
+    pub fn hides(self) -> bool {
+        matches!(
+            self,
+            Self::Star | Self::Wings | Self::Bubble | Self::Fox | Self::Ring | Self::Thunder
+        )
     }
 
     /// Le bruit quand on le ramasse.
@@ -57,6 +74,8 @@ impl Item {
             Self::Wings => Sfx::Wings,
             Self::Bubble => Sfx::Bubble,
             Self::Flame => Sfx::Flame,
+            Self::Fox | Self::Ring => Sfx::Power,
+            Self::Thunder => Sfx::Thunder,
             Self::Checkpoint => Sfx::Checkpoint,
         }
     }
@@ -71,7 +90,42 @@ impl Item {
     }
 }
 
-pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) {
+/// Il sort de son bloc : on ne peut pas encore le prendre.
+#[derive(Component)]
+pub struct Emerging {
+    age: f32,
+    block: Vec2,
+}
+
+const EMERGE: f32 = 0.35;
+
+/// Le bonus d'un bloc "?", dont voici le centre.
+pub fn spawn_gift(commands: &mut Commands, art: &Art, item: Item, block: Vec2) {
+    let gift = spawn_item(commands, art, item, block);
+    commands.entity(gift).insert((
+        Emerging { age: 0.0, block },
+        // Derriere le bloc.
+        Transform::from_translation(block.extend(-0.2)),
+    ));
+}
+
+pub fn raise_gifts(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut gifts: Query<(Entity, &mut Emerging, &mut Transform)>,
+) {
+    for (entity, mut gift, mut transform) in &mut gifts {
+        gift.age += step(&time);
+        let part = (gift.age / EMERGE).min(1.0);
+        transform.translation.y = gift.block.y + TILE * part;
+        if part == 1.0 {
+            transform.translation.z = 1.0;
+            commands.entity(entity).remove::<Emerging>();
+        }
+    }
+}
+
+pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) -> Entity {
     let sprite = match item {
         Item::Coin => art.coin.sprite(0),
         Item::Gem => art.objects.sprite(object::GEM),
@@ -80,6 +134,9 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         Item::Wings => art.objects.sprite(object::WINGS),
         Item::Bubble => art.objects.sprite(object::SHIELD),
         Item::Flame => art.objects.sprite(object::FLAME),
+        Item::Fox => art.power.sprite(power::FOX),
+        Item::Ring => art.power.sprite(power::RING),
+        Item::Thunder => art.power.sprite(power::THUNDER),
         Item::Checkpoint => art.objects.sprite(object::CHECKPOINT),
     };
     let mut entity = commands.spawn((
@@ -91,10 +148,11 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
     let animation = match item {
         Item::Coin => (0, 4, 8.0),
         Item::Flame => (object::FLAME, 2, 6.0),
-        _ => return,
+        Item::Fox => (power::FOX, 2, 5.0),
+        _ => return entity.id(),
     };
     let (first, frames, fps) = animation;
-    entity.insert(Animated { first, frames, fps });
+    entity.insert(Animated { first, frames, fps }).id()
 }
 
 /// Ce que porte le heros, dessine sur lui.
