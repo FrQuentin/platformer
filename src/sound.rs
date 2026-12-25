@@ -84,8 +84,8 @@ struct Sounds {
 #[derive(Component, PartialEq)]
 struct Music(usize);
 
-/// La musique de l'accueil, puis celle de chaque niveau, puis celle des boss,
-/// et celle du capitaine.
+/// La musique de l'accueil, puis celle de chaque niveau, puis celles de la
+/// carte, des boss et du capitaine.
 #[derive(Resource)]
 struct Playlist(Vec<Handle<AudioSource>>);
 
@@ -116,11 +116,16 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
     let songs = levels.names().map(|(number, _)| level_song(number));
     // Un niveau sans musique garde celle de l'accueil.
     let songs = songs.map(|song| song.unwrap_or(title.clone()));
-    // Les dernieres : les combats de boss. Voir `boss_song`.
+    // Les dernieres : voir `map_song` et `boss_song`.
     let songs = std::iter::once(title.clone())
         .chain(songs)
-        .chain(["boss", "captain"].map(|name| format!("sounds/levels/{name}.ogg")));
+        .chain(["map", "boss", "captain"].map(|name| format!("sounds/levels/{name}.ogg")));
     commands.insert_resource(Playlist(songs.map(|song| assets.load(song)).collect()));
+}
+
+/// La place de la musique de la carte, dans une liste de `count` musiques.
+fn map_song(count: usize) -> usize {
+    count - 3
 }
 
 /// La place de la musique de ce combat, dans une liste de `count` musiques.
@@ -135,11 +140,12 @@ fn level_song(number: usize) -> Option<String> {
     file.exists().then_some(song)
 }
 
-/// Change de musique en arrivant dans un niveau ou a l'accueil. Une mort ou
+/// Change de musique en arrivant dans un niveau, sur la carte ou a l'accueil. Une mort ou
 /// une pause ne la font pas repartir du debut.
 fn choose_music(
     mut commands: Commands,
     playlist: Res<Playlist>,
+    state: Res<State<AppState>>,
     on_title: Res<OnTitle>,
     game: Res<Game>,
     level: Option<Res<Level>>,
@@ -149,8 +155,10 @@ fn choose_music(
         let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;
         Some(boss_song(boss.kind, playlist.0.len()))
     });
-    let wanted = Music(match (on_title.0, fight) {
-        (true, _) => 0,
+    let wanted = Music(match (state.get(), fight) {
+        (AppState::LevelSelect, _) => map_song(playlist.0.len()),
+        // `OnTitle` a une image de retard en quittant la carte.
+        (state, _) if on_title.0 && *state != AppState::Playing => 0,
         (_, Some(song)) => song,
         _ => game.level,
     });
@@ -261,6 +269,7 @@ mod tests {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }
         for name in [
+            "levels/map",
             "levels/boss",
             "levels/captain",
             "crusher",

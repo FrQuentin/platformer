@@ -454,8 +454,15 @@ fn announce(
     icons: Res<Icons>,
     mut announced: ResMut<Announced>,
     toast: Option<Single<(Entity, &mut Toast, &mut Node)>>,
+    state: Res<State<AppState>>,
     mut sfx: MessageWriter<Sfx>,
 ) {
+    // Sur la carte, le haut de l'ecran montre deja le niveau : il se met a
+    // droite (des le fondu, pour ne pas sauter de l'un a l'autre).
+    let side = match state.get() {
+        AppState::LevelSelect | AppState::Transition => JustifyContent::End,
+        _ => JustifyContent::Center,
+    };
     if let Some(toast) = toast {
         let (entity, mut toast, mut node) = toast.into_inner();
         // Une longue image (chargement) ne doit pas le faire disparaitre.
@@ -464,6 +471,7 @@ fn announce(
             commands.entity(entity).despawn();
         }
         node.top = Val::Px(toast_top(toast.0));
+        node.justify_content = side;
         return;
     }
     if announced.0.is_empty() {
@@ -483,7 +491,8 @@ fn announce(
                 position_type: PositionType::Absolute,
                 top: Val::Px(toast_top(TOAST_TIME)),
                 width: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
+                justify_content: side,
+                padding: UiRect::horizontal(Val::Px(12.0)),
                 ..default()
             },
             // Il ne doit pas bloquer les clics sur un menu.

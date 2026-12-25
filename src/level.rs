@@ -173,6 +173,10 @@ impl LevelFile {
         translated(&self.name, &self.name_en)
     }
 
+    pub fn has_boss(&self) -> bool {
+        self.boss.is_some()
+    }
+
     pub fn hint(&self) -> &str {
         translated(&self.hint, &self.hint_en)
     }

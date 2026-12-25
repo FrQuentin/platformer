@@ -12,6 +12,7 @@ use crate::{
     particles::sparkle,
     physics::{TILE, Velocity, overlaps},
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
+    save::Save,
     settings::Settings,
     sound::Sfx,
     times::LevelTime,
@@ -40,8 +41,8 @@ pub struct Game {
     pub lives: u32,
     /// Aucune vie perdue dans ce niveau.
     pub unhurt: bool,
-    /// Partie lancee depuis l'ecran des niveaux : elle ne doit pas faire
-    /// reculer la sauvegarde.
+    /// Niveau rejoue depuis la carte : il ne doit pas faire reculer la
+    /// sauvegarde.
     pub free: bool,
     /// Le mode developpeur a servi dans ce niveau, meme un instant : ni temps,
     /// ni pieces, ni succes, ni sauvegarde.
@@ -70,7 +71,17 @@ impl Game {
         }
     }
 
-    pub fn from_selection(level: usize) -> Self {
+    /// Un niveau choisi sur la carte. Celui ou la partie en est la continue ;
+    /// les autres sont rejoues a part.
+    pub fn from_map(level: usize, save: Option<&Save>) -> Self {
+        match save {
+            Some(save) if save.level == level => Self::at_level(level, save.coins),
+            None if level == 1 => Self::default(),
+            _ => Self::from_selection(level),
+        }
+    }
+
+    fn from_selection(level: usize) -> Self {
         Self {
             free: true,
             ..Self::at_level(level, 0)
@@ -87,13 +98,6 @@ impl Game {
     /// Pieces ramassees dans le niveau en cours.
     pub fn level_coins(&self) -> u32 {
         self.coins - self.start_coins
-    }
-
-    pub fn next_level(&mut self) {
-        *self = Self {
-            free: self.free,
-            ..Self::at_level(self.level + 1, self.coins)
-        };
     }
 }
 
@@ -290,5 +294,26 @@ pub fn interactions(
         (player.dash, player.pound, player.sliding) = (0.0, None, false);
         player.invincible = 0.0;
         player.finale = Some(Finale::new(position));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Passer par la carte ne coupe pas la partie en cours.
+    #[test]
+    fn the_map_continues_the_saved_game() {
+        let save = Save {
+            level: 5,
+            coins: 80,
+        };
+        let game = Game::from_map(5, Some(&save));
+        assert!(!game.free && game.coins == 80 && game.level_coins() == 0);
+        let game = Game::from_map(2, Some(&save));
+        assert!(game.free && game.coins == 0);
+        // Tout premier niveau, puis une partie deja finie.
+        assert!(!Game::from_map(1, None).free);
+        assert!(Game::from_map(4, None).free);
     }
 }

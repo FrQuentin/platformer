@@ -1,11 +1,11 @@
-//! Fondu au noir entre deux niveaux.
+//! Fondu au noir entre un niveau fini et la carte.
 
 use bevy::prelude::*;
 
 use crate::{
     game::Game,
     lang::tr,
-    level::{Levels, spawn_level},
+    level::Levels,
     menu::AppState,
     physics::step,
     save::Save,
@@ -15,13 +15,15 @@ use crate::{
 
 /// Duree du fondu, dans chaque sens.
 const FADE: f32 = 0.6;
-/// Temps passe dans le noir, a lire le nom du niveau et l'astuce.
+/// Temps passe dans le noir, a lire le resultat et l'astuce.
 const HOLD: f32 = 2.0;
 
 #[derive(Component, Default)]
 struct Curtain {
     elapsed: f32,
-    /// Le niveau suivant est en place derriere le rideau.
+    /// La partie est enregistree.
+    saved: bool,
+    /// La carte est en place derriere le rideau.
     switched: bool,
 }
 
@@ -30,7 +32,8 @@ pub struct TransitionPlugin;
 impl Plugin for TransitionPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::Transition), spawn_curtain)
-            .add_systems(Update, move_curtain.run_if(in_state(AppState::Transition)));
+            // Il finit de se lever sur la carte.
+            .add_systems(Update, move_curtain);
     }
 }
 
@@ -40,10 +43,15 @@ fn spawn_curtain(
     levels: Res<Levels>,
     time: Res<LevelTime>,
 ) {
-    let number = game.level + 1;
+    let number = game.level;
+    let title = tr(
+        format!("Niveau {number} terminé !"),
+        format!("Level {number} complete!"),
+    );
     let (name, hint) = levels
-        .get(number)
+        .get(number + 1)
         .map_or(("", ""), |level| (level.name(), level.hint()));
+    let following = format!("{} {name}", tr("À suivre :", "Up next:"));
     let gain = if game.developer {
         tr(
             "Mode développeur : rien n'est enregistré",
@@ -55,7 +63,6 @@ fn spawn_curtain(
         format!("+{} {shop}", game.level_coins())
     };
     commands.spawn((
-        DespawnOnExit(AppState::Transition),
         Curtain::default(),
         // Devant tout, compteur compris.
         GlobalZIndex(10),
@@ -69,16 +76,24 @@ fn spawn_curtain(
             ..default()
         },
         BackgroundColor(Color::NONE),
+        // On peut deja cliquer sur la carte pendant qu'il se leve.
+        Pickable::IGNORE,
         children![
-            label(
-                &format!("{} {number}", tr("Niveau", "Level")),
-                LARGE,
-                Color::NONE
+            (label(&title, LARGE, Color::NONE), Pickable::IGNORE),
+            (
+                label(&time.summary(), MEDIUM, Color::NONE),
+                Pickable::IGNORE
             ),
-            label(name, MEDIUM, Color::NONE),
-            label(hint, MEDIUM, Color::NONE),
-            label(&time.summary(), MEDIUM, Color::NONE),
-            label(&gain, MEDIUM, Color::NONE),
+            (label(&gain, MEDIUM, Color::NONE), Pickable::IGNORE),
+            (
+                label(&following, MEDIUM, Color::NONE),
+                Node {
+                    margin: UiRect::top(Val::Px(28.0)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ),
+            (label(hint, MEDIUM, Color::NONE), Pickable::IGNORE),
         ],
     ));
 }
@@ -86,13 +101,13 @@ fn spawn_curtain(
 fn move_curtain(
     mut commands: Commands,
     time: Res<Time>,
-    curtain: Single<(&mut Curtain, &mut BackgroundColor, &Children)>,
+    curtain: Single<(Entity, &mut Curtain, &mut BackgroundColor, &Children)>,
     mut texts: Query<&mut TextColor>,
-    mut game: ResMut<Game>,
+    game: Res<Game>,
     levels: Res<Levels>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    let (mut curtain, mut background, children) = curtain.into_inner();
+    let (entity, mut curtain, mut background, children) = curtain.into_inner();
     curtain.elapsed += step(&time);
     let elapsed = curtain.elapsed;
 
@@ -106,22 +121,21 @@ fn move_curtain(
         }
     }
 
-    // Tout est noir : on change de niveau sans que ca se voie.
-    if elapsed >= FADE && !curtain.switched {
-        curtain.switched = true;
-        let developer = game.developer;
-        game.next_level();
-        let further = Save::load(&levels).is_none_or(|save| game.level > save.level);
-        if !developer && (!game.free || further) {
-            Save {
-                level: game.level,
-                coins: game.coins,
-            }
-            .store();
+    if !curtain.saved {
+        curtain.saved = true;
+        let level = game.level + 1;
+        let further = Save::load(&levels).is_none_or(|save| level > save.level);
+        if !game.developer && (!game.free || further) {
+            let coins = game.coins;
+            Save { level, coins }.store();
         }
-        commands.run_system_cached(spawn_level);
+    }
+    // Tout est noir : la carte s'installe sans que ca se voie.
+    if elapsed >= FADE + HOLD - 0.1 && !curtain.switched {
+        curtain.switched = true;
+        next.set(AppState::LevelSelect);
     }
     if elapsed >= end {
-        next.set(AppState::Playing);
+        commands.entity(entity).despawn();
     }
 }

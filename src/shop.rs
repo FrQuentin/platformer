@@ -18,7 +18,6 @@ use crate::{
     physics::TILE,
     player::Player,
     save::{Save, write_json},
-    select::move_in_grid,
     settings::data_path,
     sound::Sfx,
     ui::{MEDIUM, SMALL, UiArt, button, label},
@@ -302,7 +301,7 @@ impl Plugin for ShopPlugin {
                     .run_if(in_state(AppState::Shop)),
             )
             // Apres les animations du heros, qui ont lieu pendant Update.
-            .add_systems(PostUpdate, update_clothes);
+            .add_systems(PostUpdate, (update_clothes, update_dolls));
     }
 }
 
@@ -448,11 +447,95 @@ pub fn update_head(
     }
 }
 
+/// Le heros en tenue dans un menu, les pieds au coin de son noeud.
+#[derive(Component, Default)]
+pub struct Doll {
+    /// Voir `pose`.
+    pub image: usize,
+    pub left: bool,
+}
+
+/// Une de ses couches : lui, ou ce qu'il porte a cet emplacement.
+#[derive(Component)]
+struct DollLayer(Option<usize>);
+
+pub fn spawn_doll(parent: &mut ChildSpawnerCommands, art: &OutfitArt, zoom: f32) {
+    // Dans l'ordre de `depth`.
+    for slot in [None, Some(FURS), Some(1), Some(2), Some(3), Some(HATS)] {
+        let (image, layout, size) = match slot {
+            None => (&art.hero, &art.hero_layout, Vec2::splat(HERO)),
+            Some(_) => (&art.clothes, &art.layout, CLOTH.as_vec2()),
+        };
+        let size = size * zoom;
+        parent.spawn((
+            DollLayer(slot),
+            ImageNode::from_atlas_image(image.clone(), layout.clone().into()),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(-size.x / 2.0),
+                top: Val::Px(-size.y),
+                width: Val::Px(size.x),
+                height: Val::Px(size.y),
+                ..default()
+            },
+            Visibility::Hidden,
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+fn update_dolls(
+    wardrobe: Res<Wardrobe>,
+    dolls: Query<&Doll>,
+    mut layers: Query<(&DollLayer, &ChildOf, &mut ImageNode, &mut Visibility)>,
+) {
+    for (&DollLayer(slot), parent, mut image, mut visibility) in &mut layers {
+        let Ok(doll) = dolls.get(parent.parent()) else {
+            continue;
+        };
+        let row = match slot {
+            None => Some(0),
+            Some(slot) => wardrobe.worn(slot),
+        };
+        visibility.set_if_neq(if row.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        image.flip_x = doll.left;
+        if let (Some(row), Some(atlas)) = (row, &mut image.texture_atlas) {
+            atlas.index = row * FRAMES + doll.image;
+        }
+    }
+}
+
 /// Numeros des boutons : les cases, "Retour", puis les onglets.
 const BACK: usize = COLUMNS;
 const TABS: usize = BACK + 1;
 /// Cases par ligne.
 const ROW: usize = 4;
+
+/// Deplacement au clavier : `cells` cases numerotees de 0, puis "Retour".
+fn move_in_grid(index: usize, cells: usize, columns: usize, right: i32, down: i32) -> usize {
+    let back = cells;
+    let last = cells - 1;
+    if index >= back {
+        return match down {
+            0 => back,
+            1 => 0,
+            _ => last,
+        };
+    }
+    let index = index.saturating_add_signed(right as isize).min(last);
+    match down {
+        0 => index,
+        1 if index + columns <= last => index + columns,
+        // La derniere ligne peut etre plus courte.
+        1 if index / columns < last / columns => last,
+        1 => back,
+        _ => index.checked_sub(columns).unwrap_or(back),
+    }
+}
 
 /// Au clavier ou a la manette : le bouton choisi, et l'onglet a ouvrir.
 /// `turn` : onglet precedent (-1) ou suivant (1), d'ou qu'on soit.
@@ -849,6 +932,19 @@ fn update_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_navigation() {
+        // 0 1 2 3 4 / 5 6 7 / Retour (8)
+        let go = |index, right, down| move_in_grid(index, 8, 5, right, down);
+        assert_eq!([go(0, 1, 0), go(0, -1, 0), go(7, 1, 0)], [1, 0, 7]);
+        assert_eq!([go(1, 0, 1), go(4, 0, 1), go(6, 0, 1)], [6, 7, 8]);
+        assert_eq!([go(6, 0, -1), go(2, 0, -1)], [1, 8]);
+        assert_eq!([go(8, 0, -1), go(8, 0, 1), go(8, 1, 0)], [7, 0, 8]);
+        // Un seul niveau debloque.
+        assert_eq!(move_in_grid(0, 1, 5, 0, 1), 1);
+        assert_eq!(move_in_grid(1, 1, 5, 0, -1), 0);
+    }
 
     #[test]
     fn buying_and_wearing() {

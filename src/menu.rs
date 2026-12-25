@@ -15,7 +15,6 @@ use crate::{
     lang::tr,
     level::{LevelFile, Levels, spawn_level},
     save::Save,
-    select::{self, move_in_grid},
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
     times::{BestTimes, LevelTime},
@@ -31,7 +30,7 @@ pub enum AppState {
     Shop,
     Achievements,
     Playing,
-    /// Fondu vers le niveau suivant (voir transition.rs).
+    /// Fondu vers la carte, le niveau fini (voir transition.rs).
     Transition,
     Paused,
     Won,
@@ -205,7 +204,7 @@ pub fn add_button(
 /// Plus bas que les autres : il y en a huit a l'accueil.
 const HOME_BUTTON: Vec2 = Vec2::new(320.0, 46.0);
 
-fn add_sized_button(
+pub fn add_sized_button(
     panel: &mut ChildSpawnerCommands,
     art: &UiArt,
     index: usize,
@@ -628,6 +627,11 @@ fn menu_navigation(
         return;
     }
 
+    // La carte des niveaux a ses propres touches (voir select.rs).
+    if *state.get() == AppState::LevelSelect {
+        return;
+    }
+
     let count = buttons.iter().count();
     if count == 0 {
         return;
@@ -649,12 +653,6 @@ fn menu_navigation(
         selection.index = index;
         if open != tab.0 {
             actions.write(Action::ShopTab(open));
-        }
-    } else if *state.get() == AppState::LevelSelect {
-        // Le dernier bouton est "Retour".
-        if (right, down) != (0, 0) {
-            selection.index =
-                move_in_grid(selection.index, count - 1, select::COLUMNS, right, down);
         }
     } else if down != 0 {
         selection.index = (selection.index + count).saturating_add_signed(down as isize) % count;
@@ -680,7 +678,7 @@ fn menu_navigation(
             AppState::Settings => {
                 actions.write(Action::Back);
             }
-            AppState::LevelSelect | AppState::Shop | AppState::Achievements => {
+            AppState::Shop | AppState::Achievements => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -739,7 +737,7 @@ fn apply_action(
             true
         }
         Action::StartLevel(number) => {
-            *game = Game::from_selection(number);
+            *game = Game::from_map(number, Save::load(&levels).as_ref());
             true
         }
         Action::Restart => {

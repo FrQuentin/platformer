@@ -276,6 +276,11 @@ pub fn walk(kind: usize, clock: f32) -> usize {
     kind * FRAMES + image::WALK + (clock * fps) as usize % 4
 }
 
+/// L'image d'un compagnon arrete, sur la carte des niveaux.
+pub fn stand(kind: usize, clock: f32) -> usize {
+    frame(kind, clock, Mood::Resting(0.0), false)
+}
+
 /// Ce que fait le compagnon.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Mood {

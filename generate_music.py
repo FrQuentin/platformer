@@ -1,4 +1,4 @@
-"""Compose les musiques des niveaux dans assets/sounds/levels/
+"""Compose les musiques des niveaux et de la carte dans assets/sounds/levels/
 (pip install numpy, et ffmpeg : brew install ffmpeg).
 
 Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A.
@@ -32,6 +32,7 @@ VOICES = {
     "scie": ("saw", 0, 0.006, 0.7, 0.003),
     "robot": ("square", 0.25, 0.002, 0.12, 0),
     "nappe": ("triangle", 0, 0.15, 5.0, 0.003),
+    "sifflet": ("sine", 0, 0.02, 1.0, 0.007),
 }
 
 # Batteries, en croches : G grosse caisse, C caisse claire, h charleston.
@@ -50,10 +51,11 @@ DRUMS = {
     "ile": "G . h G C . h h",
     "gigue": "G . h C . h",
     "abordage": "G h C G G G C C",
+    "balade": "G . h h C . h .",
     "aucune": ". . . . . . . .",
 }
 
-# numero du niveau, "boss" ou "captain" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
+# numero du niveau, "boss", "captain" ou "map" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
 #           accords A, theme A, accords B, theme B)
 SONGS = {
     1: (132, 60, "majeur", "carre", "saute", "marche", 0.1,  # La prairie
@@ -107,6 +109,9 @@ SONGS = {
     "captain": (176, 52, "dorien", "nasal", "roulis", "abordage", 0.12,  # Le capitaine : un chant de marins
         [0, 6, 0, 4], "7 7 . 4 7 - 9 7 | 6 6 . 3 6 - 8 6 | 7 7 . 4 9 - 10 9 | 8 7 6 5 4 - . 4",
         [3, 0, 6, 4], "10 - 10 9 7 - 5 7 | 9 - 9 7 4 - 2 4 | 8 - 10 8 6 - 3 6 | 8 9 8 6 11 - 11 ."),
+    "map": (112, 64, "majeur", "sifflet", "balade", "balade", 0.18,  # La carte : une balade en sifflant
+        [0, 5, 1, 4], "4 . 2 4 7 - . 4 | 5 . 4 5 9 - 7 . | 8 . 7 8 10 - 8 5 | 6 . 8 7 6 5 4 .",
+        [3, 0, 1, 4], "10 - 9 7 5 - 7 9 | 9 - 7 4 2 - 4 . | 8 - 7 5 3 - 5 7 | 8 . 6 . 8 9 11 ."),
 }
 
 # Basses, en croches : 0 = fondamentale, 4 = quinte, 7 = octave.
@@ -119,6 +124,7 @@ BASSES = {
     "valse": "0 - . . . .",
     "gigue": "0 - 4 7 - 4",
     "roulis": "0 . 7 0 4 . 7 4",
+    "balade": "0 . 4 . 7 . 4 2",
     "moteur": "0 0 7 0 0 7 0 7",
 }
 
