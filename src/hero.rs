@@ -14,22 +14,31 @@ use crate::{
     times::LevelTime,
 };
 
-/// Les images de hero.png, dans l'ordre de generate_hero.py.
+/// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
+/// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 22;
-    pub const IDLE: usize = 0;
-    pub const BLINK: usize = 1;
-    pub const RUN: usize = 2; // quatre images
-    pub const JUMP: usize = 6;
-    pub const FALL: usize = 7;
-    pub const LAND: usize = 8;
-    pub const SKID: usize = 9;
-    pub const SWIM: usize = 10; // quatre images
-    pub const BURN: usize = 14; // deux images, comme les suivantes sauf HURT
-    pub const HURT: usize = 16;
-    pub const WIN: usize = 17;
-    pub const SLEEP: usize = 19;
-    pub const WALL: usize = 21; // une image
+    pub const COUNT: usize = 49;
+    pub const IDLE: usize = 0; // 4 images
+    pub const BLINK: usize = 4;
+    pub const LOOK: usize = 5;
+    pub const RUN: usize = 6; // RUN_FRAMES images
+    pub const RUN_FRAMES: usize = 8;
+    pub const JUMP: usize = 14; // 2 images
+    pub const APEX: usize = 16;
+    pub const FALL: usize = 17; // 2 images
+    pub const LAND: usize = 19; // 2 images
+    pub const SKID: usize = 21; // 2 images
+    pub const SWIM: usize = 23; // 4 images
+    pub const BURN: usize = 27; // 4 images
+    pub const HURT: usize = 31; // 2 images
+    pub const WIN: usize = 33; // 4 images
+    pub const SIT: usize = 37; // 2 images
+    pub const YAWN: usize = 39;
+    pub const SLEEP: usize = 40; // 2 images
+    pub const WALL: usize = 42; // 2 images
+    pub const DASH: usize = 44; // 2 images
+    pub const CURL: usize = 46;
+    pub const DIVE: usize = 47; // 2 images
 }
 
 /// Les images de effects.png : (premiere, nombre, images par seconde).
@@ -41,9 +50,16 @@ mod effect {
     pub const SNORE: (usize, usize, f32) = (7, 2, 1.2);
 }
 
-/// Il s'endort si on ne touche a rien pendant ce temps.
+/// Si on ne touche a rien, il s'assoit, baille, puis s'endort.
+const SIT_AFTER: f32 = 4.5;
+const YAWN_AFTER: f32 = 7.0;
 const SLEEP_AFTER: f32 = 8.0;
-const LAND_TIME: f32 = 0.09;
+const LAND_TIME: f32 = 0.14;
+/// En l'air sous cette vitesse, il est au sommet de son saut.
+const APEX_SPEED: f32 = 90.0;
+/// Il s'etire d'autant en sautant, puis reprend sa forme a cette vitesse.
+const STRETCH: f32 = 0.2;
+const REBOUND: f32 = 12.0;
 /// En dessous de cette vitesse de chute, il atterrit sans plier les pattes.
 const HARD_LANDING: f32 = 300.0;
 
@@ -75,11 +91,80 @@ pub struct Acting {
     landing: f32,
     grounded: bool,
     velocity: Vec2,
+    /// L'animation en cours, et depuis combien d'images.
+    first: usize,
+    played: f32,
+    /// Etire en hauteur (positif) ou ecrase (negatif).
+    stretch: f32,
+}
+
+impl Acting {
+    /// Largeur et hauteur du dessin, 1 au repos. Les vetements suivent.
+    pub fn shape(&self) -> Vec2 {
+        Vec2::new(1.0 - 0.8 * self.stretch, 1.0 + self.stretch)
+    }
+
+    /// Ce qui vient de le secouer : un elan vers le haut, ou le sol.
+    fn deform(&mut self, player: &Player, velocity: Vec2, dt: f32) {
+        let hold = if player.death.is_some() || player.finale.is_some() {
+            0.0
+        } else if player.is_dashing() {
+            -0.14
+        } else if player.pound.is_some_and(|t| t >= POUND_SPIN) {
+            0.14
+        } else if !player.grounded && velocity.y < -500.0 {
+            0.07
+        } else {
+            0.0
+        };
+        self.stretch = hold + (self.stretch - hold) * (-REBOUND * dt).exp();
+        if player.death.is_some() {
+            return;
+        }
+        let fall = -self.velocity.y;
+        if player.grounded && !self.grounded && fall > 150.0 {
+            self.stretch = -(fall / 2600.0).min(0.26);
+        } else if velocity.y > 100.0 && velocity.y - self.velocity.y > 150.0 {
+            self.stretch = STRETCH;
+        }
+    }
+
+    /// L'image a montrer ; une nouvelle animation part de son debut.
+    fn play(&mut self, first: usize, frames: usize, fps: f32, dt: f32) -> usize {
+        if first != self.first {
+            (self.first, self.played) = (first, 0.0);
+        }
+        let step = self.played as usize;
+        self.played += fps * dt;
+        // Ces deux-la ne tournent pas en boucle.
+        let once = first == pose::JUMP || first == pose::LAND;
+        first
+            + if once {
+                step.min(frames - 1)
+            } else {
+                step % frames
+            }
+    }
+}
+
+/// Immobile depuis `idle` secondes : (premiere image, nombre, par seconde).
+fn resting(idle: f32) -> (usize, usize, f32) {
+    match idle {
+        1.35..1.5 | 4.1..4.25 => (pose::BLINK, 1, 1.0),
+        2.7..3.5 => (pose::LOOK, 1, 1.0),
+        ..SIT_AFTER => (pose::IDLE, 4, 3.0),
+        ..YAWN_AFTER => (pose::SIT, 2, 2.5),
+        ..SLEEP_AFTER => (pose::YAWN, 1, 1.0),
+        _ => (pose::SLEEP, 2, 1.2),
+    }
 }
 
 /// Les flammes, bulles, etoiles et "zzz", enfants du heros.
 #[derive(Component)]
 pub struct Effect;
+
+/// Du milieu du heros au bas de son image.
+pub const FEET: f32 = 15.0;
 
 const EFFECT_SIZE: UVec2 = UVec2::new(16, 24);
 
@@ -170,12 +255,13 @@ pub fn animate_hero(
             &mut Animated,
             &mut Sprite,
             &mut Transform,
+            &mut Anchor,
         ),
         Without<Effect>,
     >,
     effect: Single<(&mut Sprite, &mut Visibility), With<Effect>>,
 ) {
-    let (player, velocity, mut acting, mut animation, mut sprite, mut transform) =
+    let (player, velocity, mut acting, mut animation, mut sprite, mut transform, mut anchor) =
         hero.into_inner();
     let velocity = velocity.0;
     let dt = step(&time);
@@ -184,6 +270,7 @@ pub fn animate_hero(
         acting.landing = LAND_TIME;
     }
     acting.landing -= dt;
+    acting.deform(player, velocity, dt);
     let still = player.grounded && velocity.x.abs() < 10.0;
     acting.idle = if still { acting.idle + dt } else { 0.0 };
     // Il ralentit : on freine, ou on repart dans l'autre sens.
@@ -195,45 +282,59 @@ pub fn animate_hero(
     let (first, frames, fps) = if let Some(death) = player.death {
         if death.burning {
             shown = Some(effect::FIRE);
-            (pose::BURN, 2, 12.0)
+            (pose::BURN, 4, 14.0)
         } else {
             shown = Some(effect::STARS);
-            (pose::HURT, 1, 1.0)
+            (pose::HURT, 2, 8.0)
         }
     } else if let Some(stage) = player.finale.map(|finale| finale.stage) {
         match stage {
-            Stage::Leap | Stage::Hop => (pose::JUMP, 1, 1.0),
-            Stage::Slide => (pose::WALL, 1, 1.0),
-            Stage::Cheer | Stage::Done => (pose::WIN, 2, 6.0),
+            Stage::Leap => (pose::JUMP, 2, 14.0),
+            Stage::Hop => (pose::APEX, 1, 1.0),
+            Stage::Slide => (pose::WALL, 2, 8.0),
+            Stage::Cheer | Stage::Done => (pose::WIN, 4, 8.0),
         }
     } else if player.is_dashing() {
-        (pose::JUMP, 1, 1.0)
-    } else if player.pound.is_some() {
-        (pose::LAND, 1, 1.0) // roule en boule
+        (pose::DASH, 2, 20.0)
+    } else if let Some(pound) = player.pound {
+        if pound < POUND_SPIN {
+            (pose::CURL, 1, 1.0)
+        } else {
+            (pose::DIVE, 2, 16.0)
+        }
     } else if player.sliding {
-        (pose::WALL, 1, 1.0)
+        (pose::WALL, 2, 8.0)
     } else if !player.grounded && level.swims(transform.translation.truncate()) {
         shown = Some(effect::BUBBLES);
         // Il brasse plus vite en remontant.
         (pose::SWIM, 4, if velocity.y > 0.0 { 12.0 } else { 6.0 })
     } else if !player.grounded {
-        let falling = velocity.y < -40.0;
-        (if falling { pose::FALL } else { pose::JUMP }, 1, 1.0)
+        if velocity.y > APEX_SPEED {
+            (pose::JUMP, 2, 10.0)
+        } else if velocity.y > -APEX_SPEED {
+            (pose::APEX, 1, 1.0)
+        } else {
+            (pose::FALL, 2, 10.0)
+        }
     } else if acting.landing > 0.0 {
-        (pose::LAND, 1, 1.0)
+        (pose::LAND, 2, 2.0 / LAND_TIME)
     } else if braking {
-        (pose::SKID, 1, 1.0)
+        (pose::SKID, 2, 12.0)
     } else if !still {
-        (pose::RUN, 4, 12.0)
-    } else if acting.idle > SLEEP_AFTER {
-        shown = Some(effect::SNORE);
-        (pose::SLEEP, 2, 1.2)
-    } else if time.elapsed_secs() % 3.0 < 0.15 {
-        (pose::BLINK, 1, 1.0)
+        // Ses pattes suivent sa vitesse.
+        (pose::RUN, pose::RUN_FRAMES, 8.0 + velocity.x.abs() / 18.0)
     } else {
-        (pose::IDLE, 1, 1.0)
+        if acting.idle > SLEEP_AFTER {
+            shown = Some(effect::SNORE);
+        }
+        resting(acting.idle)
     };
-    (animation.first, animation.frames, animation.fps) = (first, frames, fps);
+    let image = acting.play(first, frames, fps, dt);
+    (animation.first, animation.frames, animation.fps) = (image, 1, 1.0);
+    // Il s'etire et s'ecrase, les pieds toujours au meme endroit.
+    let size = acting.shape() * TILE;
+    sprite.custom_size = Some(size);
+    anchor.0.y = FEET / size.y - 0.5;
 
     if player.finale.is_some() {
         sprite.flip_x = false; // le mat est a sa droite
@@ -341,6 +442,28 @@ fn tint(player: &Player, time: f32) -> Color {
 mod tests {
     use super::*;
 
+    /// Il saute, retombe, et reprend sa forme.
+    #[test]
+    fn jumps_stretch_and_landings_squash() {
+        const DT: f32 = 1.0 / 60.0;
+        let mut acting = Acting {
+            grounded: true,
+            ..default()
+        };
+        let mut player = Player::default();
+        acting.deform(&player, Vec2::new(0.0, 600.0), DT);
+        assert!(acting.shape().y > 1.1 && acting.shape().x < 0.9);
+        (acting.grounded, acting.velocity.y) = (false, -600.0);
+        player.grounded = true;
+        acting.deform(&player, Vec2::ZERO, DT);
+        assert!(acting.shape().y < 0.9 && acting.shape().x > 1.1);
+        (acting.grounded, acting.velocity.y) = (true, 0.0);
+        for _ in 0..60 {
+            acting.deform(&player, Vec2::ZERO, DT);
+        }
+        assert!((acting.shape() - Vec2::ONE).length() < 0.01);
+    }
+
     /// Une image par pose, pour le renard comme pour ses vetements.
     #[test]
     fn sheets_match_the_poses() {
@@ -352,5 +475,6 @@ mod tests {
         assert_eq!(width("hero.png"), pose::COUNT * 16);
         assert_eq!(width("outfits.png"), pose::COUNT * 34);
         assert_eq!(width("effects.png"), effect::COUNT * 18);
+        assert_eq!(width("pets.png"), crate::pet::FRAMES * 18);
     }
 }

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     art::Art,
     gamepad::{ShownWithPad, icon_index, pad_icon},
-    hero::pose,
+    hero::{Acting, FEET, pose},
     lang::tr,
     level::Levels,
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
@@ -335,11 +335,19 @@ fn add_clothes(hero: On<Add<Dressed>>, mut commands: Commands, art: Res<OutfitAr
 /// Les vetements suivent l'image, le sens et la couleur du heros.
 fn update_clothes(
     wardrobe: Res<Wardrobe>,
-    heroes: Query<&Sprite, (With<Dressed>, Without<Cloth>)>,
-    mut clothes: Query<(&Cloth, &ChildOf, &mut Sprite, &mut Visibility)>,
+    heroes: Query<(&Sprite, Option<&Acting>), (With<Dressed>, Without<Cloth>)>,
+    mut clothes: Query<(
+        &Cloth,
+        &ChildOf,
+        &mut Sprite,
+        &mut Transform,
+        &mut Visibility,
+    )>,
 ) {
-    for (&Cloth(slot), parent, mut sprite, mut visibility) in &mut clothes {
-        let (Some(article), Ok(hero)) = (wardrobe.worn(slot), heroes.get(parent.parent())) else {
+    for (&Cloth(slot), parent, mut sprite, mut transform, mut visibility) in &mut clothes {
+        let (Some(article), Ok((hero, acting))) =
+            (wardrobe.worn(slot), heroes.get(parent.parent()))
+        else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
@@ -350,6 +358,10 @@ fn update_clothes(
         }
         sprite.flip_x = hero.flip_x;
         sprite.color = hero.color;
+        // Ils s'etirent avec lui, sans quitter ses pieds.
+        let size = CLOTH.as_vec2() * 2.0 * acting.map_or(Vec2::ONE, Acting::shape);
+        sprite.custom_size = Some(size);
+        transform.translation.y = size.y / 2.0 - FEET;
     }
 }
 
@@ -724,7 +736,7 @@ fn update_preview(
     mut layers: Query<(&Preview, &mut ImageNode, &mut Node, &mut Visibility)>,
 ) {
     let clock = time.elapsed_secs();
-    let frame = pose::RUN + (clock * 8.0) as usize % 4;
+    let frame = pose::RUN + (clock * 16.0) as usize % pose::RUN_FRAMES;
     let tried = chosen(&selection, &tab);
     for (&Preview(layer), mut image, mut node, mut visibility) in &mut layers {
         let row = match layer {
@@ -743,7 +755,7 @@ fn update_preview(
                 let kind = row - PETS * COLUMNS;
                 // Les images du jeu sont deux fois plus grandes que les pixels.
                 node.bottom = Val::Px(pet::height(kind, clock) * ZOOM / 2.0);
-                pet::frame(kind, clock, true)
+                pet::walk(kind, clock)
             } else {
                 row * FRAMES + frame
             };

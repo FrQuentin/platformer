@@ -1,6 +1,7 @@
 """Dessine les images des succes (pip install pillow) : assets/ui/achievements.png,
 une case de 48x48 par succes, avec les images du jeu. A lancer apres les autres."""
 from PIL import Image
+from generate_hero import FIRST
 
 def load(name):
     return Image.open(f"assets/{name}.png").convert("RGBA")
@@ -40,7 +41,7 @@ ICONS = [
     small("ui/clock"),
     cell("slime", 0),
     cell("tiles", 2 * 18 + 1, y=1),      # brique
-    cell("hero", 21 * 16),               # contre un mur
+    cell("hero", FIRST["mur"] * 16),               # contre un mur
     cell("springs", 1, y=17),
     cell("tiles", 3 * 18 + 1, y=1),      # bloc "?"
     cell("fireball", 0),

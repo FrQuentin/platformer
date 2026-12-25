@@ -80,9 +80,9 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                 art.hero.sprite(pose::RUN),
                 Anchor(Vec2::new(0.0, -1.0 / TILE)),
                 Animated {
-                    first: 2,
-                    frames: 4,
-                    fps: 12.0,
+                    first: pose::RUN,
+                    frames: pose::RUN_FRAMES,
+                    fps: 22.0,
                 },
                 Transform::from_xyz(-230.0, 79.0, 3.0),
             ));

@@ -6,7 +6,7 @@ generate_hero.py."""
 import colorsys
 import math
 from PIL import Image
-from generate_hero import COLORS, POSES, layout
+from generate_hero import COLORS, FIRST, POSES, layout
 
 W, H, TOP = 16, 24, 8  # TOP : place au-dessus de la tete pour les chapeaux
 SIDE = 8           # place de chaque cote du heros, pour les queues
@@ -65,9 +65,11 @@ def put_rows(img, rows, colors, x0, y0):
 
 def hat(rows, colors):
     frames = []
-    for _, (dx, dy) in LAYOUTS:
+    for _, (dx, dy, turned) in LAYOUTS:
         img = Image.new("RGBA", (W, H))
-        put_rows(img, rows, colors, dx, TOP + HAT_BOTTOM + dy - len(rows) + 1)
+        # Il suit la tete quand elle se retourne.
+        shown = [row.ljust(16, ".")[::-1] for row in rows] if turned else rows
+        put_rows(img, shown, colors, dx - turned, TOP + HAT_BOTTOM + dy - len(rows) + 1)
         frames.append(img)
     return frames
 
@@ -84,8 +86,11 @@ COATS = [
 ]
 
 # La cape flotte plus ou moins haut selon la pose.
-CAPE_LIFT = {2: 1, 3: 2, 4: 1, 5: 2, 6: 3, 7: 4, 9: 2, 10: 2, 11: 3, 12: 2, 13: 1,
-             14: 3, 15: 2, 16: 3, 18: 1}
+CAPE_LIFT = {FIRST[name] + i: lift for name, lifts in {
+    "course": [1, 2, 2, 1, 1, 2, 2, 1], "saut": [1, 3], "sommet": [3], "chute": [4, 3],
+    "atterrissage": [0, 1], "derapage": [2, 1], "nage": [2, 3, 2, 1], "brule": [3, 2, 2, 3],
+    "touche": [3, 2], "victoire": [0, 1, 1, 2], "dash": [2, 3], "boule": [2], "pique": [4, 3],
+}.items() for i, lift in enumerate(lifts)}
 
 def fan(color, cx, cy, step):
     """Neuf queues en eventail derriere lui, le bout en feu bleu."""

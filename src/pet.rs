@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
+    finish::Stage,
     game::{Game, Status},
     level::{Level, LevelEntity},
     particles::puff,
@@ -17,7 +18,22 @@ use crate::{
 };
 
 /// Images par compagnon dans pets.png (voir generate_pets.py).
-pub const FRAMES: usize = 2;
+pub const FRAMES: usize = 13;
+/// La premiere image de chaque animation.
+mod image {
+    pub const WALK: usize = 0; // 4 images
+    pub const STAND: usize = 4; // 2 images
+    pub const BLINK: usize = 6;
+    pub const SIT: usize = 7; // 2 images
+    pub const SLEEP: usize = 9; // 2 images
+    pub const JUMP: usize = 11;
+    pub const FALL: usize = 12;
+}
+/// Sans bouger, il s'assoit puis s'endort, un peu apres le heros.
+const SIT_AFTER: f32 = 3.0;
+const SLEEP_AFTER: f32 = 9.0;
+/// Vitesse a laquelle ceux qui volent se posent et redecollent.
+const LIFT_SPEED: f32 = 40.0;
 /// Ceux qui volent : la chouette, le fantome et le dragon.
 const FLYING: [usize; 3] = [5, 6, 7];
 
@@ -86,6 +102,10 @@ pub struct Pet {
     left: bool,
     /// Temps depuis son dernier pas.
     still: f32,
+    /// Monte-t-il ?
+    rising: bool,
+    /// Part de sa hauteur de vol : 0 quand il s'est pose pour dormir.
+    lift: f32,
 }
 
 impl Pet {
@@ -101,6 +121,8 @@ impl Pet {
             before: time,
             left: false,
             still: 1.0,
+            rising: false,
+            lift: 1.0,
         };
         pet.appear(hero, level, time);
         pet
@@ -174,6 +196,7 @@ impl Pet {
         let moved = self.place.at - start;
         if moved.length() > 0.1 {
             self.still = 0.0;
+            self.rising = moved.y > 0.0;
         } else {
             self.still += dt;
         }
@@ -247,15 +270,40 @@ impl Pet {
     }
 }
 
-/// L'image a montrer. Les ailes battent toujours, les pattes en marchant.
-pub fn frame(kind: usize, clock: f32, moving: bool) -> usize {
+/// L'image de la marche, ou du vol : quatre pas, ou quatre battements d'ailes.
+pub fn walk(kind: usize, clock: f32) -> usize {
+    let fps = if FLYING.contains(&kind) { 10.0 } else { 14.0 };
+    kind * FRAMES + image::WALK + (clock * fps) as usize % 4
+}
+
+/// Ce que fait le compagnon.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Mood {
+    Moving,
+    /// En l'air : monte-t-il ?
+    Jumping(bool),
+    /// Au sol, sans bouger depuis ce temps.
+    Resting(f32),
+}
+
+/// L'image a montrer. `low` : il est pose, et peut dormir.
+fn frame(kind: usize, clock: f32, mood: Mood, low: bool) -> usize {
+    let two = |first: usize, fps: f32| first + (clock * fps) as usize % 2;
     let flies = FLYING.contains(&kind);
-    let step = if flies || moving {
-        (clock * if flies { 5.0 } else { 9.0 }) as usize % FRAMES
-    } else {
-        0
+    let blinks = clock % 2.9 < 0.15;
+    let image = match mood {
+        Mood::Resting(still) if still > SLEEP_AFTER && low => two(image::SLEEP, 1.2),
+        Mood::Resting(_) if flies && blinks => image::BLINK,
+        Mood::Resting(still) if !flies => match still {
+            ..SIT_AFTER if blinks => image::BLINK,
+            ..SIT_AFTER => two(image::STAND, 5.0),
+            _ => two(image::SIT, 3.0),
+        },
+        Mood::Jumping(true) if !flies => image::JUMP,
+        Mood::Jumping(false) if !flies => image::FALL,
+        _ => return walk(kind, clock),
     };
-    kind * FRAMES + step
+    kind * FRAMES + image
 }
 
 /// Ceux qui volent flottent un peu au-dessus du sol.
@@ -287,7 +335,7 @@ pub fn pet_movement(
             commands.spawn((
                 LevelEntity,
                 Pet::new(kind, place, &level, now),
-                art.pets.sprite(frame(kind, 0.0, false)),
+                art.pets.sprite(walk(kind, 0.0)),
                 // Il prend sa place a l'image suivante.
                 Transform::from_xyz(place.x, -1000.0, 2.9),
             ));
@@ -303,14 +351,42 @@ pub fn pet_movement(
             puff(&mut commands, feet, level.theme, false);
         }
     }
+    let dt = step(&clock);
     let clock = clock.elapsed_secs();
+    let at = pet.place.at;
+    let mut mood = if pet.place.holds(&level, now) {
+        if pet.still < 0.1 {
+            Mood::Moving
+        } else {
+            Mood::Resting(pet.still)
+        }
+    } else if level.swims(at) {
+        Mood::Moving // il nage
+    } else {
+        Mood::Jumping(pet.rising)
+    };
+    let asleep = matches!(mood, Mood::Resting(still) if still > SLEEP_AFTER);
+    let goal = if asleep { 0.0 } else { 1.0 };
+    let reach = LIFT_SPEED / 12.0 * dt;
+    pet.lift += (goal - pet.lift).clamp(-reach, reach);
+    let mut up = height(pet.kind, clock) * pet.lift;
+    // Il saute de joie avec le heros.
+    let cheers = player
+        .finale
+        .is_some_and(|finale| matches!(finale.stage, Stage::Cheer | Stage::Done));
+    if cheers && matches!(mood, Mood::Resting(_)) {
+        let turn = clock * 2.5 % 1.0;
+        up += 48.0 * turn * (1.0 - turn);
+        mood = Mood::Jumping(turn < 0.5);
+    }
+    let low = pet.lift < 0.05 || !FLYING.contains(&pet.kind);
     // Son image touche le sol une unite plus haut que le corps du heros.
-    let y = pet.place.at.y + 1.0 + height(pet.kind, clock);
+    let y = at.y + 1.0 + up;
     transform.translation.x = pet.place.at.x;
     transform.translation.y = y;
     sprite.flip_x = pet.left;
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = frame(pet.kind, clock, pet.still < 0.1);
+        atlas.index = frame(pet.kind, clock, mood, low);
     }
 }
 
@@ -334,7 +410,7 @@ pub fn update_title_pet(
     let clock = time.elapsed_secs();
     transform.translation.y = ground + height(kind, clock);
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = frame(kind, clock, true);
+        atlas.index = walk(kind, clock);
     }
 }
 
@@ -344,6 +420,17 @@ mod tests {
     use crate::level::Levels;
 
     const DT: f32 = 1.0 / 60.0;
+
+    #[test]
+    fn it_sits_then_sleeps() {
+        let image = |kind, still, low| frame(kind, 1.0, Mood::Resting(still), low) - kind * FRAMES;
+        assert_eq!(image(0, 1.0, true), image::STAND + 1);
+        assert_eq!(image(0, SIT_AFTER + 1.0, true), image::SIT + 1);
+        assert_eq!(image(0, SLEEP_AFTER + 1.0, true), image::SLEEP + 1);
+        // Un fantome se pose avant de dormir.
+        assert!(image(6, SLEEP_AFTER + 1.0, false) < image::STAND);
+        assert_eq!(image(6, SLEEP_AFTER + 1.0, true), image::SLEEP + 1);
+    }
 
     /// Le premier niveau, dont le depart est plat.
     fn scene() -> (Level, Pet, Vec2) {
