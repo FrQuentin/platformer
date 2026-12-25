@@ -70,7 +70,9 @@ def preview(number):
                 return TILES[(10 if theme == "cave" else 0) + inside]
             return GROUNDS[2 * WORLDS.index(theme) + inside]
         if c == "T":
-            return TILES[6 + 2 * (above == "T") + (at(x - 1, y) == "T")]
+            part = 2 * (above == "T") + (at(x - 1, y) == "T")
+            row = FOE_ROWS.index(theme)
+            return load("pipes").crop((18 * part + 1, 18 * row + 1, 18 * part + 17, 18 * row + 17))
         if c in "Lf":
             return TILES[14 if above in "Lf" else 12]
         if c in "^v":
@@ -133,7 +135,8 @@ def preview(number):
             if c in "xyz":  # au milieu du tuyau, sortie de 24
                 left = 22 * (2 * "xyz".index(c) + 1) + 1
                 layer = Image.new("RGBA", img.size)
-                layer.paste(load("plant").crop((left, 1, left + 20, 25)), (px + 6, py - 8))
+                top = 34 * FOE_ROWS.index(theme) + 1
+                layer.paste(load("plant").crop((left, top, left + 20, top + 24)), (px + 6, py - 8))
                 img.alpha_composite(layer)
                 continue
             if c == "e":  # la mine et sa chaine

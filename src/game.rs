@@ -11,6 +11,7 @@ use crate::{
     level::{BOTTOM, Level, spawn_level},
     particles::{ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
+    plant::spit_burns,
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
     save::Save,
     settings::Settings,
@@ -257,6 +258,7 @@ pub fn interactions(
     let touches = |area: Option<(Vec2, Vec2)>| {
         area.is_some_and(|(center, size)| overlaps(position, PLAYER_SIZE, center, size))
     };
+    let burns = spit_burns(level.theme);
     for plant in &mut level.plants {
         if touches(plant.area()) {
             if charging {
@@ -268,7 +270,8 @@ pub fn interactions(
             }
         }
         if touches(plant.fire_area()) {
-            (hurt, burning) = (true, true);
+            hurt = true;
+            burning |= burns;
         }
     }
 

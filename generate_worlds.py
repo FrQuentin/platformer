@@ -870,12 +870,22 @@ def whale(tail=0, blink=False, puff=False):
     d.rectangle([20 if puff else 21, 0, 27 if puff else 26, 1], fill=INK)
     return img
 
-def strip(name, frames):
+def bleed(frame):
+    """L'image avec une copie de son bord (1 pixel) autour : sans elle, une ligne
+    apparait entre deux images collees l'une a l'autre."""
+    w, h = frame.size
+    img = Image.new("RGBA", (w + 2, h + 2))
+    for y in range(h + 2):
+        for x in range(w + 2):
+            img.putpixel((x, y), frame.getpixel((min(max(x - 1, 0), w - 1), min(max(y - 1, 0), h - 1))))
+    return img
+
+def strip(name, frames, joined=False):
     """Une bande d'images, avec une marge transparente d'un pixel."""
     w, h = frames[0].width + 2, frames[0].height + 2
     sheet = Image.new("RGBA", (w * len(frames), h))
     for i, frame in enumerate(frames):
-        sheet.paste(frame, (w * i + 1, 1))
+        sheet.paste(bleed(frame) if joined else frame, (w * i + (not joined), int(not joined)))
     sheet.save(f"assets/{name}.png")
 
 # Voir `whale_movement` dans src/hazard.rs.
@@ -997,26 +1007,29 @@ frozen = "2f5d9b", "f2fcff", "8fd4f6", "5aa4dc", "ffffff", "e4f8ff"
 stone = "2a2440", "c0b8d4", "8a81a6", "655d80", "5f5878", "5f5878"  # celle de la grotte
 strip("icicle", [icicle(s, *colors) for colors in (frozen, stone) for s in spikes])
 
-def plant(kind, opened):
+def darker(color, part=0.68):
+    return tuple(int(c * part) for c in rgb(color)[:3]) + (255,)
+
+def plant(kind, opened, colors):
     """Une plante carnivore, sur sa longue tige. La tete fait 16 de large."""
-    skin, shade, spots = {"biter": ("e23c50", "a8243c", "fff8e8"), "spitter": ("f08a28", "b85a18", "ffe08a"),
-                          "sneaky": ("9a58d0", "6a349c", "a8f070")}[kind]
+    leaf, light, spots = colors[3:]
+    skin = colors[("biter", "spitter", "sneaky").index(kind)]
     img = Image.new("RGBA", (20, 32))
     d = ImageDraw.Draw(img)
-    d.rectangle([8, 14, 11, 31], fill=rgb("3f9a3c"), outline=INK)
-    d.line([9, 15, 9, 31], fill=rgb("8fdc6a"))
+    d.rectangle([8, 14, 11, 31], fill=darker(leaf, 0.75), outline=INK)
+    d.line([9, 15, 9, 31], fill=rgb(light))
     low = 27 if kind == "sneaky" else 20
     for side in (-1, 1):  # deux feuilles
         x = 10 if side > 0 else 9
         d.polygon([(x + side * 2, low + 2), (x + side * 5, low - 3), (x + side * 9, low - 3), (x + side * 7, low + 1)],
-                  fill=rgb("5cc050"), outline=INK)
+                  fill=rgb(leaf), outline=INK)
     # Ses feuilles depassent du tuyau avant elle.
     if kind == "sneaky":
         for side in (-1, 1):
             x = 10 if side > 0 else 9
-            d.polygon([(x + side * 4, 7), (x + side * 9, 1), (x + side * 8, 9)], fill=rgb("5cc050"), outline=INK)
+            d.polygon([(x + side * 4, 7), (x + side * 9, 1), (x + side * 8, 9)], fill=rgb(leaf), outline=INK)
     d.ellipse([2, 1, 17, 16], fill=rgb(skin), outline=INK)
-    d.arc([3, 2, 16, 15], 20, 160, fill=rgb(shade))
+    d.arc([3, 2, 16, 15], 20, 160, fill=darker(skin))
     for x, y in ((5, 9), (13, 9), (8, 13), (12, 5) if kind == "spitter" else (12, 13)):
         d.rectangle([x, y, x + 1, y + 1], fill=rgb(spots))
     lip, throat = rgb("fff8e8"), rgb("5a1428")
@@ -1045,7 +1058,66 @@ def plant(kind, opened):
         d.rectangle([14, 6, 15, 7], fill=INK)
     return img
 
-strip("plant", [plant(kind, opened) for kind in ("biter", "spitter", "sneaky") for opened in (False, True)])
+def pipe(part, colors):
+    """Un quart de tuyau : haut puis corps, moitie gauche puis droite."""
+    light, middle, dark = colors
+    img = Image.new("RGBA", (32, 16))
+    d = ImageDraw.Draw(img)
+    for x0, x1, y0, y1 in ((2, 29, 6, 16), (0, 31, 0, 6)) if part < 2 else ((2, 29, -1, 16),):
+        d.rectangle([x0, y0, x1, y1], fill=rgb(middle), outline=rgb(dark))
+        d.rectangle([x0 + 3, y0 + 1, x0 + 6, y1 - 1], fill=rgb(light))
+        d.rectangle([x1 - 6, y0 + 1, x1 - 4, y1 - 1], fill=rgb(dark))
+    return img.crop((16 * (part % 2), 0, 16 * (part % 2) + 16, 16))
+
+# Une ligne par monde, voir `Theme::row` dans src/level.rs. Le tuyau : clair,
+# moyen, fonce. Les plantes : la croqueuse, la cracheuse, la sournoise, leurs
+# feuilles, le reflet de la tige et les taches.
+GARDENS = {
+    "meadow": (("b9f08c", "5fc850", "2d873c"), ("e23c50", "f08a28", "9a58d0", "5cc050", "8fdc6a", "fff8e8")),
+    "cave": (("c8bedc", "8a80a4", "544c6c"), ("d84a30", "f0a030", "48b8c8", "8a9a58", "c0cc88", "ffe0a0")),
+    "desert": (("ffe0a8", "d08848", "8a4c28"), ("e05838", "f0b838", "4aa878", "7aa048", "b8d070", "fff0c0")),
+    "ice": (("f0fcff", "88c8ee", "3f7ab8"), ("5a8ae0", "a8dcf8", "9a78e0", "58b0b8", "b0ecec", "ffffff")),
+    "haunted": (("a890c8", "644c88", "382854"), ("a8d048", "58c8d8", "d868b0", "5a7848", "90b068", "f0ffe0")),
+    "clouds": (("ffffff", "f0c8e8", "b088c8"), ("f07898", "ffc050", "88a0f0", "80cc90", "c0f0b8", "ffffff")),
+    "factory": (("e8c088", "b07840", "684020"), ("c84838", "e89830", "6890a8", "708068", "a8b898", "ffe8a0")),
+    "space": (("d0f8e8", "60b8a8", "286878"), ("e858a8", "80e060", "8868f0", "40a890", "90f0c8", "f8ffb0")),
+    "candy": (("ffffff", "ff88b8", "c83878"), ("f04878", "a86840", "60c8e0", "60d088", "b8f8b0", "fff0a0")),
+    "ocean": (("ffc8b0", "f07868", "a03c50"), ("e85878", "7858b8", "f0a838", "38a088", "80e0b0", "fff0e0")),
+    "neon": (("a8fbff", "2090c8", "183878"), ("ff3c98", "ffd028", "a848ff", "28d888", "a0ffc8", "e8ffff")),
+    "castle": (("d09098", "884050", "481c30"), ("c82838", "f07820", "7848a0", "687040", "a0a868", "ffd8a0")),
+    "island": (("e8f0a0", "a0b848", "587028"), ("f05060", "ff9830", "30a8c0", "48a850", "98dc70", "fff8d0")),
+    "pirate": (("ffe898", "d8a038", "885418"), ("c83848", "e88828", "4878a8", "609048", "a0c870", "fff0c8")),
+}
+
+def garden(name, rows, joined=False):
+    """Une ligne de `strip` par monde."""
+    w, h = rows[0][0].width + 2, rows[0][0].height + 2
+    sheet = Image.new("RGBA", (w * len(rows[0]), h * len(rows)))
+    for y, row in enumerate(rows):
+        for x, image in enumerate(row):
+            sheet.paste(bleed(image) if joined else image, (w * x + (not joined), h * y + (not joined)))
+    sheet.save(f"assets/{name}.png")
+
+garden("pipes", [[pipe(part, pipes) for part in range(4)] for pipes, _ in GARDENS.values()], joined=True)
+garden("plant", [[plant(kind, opened, colors) for kind in ("biter", "spitter", "sneaky") for opened in (False, True)]
+                 for _, colors in GARDENS.values()])
+
+def spit(light, middle, dark):
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    d.ellipse([3, 3, 12, 12], fill=rgb(middle), outline=rgb(dark))
+    d.arc([4, 4, 11, 11], 20, 120, fill=rgb(dark))
+    d.rectangle([5, 5, 7, 6], fill=rgb(light))
+    return img
+
+def ghost_fire():
+    """La boule de feu, en bleu."""
+    fire = Image.open("assets/fireball.png").convert("RGBA").crop((0, 0, 16, 16))
+    red, green, blue, alpha = fire.split()
+    return Image.merge("RGBA", (blue, green, red, alpha))
+
+# La boule de neige, l'encre, le chewing-gum et le feu follet : voir `spit` dans src/plant.rs.
+strip("spit", [spit("ffffff", "e4f6ff", "7fb8e0"), spit("b898f0", "5a3c98", "2c1c58"), spit("ffffff", "ff8cc0", "c83878"), ghost_fire()])
 
 # Les mines des abysses : voir src/mine.rs.
 def mine(lit):
@@ -1097,7 +1169,7 @@ link.save("assets/chain.png")
 # Le bout gauche, deux milieux, le bout droit, puis le visage : voir
 # `cloud_image` dans src/hazard.rs.
 whole = soft_cloud(4)
-strip("cloud", [whole.crop((16 * k, 0, 16 * k + 16, 24)) for k in range(4)] + [cloud_face(False), cloud_face(True)])
+strip("cloud", [whole.crop((16 * k, 0, 16 * k + 16, 24)) for k in range(4)] + [cloud_face(False), cloud_face(True)], joined=True)
 
 # Un palmier et un mat dans le vent, en boucle.
 strip("palm", [palm(i / 8) for i in range(8)])

@@ -85,6 +85,16 @@ impl Theme {
         matches!(self, Self::Island | Self::Pirate)
     }
 
+    /// Sa ligne dans pipes.png et plant.png.
+    pub fn row(self) -> usize {
+        let mut themes = Self::DIMENSIONS.iter();
+        match self {
+            Self::Meadow => 0,
+            Self::Cave => 1,
+            _ => 2 + themes.position(|(theme, _)| *theme == self).unwrap_or(0),
+        }
+    }
+
     /// La case de sa surface dans grounds.png (l'interieur est juste apres).
     fn ground(self) -> usize {
         let position = Self::DIMENSIONS
@@ -924,12 +934,8 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         _ => {
             let top = above != 'T';
             let left = file.at(cell - IVec2::X) != 'T';
-            match (top, left) {
-                (true, true) => 6,
-                (true, false) => 7,
-                (false, true) => 8,
-                (false, false) => 9,
-            }
+            let part = 2 * usize::from(!top) + usize::from(!left);
+            return art.pipes.sprite(4 * file.theme.row() + part);
         }
     };
     art.tiles.sprite(index)

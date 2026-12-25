@@ -5,7 +5,9 @@ use bevy::prelude::*;
 use crate::{
     geyser, hazard,
     hero::{effect_layout, pose},
-    icicle, mine, pet,
+    icicle,
+    level::Theme,
+    mine, pet,
     physics::TILE,
     plant, shop,
 };
@@ -74,6 +76,8 @@ pub struct Art {
     pub icicle: Sheet,
     /// Voir plant.rs.
     pub plant: Sheet,
+    pub pipes: Sheet,
+    pub spit: Sheet,
     /// Voir mine.rs.
     pub mine: Sheet,
     pub blast: Sheet,
@@ -157,6 +161,19 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    // Une ligne par monde : voir `Theme::row`.
+    let mut garden = |path: &'static str, size, columns| Sheet {
+        image: assets.load(path),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            size,
+            columns as u32,
+            Theme::DIMENSIONS.len() as u32 + 2,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
+    let pipes = garden("pipes.png", UVec2::splat(16), 4);
+    let plant = garden("plant.png", UVec2::new(20, 32), plant::FRAMES);
     let geyser = Sheet {
         image: assets.load("geyser.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -202,7 +219,7 @@ pub fn load_art(
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
     let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
-    let plant = strip("plant.png", UVec2::new(20, 32), plant::FRAMES);
+    let spit = strip("spit.png", UVec2::splat(16), 4);
     let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
     let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
@@ -250,6 +267,8 @@ pub fn load_art(
         ice_block,
         icicle,
         plant,
+        pipes,
+        spit,
         mine,
         blast,
         chain: assets.load("chain.png"),

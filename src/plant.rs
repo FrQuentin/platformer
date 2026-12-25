@@ -6,7 +6,7 @@ use bevy::{audio::Volume, prelude::*};
 use crate::{
     ambience::nearness,
     art::Art,
-    level::{Level, LevelEntity},
+    level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
     player::Player,
     settings::Settings,
@@ -49,9 +49,26 @@ const FIRE_SPEED: Vec2 = Vec2::new(135.0, 230.0);
 const FIRE_GRAVITY: f32 = 520.0;
 const FIRE_SIZE: Vec2 = Vec2::splat(16.0);
 
-/// Les images de plant.png : gueule fermee puis ouverte, pour chaque espece.
+/// Les images de plant.png, sur chaque ligne : gueule fermee puis ouverte, pour
+/// chaque espece.
 pub const FRAMES: usize = 6;
 const SIZE: Vec2 = Vec2::new(40.0, 64.0);
+
+/// Ce que crache la plante d'un monde, dans spit.png. Rien : une boule de feu.
+fn spit(theme: Theme) -> Option<usize> {
+    match theme {
+        Theme::Ice => Some(0),
+        Theme::Ocean => Some(1),
+        Theme::Candy => Some(2),
+        Theme::Haunted => Some(3),
+        _ => None,
+    }
+}
+
+/// Le heros touche prend-il feu ?
+pub fn spit_burns(theme: Theme) -> bool {
+    matches!(spit(theme), None | Some(3))
+}
 
 #[derive(Clone, Copy)]
 pub struct Fire {
@@ -230,7 +247,7 @@ pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
             Sprout { index, fire: false },
             Sprite {
                 custom_size: Some(SIZE),
-                ..art.plant.sprite(0)
+                ..art.plant.sprite(FRAMES * level.theme.row())
             },
             // Derriere son tuyau : elle en sort.
             Transform::from_translation(plant.home.extend(-0.5)),
@@ -239,7 +256,7 @@ pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
             commands.spawn((
                 LevelEntity,
                 Sprout { index, fire: true },
-                art.fireball.sprite(0),
+                spit(level.theme).map_or(art.fireball.sprite(0), |image| art.spit.sprite(image)),
                 Transform::from_translation(plant.home.extend(2.5)),
             ));
         }
@@ -298,7 +315,8 @@ pub fn plant_movement(
         sprite.color.set_alpha(if height > 0.0 { 1.0 } else { 0.0 });
         sprite.flip_x = plant.species == Species::Spitter && plant.side > 0.0;
         if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = 2 * plant.species as usize + usize::from(plant.mouth_open());
+            let image = 2 * plant.species as usize + usize::from(plant.mouth_open());
+            atlas.index = FRAMES * level.theme.row() + image;
         }
     }
     level.plants = plants;
