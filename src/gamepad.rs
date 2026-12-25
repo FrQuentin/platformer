@@ -219,6 +219,16 @@ pub fn spawn_pad_bar(
     if back {
         entries.push((icon_index(GamepadButton::East), tr("Retour", "Back")));
     }
+    spawn_pad_entries(parent, art, &entries, background);
+}
+
+/// Des boutons et ce qu'ils font, en bas de `parent`.
+pub fn spawn_pad_entries(
+    parent: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    entries: &[(Option<usize>, &str)],
+    background: Color,
+) {
     parent
         .spawn((
             ShownWithPad(true),
@@ -245,7 +255,7 @@ pub fn spawn_pad_bar(
                 Pickable::IGNORE,
             ));
             bar.with_children(|bar| {
-                for (icon, text) in entries {
+                for &(icon, text) in entries {
                     bar.spawn((
                         Node {
                             align_items: AlignItems::Center,

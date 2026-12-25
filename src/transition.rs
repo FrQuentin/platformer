@@ -1,4 +1,4 @@
-//! Fondu au noir entre un niveau fini et la carte.
+//! Fondu au noir entre un niveau fini et la carte (ou l'histoire).
 
 use bevy::prelude::*;
 
@@ -10,6 +10,7 @@ use crate::{
     menu::AppState,
     physics::step,
     save::Save,
+    story::Story,
     times::LevelTime,
     ui::{LARGE, MEDIUM, label},
 };
@@ -24,7 +25,7 @@ struct Curtain {
     elapsed: f32,
     /// La partie est enregistree.
     saved: bool,
-    /// La carte est en place derriere le rideau.
+    /// La carte, ou l'histoire, est en place derriere le rideau.
     switched: bool,
 }
 
@@ -102,6 +103,7 @@ fn spawn_curtain(
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn move_curtain(
     mut commands: Commands,
     time: Res<Time>,
@@ -109,6 +111,7 @@ fn move_curtain(
     mut texts: Query<&mut TextColor>,
     game: Res<Game>,
     levels: Res<Levels>,
+    story: Res<Story>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     let (entity, mut curtain, mut background, children) = curtain.into_inner();
@@ -134,10 +137,15 @@ fn move_curtain(
             Save { level, coins }.store();
         }
     }
-    // Tout est noir : la carte s'installe sans que ca se voie.
+    // Tout est noir : la suite s'installe sans que ca se voie.
     if elapsed >= FADE + HOLD - 0.1 && !curtain.switched {
         curtain.switched = true;
-        next.set(AppState::LevelSelect);
+        // Certains niveaux font avancer l'histoire avant de revoir la carte.
+        next.set(if story.is_waiting() {
+            AppState::Story
+        } else {
+            AppState::LevelSelect
+        });
     }
     if elapsed >= end {
         commands.entity(entity).despawn();

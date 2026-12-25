@@ -41,6 +41,7 @@ mod smash;
 #[cfg(test)]
 mod solver;
 mod sound;
+mod story;
 mod times;
 mod title;
 mod transition;
@@ -87,6 +88,7 @@ use crate::{
     shop::{ShopPlugin, update_head},
     smash::move_debris,
     sound::SoundPlugin,
+    story::StoryPlugin,
     times::{BestTimes, LevelTime, tick_time},
     title::TitlePlugin,
     transition::TransitionPlugin,
@@ -143,7 +145,7 @@ fn main() {
             SettingsPlugin,
             (SoundPlugin, AmbiencePlugin),
             TitlePlugin,
-            TransitionPlugin,
+            (TransitionPlugin, StoryPlugin),
         ))
         .add_systems(
             Update,

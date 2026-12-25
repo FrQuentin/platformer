@@ -13,6 +13,7 @@ use crate::{
     level::{Level, Levels},
     menu::{Action, AppState},
     settings::Settings,
+    story::Story,
     title::OnTitle,
 };
 
@@ -96,8 +97,8 @@ struct Sounds {
 #[derive(Component, PartialEq)]
 struct Music(usize);
 
-/// La musique de l'accueil, puis celle de chaque niveau, puis celles de la
-/// carte, des boss et du capitaine.
+/// La musique de l'accueil, puis celle de chaque niveau, puis celles de
+/// `SPECIAL`.
 #[derive(Resource)]
 struct Playlist(Vec<Handle<AudioSource>>);
 
@@ -128,21 +129,20 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
     let songs = levels.names().map(|(number, _)| level_song(number));
     // Un niveau sans musique garde celle de l'accueil.
     let songs = songs.map(|song| song.unwrap_or(title.clone()));
-    // Les dernieres : voir `map_song` et `boss_song`.
+    // Les dernieres : voir `special_song`.
     let songs = std::iter::once(title.clone())
         .chain(songs)
-        .chain(["map", "boss", "captain"].map(|name| format!("sounds/levels/{name}.ogg")));
+        .chain(SPECIAL.map(|name| format!("sounds/levels/{name}.ogg")));
     commands.insert_resource(Playlist(songs.map(|song| assets.load(song)).collect()));
 }
 
-/// La place de la musique de la carte, dans une liste de `count` musiques.
-fn map_song(count: usize) -> usize {
-    count - 3
-}
+/// Les musiques qui ne sont pas celles d'un niveau.
+const SPECIAL: [&str; 5] = ["map", "boss", "captain", "story", "credits"];
 
-/// La place de la musique de ce combat, dans une liste de `count` musiques.
-fn boss_song(kind: Kind, count: usize) -> usize {
-    count - if kind == Kind::Captain { 1 } else { 2 }
+/// La place d'une de ces musiques, dans une liste de `count` musiques.
+fn special_song(name: &str, count: usize) -> usize {
+    let index = SPECIAL.iter().position(|&song| song == name);
+    count - SPECIAL.len() + index.expect("la musique est dans SPECIAL")
 }
 
 /// Le fichier N.ogg du niveau N, s'il existe.
@@ -152,23 +152,29 @@ fn level_song(number: usize) -> Option<String> {
     file.exists().then_some(song)
 }
 
-/// Change de musique en arrivant dans un niveau, sur la carte ou a l'accueil. Une mort ou
-/// une pause ne la font pas repartir du debut.
+/// Change de musique en arrivant dans un niveau, sur la carte, dans l'histoire ou a
+/// l'accueil. Une mort ou une pause ne la font pas repartir du debut.
+#[allow(clippy::too_many_arguments)]
 fn choose_music(
     mut commands: Commands,
     playlist: Res<Playlist>,
     state: Res<State<AppState>>,
     on_title: Res<OnTitle>,
     game: Res<Game>,
+    story: Res<Story>,
     level: Option<Res<Level>>,
     playing: Query<(Entity, &Music)>,
 ) {
+    let special = |name| special_song(name, playlist.0.len());
     let fight = level.and_then(|level| {
         let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;
-        Some(boss_song(boss.kind, playlist.0.len()))
+        let captain = boss.kind == Kind::Captain;
+        Some(special(if captain { "captain" } else { "boss" }))
     });
     let wanted = Music(match (state.get(), fight) {
-        (AppState::LevelSelect, _) => map_song(playlist.0.len()),
+        (AppState::LevelSelect, _) => special("map"),
+        (AppState::Story, _) if story.in_credits() => special("credits"),
+        (AppState::Story, _) => special("story"),
         // `OnTitle` a une image de retard en quittant la carte.
         (state, _) if on_title.0 && *state != AppState::Playing => 0,
         (_, Some(song)) => song,
@@ -237,7 +243,7 @@ fn play_lose(mut commands: Commands, sounds: Res<Sounds>, settings: Res<Settings
     play(&mut commands, &sounds.lose, &settings);
 }
 
-/// La musique tourne a l'accueil, en jeu et dans les reglages. Elle se tait
+/// La musique tourne a l'accueil, en jeu, dans l'histoire et dans les reglages. Elle se tait
 /// quand il attrape le drapeau.
 fn update_music(
     state: Res<State<AppState>>,
@@ -252,6 +258,7 @@ fn update_music(
             AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
             | AppState::LevelSelect
+            | AppState::Story
             | AppState::Shop
             | AppState::Achievements
             | AppState::Playing
@@ -280,10 +287,10 @@ mod tests {
         for (_, name) in Sfx::ALL {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }
+        for name in SPECIAL {
+            assert!(folder.join(format!("levels/{name}.ogg")).exists(), "{name}");
+        }
         for name in [
-            "levels/map",
-            "levels/boss",
-            "levels/captain",
             "crusher",
             "geyser",
             "cannon",

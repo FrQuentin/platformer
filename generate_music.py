@@ -1,4 +1,4 @@
-"""Compose les musiques des niveaux et de la carte dans assets/sounds/levels/
+"""Compose les musiques des niveaux, de la carte et de l'histoire dans assets/sounds/levels/
 (pip install numpy, et ffmpeg : brew install ffmpeg).
 
 Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A.
@@ -55,7 +55,7 @@ DRUMS = {
     "aucune": ". . . . . . . .",
 }
 
-# numero du niveau, "boss", "captain" ou "map" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
+# numero du niveau, "boss", "captain", "map", "story" ou "credits" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
 #           accords A, theme A, accords B, theme B)
 SONGS = {
     1: (132, 60, "majeur", "carre", "saute", "marche", 0.1,  # La prairie
@@ -112,6 +112,12 @@ SONGS = {
     "map": (112, 64, "majeur", "sifflet", "balade", "balade", 0.18,  # La carte : une balade en sifflant
         [0, 5, 1, 4], "4 . 2 4 7 - . 4 | 5 . 4 5 9 - 7 . | 8 . 7 8 10 - 8 5 | 6 . 8 7 6 5 4 .",
         [3, 0, 1, 4], "10 - 9 7 5 - 7 9 | 9 - 7 4 2 - 4 . | 8 - 7 5 3 - 5 7 | 8 . 6 . 8 9 11 ."),
+    "story": (84, 60, "majeur", "flute", "longue", "aucune", 0.4,  # L'histoire
+        [0, 5, 3, 4], "4 - - 2 4 - 7 - | 9 - 7 - 7 - 5 - | 5 - - 3 7 - 5 - | 6 - 8 - 4 - - -",
+        [5, 2, 3, 4], "9 - 10 9 7 - 5 - | 6 - 8 6 4 - 2 - | 5 - 7 - 10 - 9 7 | 8 - - 6 8 - . ."),
+    "credits": (126, 60, "majeur", "flute", "saute", "marche", 0.2,  # Le generique
+        [0, 4, 5, 3], "4 . 4 5 4 - 2 4 | 6 - 4 6 8 - 6 - | 9 - 7 9 7 - 5 - | 7 - 5 3 5 - . .",
+        [3, 4, 0, 5], "10 - 9 7 7 - 5 - | 8 - 6 8 11 - 8 - | 11 - 9 7 9 - 7 4 | 9 - 7 5 7 - 9 8"),
 }
 
 # Basses, en croches : 0 = fondamentale, 4 = quinte, 7 = octave.

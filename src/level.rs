@@ -217,6 +217,10 @@ impl LevelFile {
         translated(&self.name, &self.name_en)
     }
 
+    pub fn boss(&self) -> Option<boss::Kind> {
+        self.boss
+    }
+
     pub fn has_boss(&self) -> bool {
         self.boss.is_some()
     }

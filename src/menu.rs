@@ -14,11 +14,12 @@ use crate::{
     hud::spawn_time,
     lang::tr,
     level::{LevelFile, Levels, spawn_level},
-    medal::{Medals, PER_LEVEL},
+    medal::{self, Medals, PER_LEVEL},
     save::Save,
     select::Journey,
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
+    story::{self, Chapter, Story},
     times::{BestTimes, LevelTime},
     title::Floating,
     ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
@@ -32,6 +33,8 @@ pub enum AppState {
     Shop,
     Achievements,
     Playing,
+    /// Les images de l'histoire et le generique (voir story.rs).
+    Story,
     /// Fondu vers la carte, le niveau fini (voir transition.rs).
     Transition,
     Paused,
@@ -51,7 +54,7 @@ struct ReturnTo(AppState);
 /// Ce que declenche un bouton.
 #[derive(Message, Clone, Copy)]
 pub enum Action {
-    /// Ouvre la carte, devant le niveau 1.
+    /// Raconte le debut de l'histoire, puis ouvre la carte devant le niveau 1.
     NewGame,
     /// Ouvre la carte, devant le niveau sauvegarde.
     Continue,
@@ -572,6 +575,7 @@ fn open_pause(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check_end(
     game: Res<Game>,
     levels: Res<Levels>,
@@ -579,10 +583,13 @@ fn check_end(
     mut best: ResMut<BestTimes>,
     mut medals: ResMut<Medals>,
     mut wardrobe: ResMut<Wardrobe>,
+    mut story: ResMut<Story>,
     mut feats: MessageWriter<Feat>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     if game.status == Status::Won {
+        let last = levels.get(game.level + 1).is_none();
+        let mut found = false;
         let total = levels.get(game.level).map(LevelFile::total_coins);
         feats.write(Feat::Finish {
             coins: game.level_coins(),
@@ -595,11 +602,22 @@ fn check_end(
             time.record = best.improve(game.level, time.tenths());
             if medals.keep(game.level, game.medals) {
                 medals.store();
+                found = true;
             }
         }
         if time.record {
             best.store();
         }
+        // La fin secrete : des la derniere grosse piece trouvee, puis a chaque
+        // fin du jeu.
+        let king = medals.total() >= medal::ALL && (found || last);
+        let boss = levels.get(game.level).and_then(LevelFile::boss);
+        let then = if last {
+            AppState::Won
+        } else {
+            AppState::LevelSelect
+        };
+        story.tell(story::after_level(boss, last, king), then);
     }
     match game.status {
         Status::Won if levels.get(game.level + 1).is_some() => next.set(AppState::Transition),
@@ -608,7 +626,7 @@ fn check_end(
             if !game.free && !game.developer {
                 Save::delete();
             }
-            next.set(AppState::Won);
+            next.set(AppState::Story);
         }
         Status::Lost => next.set(AppState::Lost),
         Status::Playing | Status::Finale => {}
@@ -726,7 +744,7 @@ fn apply_action(
     mut settings: ResMut<Settings>,
     mut rebinding: ResMut<Rebinding>,
     mut game: ResMut<Game>,
-    mut journey: ResMut<Journey>,
+    (mut journey, mut story): (ResMut<Journey>, ResMut<Story>),
     mut exit: MessageWriter<AppExit>,
     levels: Res<Levels>,
     mut page: ResMut<Page>,
@@ -759,11 +777,12 @@ fn apply_action(
     match action {
         // Deja faites ci-dessus.
         Action::StartLevel(_) | Action::Restart => {}
-        // Sur la carte, devant le premier niveau.
+        // L'histoire commence, puis la carte, devant le premier niveau.
         Action::NewGame => {
             journey.fresh = true;
             journey.wait_at(1);
-            next.set(AppState::LevelSelect);
+            story.tell([Chapter::Intro], AppState::LevelSelect);
+            next.set(AppState::Story);
         }
         // Sur la carte, devant le niveau ou la partie en est.
         Action::Continue => {
