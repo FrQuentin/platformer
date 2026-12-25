@@ -16,7 +16,7 @@ use crate::{
     item::spawn_auras,
     level::{Level, LevelEntity, SEA_LEVEL, Theme},
     particles::{blow_bubbles, puff, sparkle, splash},
-    physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
+    physics::{GRAVITY, MAX_FALL, TILE, Velocity, is_stuck, move_and_collide, overlaps, step},
     settings::{GameKey, Settings},
     shop::Dressed,
     smash::{break_apart, raise_dust},
@@ -462,8 +462,17 @@ pub fn advance(
     }
 
     let falling = velocity.y <= 0.0;
-    let old_feet = position.y - feet;
     let mut motion = Vec2::new(velocity.x + carry, velocity.y);
+    // Du nuage ou il s'enfonce, il remonte sur le sol d'a cote en marchant.
+    if player.riding.is_some() && player.sunk > 0.0 {
+        let ahead = *position + Vec2::X * motion.x * dt;
+        let raised = ahead + Vec2::Y * player.sunk;
+        if is_stuck(ahead, PLAYER_SIZE, level) && !is_stuck(raised, PLAYER_SIZE, level) {
+            position.y += player.sunk;
+            player.sunk = 0.0;
+        }
+    }
+    let old_feet = position.y - feet;
     let hits = move_and_collide(position, &mut motion, PLAYER_SIZE, level, dt);
     velocity.y = motion.y;
     if hits.wall {
@@ -488,7 +497,8 @@ pub fn advance(
             // Un nuage cede peu a peu sous ses pieds.
             let mut depth = 0.0;
             let mut grip = 0.0;
-            if platform.kind == Kind::Cloud && before == Some(index) {
+            // Pas tant qu'il a encore un pied sur le sol : il y serait coince.
+            if platform.kind == Kind::Cloud && before == Some(index) && !hits.ground {
                 let running = (velocity.x.abs() / RUN_SPEED).min(1.0);
                 depth = player.sunk + CLOUD_SINK * (1.0 - 0.65 * running) * dt;
                 if depth > CLOUD_DEPTH {
@@ -767,6 +777,54 @@ mod tests {
         }
         assert!(wait(&mut player, false, 80) > -CLOUD_DEPTH - 1.0);
         assert!(wait(&mut player, false, 60) < -60.0, "il aurait du tomber");
+    }
+
+    /// Du sol, on marche tout droit sur un nuage pose au meme niveau ; et on
+    /// en revient en marchant, meme enfonce.
+    #[test]
+    fn clouds_beside_the_ground_need_no_jump() {
+        for (number, rate) in [(4, 60), (4, 144), (7, 30), (7, 60), (7, 144)] {
+            let level = Level::new(Levels::load().get(number).unwrap());
+            let beside = |p: &&crate::hazard::Platform| {
+                let left = p.home - Vec2::new(p.width / 2.0 + 16.0, 16.0);
+                p.kind == Kind::Cloud && level.is_solid((left / TILE).floor().as_ivec2())
+            };
+            let cloud = level.platforms.iter().find(beside).unwrap();
+            let edge = cloud.home.x - cloud.width / 2.0;
+            let mut position = Vec2::new(edge - 40.0, cloud.home.y + PLAYER_SIZE.y / 2.0);
+            let mut velocity = Vec2::ZERO;
+            let mut player = Player::default();
+            let mut walk = |direction, seconds: f32| {
+                for _ in 0..(seconds * rate as f32) as usize {
+                    let input = Input {
+                        direction,
+                        ..default()
+                    };
+                    let touched = &mut level.touched.clone();
+                    let dt = 1.0 / rate as f32;
+                    advance(
+                        &mut player,
+                        &mut position,
+                        &mut velocity,
+                        input,
+                        &level,
+                        touched,
+                        0.0,
+                        dt,
+                    );
+                }
+                (position.x - edge, player.sunk)
+            };
+            let (x, _) = walk(1.0, 0.6);
+            assert!(x > 40.0, "niveau {number}, {rate} Hz : bloque a {x}");
+            let (_, sunk) = walk(0.0, 0.5);
+            assert!(sunk > 5.0, "niveau {number}, {rate} Hz : {sunk}");
+            let (x, sunk) = walk(-1.0, 0.8);
+            assert!(
+                x < -20.0 && sunk == 0.0,
+                "niveau {number}, {rate} Hz : retour a {x}"
+            );
+        }
     }
 
     /// Il porte aussi longtemps, que l'ecran soit lent ou rapide.
