@@ -39,6 +39,8 @@ const FLYING: [usize; 3] = [5, 6, 7];
 
 /// Distance gardee derriere le heros.
 const GAP: f32 = 36.0;
+/// La meme, derriere les neuf queues : elles ne doivent pas se melanger.
+const TAILS_GAP: f32 = 54.0;
 /// Il ne saute pas quand le heros saute sur place, mais suit au-dela.
 const TOO_HIGH: f32 = 5.0 * TILE;
 /// Vitesse, et ce qui s'y ajoute par unite de retard.
@@ -89,6 +91,8 @@ impl Place {
 pub struct Pet {
     /// Le numero du compagnon : sa ligne dans pets.png.
     kind: usize,
+    /// La distance a garder, selon la tenue du heros.
+    gap: f32,
     place: Place,
     /// Le chemin du heros, du plus ancien au plus recent.
     trail: VecDeque<Place>,
@@ -106,9 +110,10 @@ pub struct Pet {
 }
 
 impl Pet {
-    fn new(kind: usize, hero: Vec2, level: &Level, time: f32) -> Self {
+    fn new(kind: usize, gap: f32, hero: Vec2, level: &Level, time: f32) -> Self {
         let mut pet = Self {
             kind,
+            gap,
             place: Place {
                 at: hero,
                 riding: None,
@@ -132,7 +137,7 @@ impl Pet {
             at: hero,
             riding: None,
         };
-        self.place = [-GAP, GAP]
+        self.place = [-self.gap, self.gap, -GAP, GAP]
             .map(|x| here.beside(x))
             .into_iter()
             .find(|place| place.is_free(level, time))
@@ -213,12 +218,13 @@ impl Pet {
     /// lui : il s'ecarte.
     fn step_aside(&mut self, here: Place, level: &Level, time: f32, reach: f32) {
         let gap = self.place.at - here.at;
-        if gap.y.abs() > 1.5 || gap.x.abs() >= GAP - 6.0 {
+        if gap.y.abs() > 1.5 || gap.x.abs() >= self.gap - 6.0 {
             return;
         }
         // Du cote ou il est deja, si possible.
-        let side = if gap.x > 0.1 { GAP } else { -GAP };
-        let goal = [side, -side]
+        let side = if gap.x > 0.1 { 1.0 } else { -1.0 };
+        let (far, near) = (side * self.gap, side * GAP);
+        let goal = [far, -far, near, -near]
             .map(|x| here.beside(x))
             .into_iter()
             .find(|place| place.is_free(level, time));
@@ -259,10 +265,10 @@ impl Pet {
         let gap = (hero - self.place.at).abs();
         if self.place.holds(level, time) {
             // Il le rejoint si le heros s'est pose plus haut ou plus bas.
-            gap.x <= GAP && gap.y <= if hero_stands { 20.0 } else { TOO_HIGH }
+            gap.x <= self.gap && gap.y <= if hero_stands { 20.0 } else { TOO_HIGH }
         } else {
             // En l'air ou dans l'eau, il attend seulement si le heros y est.
-            !hero_stands && gap.length() <= GAP
+            !hero_stands && gap.length() <= self.gap
         }
     }
 }
@@ -332,11 +338,12 @@ pub fn pet_movement(
     let (hero, player) = hero.into_inner();
     let place = hero.translation.truncate();
     let now = time.seconds();
+    let gap = if wardrobe.has_tails() { TAILS_GAP } else { GAP };
     let Ok((mut pet, mut transform, mut sprite)) = pets.single_mut() else {
         if let Some(kind) = wardrobe.pet() {
             commands.spawn((
                 LevelEntity,
-                Pet::new(kind, place, &level, now),
+                Pet::new(kind, gap, place, &level, now),
                 art.pets.sprite(walk(kind, 0.0)),
                 // Il prend sa place a l'image suivante.
                 Transform::from_xyz(place.x, -1000.0, 2.9),
@@ -344,6 +351,7 @@ pub fn pet_movement(
         }
         return;
     };
+    pet.gap = gap;
     // Il attend pendant que le heros est assomme.
     if player.death.is_none() {
         // Pendant la fin du niveau, `riding` n'est plus a jour.
@@ -396,6 +404,9 @@ pub fn pet_movement(
 #[derive(Component)]
 pub struct TitlePet;
 
+/// Sa place, derriere le heros.
+pub const TITLE_X: f32 = -278.0;
+
 pub fn update_title_pet(
     time: Res<Time>,
     wardrobe: Res<Wardrobe>,
@@ -410,6 +421,8 @@ pub fn update_title_pet(
     };
     visibility.set_if_neq(Visibility::Inherited);
     let clock = time.elapsed_secs();
+    let far = if wardrobe.has_tails() { 10.0 } else { 0.0 };
+    transform.translation.x = TITLE_X - far;
     transform.translation.y = ground + height(kind, clock);
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = walk(kind, clock);
@@ -436,22 +449,28 @@ mod tests {
 
     /// Le premier niveau, dont le depart est plat.
     fn scene() -> (Level, Pet, Vec2) {
+        scene_with(GAP)
+    }
+
+    fn scene_with(gap: f32) -> (Level, Pet, Vec2) {
         let level = Level::new(Levels::load().get(1).unwrap());
         let hero = Vec2::new(level.spawn.x, 2.0 * TILE + PLAYER_SIZE.y / 2.0);
-        let pet = Pet::new(0, hero, &level, 0.0);
+        let pet = Pet::new(0, gap, hero, &level, 0.0);
         (level, pet, hero)
     }
 
     #[test]
     fn it_walks_behind_the_hero() {
-        let (level, mut pet, mut hero) = scene();
-        for _ in 0..60 {
-            hero.x += 260.0 * DT;
-            pet.follow(hero, None, &level, 0.0, DT);
+        for wanted in [GAP, TAILS_GAP] {
+            let (level, mut pet, mut hero) = scene_with(wanted);
+            for _ in 0..60 {
+                hero.x += 260.0 * DT;
+                pet.follow(hero, None, &level, 0.0, DT);
+            }
+            let gap = hero.x - pet.place.at.x;
+            assert!((wanted - 8.0..wanted + 12.0).contains(&gap), "{gap}");
+            assert!(!pet.left && pet.place.at.y == hero.y);
         }
-        let gap = hero.x - pet.place.at.x;
-        assert!((GAP - 8.0..GAP + 12.0).contains(&gap), "{gap}");
-        assert!(!pet.left && pet.place.at.y == hero.y);
     }
 
     #[test]
@@ -489,8 +508,9 @@ mod tests {
     /// Quelle que soit la fin de la chute, il finit au sol, a cote du heros.
     #[test]
     fn it_lands_beside_the_hero() {
-        for tenths in 0..60 {
-            let (level, mut pet, hero) = scene();
+        for case in 0..120 {
+            let (tenths, wanted) = (case % 60, if case < 60 { GAP } else { TAILS_GAP });
+            let (level, mut pet, hero) = scene_with(wanted);
             let mut fall = Vec2::new(-30.0, 100.0 + tenths as f32 / 10.0);
             while fall.y > 0.0 {
                 pet.follow(hero + fall, None, &level, 0.0, DT);
@@ -500,7 +520,7 @@ mod tests {
                 pet.follow(hero, None, &level, 0.0, DT);
             }
             let gap = hero - pet.place.at;
-            assert!(gap.y.abs() < 1.3 && gap.x.abs() > GAP - 8.0, "{gap}");
+            assert!(gap.y.abs() < 1.3 && gap.x.abs() > wanted - 8.0, "{gap}");
         }
     }
 

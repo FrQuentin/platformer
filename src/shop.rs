@@ -211,6 +211,11 @@ impl Wardrobe {
         self.worn(PETS).map(|index| index - PETS * COLUMNS)
     }
 
+    /// Porte-t-il les neuf queues ? Le compagnon le suit alors de plus loin.
+    pub fn has_tails(&self) -> bool {
+        self.worn(COATS).is_some_and(has_tails)
+    }
+
     /// Achete et enfile l'article, ou l'enfile / l'enleve s'il est deja a
     /// nous. Repond faux s'il manque des pieces.
     fn choose(&mut self, index: usize) -> bool {
@@ -403,8 +408,9 @@ fn update_clothes(
 #[derive(Component)]
 pub struct Head(Option<usize>);
 
-/// Le chapeau et le pelage, dans SLOTS.
+/// Le chapeau, le manteau et le pelage, dans SLOTS.
 const HATS: usize = 0;
+const COATS: usize = 1;
 const FURS: usize = 4;
 /// Pixels de l'image -> pixels de l'interface.
 const HEAD_ZOOM: f32 = 3.0;
@@ -750,6 +756,27 @@ fn add_cell(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, index:
 
 /// Largeur de l'apercu : le compagnon, puis le renard.
 const STAGE: f32 = 244.0;
+/// Avec les neuf queues, chacun s'ecarte : le compagnon, puis le renard.
+const APART: (f32, f32) = (-16.0, 62.0);
+
+fn has_tails(article: usize) -> bool {
+    ARTICLES[article].id == "nine_tails"
+}
+
+/// La place d'un calque de l'apercu.
+fn preview_left(layer: Option<usize>, apart: bool) -> f32 {
+    let hero = HERO * ZOOM;
+    let (middle, shift) = if layer == Some(PETS) {
+        (hero / 2.0, APART.0)
+    } else {
+        (STAGE - hero / 2.0, APART.1)
+    };
+    let width = match layer {
+        None | Some(PETS) => hero,
+        Some(_) => CLOTH.x as f32 * ZOOM,
+    };
+    middle - width / 2.0 + if apart { shift } else { 0.0 }
+}
 
 fn add_preview(parent: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art) {
     let size = CLOTH.as_vec2() * ZOOM;
@@ -777,11 +804,6 @@ fn add_preview(parent: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art
                     Some(PETS) => (&art.pets.image, &art.pets.layout, hero, hero),
                     Some(_) => (&outfits.clothes, &outfits.layout, size.x, size.y),
                 };
-                let middle = if layer == Some(PETS) {
-                    hero / 2.0
-                } else {
-                    STAGE - hero / 2.0
-                };
                 let atlas = TextureAtlas {
                     layout: layout.clone(),
                     index: 0,
@@ -792,7 +814,7 @@ fn add_preview(parent: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art
                     Node {
                         position_type: PositionType::Absolute,
                         bottom: Val::Px(0.0),
-                        left: Val::Px(middle - width / 2.0),
+                        left: Val::Px(preview_left(layer, false)),
                         width: Val::Px(width),
                         height: Val::Px(height),
                         ..default()
@@ -1005,11 +1027,17 @@ fn update_preview(
     let clock = time.elapsed_secs();
     let frame = pose::RUN + (clock * 16.0) as usize % pose::RUN_FRAMES;
     let tried = chosen(&selection, &tab);
+    let row = |slot| tried_row(&wardrobe, tried, slot);
+    let apart = row(PETS).is_some() && row(COATS).is_some_and(has_tails);
     for (&Preview(layer), mut image, mut node, mut visibility) in &mut layers {
         let row = match layer {
             None => Some(0),
-            Some(slot) => tried_row(&wardrobe, tried, slot),
+            Some(slot) => row(slot),
         };
+        let left = Val::Px(preview_left(layer, apart));
+        if node.left != left {
+            node.left = left;
+        }
         visibility.set_if_neq(if row.is_some() {
             Visibility::Inherited
         } else {
@@ -1031,6 +1059,15 @@ fn update_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Les neuf queues et le compagnon ne se touchent pas dans l'apercu.
+    #[test]
+    fn the_preview_keeps_the_pet_off_the_tails() {
+        let tails = preview_left(Some(COATS), true);
+        let pet = preview_left(Some(PETS), true) + HERO * ZOOM;
+        assert!(pet < tails, "{pet} {tails}");
+        assert_eq!((0..COSTUME).filter(|&index| has_tails(index)).count(), 1);
+    }
 
     #[test]
     fn grid_navigation() {

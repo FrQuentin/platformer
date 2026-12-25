@@ -43,6 +43,8 @@ const WALK: f32 = 130.0;
 const HURRY: f32 = 90.0;
 /// Le compagnon suit a cette distance, en etapes.
 const LEASH: f32 = 0.24;
+/// La meme, derriere les neuf queues.
+const TAILS_LEASH: f32 = 0.36;
 /// Points dessines entre deux etapes.
 const DOTS: usize = 11;
 
@@ -104,6 +106,8 @@ pub struct Journey {
     /// Sa place sur le chemin, et celle du compagnon.
     spot: f32,
     pet: f32,
+    /// La distance du compagnon, selon la tenue.
+    leash: f32,
     left: bool,
     /// Niveaux ouverts, et ce nombre a la visite d'avant.
     open: usize,
@@ -120,11 +124,11 @@ impl Journey {
         self.stop = Some(level - 1);
     }
 
-    fn arrive(&mut self, open: usize) {
+    fn arrive(&mut self, open: usize, leash: f32) {
         self.open = open;
         let stop = self.stop.unwrap_or(open - 1).min(open - 1);
         (self.stop, self.goal, self.spot) = (Some(stop), stop, stop as f32);
-        self.pet = self.spot - LEASH;
+        (self.leash, self.pet) = (leash, self.spot - leash);
         self.left = false;
         self.refused = 0.0;
     }
@@ -151,7 +155,9 @@ impl Journey {
         } else {
             self.spot + step * side
         };
-        self.pet = self.pet.clamp(self.spot - LEASH, self.spot + LEASH);
+        self.pet = self
+            .pet
+            .clamp(self.spot - self.leash, self.spot + self.leash);
         if self.moving() {
             return false;
         }
@@ -277,6 +283,7 @@ fn spawn_map(
     trail: Res<Trail>,
     picture: Res<MapPicture>,
     mut journey: ResMut<Journey>,
+    wardrobe: Res<Wardrobe>,
 ) {
     let count = levels.names().count().min(trail.places.len());
     let open = if settings.developer {
@@ -284,7 +291,12 @@ fn spawn_map(
     } else {
         unlocked(&levels, &best, Save::load(&levels).as_ref()).min(count)
     };
-    journey.arrive(open);
+    let leash = if wardrobe.has_tails() {
+        TAILS_LEASH
+    } else {
+        LEASH
+    };
+    journey.arrive(open, leash);
     // Ce qui s'est ouvert depuis la derniere visite s'ouvre sous nos yeux.
     let seen = journey.seen.replace(open).unwrap_or(open);
 
@@ -832,7 +844,7 @@ mod tests {
     fn he_walks_but_not_past_a_locked_level() {
         let trail = Trail::load();
         let mut journey = Journey::default();
-        journey.arrive(3);
+        journey.arrive(3, LEASH);
         assert_eq!(journey.stop, Some(2));
         assert!(!journey.go(3) && !journey.moving() && journey.refused > 0.0);
         assert!(journey.go(0) && journey.moving());
@@ -841,7 +853,7 @@ mod tests {
         assert_eq!((journey.stop, journey.spot), (Some(0), 0.0));
         assert!((journey.pet - journey.spot).abs() <= LEASH);
         // Le meme endroit a la visite suivante.
-        journey.arrive(4);
+        journey.arrive(4, LEASH);
         assert_eq!(journey.stop, Some(0));
     }
 
