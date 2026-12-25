@@ -70,6 +70,7 @@ ICONS = [
     mine(),
     cell("power", 1, y=1),               # feu de renard
     rover(),
+    load("icicle").crop((1, 1, 17, 25)).resize((32, 48), Image.NEAREST),
     load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]

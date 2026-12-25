@@ -373,6 +373,20 @@ mod tests {
         }
     }
 
+    /// Rien au-dessus d'un tuyau : elle rentrerait dedans en sortant.
+    #[test]
+    fn plants_have_room_to_come_out() {
+        let levels = Levels::load();
+        for (number, _) in levels.names() {
+            let level = Level::new(levels.get(number).unwrap());
+            for plant in &level.plants {
+                let middle = plant.home + Vec2::Y * SIZE.y / 2.0;
+                let stuck = crate::physics::is_stuck(middle, SIZE, &level);
+                assert!(!stuck, "niveau {number}, {}", plant.home / TILE);
+            }
+        }
+    }
+
     /// Chaque tuyau a la sienne, et chaque plante a son tuyau.
     #[test]
     fn every_pipe_has_a_plant() {

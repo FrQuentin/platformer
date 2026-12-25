@@ -43,6 +43,8 @@ pub enum Feat {
     Power,
     /// Un rover detruit, d'une facon ou d'une autre.
     Rover,
+    /// Un ennemi ecrase par une stalactite.
+    Icicle,
     Boss(Kind),
     /// Un niveau fini.
     Finish {
@@ -68,6 +70,7 @@ pub struct Progress {
     blasts: u32,
     powers: u32,
     rovers: u32,
+    icicles: u32,
     secrets: u32,
     coins: u32,
     unhurt: u32,
@@ -108,6 +111,7 @@ impl Progress {
             Feat::Blast => self.blasts += 1,
             Feat::Power => self.powers += 1,
             Feat::Rover => self.rovers += 1,
+            Feat::Icicle => self.icicles += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -162,7 +166,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 26;
+const COUNT: usize = 27;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -354,6 +358,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         ),
         goal: 3,
         value: |facts| facts.progress.rovers,
+    },
+    Achievement {
+        id: "icicles",
+        names: ("Attention à la tête !", "Heads up!"),
+        texts: (
+            "Écraser 5 ennemis avec des stalactites",
+            "Crush 5 enemies with falling icicles",
+        ),
+        goal: 5,
+        value: |facts| facts.progress.icicles,
     },
     Achievement {
         id: "medals",
@@ -810,6 +824,7 @@ mod tests {
             (Feat::Blast, 10),
             (Feat::Power, 50),
             (Feat::Rover, 3),
+            (Feat::Icicle, 5),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

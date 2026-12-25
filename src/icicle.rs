@@ -1,18 +1,20 @@
 //! Les stalactites du pic gele et de la grotte : elles tremblent quand le heros approche,
-//! tombent, se brisent, puis repoussent.
+//! tombent, assomment les ennemis dessous, se brisent, puis repoussent.
 
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
+    achievements::Feat,
     ambience::nearness,
     art::Art,
     camera::{SHAKE_TIME, Shake},
+    enemy::{Enemy, Look, squash},
     level::{Level, LevelEntity, Theme},
     particles::{ice_shards, stone_shards},
-    physics::{TILE, step},
+    physics::{TILE, overlaps, step},
     player::Player,
     settings::Settings,
-    sound::volume,
+    sound::{Sfx, volume},
 };
 
 /// A quelle distance, sur les cotes, le heros la reveille.
@@ -27,6 +29,8 @@ const GROW: f32 = 0.6;
 /// Les images de icicle.png : une grande et une double, en glace puis en pierre.
 pub const LOOKS: usize = 4;
 pub const SIZE: Vec2 = Vec2::new(TILE, 1.5 * TILE);
+/// La partie qui blesse.
+const CORE: Vec2 = Vec2::new(14.0, 38.0);
 
 #[derive(Clone, Copy)]
 pub struct Icicle {
@@ -100,7 +104,19 @@ impl Icicle {
     /// Zone mortelle (centre, taille). Elle ne blesse pas en repoussant.
     pub fn area(&self) -> Option<(Vec2, Vec2)> {
         let (top, grown) = self.pose();
-        (grown == 1.0).then_some((top - Vec2::Y * 21.0, Vec2::new(14.0, 38.0)))
+        (grown == 1.0).then_some((top - Vec2::Y * 21.0, CORE))
+    }
+
+    /// Touche-t-elle cet ennemi en tombant ? `event` : ce que vient de rendre
+    /// `act`. Immobile, elle ne fait rien a ceux qui volent.
+    fn strikes(&self, event: Option<Event>, enemy: &Enemy) -> bool {
+        let falling = self.clock.is_some_and(|clock| clock >= TREMBLE);
+        let zone = match event {
+            // Meme si l'image d'avant etait encore trop haute.
+            Some(Event::Crash(tip)) => Some((tip + Vec2::Y * CORE.y / 2.0, CORE)),
+            _ => self.area().filter(|_| falling),
+        };
+        zone.is_some_and(|(center, size)| overlaps(enemy.position, enemy.size(), center, size))
     }
 }
 
@@ -144,12 +160,25 @@ pub fn icicle_movement(
     hero: Single<&Transform, (With<Player>, Without<Hanging>)>,
     mut hanging: Query<(&Hanging, &mut Transform)>,
     mut shake: ResMut<Shake>,
+    mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite)>,
+    mut sfx: MessageWriter<Sfx>,
+    mut feats: MessageWriter<Feat>,
 ) {
     let place = hero.translation.truncate();
     let stone = level.theme == Theme::Cave;
     let mut near = [0.0_f32; 3];
+    let mut struck = Vec::new();
     for icicle in &mut level.icicles {
-        match icicle.act(place, step(&time)) {
+        let event = icicle.act(place, step(&time));
+        for (entity, enemy, look, mut sprite) in &mut enemies {
+            if !struck.contains(&entity) && icicle.strikes(event, enemy) {
+                struck.push(entity);
+                squash(&mut commands, entity, look, &mut sprite);
+                sfx.write(Sfx::Stomp);
+                feats.write_batch([Feat::Enemy, Feat::Icicle]);
+            }
+        }
+        match event {
             Some(Event::Crack) => {
                 near[0] = near[0].max(nearness(place.distance(icicle.home), 18.0))
             }
@@ -189,9 +218,9 @@ pub fn icicle_movement(
 mod tests {
     use super::*;
     use crate::{
+        enemy::Kind,
         item::Item,
         level::Levels,
-        physics::overlaps,
         player::{PLAYER_SIZE, RUN_SPEED},
     };
 
@@ -234,6 +263,36 @@ mod tests {
             icicle.act(away, DT);
         }
         assert!(icicle.clock.is_none() && icicle.area().is_some());
+    }
+
+    /// Elle assomme en tombant, meme sur un ecran lent, mais pas avant.
+    #[test]
+    fn a_falling_icicle_strikes_enemies() {
+        for dt in [DT, 1.0 / 30.0, 1.0 / 144.0] {
+            let mut icicle = icicle();
+            let floor = icicle.home.y - 7.5 * TILE;
+            let hero = Vec2::new(900.0, floor + 16.0);
+            let walker = Enemy::new(Kind::Walker, Vec2::new(1010.0, floor + 12.0));
+            let aside = Enemy::new(Kind::Walker, Vec2::new(1030.0, floor + 12.0));
+            // Il vole contre elle.
+            let flyer = Enemy::new(Kind::Flyer, icicle.home);
+            assert!(!icicle.strikes(None, &flyer));
+            let mut hit = false;
+            loop {
+                let event = icicle.act(hero, dt);
+                hit |= icicle.strikes(event, &walker);
+                assert!(!icicle.strikes(event, &aside));
+                if icicle.clock.is_some_and(|clock| clock < TREMBLE) {
+                    assert!(!hit && !icicle.strikes(event, &flyer));
+                }
+                if matches!(event, Some(Event::Crash(_))) {
+                    break;
+                }
+            }
+            assert!(hit, "{dt}");
+            // Brisee, puis en train de repousser.
+            assert!(!icicle.strikes(None, &walker));
+        }
     }
 
     /// Celui qui court sans s'arreter passe juste a temps.
