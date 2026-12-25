@@ -10,7 +10,7 @@ use crate::{
     achievements::Feat,
     display::screen_size,
     game::{Game, Status},
-    gamepad::{Hint, Pad},
+    gamepad::{Pad, ShownWithPad, spawn_pad_bar},
     hud::spawn_time,
     lang::tr,
     level::{LevelFile, Levels, spawn_level},
@@ -140,7 +140,7 @@ pub fn spawn_screen(
 
     commands
         .spawn((
-            DespawnOnExit(state),
+            DespawnOnExit(state.clone()),
             GlobalZIndex(1),
             Node {
                 width: Val::Percent(100.0),
@@ -169,13 +169,22 @@ pub fn spawn_screen(
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
                             row_gap: Val::Px(20.0),
-                            padding: UiRect::axes(Val::Px(64.0), Val::Px(48.0)),
+                            // En bas, la place du rappel des boutons.
+                            padding: UiRect::new(
+                                Val::Px(64.0),
+                                Val::Px(64.0),
+                                Val::Px(40.0),
+                                Val::Px(56.0),
+                            ),
                             ..default()
                         })
                         .with_children(|panel| {
                             panel.spawn(ImageNode::new(title.clone()));
                             content(panel);
                         });
+                    // Apres une victoire ou une defaite, on ne peut pas revenir.
+                    let back = !matches!(state, AppState::Won | AppState::Lost);
+                    spawn_pad_bar(frame, art, back, Color::NONE);
                 });
         })
         .id()
@@ -306,19 +315,14 @@ fn spawn_main_menu(
                 add_sized_button(screen, &art, index, text, *action, HOME_BUTTON);
             }
             add_best_times(screen, &art, &levels, &best);
-            let hint = Hint {
-                keyboard: tr(
-                    "Flèches puis Entrée, ou souris",
-                    "Arrows then Enter, or mouse",
-                ),
-                pad: tr(
-                    "Stick ou croix, puis A / Croix",
-                    "Stick or D-pad, then A / Cross",
-                ),
-            };
+            spawn_pad_bar(screen, &art, false, Color::srgba_u8(35, 25, 40, 215));
+            let hint = tr(
+                "Flèches puis Entrée, ou souris",
+                "Arrows then Enter, or mouse",
+            );
             screen.spawn((
-                label(hint.keyboard, MEDIUM, Color::WHITE),
-                hint,
+                label(hint, MEDIUM, Color::WHITE),
+                ShownWithPad(false),
                 Node {
                     position_type: PositionType::Absolute,
                     bottom: Val::Px(24.0),

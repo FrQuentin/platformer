@@ -7,7 +7,12 @@ use bevy::{
     ui_widgets::ScrollArea,
 };
 
-use crate::{lang::tr, menu::AppState, settings::Settings};
+use crate::{
+    lang::tr,
+    menu::AppState,
+    settings::Settings,
+    ui::{MEDIUM, UiArt, label},
+};
 
 /// Identifiant USB de Sony.
 const SONY: u16 = 0x054c;
@@ -27,7 +32,7 @@ const SCROLL_SPEED: f32 = 400.0;
 #[derive(Resource, Default)]
 pub struct Pad {
     pub connected: bool,
-    /// Pour ecrire "Croix" plutot que "A".
+    /// Pour dessiner une croix plutot que "A".
     pub playstation: bool,
     /// Le bouton qui vient d'etre appuye, quel qu'il soit.
     pub pressed: Option<GamepadButton>,
@@ -65,6 +70,8 @@ impl Plugin for GamepadPlugin {
                 Update,
                 (
                     update_hints,
+                    show_with_pad,
+                    update_icons,
                     scroll_lists,
                     pause_when_unplugged.run_if(in_state(AppState::Playing)),
                 ),
@@ -95,7 +102,9 @@ fn read_pads(
     pad.playstation = pads.iter().any(|pad| pad.vendor_id() == Some(SONY));
     pad.pressed = pads
         .iter()
-        .find_map(|pad| pad.get_just_pressed().next().copied());
+        .flat_map(|pad| pad.get_just_pressed().copied())
+        // Sous Windows, L2 et R2 envoient aussi un bouton sans nom.
+        .find(|button| icon_index(*button).is_some());
 
     // En jeu : boutons choisis dans les reglages.
     let stick = strongest(|pad| pad.left_stick().x);
@@ -135,39 +144,117 @@ fn menu_direction(x: f32, y: f32) -> IVec2 {
     }
 }
 
-/// Le nom ecrit sur le bouton, selon la marque.
-pub fn button_name(button: GamepadButton, playstation: bool) -> String {
+/// Nombre d'icones par marque dans `pad_buttons.png` : une ligne PlayStation,
+/// puis une ligne Xbox (voir generate_ui.py).
+pub const PAD_ICONS: usize = 18;
+/// La derniere : le stick gauche.
+const STICK: usize = PAD_ICONS - 1;
+const ICON_SIZE: f32 = 32.0;
+
+/// La colonne du bouton, ou rien s'il n'a pas d'icone.
+pub fn icon_index(button: GamepadButton) -> Option<usize> {
     use GamepadButton::*;
-    let (sony, xbox) = match button {
-        South => (tr("Croix", "Cross"), "A"),
-        East => (tr("Rond", "Circle"), "B"),
-        West => (tr("Carré", "Square"), "X"),
-        North => ("Triangle", "Y"),
-        LeftTrigger => ("L1", "LB"),
-        RightTrigger => ("R1", "RB"),
-        LeftTrigger2 => ("L2", "LT"),
-        RightTrigger2 => ("R2", "RT"),
-        LeftThumb => ("L3", tr("Stick gauche", "Left stick")),
-        RightThumb => ("R3", tr("Stick droit", "Right stick")),
-        Select => ("Create", tr("Affichage", "View")),
-        Start => ("Options", "Menu"),
-        Mode => ("PS", "Xbox"),
-        DPadUp => (tr("Flèche haut", "D-pad up"), tr("Flèche haut", "D-pad up")),
-        DPadDown => (
-            tr("Flèche bas", "D-pad down"),
-            tr("Flèche bas", "D-pad down"),
-        ),
-        DPadLeft => (
-            tr("Flèche gauche", "D-pad left"),
-            tr("Flèche gauche", "D-pad left"),
-        ),
-        DPadRight => (
-            tr("Flèche droite", "D-pad right"),
-            tr("Flèche droite", "D-pad right"),
-        ),
-        other => return format!("{other:?}"),
-    };
-    if playstation { sony } else { xbox }.into()
+    [
+        South,
+        East,
+        West,
+        North,
+        LeftTrigger,
+        RightTrigger,
+        LeftTrigger2,
+        RightTrigger2,
+        LeftThumb,
+        RightThumb,
+        Select,
+        Start,
+        Mode,
+        DPadUp,
+        DPadDown,
+        DPadLeft,
+        DPadRight,
+    ]
+    .iter()
+    .position(|known| *known == button)
+}
+
+/// L'icone d'un bouton. Vide (`None`), elle ne prend pas de place.
+#[derive(Component)]
+pub struct PadIcon(pub Option<usize>);
+
+pub fn pad_icon(art: &UiArt, icon: Option<usize>) -> impl Bundle + use<> {
+    (
+        PadIcon(icon),
+        ImageNode::from_atlas_image(art.pad_buttons.clone(), art.pad_layout.clone().into()),
+        Node {
+            width: Val::Px(ICON_SIZE),
+            height: Val::Px(ICON_SIZE),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Pickable::IGNORE,
+    )
+}
+
+/// Visible seulement avec une manette (vrai) ou sans (faux).
+#[derive(Component)]
+pub struct ShownWithPad(pub bool);
+
+/// Le rappel des boutons, en bas de `parent`. `back` : Rond ou B y sert.
+pub fn spawn_pad_bar(
+    parent: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    back: bool,
+    background: Color,
+) {
+    let mut entries = vec![
+        (Some(STICK), tr("Choisir", "Select")),
+        (icon_index(GamepadButton::South), tr("Valider", "Confirm")),
+    ];
+    if back {
+        entries.push((icon_index(GamepadButton::East), tr("Retour", "Back")));
+    }
+    parent
+        .spawn((
+            ShownWithPad(true),
+            Node {
+                // Montre par `show_with_pad`.
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(14.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|line| {
+            let mut bar = line.spawn((
+                Node {
+                    column_gap: Val::Px(24.0),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(4.0)),
+                    ..default()
+                },
+                BackgroundColor(background),
+                Pickable::IGNORE,
+            ));
+            bar.with_children(|bar| {
+                for (icon, text) in entries {
+                    bar.spawn((
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        },
+                        Pickable::IGNORE,
+                    ))
+                    .with_children(|entry| {
+                        entry.spawn(pad_icon(art, icon));
+                        entry.spawn((label(text, MEDIUM, Color::WHITE), Pickable::IGNORE));
+                    });
+                }
+            });
+        });
 }
 
 impl Pad {
@@ -182,6 +269,37 @@ impl Pad {
             self.step = held;
             self.repeat = REPEAT_EVERY;
         }
+    }
+}
+
+fn show_with_pad(pad: Res<Pad>, mut nodes: Query<(&ShownWithPad, &mut Node)>) {
+    for (shown, mut node) in &mut nodes {
+        set_display(&mut node, shown.0 == pad.connected);
+    }
+}
+
+/// Les icones suivent la marque de la manette, et les boutons choisis.
+fn update_icons(pad: Res<Pad>, mut icons: Query<(&PadIcon, &mut ImageNode, &mut Node)>) {
+    let row = if pad.playstation { 0 } else { PAD_ICONS };
+    for (icon, mut image, mut node) in &mut icons {
+        set_display(&mut node, icon.0.is_some());
+        let Some(column) = icon.0 else { continue };
+        if image.texture_atlas.as_ref().map(|atlas| atlas.index) != Some(row + column)
+            && let Some(atlas) = &mut image.texture_atlas
+        {
+            atlas.index = row + column;
+        }
+    }
+}
+
+fn set_display(node: &mut Mut<Node>, visible: bool) {
+    let wanted = if visible {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if node.display != wanted {
+        node.display = wanted;
     }
 }
 
@@ -234,6 +352,16 @@ mod tests {
         assert_eq!(run_speed(1.0), 1.0);
         assert_eq!(run_speed(-0.9), -1.0);
         assert!((run_speed(-0.5) + 0.5).abs() < 0.001);
+    }
+
+    /// Une nouvelle icone : relancer generate_ui.py.
+    #[test]
+    fn icons_fill_the_image() {
+        assert_eq!(icon_index(GamepadButton::DPadRight), Some(STICK - 1));
+        assert_eq!(icon_index(GamepadButton::Other(6)), None);
+        let png = include_bytes!("../assets/ui/pad_buttons.png");
+        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+        assert_eq!([side(16), side(20)], [32 * PAD_ICONS as u32, 64]);
     }
 
     #[test]

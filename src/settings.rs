@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     display::next_resolution,
-    gamepad::{Hint, Pad, button_name},
+    gamepad::{Hint, Pad, PadIcon, icon_index, pad_icon},
     lang::{Language, tr},
     menu::{Action, AppState, Hovered, Selection, spawn_screen},
     sound::Sfx,
@@ -492,7 +492,13 @@ impl Plugin for SettingsPlugin {
             .add_systems(OnExit(AppState::Settings), cancel_rebinding)
             .add_systems(
                 Update,
-                (show_page, slide_held, update_captions, update_sliders)
+                (
+                    show_page,
+                    slide_held,
+                    update_captions,
+                    update_bound_icons,
+                    update_sliders,
+                )
                     .chain()
                     .run_if(in_state(AppState::Settings)),
             )
@@ -546,7 +552,7 @@ fn key_name(event: &KeyboardInput) -> String {
     }
 }
 
-fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pad: &Pad) -> String {
+fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) -> String {
     let on_off = |on| {
         if on {
             tr("oui", "yes")
@@ -610,7 +616,13 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding, pa
                 PadKey::Pound => tr("Attaque bas", "Ground pound"),
                 PadKey::Pause => "Pause",
             };
-            (action, button_name(settings.pad.get(key), pad.playstation))
+            let button = settings.pad.get(key);
+            // L'icone suit le texte ; sans icone, le nom donne par Bevy.
+            let name = match icon_index(button) {
+                Some(_) => String::new(),
+                None => format!("{button:?}"),
+            };
+            (action, name)
         }
     };
     if rebinding.target == Some(target) {
@@ -801,8 +813,12 @@ fn rebind_rows<const N: usize>(
         })
         .with_children(|rows| {
             for (index, target) in targets.into_iter().enumerate() {
-                add_row(rows, art, index, Action::Rebind(target), ROW)
-                    .insert(children![(label("", MEDIUM, INK), Caption::Rebind(target))]);
+                add_row(rows, art, index, Action::Rebind(target), ROW).with_children(|row| {
+                    row.spawn((label("", MEDIUM, INK), Caption::Rebind(target)));
+                    if let Target::Pad(key) = target {
+                        row.spawn((BoundIcon(key), pad_icon(art, None)));
+                    }
+                });
             }
         });
 }
@@ -1066,15 +1082,33 @@ fn side_button(row: &mut ChildSpawnerCommands, art: &UiArt, text: &str, action: 
     );
 }
 
+/// L'icone du bouton choisi pour une action.
+#[derive(Component)]
+struct BoundIcon(PadKey);
+
+/// Pas d'icone tant qu'on attend le nouveau bouton.
+fn update_bound_icons(
+    settings: Res<Settings>,
+    rebinding: Res<Rebinding>,
+    mut icons: Query<(&BoundIcon, &mut PadIcon)>,
+) {
+    for (&BoundIcon(key), mut icon) in &mut icons {
+        let waiting = rebinding.target == Some(Target::Pad(key));
+        let wanted = icon_index(settings.pad.get(key)).filter(|_| !waiting);
+        if icon.0 != wanted {
+            icon.0 = wanted;
+        }
+    }
+}
+
 /// Ecrit (et remet a jour) les textes qui affichent un reglage.
 fn update_captions(
     settings: Res<Settings>,
     rebinding: Res<Rebinding>,
-    pad: Res<Pad>,
     mut captions: Query<(&Caption, &mut Text)>,
 ) {
     for (&caption, mut text) in &mut captions {
-        let wanted = caption_text(caption, &settings, &rebinding, &pad);
+        let wanted = caption_text(caption, &settings, &rebinding);
         if text.0 != wanted {
             text.0 = wanted;
         }

@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::{lang::tr, menu::Action};
+use crate::{gamepad::PAD_ICONS, lang::tr, menu::Action};
 
 /// Un titre dessine, dans les deux langues.
 pub struct Title {
@@ -39,6 +39,9 @@ pub struct UiArt {
     pub flame_empty: Handle<Image>,
     pub clock: Handle<Image>,
     pub digits: Handle<Image>,
+    /// Boutons de manette (voir gamepad.rs).
+    pub pad_buttons: Handle<Image>,
+    pub pad_layout: Handle<TextureAtlasLayout>,
 }
 
 // FromWorld : les images doivent etre pretes avant le premier menu,
@@ -72,6 +75,14 @@ impl FromWorld for UiArt {
             flame_empty: assets.load("ui/flame_empty.png"),
             clock: assets.load("ui/clock.png"),
             digits: assets.load("ui/digits.png"),
+            pad_buttons: assets.load("ui/pad_buttons.png"),
+            pad_layout: assets.add(TextureAtlasLayout::from_grid(
+                UVec2::splat(32),
+                PAD_ICONS as u32,
+                2,
+                None,
+                None,
+            )),
         }
     }
 }
