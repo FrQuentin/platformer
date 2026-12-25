@@ -18,7 +18,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 📖 **Une histoire en images** : Kuro a volé la Flamme bleue, à toi de la ramener. Avec une vraie fin, un générique… et une fin secrète.
 - 🎚️ **Trois difficultés** : facile, moyen ou difficile, à changer quand on veut.
 - 🗺️ **15 mondes sur une carte** où Kitsu marche d'un niveau à l'autre : lave, pyramides, bois hanté, lune, bonbons, abysses, ville néon…
-- 🦊 **Des mouvements qui s'enchaînent** : saut contre les murs, dash à recharger avec des flammes bleues, et attaque vers le bas qui casse les briques.
+- 🦊 **Des mouvements qui s'enchaînent** : saut contre les murs, dash à recharger avec des flammes bleues, et briques à casser d'un coup de tête ou d'une attaque vers le bas.
 - 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran.
 - 👑 **5 boss**, chacun avec sa façon d'être battu.
 - 💎 **Des salles secrètes** cachées sous les niveaux.

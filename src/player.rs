@@ -269,7 +269,8 @@ pub struct Moved {
     pub ceiling: Option<IVec2>,
     /// L'attaque vers le bas s'est arretee sur quelque chose.
     pub landed: bool,
-    /// Les briques et blocs "?" qu'elle a frappes.
+    /// Les briques et blocs "?" qu'elle a frappes, ou la brique cassee d'un
+    /// coup de tete.
     pub smashed: Vec<IVec2>,
 }
 
@@ -503,6 +504,8 @@ pub fn advance(
     player.sliding &= !hits.ground;
     let before = player.riding.take();
     moved.ceiling = hits.ceiling;
+    let brick = hits.ceiling.filter(|&cell| level.solid(cell) == 'B');
+    moved.smashed.extend(brick);
 
     // Les plateformes n'arretent que les pieds, et seulement en descendant.
     let mut sunk = 0.0;
@@ -716,7 +719,9 @@ pub fn player_movement(
             break_apart(&mut commands, (cell.as_vec2() + 0.5) * TILE);
             sfx.write(Sfx::Smash);
             feats.write(Feat::Brick);
-            shake.0 = SHAKE_TIME;
+            // Un coup de tete secoue moins que l'attaque vers le bas.
+            let head = moved.ceiling == Some(cell);
+            shake.0 = shake.0.max(if head { 0.4 } else { 1.0 } * SHAKE_TIME);
         }
     }
     // Un bloc "?" s'ouvre d'un coup de tete, ou frappe par dessus.
@@ -1013,6 +1018,44 @@ mod tests {
         let single = climb(&shaft('.'), |_| -1.0);
         assert!(single < 9.0, "{single} cases");
         println!("deux murs : {zigzag:.1} cases, un seul : {single:.1}");
+    }
+
+    #[test]
+    fn a_head_bump_breaks_one_brick() {
+        let mut tiles = vec!["........".to_string(); 9];
+        tiles.extend(["BB......", "BB......", "........", "P......F"].map(String::from));
+        tiles.extend(vec!["########".to_string(); 2]);
+        let json = serde_json::json!({ "name": "test", "tiles": tiles }).to_string();
+        let mut level = Level::new(&serde_json::from_str(&json).unwrap());
+        let mut player = Player::default();
+        let mut position = level.spawn;
+        let mut velocity = Vec2::ZERO;
+        let mut broken = Vec::new();
+        for frame in 0..90 {
+            let input = Input {
+                jump_pressed: frame == 10,
+                jump_held: true,
+                ..default()
+            };
+            let moved = advance(
+                &mut player,
+                &mut position,
+                &mut velocity,
+                input,
+                &level,
+                &mut level.touched.clone(),
+                0.0,
+                1.0 / 60.0,
+            );
+            for cell in moved.smashed {
+                assert!(level.solid(cell) == 'B' && velocity.y <= 0.0);
+                level.break_brick(cell);
+                broken.push(cell);
+            }
+        }
+        // Celle du bas seulement : elle arrete le saut.
+        assert_eq!(broken, [IVec2::new(0, 4)]);
+        assert!(player.grounded);
     }
 
     #[test]
