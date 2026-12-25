@@ -119,6 +119,22 @@ def preview(number):
                 layer.paste(WHALE, (px + 8 - 24, py + 11))
                 img.alpha_composite(layer)
                 continue
+            if c == "%":  # une case de nuage : voir `cloud_image` dans src/hazard.rs
+                left = right = x
+                while at(left - 1, y) == "%":
+                    left -= 1
+                while at(right + 1, y) == "%":
+                    right += 1
+                part = 0 if x == left else 3 if x == right else 1 + (x - left + 1) % 2
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("cloud").crop((18 * part + 1, 1, 18 * part + 17, 25)), (px, py - 5))
+                img.alpha_composite(layer)
+                continue
+            if c == "i":
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("icicle").crop((37, 1, 53, 25) if theme == "cave" else (1, 1, 17, 25)), (px, py))
+                img.alpha_composite(layer)
+                continue
             if c == "Y":  # le jet, sommet compris
                 for part in range(5):
                     left = 105 if part == 4 else 1

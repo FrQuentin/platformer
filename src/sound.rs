@@ -279,6 +279,8 @@ mod tests {
             "geyser",
             "cannon",
             "ice_shot",
+            "crack",
+            "rubble",
         ] {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }

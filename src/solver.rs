@@ -15,6 +15,7 @@ use bevy::prelude::*;
 use crate::{
     enemy::{Contact, Enemy},
     game::STOMP_BOUNCE,
+    icicle::Icicle,
     item::Item,
     level::{BOTTOM, DEPTH, Level, Levels},
     physics::{TILE, overlaps},
@@ -35,6 +36,7 @@ struct State {
     jump_held: bool,
     touched: Vec<f32>,
     enemies: Vec<Enemy>,
+    icicles: Vec<Icicle>,
     frame: usize,
 }
 
@@ -92,6 +94,12 @@ impl State {
                     .area(time)
                     .is_some_and(|(center, size)| overlaps(hero, hero_size, center, size))
         });
+
+        for icicle in &mut self.icicles {
+            icicle.act(hero, DT);
+            let area = icicle.area();
+            dead |= area.is_some_and(|(center, size)| overlaps(hero, hero_size, center, size));
+        }
 
         !dead
     }
@@ -160,6 +168,7 @@ fn start(level: &Level, position: Vec2) -> State {
         jump_held: false,
         touched: level.touched.clone(),
         enemies: level.enemies.clone(),
+        icicles: level.icicles.clone(),
         frame: 0,
     }
 }

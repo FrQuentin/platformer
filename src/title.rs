@@ -42,10 +42,10 @@ impl Plugin for TitlePlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(OnTitle(true))
             .add_systems(Startup, spawn_title_scene.after(load_art))
+            .add_systems(Update, track_title.before(camera_follow))
             .add_systems(
                 Update,
                 (
-                    track_title,
                     show_title,
                     show_theme,
                     (stroll, animate, float).run_if(resource_equals(OnTitle(true))),

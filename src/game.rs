@@ -248,6 +248,9 @@ pub fn interactions(
         }
     }
 
+    let mut areas = level.icicles.iter().filter_map(|icicle| icicle.area());
+    hurt |= areas.any(|(center, size)| overlaps(position, PLAYER_SIZE, center, size));
+
     if let Some((cannon, place)) = broken {
         level.shatter(cannon, now);
         ice_shards(&mut commands, place);

@@ -10,11 +10,11 @@ use crate::{
     game::{Game, Status},
     gamepad::Pad,
     geyser::{FLIGHT, LIFT},
-    hazard::Spring,
+    hazard::{Kind, Spring},
     hero::{Acting, Death, spawn_effect},
     item::Item,
     item::spawn_auras,
-    level::{Level, LevelEntity, SEA_LEVEL},
+    level::{Level, LevelEntity, SEA_LEVEL, Theme},
     particles::{blow_bubbles, puff, sparkle, splash},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
     settings::{GameKey, Settings},
@@ -68,6 +68,11 @@ pub const START_DASHES: u32 = 1;
 pub const MAX_DASHES: u32 = 3;
 /// Temps entre la fin d'un dash et le suivant.
 const DASH_REST: f32 = 0.35;
+
+/// Un nuage : jusqu'ou on s'y enfonce avant de passer a travers, et a quelle
+/// vitesse. En courant, on s'enfonce bien moins vite.
+const CLOUD_DEPTH: f32 = 24.0;
+const CLOUD_SINK: f32 = 15.0;
 
 /// Un mur : son cote (-1 gauche, 1 droite) et sa colonne.
 #[derive(Clone, Copy, PartialEq)]
@@ -132,6 +137,8 @@ pub struct Player {
     pub wall_jumps: bool,
     /// La plateforme sur laquelle il est.
     pub riding: Option<usize>,
+    /// De combien il est enfonce dans un nuage.
+    pub sunk: f32,
     /// Temps d'invincibilite restant : les ennemis ne blessent pas.
     pub invincible: f32,
     /// Temps restant de l'etoile.
@@ -169,6 +176,7 @@ impl Default for Player {
             impact: 0.0,
             wall_jumps: true,
             riding: None,
+            sunk: 0.0,
             invincible: 0.0,
             star: 0.0,
             wings: false,
@@ -248,6 +256,11 @@ pub struct Moved {
     pub landed: bool,
     /// Les briques et blocs "?" qu'elle a frappes.
     pub smashed: Vec<IVec2>,
+}
+
+fn on_cloud(player: &Player, level: &Level) -> bool {
+    let riding = player.riding;
+    riding.is_some_and(|index| level.platforms[index].kind == Kind::Cloud)
 }
 
 /// Toute la physique du heros pour une image. Ne depend que de ses arguments :
@@ -464,28 +477,45 @@ pub fn advance(
     }
     player.grounded = hits.ground;
     player.sliding &= !hits.ground;
-    player.riding = None;
+    let before = player.riding.take();
     moved.ceiling = hits.ceiling;
 
     // Les plateformes n'arretent que les pieds, et seulement en descendant.
+    let mut sunk = 0.0;
     if falling {
         for (index, platform) in level.platforms.iter().enumerate() {
-            let top = platform.top(time);
+            let mut top = platform.top(time);
+            // Un nuage cede peu a peu sous ses pieds.
+            let mut depth = 0.0;
+            let mut grip = 0.0;
+            if platform.kind == Kind::Cloud && before == Some(index) {
+                let running = (velocity.x.abs() / RUN_SPEED).min(1.0);
+                depth = player.sunk + CLOUD_SINK * (1.0 - 0.65 * running) * dt;
+                if depth > CLOUD_DEPTH {
+                    continue;
+                }
+                top.y -= depth;
+                // Sur un ecran rapide, il cede plus vite que le heros ne tombe.
+                grip = 1.0;
+            }
             let old_top = platform.top(time - dt).y.min(top.y);
             let reach = (platform.width + PLAYER_SIZE.x) / 2.0;
             if (position.x - top.x).abs() < reach
                 && old_feet >= old_top - 1.0
-                && position.y - feet <= top.y
+                && position.y - feet <= top.y + grip
                 && platform.present(time, touched[index])
             {
                 position.y = top.y + feet;
                 velocity.y = 0.0;
                 player.grounded = true;
                 player.riding = Some(index);
+                sunk = depth;
                 platform.step_on(time, &mut touched[index]);
             }
         }
     }
+
+    player.sunk = sunk;
 
     if pounding && player.grounded {
         // Ce qu'il y a sous ses deux pieds.
@@ -578,6 +608,7 @@ pub fn player_movement(
 
     let mut position = transform.translation.truncate();
     let (was_grounded, fall) = (player.grounded, -velocity.0.y);
+    let was_on_cloud = on_cloud(&player, &level);
     let mut touched = std::mem::take(&mut level.touched);
     let moved = advance(
         &mut player,
@@ -615,8 +646,18 @@ pub fn player_movement(
     } else {
         let landing = player.grounded && !was_grounded && fall > 250.0;
         if moved.jumped || (landing && !moved.landed) {
-            puff(&mut commands, feet, level.theme, landing);
+            // Un petit bout de nuage, plutot que la poussiere du sol.
+            let theme = if was_on_cloud || on_cloud(&player, &level) {
+                Theme::Ice
+            } else {
+                level.theme
+            };
+            puff(&mut commands, feet, theme, landing);
         }
+    }
+    // Il passe a travers.
+    if was_on_cloud && !player.grounded && !moved.jumped {
+        puff(&mut commands, feet, Theme::Ice, true);
     }
     if moved.off_wall {
         feats.write(Feat::WallJump);
@@ -678,6 +719,90 @@ mod tests {
     use super::*;
     use crate::level::Levels;
 
+    /// On traverse un nuage par en dessous, on s'y pose, on s'y enfonce, puis
+    /// on tombe ; en sautant a temps, on repart.
+    #[test]
+    fn clouds_are_soft() {
+        let level = Level::new(Levels::load().get(7).unwrap());
+        let mut platforms = level.platforms.iter().enumerate();
+        let (index, cloud) = platforms.find(|(_, p)| p.kind == Kind::Cloud).unwrap();
+        let surface = cloud.home.y + PLAYER_SIZE.y / 2.0;
+        let mut position = Vec2::new(cloud.home.x, surface - 50.0);
+        let mut velocity = Vec2::new(0.0, 560.0);
+        let mut player = Player::default();
+        let run = |player: &mut Player, position: &mut Vec2, velocity: &mut Vec2, jump, frames| {
+            for frame in 0..frames {
+                let input = Input {
+                    jump_pressed: jump && frame == 0,
+                    jump_held: true,
+                    ..default()
+                };
+                let time = frame as f32 / 60.0;
+                advance(
+                    player,
+                    position,
+                    velocity,
+                    input,
+                    &level,
+                    &mut level.touched.clone(),
+                    time,
+                    1.0 / 60.0,
+                );
+            }
+        };
+        let mut wait = |player: &mut Player, jump, frames| {
+            run(player, &mut position, &mut velocity, jump, frames);
+            position.y - surface
+        };
+        assert!(wait(&mut player, false, 8) > 0.0, "il passe a travers");
+        while !player.grounded {
+            wait(&mut player, false, 1);
+        }
+        assert_eq!(player.riding, Some(index));
+        assert!((-20.0..-10.0).contains(&wait(&mut player, false, 60)));
+        // Il ressort d'un bond, et retombe dessus.
+        assert!(wait(&mut player, true, 15) > 30.0);
+        while !player.grounded {
+            wait(&mut player, false, 1);
+        }
+        assert!(wait(&mut player, false, 80) > -CLOUD_DEPTH - 1.0);
+        assert!(wait(&mut player, false, 60) < -60.0, "il aurait du tomber");
+    }
+
+    /// Il porte aussi longtemps, que l'ecran soit lent ou rapide.
+    #[test]
+    fn clouds_hold_at_any_frame_rate() {
+        let level = Level::new(Levels::load().get(7).unwrap());
+        let mut platforms = level.platforms.iter();
+        let cloud = platforms.find(|p| p.kind == Kind::Cloud).unwrap();
+        for rate in [30, 60, 75, 120, 144, 240, 500] {
+            let mut position = cloud.home + Vec2::Y * (PLAYER_SIZE.y / 2.0 + 0.5);
+            let mut velocity = Vec2::ZERO;
+            let mut player = Player::default();
+            let mut held = 0;
+            for frame in 0..rate * 3 {
+                let (time, dt) = (frame as f32 / rate as f32, 1.0 / rate as f32);
+                let input = Input::default();
+                advance(
+                    &mut player,
+                    &mut position,
+                    &mut velocity,
+                    input,
+                    &level,
+                    &mut level.touched.clone(),
+                    time,
+                    dt,
+                );
+                held += i32::from(player.grounded);
+            }
+            let held = held as f32 / rate as f32;
+            assert!(
+                (held - CLOUD_DEPTH / CLOUD_SINK).abs() < 0.1,
+                "{rate} Hz : {held}"
+            );
+        }
+    }
+
     /// Avance dans le vide pendant `frames` images, le dash appuye a la premiere.
     fn dash(player: &mut Player, position: &mut Vec2, frames: usize) -> bool {
         let level = Level::new(Levels::load().get(1).unwrap());
@@ -688,14 +813,13 @@ mod tests {
                 dash_pressed: frame == 0,
                 ..default()
             };
-            let touched = &mut level.touched.clone();
             let moved = advance(
                 player,
                 position,
                 &mut velocity,
                 input,
                 &level,
-                touched,
+                &mut level.touched.clone(),
                 0.0,
                 1.0 / 60.0,
             );
@@ -777,14 +901,13 @@ mod tests {
                 jump_pressed: frame == 5 || (frame > 20 && velocity.y < 60.0 && frame % 4 == 0),
                 ..default()
             };
-            let touched = &mut level.touched.clone();
             advance(
                 &mut player,
                 &mut position,
                 &mut velocity,
                 input,
                 level,
-                touched,
+                &mut level.touched.clone(),
                 0.0,
                 1.0 / 60.0,
             );
@@ -824,14 +947,13 @@ mod tests {
                 pound_pressed: frame == 0,
                 ..default()
             };
-            let touched = &mut level.touched.clone();
             let moved = advance(
                 &mut player,
                 &mut position,
                 &mut velocity,
                 input,
                 &level,
-                touched,
+                &mut level.touched.clone(),
                 0.0,
                 1.0 / 60.0,
             );

@@ -265,6 +265,8 @@ pub enum Kind {
     Whale,
     /// S'effondre apres le premier pas, puis revient.
     Crumble,
+    /// On s'y enfonce doucement, puis on passe a travers (voir player.rs).
+    Cloud,
     /// Presente une fois sur deux ; `true` et `false` alternent.
     Blink(bool),
 }
@@ -291,14 +293,14 @@ impl Platform {
             Kind::Slide => self.home + Vec2::X * 2.5 * TILE * (time * TAU / 5.0 + shift).sin(),
             Kind::Lift => self.home + Vec2::Y * 2.0 * TILE * (time * TAU / 4.5 + shift).sin(),
             Kind::Whale => self.home + Vec2::Y * 4.0 * (time * 1.6 + shift).sin(),
-            Kind::Crumble | Kind::Blink(_) => self.home,
+            Kind::Crumble | Kind::Cloud | Kind::Blink(_) => self.home,
         }
     }
 
     /// `touched` : quand on a marche dessus pour la derniere fois.
     pub fn present(&self, time: f32, touched: f32) -> bool {
         match self.kind {
-            Kind::Slide | Kind::Lift | Kind::Whale => true,
+            Kind::Slide | Kind::Lift | Kind::Whale | Kind::Cloud => true,
             Kind::Crumble => !(CRUMBLE_DELAY..CRUMBLE_BACK).contains(&(time - touched)),
             Kind::Blink(first) => ((time / BLINK) as u32).is_multiple_of(2) == first,
         }
@@ -503,6 +505,9 @@ pub fn platform_movement(
     let time = time.seconds();
     for (tile, mut transform, mut sprite) in &mut tiles {
         let platform = &level.platforms[tile.index];
+        if platform.kind == Kind::Cloud {
+            continue; // voir cloud_movement
+        }
         let touched = level.touched[tile.index];
         let mut top = platform.top(time);
         let present = platform.present(time, touched);
@@ -526,6 +531,68 @@ pub fn platform_movement(
         transform.translation.x = top.x + tile.offset;
         transform.translation.y = top.y - TILE / 2.0;
         sprite.color.set_alpha(alpha);
+    }
+}
+
+/// Un morceau de nuage, a l'image d'une case ; ou son visage.
+#[derive(Component)]
+pub struct CloudPuff {
+    pub index: usize,
+    pub offset: f32,
+    pub face: bool,
+}
+
+/// Les images de cloud.png : bout gauche, milieux (deux), bout droit, puis le
+/// visage content et le visage inquiet.
+pub const CLOUD_FRAMES: usize = 6;
+pub const CLOUD_FACE: usize = 4;
+pub const CLOUD: Vec2 = Vec2::new(TILE, 48.0);
+/// Du haut ou l'on se pose au milieu de l'image : ses bosses depassent.
+const CLOUD_SHIFT: f32 = -14.0;
+
+/// L'image de la case `i` d'un nuage large de `count` cases.
+pub fn cloud_image(i: usize, count: usize) -> usize {
+    match i {
+        0 => 0,
+        i if i + 1 == count => 3,
+        i => 1 + (i + 1) % 2,
+    }
+}
+
+/// Les nuages flottent, et se creusent sous les pieds du heros.
+pub fn cloud_movement(
+    time: Res<LevelTime>,
+    clock: Res<Time>,
+    level: Res<crate::level::Level>,
+    hero: Single<(&Transform, &crate::player::Player), Without<CloudPuff>>,
+    mut puffs: Query<(&CloudPuff, &mut Transform, &mut Sprite)>,
+) {
+    let (hero, player) = hero.into_inner();
+    let now = time.seconds();
+    for (puff, mut transform, mut sprite) in &mut puffs {
+        let top = level.platforms[puff.index].top(now);
+        let ridden = player.riding == Some(puff.index);
+        let x = top.x + puff.offset;
+        let mut dent = (now * 1.8 + top.x / TILE).sin() * 1.5;
+        if ridden {
+            let near = (-((x - hero.translation.x) / 46.0).powi(2)).exp();
+            dent += near * (5.0 + 0.3 * player.sunk);
+        }
+        let wanted = top.y + CLOUD_SHIFT - dent;
+        let gap = wanted - transform.translation.y;
+        // Tout de suite a sa place la premiere fois.
+        let part = if gap.abs() > TILE {
+            1.0
+        } else {
+            (clock.delta_secs() * 14.0).min(1.0)
+        };
+        transform.translation.x = x;
+        transform.translation.y += gap * part;
+        if puff.face
+            && let Some(atlas) = &mut sprite.texture_atlas
+        {
+            atlas.index = CLOUD_FACE + usize::from(ridden && player.sunk > 9.0);
+        }
     }
 }
 

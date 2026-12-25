@@ -15,9 +15,10 @@ use crate::{
     game::Game,
     geyser::{Geyser, spawn_geysers},
     hazard::{
-        GUN, Gun, Hazard, INTACT, Kind, PRESS_FRAMES, Platform, PlatformTile, Rod, SHOT_REACH,
-        Trap, WHALE, Whale,
+        CLOUD, CLOUD_FACE, CloudPuff, GUN, Gun, Hazard, INTACT, Kind, PRESS_FRAMES, Platform,
+        PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, cloud_image,
     },
+    icicle::{Icicle, spawn_icicles},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
     particles::spawn_weather,
@@ -94,7 +95,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%i";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -102,14 +103,15 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!";
 /// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
 /// (des blocs de glace dans le theme ice)
 ///
-/// Plateformes : m horizontale, w verticale, ~ fragile,
+/// Plateformes : m horizontale, w verticale, ~ sable fragile,
+/// % nuage ou l'on s'enfonce,
 /// 1 et 2 clignotent en alternance
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme)
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
-/// plafond, X scie, C presse, M meteorites, G fantome, J meduse, l laser
+/// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser
 ///
 /// Y geyser de sable, pose sur le sol : il lance le heros sans le blesser
 ///
@@ -354,6 +356,7 @@ pub struct Level {
     pub hazards: Vec<Hazard>,
     pub platforms: Vec<Platform>,
     pub geysers: Vec<Geyser>,
+    pub icicles: Vec<Icicle>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus.
     pub touched: Vec<f32>,
     /// Les blocs de glace casses : la case du canon, et quand.
@@ -392,6 +395,7 @@ impl Level {
             hazards: Vec::new(),
             platforms: Vec::new(),
             geysers: Vec::new(),
+            icicles: Vec::new(),
             touched: Vec::new(),
             shattered: Vec::new(),
             portals: Vec::new(),
@@ -474,12 +478,17 @@ impl Level {
             }
             'G' => trap(Trap::Ghost),
             'J' => trap(Trap::Jelly),
-            'C' | 'M' | 'l' => {
+            'C' | 'M' | 'l' | 'i' => {
                 // La place libre en dessous, jusqu'au sol ou au vide.
                 let free = (cell.y.min(0)..cell.y)
                     .rev()
                     .take_while(|&y| !self.is_solid(IVec2::new(cell.x, y)));
-                let length = free.count() as f32 * TILE;
+                let free = free.count();
+                if symbol == 'i' {
+                    self.icicles.push(Icicle::new(home, free));
+                    return;
+                }
+                let length = free as f32 * TILE;
                 let trap = match symbol {
                     'C' => Trap::Crusher { drop: length },
                     'M' => Trap::Meteor { drop: length },
@@ -487,21 +496,21 @@ impl Level {
                 };
                 self.hazards.push(Hazard { trap, home });
             }
-            'm' | 'w' => {
+            '~' => self.add_platform(Kind::Crumble, home, 1.0),
+            'm' | 'w' | '%' => {
                 // Des cases voisines forment une seule plateforme.
                 if file.at(cell - IVec2::X) != symbol {
                     let count = (0..)
                         .take_while(|&i| file.at(cell + IVec2::X * i) == symbol)
                         .count();
-                    let kind = if symbol == 'm' {
-                        Kind::Slide
-                    } else {
-                        Kind::Lift
+                    let kind = match symbol {
+                        'm' => Kind::Slide,
+                        'w' => Kind::Lift,
+                        _ => Kind::Cloud,
                     };
                     self.add_platform(kind, home, count as f32);
                 }
             }
-            '~' => self.add_platform(Kind::Crumble, home, 1.0),
             '1' | '2' => self.add_platform(Kind::Blink(symbol == '1'), home, 1.0),
             'A' | 'D' => {
                 let exit = file
@@ -684,6 +693,7 @@ pub fn spawn_level(
         spawn_hazard(&mut commands, &art, file, hazard);
     }
     spawn_geysers(&mut commands, &art, &level);
+    spawn_icicles(&mut commands, &art, &level);
     for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
         spawn_scenery(&mut commands, &art, file.theme, cell);
     }
@@ -702,11 +712,15 @@ pub fn spawn_level(
             continue;
         }
         let count = (platform.width / TILE) as usize;
+        if platform.kind == Kind::Cloud {
+            spawn_cloud(&mut commands, &art, file.theme, index, count);
+            continue;
+        }
         for i in 0..count {
             let image = match platform.kind {
-                Kind::Slide | Kind::Lift | Kind::Whale => object::MOVING,
-                Kind::Crumble => object::CRUMBLE,
                 Kind::Blink(first) => object::BLINK + usize::from(!first),
+                Kind::Crumble => object::CRUMBLE,
+                _ => object::MOVING,
             };
             commands.spawn((
                 LevelEntity,
@@ -852,9 +866,10 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
     let above = file.at(cell + IVec2::Y);
     let index = match symbol {
         // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
-        // rebord clair au plafond de la grotte.
+        // rebord clair au plafond des grottes.
         '#' => {
-            let ceiling = file.theme == Theme::Cave && cell.y == HEIGHT as i32 - 1;
+            let ceiling =
+                matches!(file.theme, Theme::Cave | Theme::Ice) && cell.y == HEIGHT as i32 - 1;
             let inside = matches!(above, '#' | 'L' | 'f') || ceiling;
             return ground_sprite(art, file.theme, inside);
         }
@@ -975,6 +990,38 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     ));
     if let Some(animation) = animation {
         entity.insert(animation);
+    }
+}
+
+/// Un nuage, devant le heros : ses pieds disparaissent dedans.
+fn spawn_cloud(commands: &mut Commands, art: &Art, theme: Theme, index: usize, count: usize) {
+    // Il prend un peu la couleur du monde.
+    let tint = match theme {
+        Theme::Cave => Color::srgb(0.68, 0.62, 0.74),
+        Theme::Haunted => Color::srgb(0.72, 0.68, 0.86),
+        Theme::Space => Color::srgb(0.80, 0.84, 0.98),
+        Theme::Castle => Color::srgb(0.74, 0.60, 0.66),
+        Theme::Pirate => Color::srgb(1.0, 0.86, 0.84),
+        _ => Color::WHITE,
+    };
+    let middle = (count as f32 - 1.0) / 2.0;
+    let puffs = (0..count).map(|i| (cloud_image(i, count), (i as f32 - middle) * TILE, false));
+    for (image, offset, face) in puffs.chain([(CLOUD_FACE, 0.0, true)]) {
+        commands.spawn((
+            LevelEntity,
+            CloudPuff {
+                index,
+                offset,
+                face,
+            },
+            Sprite {
+                custom_size: Some(CLOUD),
+                color: tint,
+                ..art.cloud.sprite(image)
+            },
+            // cloud_movement le place.
+            Transform::from_xyz(-TILE, -1000.0, if face { 3.6 } else { 3.5 }),
+        ));
     }
 }
 

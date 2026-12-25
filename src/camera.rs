@@ -7,6 +7,7 @@ use crate::{
     physics::TILE,
     player::Player,
     times::LevelTime,
+    title::OnTitle,
 };
 
 /// Hauteur visible = hauteur du niveau, quelle que soit la fenetre.
@@ -45,10 +46,12 @@ pub struct Shake(pub f32);
 
 pub const SHAKE_TIME: f32 = 0.18;
 
+#[allow(clippy::too_many_arguments)]
 pub fn camera_follow(
     time: Res<Time>,
     mut shake: ResMut<Shake>,
     mut lock: Local<f32>,
+    on_title: Res<OnTitle>,
     level: Res<Level>,
     level_time: Res<LevelTime>,
     player: Single<&Transform, With<Player>>,
@@ -58,6 +61,16 @@ pub fn camera_follow(
     let Projection::Orthographic(ortho) = &mut *projection else {
         return;
     };
+    // Le heros est peut-etre reste dans un trou ou face a un boss : la scene
+    // de titre, elle, veut toujours la meme vue.
+    if on_title.0 {
+        (*lock, shake.0) = (0.0, 0.0);
+        ortho.scaling_mode = ScalingMode::FixedVertical {
+            viewport_height: VIEW,
+        };
+        transform.translation.y = VIEW / 2.0;
+        return;
+    }
     // Pendant un combat, elle glisse vers le milieu de l'arene.
     let arena = level.boss.as_ref();
     let fighting = arena.is_some_and(|boss| boss.is_fighting());
@@ -106,7 +119,31 @@ pub fn camera_follow(
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
     use super::*;
+    use crate::level::Levels;
+
+    /// Quitter le niveau du fond d'un trou ne decale pas l'ecran titre.
+    #[test]
+    fn the_title_ignores_where_the_hero_is() {
+        let mut world = World::new();
+        world.insert_resource(Level::new(Levels::load().get(1).unwrap()));
+        world.insert_resource(OnTitle(false));
+        world.init_resource::<Time>();
+        world.init_resource::<Shake>();
+        world.init_resource::<LevelTime>();
+        world.spawn((Player::default(), Transform::from_xyz(400.0, -100.0, 0.0)));
+        world.run_system_once(spawn_camera).unwrap();
+        let mut look = |on_title| {
+            world.insert_resource(OnTitle(on_title));
+            world.run_system_once(camera_follow).unwrap();
+            let mut camera = world.query_filtered::<&Transform, With<Camera2d>>();
+            camera.single(&world).unwrap().translation.y
+        };
+        assert!(look(false) < 0.0);
+        assert_eq!(look(true), VIEW / 2.0);
+    }
 
     #[test]
     fn both_gates_are_always_visible() {

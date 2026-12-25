@@ -19,6 +19,7 @@ mod geyser;
 mod hazard;
 mod hero;
 mod hud;
+mod icicle;
 mod item;
 mod lang;
 mod level;
@@ -57,14 +58,15 @@ use crate::{
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
     hazard::{
-        animate_springs, gun_movement, hazard_movement, platform_movement, press_movement,
-        whale_movement,
+        animate_springs, cloud_movement, gun_movement, hazard_movement, platform_movement,
+        press_movement, whale_movement,
     },
     hero::{animate_hero, dash_trail, play_death},
     hud::{
         spawn_developer_tag, spawn_hud, spawn_progress, spawn_timer, update_dashes,
         update_developer_tag, update_hud, update_progress, update_timer,
     },
+    icicle::{icicle_movement, load_cracks},
     item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
@@ -115,6 +117,7 @@ fn main() {
                 spawn_progress,
                 spawn_developer_tag,
                 load_roar,
+                load_cracks,
             ),
         )
         // Apres DefaultPlugins, dont les etats ont besoin.
@@ -147,8 +150,9 @@ fn main() {
                         crusher_impacts,
                         cannon_shots,
                         geyser_eruptions,
+                        icicle_movement,
                     ),
-                    (platform_movement, whale_movement),
+                    (platform_movement, cloud_movement, whale_movement),
                     interactions,
                     enemy_look,
                     (play_death, play_finale),

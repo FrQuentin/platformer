@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::{
     geyser, hazard,
     hero::{effect_layout, pose},
-    pet,
+    icicle, pet,
     physics::TILE,
     shop,
 };
@@ -67,7 +67,11 @@ pub struct Art {
     pub cannon: Sheet,
     /// Le canon du pic gele, et le bloc de glace qu'il tire.
     pub ice_cannon: Sheet,
+    /// Voir `cloud_image` dans hazard.rs.
+    pub cloud: Sheet,
     pub ice_block: Sheet,
+    /// Voir icicle.rs.
+    pub icicle: Sheet,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -190,7 +194,9 @@ pub fn load_art(
     let whale = strip("whale.png", UVec2::new(56, 26), hazard::WHALE_FRAMES);
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
+    let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
     let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
+    let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
     let crusher = strip("crusher.png", UVec2::splat(16), hazard::PRESS_FRAMES + 1);
     let palm = strip("palm.png", UVec2::new(60, 80), WIND_FRAMES);
     let mast = strip("mast.png", UVec2::new(96, 144), WIND_FRAMES);
@@ -231,7 +237,9 @@ pub fn load_art(
         crusher,
         cannon,
         ice_cannon,
+        cloud,
         ice_block,
+        icicle,
     });
 }
 

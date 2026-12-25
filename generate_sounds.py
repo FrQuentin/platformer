@@ -214,3 +214,34 @@ for root in ROOTS:
 save("music", mix(melody, bass))
 # Les musiques des niveaux : voir generate_music.py.
 print("Sons generes dans assets/sounds/")
+
+# Une stalactite qui se detache : la glace craque, par petits coups secs.
+def crack(duration=0.42):
+    clicks = [(k * 0.055 + random.uniform(0, 0.02), random.uniform(900, 2600)) for k in range(7)]
+    out = []
+    for i in range(int(RATE * duration)):
+        t, v = i / RATE, 0.0
+        for k, (start, f) in enumerate(clicks):
+            if t > start:
+                fade = math.exp(-(t - start) * 90)
+                v += (0.1 + 0.03 * k) * fade * (random.uniform(-1, 1) + math.sin(2 * math.pi * f * (t - start)))
+        out.append(v * min(1.0, i / 40) * (1 - t / duration))
+    return out
+
+save("crack", crack())
+
+# Celle de la grotte s'ecrase : un choc sourd, puis des cailloux qui roulent.
+def rubble(duration=0.6):
+    stones = [(random.uniform(0.03, 0.4), random.uniform(240, 700), random.uniform(0.08, 0.2)) for _ in range(12)]
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * 0.18
+        v = 0.45 * math.sin(2 * math.pi * 85 * t) * math.exp(-t * 20) + 1.2 * low * math.exp(-t * 14)
+        for start, f, loud in stones:
+            if t > start:
+                v += loud * math.sin(2 * math.pi * f * (t - start)) * math.exp(-(t - start) * 60)
+        out.append(v * min(1.0, i / 40) * (1 - t / duration))
+    return out
+
+save("rubble", rubble())

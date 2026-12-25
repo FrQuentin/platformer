@@ -363,6 +363,41 @@ def crumble():
     d.line([11, 1, 9, 5, 12, 8], fill=rgb("6e4a30"))
     return img
 
+def soft_cloud(tiles):
+    """Un nuage ou l'on s'enfonce, large de `tiles` cases et haut de 24. Les
+    bords des cases sont tous pareils : on peut les mettre dans tout ordre."""
+    w = 16 * tiles
+    shape = Image.new("L", (w, 24))
+    d = ImageDraw.Draw(shape)
+    d.rounded_rectangle([1, 9, w - 2, 19], 5, fill=255)
+    for k in range(tiles):
+        x, r = 16 * k + 8, 7 if k % 2 else 6
+        d.ellipse([x - r, 9 - r, x + r - 1, 9 + r], fill=255)
+        d.ellipse([x - 6, 13, x + 5, 21], fill=255)
+        if k:
+            d.ellipse([x - 13, 5, x - 4, 16], fill=255)
+    solid = lambda x, y: 0 <= x < w and 0 <= y < 24 and shape.getpixel((x, y)) > 0
+    img = Image.new("RGBA", (w, 24))
+    for y in range(24):
+        for x in range(w):
+            if solid(x, y):
+                edge = not all(solid(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                color = "7f9fcf" if edge else "c3d8f3" if not solid(x, y + 4) else "ffffff"
+                img.putpixel((x, y), rgb(color))
+    return img
+
+def cloud_face(worried):
+    img = Image.new("RGBA", (16, 24))
+    d = ImageDraw.Draw(img)
+    for x in (4, 10):
+        d.rectangle([x, 10, x + 1, 12 if not worried else 11], fill=INK)
+    d.point([(2, 14), (13, 14)], fill=rgb("ffb0c0"))
+    if worried:
+        d.rectangle([7, 14, 8, 15], fill=INK)
+    else:
+        d.line([6, 14, 7, 15, 8, 15, 9, 14], fill=INK)
+    return img
+
 def blink(color):
     img, d = blank()
     d.rectangle([0, 0, 15, 9], fill=rgb(color), outline=(255, 255, 255, 255))
@@ -933,6 +968,39 @@ def ice_block(shine):
 strip("ice_cannon", [ice_gun(), ice_gun(frost=1), ice_gun(back=1, frost=2), ice_gun(back=3, up=1, flash=4),
                      ice_gun(back=4, up=1, flash=2), ice_gun(back=3, up=1, smoke=True), ice_gun(back=1)])
 strip("ice_block", [ice_block(0), ice_block(1)])
+
+def icicle(spikes, edge, light, middle, dark, frost, root):
+    """Une stalactite : pour chaque pointe, son milieu, sa largeur et sa longueur."""
+    img = Image.new("RGBA", (16, 24))
+    shape = Image.new("L", img.size)
+    d = ImageDraw.Draw(shape)
+    for x, half, length in spikes:
+        for y in range(length):
+            w = round(half * (1 - y / length) ** 0.75)
+            d.line([x - w, y, x + w, y], fill=255)
+    solid = lambda x, y: y < 0 or (0 <= x < 16 and y < 24 and shape.getpixel((x, y)) > 0)
+    for y in range(24):
+        run = [x for x in range(16) if solid(x, y)]
+        for x in run:
+            rim = not (solid(x - 1, y) and solid(x + 1, y) and solid(x, y + 1))
+            lit = not solid(x - 2, y) or not solid(x - 3, y)
+            shade = not solid(x + 2, y) or not solid(x + 3, y)
+            color = edge if rim else light if lit else dark if shade else middle
+            img.putpixel((x, y), rgb(color))
+    # Ce qui la tient au plafond.
+    ImageDraw.Draw(img).line([1, 0, 14, 0], fill=rgb(frost))
+    ImageDraw.Draw(img).line([2, 1, 13, 1], fill=rgb(root))
+    return img
+
+spikes = [(8, 6, 24)], [(6, 5, 24), (12, 3, 14)]
+frozen = "2f5d9b", "f2fcff", "8fd4f6", "5aa4dc", "ffffff", "e4f8ff"
+stone = "2a2440", "c0b8d4", "8a81a6", "655d80", "5f5878", "5f5878"  # celle de la grotte
+strip("icicle", [icicle(s, *colors) for colors in (frozen, stone) for s in spikes])
+
+# Le bout gauche, deux milieux, le bout droit, puis le visage : voir
+# `cloud_image` dans src/hazard.rs.
+whole = soft_cloud(4)
+strip("cloud", [whole.crop((16 * k, 0, 16 * k + 16, 24)) for k in range(4)] + [cloud_face(False), cloud_face(True)])
 
 # Un palmier et un mat dans le vent, en boucle.
 strip("palm", [palm(i / 8) for i in range(8)])

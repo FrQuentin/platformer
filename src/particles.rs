@@ -71,6 +71,25 @@ pub fn smoke(commands: &mut Commands, muzzle: Vec2) {
 
 /// Un bloc de glace en mille morceaux.
 pub fn ice_shards(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(143, 212, 246),
+        Color::WHITE,
+        Color::srgb_u8(90, 164, 220),
+    ];
+    shards(commands, place, colors);
+}
+
+/// Les cailloux d'une stalactite de la grotte.
+pub fn stone_shards(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(138, 129, 166),
+        Color::srgb_u8(192, 184, 212),
+        Color::srgb_u8(101, 93, 128),
+    ];
+    shards(commands, place, colors);
+}
+
+fn shards(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
     for i in 0..10 {
         let turn = i as f32 / 10.0 * std::f32::consts::TAU;
         let debris = Debris {
@@ -80,12 +99,7 @@ pub fn ice_shards(commands: &mut Commands, place: Vec2) {
             life: 0.6,
             age: 0.0,
         };
-        let color = [
-            Color::srgb_u8(143, 212, 246),
-            Color::WHITE,
-            Color::srgb_u8(90, 164, 220),
-        ][i % 3];
-        let sprite = Sprite::from_color(color, Vec2::splat(9.0 - (i % 4) as f32));
+        let sprite = Sprite::from_color(colors[i % 3], Vec2::splat(9.0 - (i % 4) as f32));
         spawn(
             commands,
             place + Vec2::from_angle(turn) * 8.0,
