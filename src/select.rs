@@ -27,10 +27,11 @@ use crate::{
 
 /// Pixels de la carte -> pixels de l'interface.
 const ZOOM: f32 = 3.0;
-/// Une des quatre images de map.png : l'eau et le decor bougent.
+/// Une des images de map.png, rangees par lignes : l'eau et le decor bougent.
 const MAP: Vec2 = Vec2::new(640.0, 330.0);
-const MAP_FRAMES: usize = 4;
-const MAP_FPS: f32 = 3.0;
+const MAP_FRAMES: usize = 64;
+const MAP_COLUMNS: usize = 8;
+const MAP_FPS: f32 = 16.0;
 /// La carte est un peu plus bas que le milieu, sous le panneau.
 const MAP_DROP: f32 = 8.0;
 const SEA: Color = Color::srgb(0.227, 0.624, 0.847);
@@ -169,6 +170,10 @@ impl Journey {
     }
 }
 
+/// Chargee au lancement : elle est grande, et doit etre prete a l'ouverture.
+#[derive(Resource)]
+struct MapPicture(Handle<Image>);
+
 #[derive(Component)]
 struct MapImage;
 /// Le nuage et le cadenas d'une etape ; le temps avant qu'il s'ouvre.
@@ -196,7 +201,9 @@ pub struct SelectPlugin;
 
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Trail::load())
+        let picture = app.world().resource::<AssetServer>().load("map.png");
+        app.insert_resource(MapPicture(picture))
+            .insert_resource(Trail::load())
             .init_resource::<Journey>()
             .add_systems(OnEnter(AppState::LevelSelect), spawn_map)
             .add_systems(OnEnter(AppState::Playing), remember_level)
@@ -257,6 +264,7 @@ fn spawn_map(
     best: Res<BestTimes>,
     settings: Res<Settings>,
     trail: Res<Trail>,
+    picture: Res<MapPicture>,
     mut journey: ResMut<Journey>,
 ) {
     let count = levels.names().count().min(trail.places.len());
@@ -289,7 +297,7 @@ fn spawn_map(
             screen
                 .spawn((
                     MapImage,
-                    ImageNode::new(assets.load("map.png")).with_rect(map_rect(0)),
+                    ImageNode::new(picture.0.clone()).with_rect(map_rect(0)),
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Percent(50.0),
@@ -350,7 +358,8 @@ fn spawn_map(
 
 /// Une image de map.png.
 fn map_rect(frame: usize) -> Rect {
-    let min = Vec2::new(0.0, frame as f32 * MAP.y);
+    let cell = UVec2::new((frame % MAP_COLUMNS) as u32, (frame / MAP_COLUMNS) as u32);
+    let min = cell.as_vec2() * MAP;
     Rect::from_corners(min, min + MAP)
 }
 
@@ -648,7 +657,7 @@ fn lift_fog(
         } else {
             0.0
         };
-        transform.translation = Val2::px((drift.round() + shake) * ZOOM / 2.0, 0.0);
+        transform.translation = Val2::px((drift + shake) * ZOOM / 2.0, 0.0);
         let Some(wait) = &mut fog.opening else {
             continue;
         };
@@ -739,6 +748,16 @@ mod tests {
         let trail = Trail::load();
         assert_eq!(trail.places.len(), Levels::load().names().count());
         assert_eq!(trail.bends.len() + 1, trail.places.len());
+    }
+
+    /// Le nombre d'images est ecrit ici et dans generate_map.py.
+    #[test]
+    fn the_map_has_all_its_frames() {
+        let file = FileAssetReader::get_base_path().join("assets/map.png");
+        let bytes = std::fs::read(file).unwrap();
+        let size = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+        let last = map_rect(MAP_FRAMES - 1).max.as_uvec2();
+        assert_eq!((size(16), size(20)), (last.x, last.y));
     }
 
     /// Une fleche mene toujours a l'etape d'apres, et une autre a celle
