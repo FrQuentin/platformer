@@ -15,6 +15,7 @@ use crate::{
     lang::tr,
     level::{LevelFile, Levels, spawn_level},
     save::Save,
+    select::Journey,
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
     times::{BestTimes, LevelTime},
@@ -49,8 +50,9 @@ struct ReturnTo(AppState);
 /// Ce que declenche un bouton.
 #[derive(Message, Clone, Copy)]
 pub enum Action {
+    /// Ouvre la carte, devant le niveau 1.
     NewGame,
-    /// Reprend au niveau sauvegarde.
+    /// Ouvre la carte, devant le niveau sauvegarde.
     Continue,
     OpenLevels,
     StartLevel(usize),
@@ -716,6 +718,7 @@ fn apply_action(
     mut settings: ResMut<Settings>,
     mut rebinding: ResMut<Rebinding>,
     mut game: ResMut<Game>,
+    mut journey: ResMut<Journey>,
     mut exit: MessageWriter<AppExit>,
     levels: Res<Levels>,
     mut page: ResMut<Page>,
@@ -726,18 +729,13 @@ fn apply_action(
         return;
     };
     let starts_level = match action {
-        Action::NewGame => {
-            *game = Game::default();
-            true
-        }
-        Action::Continue => {
-            *game = Save::load(&levels)
-                .map(|save| Game::at_level(save.level, save.coins))
-                .unwrap_or_default();
-            true
-        }
         Action::StartLevel(number) => {
-            *game = Game::from_map(number, Save::load(&levels).as_ref());
+            *game = if number == 1 && journey.fresh {
+                journey.fresh = false;
+                Game::default()
+            } else {
+                Game::from_map(number, Save::load(&levels).as_ref())
+            };
             true
         }
         Action::Restart => {
@@ -752,12 +750,29 @@ fn apply_action(
     }
     match action {
         // Deja faites ci-dessus.
-        Action::NewGame | Action::Continue | Action::StartLevel(_) | Action::Restart => {}
+        Action::StartLevel(_) | Action::Restart => {}
+        // Sur la carte, devant le premier niveau.
+        Action::NewGame => {
+            journey.fresh = true;
+            journey.wait_at(1);
+            next.set(AppState::LevelSelect);
+        }
+        // Sur la carte, devant le niveau ou la partie en est.
+        Action::Continue => {
+            if let Some(save) = Save::load(&levels) {
+                journey.wait_at(save.level);
+            }
+            journey.fresh = false;
+            next.set(AppState::LevelSelect);
+        }
         Action::Resume => next.set(AppState::Playing),
         Action::Article(_) | Action::ShopTab(_) => {}
         Action::OpenAchievements => next.set(AppState::Achievements),
         Action::OpenShop => next.set(AppState::Shop),
-        Action::OpenLevels => next.set(AppState::LevelSelect),
+        Action::OpenLevels => {
+            journey.fresh = false;
+            next.set(AppState::LevelSelect);
+        }
         Action::Home => next.set(AppState::MainMenu),
         Action::Quit => {
             exit.write(AppExit::Success);

@@ -94,7 +94,7 @@ impl Trail {
 
 /// Ou en est le heros sur la carte. Garde entre deux visites.
 #[derive(Resource, Default)]
-struct Journey {
+pub struct Journey {
     /// L'etape ou il est, ou celle qu'il vient de quitter. Vide avant la
     /// premiere visite.
     stop: Option<usize>,
@@ -107,9 +107,17 @@ struct Journey {
     open: usize,
     seen: Option<usize>,
     refused: f32,
+    /// "Nouvelle partie" : le niveau 1 la commencera. L'ancienne sauvegarde
+    /// reste la tant qu'il n'est pas fini.
+    pub fresh: bool,
 }
 
 impl Journey {
+    /// Il attendra sur ce niveau a la prochaine visite.
+    pub fn wait_at(&mut self, level: usize) {
+        self.stop = Some(level - 1);
+    }
+
     fn arrive(&mut self, open: usize) {
         self.open = open;
         let stop = self.stop.unwrap_or(open - 1).min(open - 1);
@@ -208,7 +216,7 @@ fn remember_level(
     best: Res<BestTimes>,
     mut journey: ResMut<Journey>,
 ) {
-    journey.stop = Some(game.level - 1);
+    journey.wait_at(game.level);
     // Partie lancee sans passer par la carte : elle saura quand meme ce qui
     // s'est ouvert entre-temps.
     if journey.seen.is_none() {
