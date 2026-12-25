@@ -50,9 +50,12 @@ pub struct Hazard {
     pub home: Vec2,
 }
 
-/// Duree du cycle d'une presse, et l'instant ou elle touche le sol.
+/// Duree du cycle d'une presse, et les instants ou elle tombe, touche le sol,
+/// puis remonte.
 const CRUSH_CYCLE: f32 = 3.0;
+const CRUSH_FALL: f32 = 1.3;
 const CRUSH_IMPACT: f32 = 1.55;
+const CRUSH_RISE: f32 = 2.0;
 
 /// Un canon tire toutes les `SHOT_CYCLE` secondes.
 const SHOT_CYCLE: f32 = 3.0;
@@ -134,9 +137,11 @@ impl Hazard {
             Trap::Jelly => pose.center.y += 2.5 * TILE * (clock * 1.3).sin(),
             Trap::Crusher { drop } => {
                 let fall = match clock % CRUSH_CYCLE {
-                    t if t < 1.3 => 0.0,
-                    t if t < CRUSH_IMPACT => ((t - 1.3) / (CRUSH_IMPACT - 1.3)).powi(2),
-                    t if t < 2.0 => 1.0,
+                    t if t < CRUSH_FALL => 0.0,
+                    t if t < CRUSH_IMPACT => {
+                        ((t - CRUSH_FALL) / (CRUSH_IMPACT - CRUSH_FALL)).powi(2)
+                    }
+                    t if t < CRUSH_RISE => 1.0,
                     t => CRUSH_CYCLE - t,
                 };
                 pose.center.y -= drop * fall;
@@ -351,6 +356,69 @@ pub fn gun_movement(time: Res<LevelTime>, mut guns: Query<(&Gun, &mut Transform,
     }
 }
 
+/// Le verin d'une presse, avec son piege.
+#[derive(Component)]
+pub struct Rod(pub Hazard);
+
+/// Les images de crusher.png : repos, alerte (deux), chute, choc, remontee.
+/// Le verin vient apres.
+pub const PRESS_FRAMES: usize = 6;
+/// Elle tremble un peu avant de tomber.
+const PRESS_ALERT: f32 = 0.55;
+
+/// Son image a cet instant de son cycle, son tremblement, et combien elle est
+/// etiree (positif) ou ecrasee (negatif).
+fn press_look(clock: f32) -> (usize, f32, f32) {
+    let alert = CRUSH_FALL - PRESS_ALERT;
+    let since = clock - CRUSH_IMPACT;
+    match clock {
+        c if c < alert => (if c < 0.3 { 5 } else { 0 }, 0.0, 0.0),
+        c if c < CRUSH_FALL => {
+            // De plus en plus fort.
+            let force = (c - alert) / PRESS_ALERT;
+            (
+                1 + (c * 14.0) as usize % 2,
+                (c * 75.0).sin() * 1.6 * force,
+                0.0,
+            )
+        }
+        c if c < CRUSH_IMPACT => (3, 0.0, 0.1 * (c - CRUSH_FALL) / (CRUSH_IMPACT - CRUSH_FALL)),
+        c if c < CRUSH_RISE => (4, 0.0, -0.22 * (-since * 9.0).exp() * (since * 22.0).cos()),
+        // Le verin peine a la remonter.
+        c => (5, (c * 40.0).sin() * 0.5, 0.0),
+    }
+}
+
+pub fn press_movement(
+    time: Res<LevelTime>,
+    mut presses: Query<(&Hazard, &mut Transform, &mut Sprite), Without<Rod>>,
+    mut rods: Query<(&Rod, &mut Transform, &mut Sprite)>,
+) {
+    let now = time.seconds();
+    for (hazard, mut transform, mut sprite) in &mut presses {
+        if !matches!(hazard.trap, Trap::Crusher { .. }) {
+            continue;
+        }
+        let (image, shake, stretch) = press_look(hazard.clock(now) % CRUSH_CYCLE);
+        let size = Vec2::new(1.0 - 0.7 * stretch, 1.0 + stretch) * TILE;
+        // Ses dents restent ou est le piege.
+        let center = hazard.pose(now).center;
+        transform.translation.x = center.x + shake;
+        transform.translation.y = center.y + (size.y - TILE) / 2.0;
+        sprite.custom_size = Some(size);
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = image;
+        }
+    }
+    // Du plafond au milieu de la presse, qui cache le bout.
+    for (Rod(hazard), mut transform, mut sprite) in &mut rods {
+        let ceiling = hazard.home.y + TILE / 2.0;
+        let length = ceiling - hazard.pose(now).center.y;
+        transform.translation.y = ceiling - length / 2.0;
+        sprite.custom_size = Some(Vec2::new(TILE, length));
+    }
+}
+
 /// L'image d'une baleine : le numero de sa plateforme.
 #[derive(Component)]
 pub struct Whale(pub usize);
@@ -433,5 +501,15 @@ mod tests {
         assert_eq!(gun_look(1.5), (0, 0.0));
         assert!((0..300).all(|i| gun_look(i as f32 / 100.0).0 < GUN_FRAMES));
         assert_eq!(gun_look(0.0).0, 3);
+    }
+
+    /// Elle previent, s'ecrase au moment du choc, puis reprend sa forme.
+    #[test]
+    fn a_press_warns_then_flattens() {
+        assert_eq!(press_look(0.5), (0, 0.0, 0.0));
+        assert!((1..=2).contains(&press_look(CRUSH_FALL - 0.1).0));
+        assert!(press_look(CRUSH_IMPACT).2 < -0.2);
+        assert!(press_look(CRUSH_RISE - 0.01).2.abs() < 0.02);
+        assert!((0..300).all(|i| press_look(i as f32 / 100.0).0 < PRESS_FRAMES));
     }
 }

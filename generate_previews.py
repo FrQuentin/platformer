@@ -25,6 +25,7 @@ CACTUS = load("cactus")
 GEYSER = load("geyser")
 PALM, MAST, WHALE = (load(n) for n in ("palm", "mast", "whale"))
 WHALE = WHALE.crop((1, 1, 57, 27))  # sa premiere image
+PALM, MAST = PALM.crop((1, 1, 61, 81)), MAST.crop((1, 1, 97, 145))
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 # Les cases de objects.png : voir src/art.rs.

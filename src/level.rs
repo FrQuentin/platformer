@@ -8,14 +8,15 @@ use bevy::{
 use serde::Deserialize;
 
 use crate::{
-    art::{Animated, Art, object},
+    art::{Animated, Art, Swaying, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
     game::Game,
     geyser::{Geyser, spawn_geysers},
     hazard::{
-        GUN, Gun, Hazard, INTACT, Kind, Platform, PlatformTile, SHOT_REACH, Trap, WHALE, Whale,
+        GUN, Gun, Hazard, INTACT, Kind, PRESS_FRAMES, Platform, PlatformTile, Rod, SHOT_REACH,
+        Trap, WHALE, Whale,
     },
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
@@ -780,18 +781,19 @@ fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
 
 /// Un palmier ou un mat, pose au bas de sa case, derriere tout le reste.
 fn spawn_scenery(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
-    let (sprite, size) = match theme {
-        Theme::Pirate => (&art.mast, Vec2::new(96.0, 144.0) * 2.0),
-        _ => (&art.palm, Vec2::new(60.0, 80.0) * 2.0),
+    let (sprite, size, fps) = match theme {
+        Theme::Pirate => (art.mast.sprite(0), Vec2::new(96.0, 144.0) * 2.0, 8.0),
+        _ => (art.palm.sprite(0), Vec2::new(60.0, 80.0) * 2.0, 5.0),
     };
     let base = center(cell) - Vec2::Y * TILE / 2.0;
     commands.spawn((
         LevelEntity,
+        Swaying(fps),
         Sprite {
             custom_size: Some(size),
             // Un palmier sur deux penche de l'autre cote.
             flip_x: theme == Theme::Island && cell.x % 2 == 0,
-            ..sprite.clone()
+            ..sprite
         },
         Transform::from_translation((base + Vec2::Y * size.y / 2.0).extend(-1.5)),
     ));
@@ -874,7 +876,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(15), None),
         Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
         Trap::Saw => (objects(object::SAW), Some(animated(object::SAW, 12.0))),
-        Trap::Crusher { .. } => (objects(object::CRUSHER), None),
+        Trap::Crusher { .. } => (art.crusher.sprite(0), None),
         Trap::Meteor { .. } if file.theme == Theme::Pirate => {
             (objects(object::SHELL), Some(animated(object::SHELL, 8.0)))
         }
@@ -909,6 +911,15 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
             LevelEntity,
             objects(object::EMITTER),
             Transform::from_translation(home.extend(2.6)),
+        ));
+    }
+    if let Trap::Crusher { .. } = hazard.trap {
+        commands.spawn((
+            LevelEntity,
+            Rod(*hazard),
+            art.crusher.sprite(PRESS_FRAMES),
+            // Derriere la presse.
+            Transform::from_translation(home.extend(2.4)),
         ));
     }
     let position = hazard.pose(0.0).center.extend(depth);

@@ -59,10 +59,11 @@ pub struct Art {
     /// Le grand cactus du desert.
     pub cactus: Sprite,
     /// Les grands decors de l'ile et du bateau.
-    pub palm: Sprite,
-    pub mast: Sprite,
-    /// Voir `whale_movement` et `Gun` dans hazard.rs.
+    pub palm: Sheet,
+    pub mast: Sheet,
+    /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
     pub whale: Sheet,
+    pub crusher: Sheet,
     pub cannon: Sheet,
 }
 
@@ -74,7 +75,6 @@ pub mod object {
     pub const ICE: usize = 4;
     pub const BELT: usize = 6; // deux images
     pub const SAW: usize = 8;
-    pub const CRUSHER: usize = 10;
     pub const METEOR: usize = 11;
     pub const GHOST: usize = 13;
     pub const JELLY: usize = 15;
@@ -186,6 +186,9 @@ pub fn load_art(
     };
     let whale = strip("whale.png", UVec2::new(56, 26), hazard::WHALE_FRAMES);
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
+    let crusher = strip("crusher.png", UVec2::splat(16), hazard::PRESS_FRAMES + 1);
+    let palm = strip("palm.png", UVec2::new(60, 80), WIND_FRAMES);
+    let mast = strip("mast.png", UVec2::new(96, 144), WIND_FRAMES);
     // `border` : marge autour de chaque case dans l'image.
     let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
@@ -217,11 +220,39 @@ pub fn load_art(
         geyser,
         particles,
         cactus: Sprite::from_image(assets.load("cactus.png")),
-        palm: Sprite::from_image(assets.load("palm.png")),
-        mast: Sprite::from_image(assets.load("mast.png")),
+        palm,
+        mast,
         whale,
+        crusher,
         cannon,
     });
+}
+
+/// Un palmier ou un mat dans le vent, et ses images par seconde.
+#[derive(Component)]
+pub struct Swaying(pub f32);
+
+const WIND_FRAMES: usize = 8;
+/// La rafale met une image a parcourir autant de cases du niveau.
+const GUST: f32 = 1.3;
+
+/// Ils se balancent l'un apres l'autre, quand la rafale les atteint.
+pub fn sway(time: Res<Time>, mut scenery: Query<(&Swaying, &Transform, &mut Sprite)>) {
+    for (&Swaying(fps), transform, mut sprite) in &mut scenery {
+        let gust = time.elapsed_secs() * fps - transform.translation.x / TILE / GUST;
+        let frame = gust.rem_euclid(WIND_FRAMES as f32) as usize % WIND_FRAMES;
+        // Un palmier retourne plie quand meme dans le sens du vent.
+        let image = if sprite.flip_x {
+            (frame + WIND_FRAMES / 2) % WIND_FRAMES
+        } else {
+            frame
+        };
+        if let Some(atlas) = &mut sprite.texture_atlas
+            && atlas.index != image
+        {
+            atlas.index = image;
+        }
+    }
 }
 
 /// Fait defiler en boucle les images `first..first + frames`.

@@ -12,7 +12,7 @@ use crate::{
     item::Item,
     level::Level,
     menu::AppState,
-    particles::smoke,
+    particles::{puff, smoke},
     physics::TILE,
     player::Player,
     settings::Settings,
@@ -147,7 +147,18 @@ pub fn crusher_impacts(
         .hazards
         .iter()
         .filter_map(|hazard| hazard.impact(*before, now))
-        .map(|impact| nearness(place.distance(impact), 12.0))
+        .map(|impact| {
+            let near = nearness(place.distance(impact), 12.0);
+            if near > 0.0 {
+                puff(
+                    &mut commands,
+                    impact - Vec2::Y * TILE / 2.0,
+                    level.theme,
+                    true,
+                );
+            }
+            near
+        })
         .fold(0.0, f32::max);
     *before = now;
     if near == 0.0 {

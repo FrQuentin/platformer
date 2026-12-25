@@ -162,13 +162,16 @@ def islands(d, img, base, color, edge):
             d.rectangle([c - half - 6, base - 2, c + half + 6, base], fill=rgb("f3dca0"))
     sea(d, base, color, edge)
 
-def draw_palm(d, x, y, h, trunk, leaf, light):
-    """Un palmier penche, pose en (x, y)."""
+def draw_palm(d, x, y, h, trunk, leaf, light, wind=0.0):
+    """Un palmier penche, pose en (x, y). `wind` : ou en est la rafale, de 0 a 1."""
+    sway, flutter = math.sin(wind * math.tau), lambda i: math.sin(wind * math.tau - i * 1.1) + math.sin(i * 1.1)
     for k in range(h):
-        bend = round(8 * (k / h) ** 2)
+        bend = round((8 + 2.4 * sway) * (k / h) ** 2)
         d.rectangle([x + bend - 2, y - k, x + bend + 1, y - k], fill=trunk if k % 5 else mix(trunk, INK, 0.3))
-    tx, ty = x + 8, y - h
-    for dx, dy in ((-22, 6), (-18, -6), (-6, -13), (9, -12), (20, -4), (22, 8)):
+    tx, ty = x + round(8 + 2.4 * sway), y - h
+    # Les palmes ondulent l'une apres l'autre.
+    for i, (dx, dy) in enumerate(((-22, 6), (-18, -6), (-6, -13), (9, -12), (20, -4), (22, 8))):
+        dx, dy = dx + 1.5 * sway, dy + 2.2 * flutter(i)
         for t in range(24):
             k = t / 23
             px, py = tx + dx * k, ty + dy * k + 9 * k * k
@@ -414,14 +417,30 @@ def saw(phase):
     d.ellipse([5, 5, 10, 10], fill=rgb("dc323c"), outline=INK)
     return img
 
-def crusher():
+def crusher(mood="repos"):
+    """Une presse, et son humeur : voir `press_look` dans src/hazard.rs."""
     img, d = blank(rgb("6b7282"))
     d.rectangle([0, 0, 15, 15], outline=INK)
     d.line([1, 1, 14, 1], fill=rgb("a4adbe"))
-    d.rectangle([3, 5, 5, 7], fill=rgb("ff5a3c"))
-    d.rectangle([10, 5, 12, 7], fill=rgb("ff5a3c"))
-    d.line([3, 3, 6, 5], fill=INK)
-    d.line([12, 3, 9, 5], fill=INK)
+    red, hot, pale = rgb("ff5a3c"), rgb("ffd24a"), rgb("fff6d8")
+    for left, brow in ((3, [3, 3, 6, 5]), (10, [12, 3, 9, 5])):
+        if mood == "choc":  # les yeux plisses
+            d.line([left - 1, 6, left + 3, 6], fill=INK)
+            d.point([(left, 5), (left + 2, 5)], fill=INK)
+        elif mood == "fatigue":  # les paupieres a moitie fermees
+            d.rectangle([left, 5, left + 2, 7], fill=rgb("a8463a"))
+            d.rectangle([left, 4, left + 2, 5], fill=rgb("4a5060"))
+        else:
+            top = 4 if mood == "chute" else 5
+            d.rectangle([left, top, left + 2, 7], fill={"alerte": hot, "alerte2": red, "chute": hot}.get(mood, red))
+            if mood in ("alerte", "chute"):
+                d.point((left + 1, 6), fill=pale)
+            d.line(brow, fill=INK)
+    # Les dents : serrees, ou la gueule ouverte.
+    if mood in ("chute", "alerte"):
+        d.rectangle([1, 9, 14, 14], fill=rgb("3a2430"))
+        for x in range(1, 15, 3):
+            d.polygon([(x, 9), (x + 2, 9), (x + 1, 11)], fill=rgb("c8ccd8"))
     for x in range(1, 15, 3):
         d.polygon([(x, 11), (x + 2, 11), (x + 1, 15)], fill=rgb("f2f4f8"))
     return img
@@ -740,39 +759,55 @@ for row, colors in enumerate((SAND, WATER)):
 sheet.save("assets/geyser.png")
 
 # --- Les grands decors des niveaux 14 et 15, et la baleine ---
-palm = Image.new("RGBA", (60, 80))
-draw_palm(ImageDraw.Draw(palm), 24, 79, 56, rgb("b9824e"), rgb("2f9a4e"), rgb("8fdc6a"))
-palm.save("assets/palm.png")
+def palm(wind):
+    img = Image.new("RGBA", (60, 80))
+    draw_palm(ImageDraw.Draw(img), 24, 79, 56, rgb("b9824e"), rgb("2f9a4e"), rgb("8fdc6a"), wind)
+    return img
 
-def mast():
-    """Un mat, sa vigie, deux voiles et le drapeau noir : 96x144."""
+def mast(wind=0.0):
+    """Un mat, sa vigie, deux voiles et le drapeau noir : 96x144. `wind` : ou
+    en est la rafale, de 0 a 1."""
+    turn = wind * math.tau
+    swell = math.sin(turn)
     img = Image.new("RGBA", (96, 144))
     d = ImageDraw.Draw(img)
     wood, dark, cloth, fold = rgb("8a5a38"), rgb("5f3b26"), rgb("efe3c6"), rgb("cdbb98")
     d.rectangle([45, 6, 50, 143], fill=wood, outline=INK)
     d.line([49, 8, 49, 143], fill=dark)
     for top, half, height in ((34, 30, 34), (76, 42, 42)):
-        d.polygon([(48 - half, top), (48 + half, top), (48 + half - 5, top + height // 2), (48 + half, top + height),
-                   (48 - half, top + height), (48 - half - 4, top + height // 2)], fill=cloth, outline=INK)
+        # La vergue tient le haut ; le bas ondule, et le milieu se gonfle.
+        middle, bottom = top + height // 2, top + height
+        side = round(2 * swell)
+        hem = lambda x: bottom + round(1.6 * math.sin(turn - x * 0.09))
+        d.polygon([(48 - half, top), (48 + half, top), (48 + half - 4 + side, middle), (48 + half, hem(48 + half))]
+                  + [(x, hem(x)) for x in range(48 + half - 1, 48 - half, -1)]
+                  + [(48 - half, hem(48 - half)), (48 - half - 2 + side, middle)], fill=cloth, outline=INK)
         for x in range(48 - half + 10, 48 + half - 4, 12):
-            d.line([x, top + 2, x - 2, top + height - 2], fill=fold)
+            bulge = round(2.4 * math.sin(turn - x * 0.06))
+            d.line([(x, top + 2), (x + bulge, middle), (x - 2, bottom - 3)], fill=fold)
         d.rectangle([48 - half - 4, top - 2, 48 + half + 4, top + 1], fill=wood, outline=INK)
     # La tete de mort de la grande voile.
-    d.line([32, 108, 64, 90], fill=INK, width=3)
-    d.line([32, 90, 64, 108], fill=INK, width=3)
-    d.ellipse([39, 86, 57, 102], fill=INK)
-    d.rectangle([43, 100, 53, 107], fill=INK)
-    d.rectangle([42, 92, 46, 96], fill=cloth)
-    d.rectangle([50, 92, 54, 96], fill=cloth)
-    d.line([46, 102, 46, 106], fill=cloth)
-    d.line([50, 102, 50, 106], fill=cloth)
+    s = round(1.4 * swell)  # elle suit la toile
+    d.line([32 + s, 108, 64 + s, 90], fill=INK, width=3)
+    d.line([32 + s, 90, 64 + s, 108], fill=INK, width=3)
+    d.ellipse([39 + s, 86, 57 + s, 102], fill=INK)
+    d.rectangle([43 + s, 100, 53 + s, 107], fill=INK)
+    d.rectangle([42 + s, 92, 46 + s, 96], fill=cloth)
+    d.rectangle([50 + s, 92, 54 + s, 96], fill=cloth)
+    d.line([46 + s, 102, 46 + s, 106], fill=cloth)
+    d.line([50 + s, 102, 50 + s, 106], fill=cloth)
     d.rectangle([38, 22, 57, 30], fill=wood, outline=INK)
     d.line([39, 26, 56, 26], fill=dark)
-    d.polygon([(51, 6), (74, 8), (70, 12), (75, 17), (51, 18)], fill=INK)
-    d.rectangle([59, 9, 63, 12], fill=cloth)
-    d.line([57, 15, 65, 15], fill=cloth)
+    # Le drapeau, colonne par colonne : il claque plus fort au bout.
+    flag = Image.new("RGBA", (26, 14))
+    f = ImageDraw.Draw(flag)
+    f.polygon([(0, 1), (25, 1), (20, 7), (25, 13), (0, 13)], fill=INK)
+    f.rectangle([8, 4, 12, 7], fill=cloth)
+    f.line([6, 10, 14, 10], fill=cloth)
+    for x in range(26):
+        wave = round(3.4 * min(x / 14, 1) * math.sin(turn - x * 0.32))
+        img.alpha_composite(flag.crop((x, 0, x + 1, 14)), (51 + x, 5 + wave))
     return img
-mast().save("assets/mast.png")
 
 def whale(tail=0, blink=False, puff=False):
     """Son dos est le haut de l'image : 56x26. `tail` : la queue, de -2 a 2."""
@@ -845,4 +880,19 @@ def gun(back=0, up=0, flash=0, spark=0, smoke=False):
 # Repos, meche (2), eclair (2), recul, retour : voir `Gun` dans src/hazard.rs.
 strip("cannon", [gun(), gun(spark=1), gun(back=1, spark=2), gun(back=3, up=1, flash=4), gun(back=4, up=2, flash=2),
                  gun(back=3, up=1, smoke=True), gun(back=1)])
+
+# Un palmier et un mat dans le vent, en boucle.
+strip("palm", [palm(i / 8) for i in range(8)])
+strip("mast", [mast(i / 8) for i in range(8)])
+
+def rod():
+    """Le verin d'une presse : la meme ligne partout, pour l'etirer."""
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    for x, color in zip(range(5, 11), (INK, rgb("a4adbe"), rgb("dfe6f2"), rgb("a4adbe"), rgb("6b7282"), INK)):
+        d.line([x, 0, x, 15], fill=color)
+    return img
+
+# Repos, alerte (2), chute, choc, remontee, puis le verin.
+strip("crusher", [crusher(mood) for mood in ("repos", "alerte", "alerte2", "chute", "choc", "fatigue")] + [rod()])
 print("Dimensions generees dans assets/")
