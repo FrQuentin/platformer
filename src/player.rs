@@ -6,6 +6,7 @@ use crate::{
     achievements::Feat,
     art::{Animated, Art},
     camera::{SHAKE_TIME, Shake},
+    finish::Finale,
     game::{Game, Status},
     gamepad::Pad,
     hazard::Spring,
@@ -127,6 +128,8 @@ pub struct Player {
     pub bubble: bool,
     /// Il vient d'etre touche (voir hero.rs).
     pub death: Option<Death>,
+    /// Il a touche le drapeau (voir finish.rs).
+    pub finale: Option<Finale>,
 }
 
 impl Default for Player {
@@ -156,6 +159,7 @@ impl Default for Player {
             wings: false,
             bubble: false,
             death: None,
+            finale: None,
         }
     }
 }

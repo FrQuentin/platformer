@@ -96,6 +96,8 @@ save("pop", mix(tone(900, 180, 0.12, "triangle", 0.35), tone(1, 1, 0.06, "noise"
 save("flame", mix(tone(1, 1, 0.25, "noise", 0.12), tone(330, 880, 0.25, "triangle", 0.35)))
 save("checkpoint", bells([79, 84, 91], 0.12, 0.6))
 save("achievement", bells([72, 76, 79, 84, 79, 84, 88, 91], 0.08, 0.7, 0.28))
+# Il glisse le long du mat du drapeau.
+save("slide", tone(1250, 380, 0.65, "triangle", 0.4))
 save("portal", mix(tone(1100, 160, 0.4, "triangle", 0.35), tone(200, 1300, 0.4, "triangle", 0.2)))
 
 # Une presse qui s'ecrase : un choc sourd, puis le metal qui resonne.

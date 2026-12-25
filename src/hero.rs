@@ -6,6 +6,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     art::{Animated, Art},
+    finish::Stage,
     game::{Game, Status},
     level::{Level, LevelEntity},
     physics::{GRAVITY, TILE, Velocity, step},
@@ -152,7 +153,6 @@ pub fn respawn(
 #[allow(clippy::type_complexity)]
 pub fn animate_hero(
     time: Res<Time>,
-    game: Res<Game>,
     level: Res<Level>,
     hero: Single<
         (
@@ -183,7 +183,6 @@ pub fn animate_hero(
     acting.grounded = player.grounded;
     acting.velocity = velocity;
 
-    let won = game.status == Status::Won;
     let mut shown = None;
     let (first, frames, fps) = if let Some(death) = player.death {
         if death.burning {
@@ -193,8 +192,12 @@ pub fn animate_hero(
             shown = Some(effect::STARS);
             (pose::HURT, 1, 1.0)
         }
-    } else if won {
-        (pose::WIN, 2, 6.0)
+    } else if let Some(stage) = player.finale.map(|finale| finale.stage) {
+        match stage {
+            Stage::Leap | Stage::Hop => (pose::JUMP, 1, 1.0),
+            Stage::Slide => (pose::WALL, 1, 1.0),
+            Stage::Cheer | Stage::Done => (pose::WIN, 2, 6.0),
+        }
     } else if player.is_dashing() {
         (pose::JUMP, 1, 1.0)
     } else if player.pound.is_some() {
@@ -224,9 +227,11 @@ pub fn animate_hero(
     };
     (animation.first, animation.frames, animation.fps) = (first, frames, fps);
 
-    if player.sliding {
+    if player.finale.is_some() {
+        sprite.flip_x = false; // le mat est a sa droite
+    } else if player.sliding {
         sprite.flip_x = player.facing_left;
-    } else if velocity.x.abs() > 1.0 && !won {
+    } else if velocity.x.abs() > 1.0 {
         sprite.flip_x = velocity.x < 0.0;
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };

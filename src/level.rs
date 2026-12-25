@@ -11,6 +11,7 @@ use crate::{
     art::{Animated, Art, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     enemy::{self, Enemy, spawn_enemy},
+    finish::{FLAG_TOP, Flag, POLE},
     game::Game,
     hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
     item::{GEM_VALUE, Item, spawn_item},
@@ -756,17 +757,18 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     }
 }
 
-/// Le mat : 6 tuiles de haut, pose sur le sol.
+/// Le mat, pose sur le sol.
 fn spawn_flag(commands: &mut Commands, art: &Art, base: Vec2) {
-    let pole = base + Vec2::Y * TILE * 2.5;
+    let pole = base + Vec2::Y * (POLE - TILE) / 2.0;
     commands.spawn((
         LevelEntity,
-        Sprite::from_color(Color::WHITE, Vec2::new(6.0, TILE * 6.0)),
+        Sprite::from_color(Color::WHITE, Vec2::new(6.0, POLE)),
         Transform::from_translation(pole.extend(1.0)),
         children![(
+            Flag,
             art.flag.sprite(0),
             animated(0, 4.0),
-            Transform::from_xyz(19.0, TILE * 3.0 - 16.0, 0.0),
+            Transform::from_xyz(19.0, FLAG_TOP, 0.0),
         )],
     ));
 }

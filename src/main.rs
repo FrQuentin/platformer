@@ -12,6 +12,7 @@ mod boss;
 mod camera;
 mod display;
 mod enemy;
+mod finish;
 mod game;
 mod gamepad;
 mod hazard;
@@ -48,6 +49,7 @@ use crate::{
     camera::{Shake, camera_follow, spawn_camera},
     display::DisplayPlugin,
     enemy::{enemy_look, enemy_movement, remove_dying},
+    finish::play_finale,
     game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
     hazard::{animate_springs, hazard_movement, platform_movement},
@@ -132,7 +134,7 @@ fn main() {
                     platform_movement,
                     interactions,
                     enemy_look,
-                    play_death,
+                    (play_death, play_finale),
                     update_auras,
                     remove_dying,
                 )

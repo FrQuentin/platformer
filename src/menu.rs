@@ -556,9 +556,12 @@ fn spawn_lost_menu(mut commands: Commands, art: Res<UiArt>) {
 fn open_pause(
     keys: Res<ButtonInput<KeyCode>>,
     pad: Res<Pad>,
+    game: Res<Game>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if keys.just_pressed(KeyCode::Escape) || pad.pause {
+    // Pas pendant la scene de fin : elle est courte, et le niveau est gagne.
+    let playing = game.status == Status::Playing;
+    if playing && (keys.just_pressed(KeyCode::Escape) || pad.pause) {
         next.set(AppState::Paused);
     }
 }
@@ -598,7 +601,7 @@ fn check_end(
             next.set(AppState::Won);
         }
         Status::Lost => next.set(AppState::Lost),
-        Status::Playing => {}
+        Status::Playing | Status::Finale => {}
     }
 }
 

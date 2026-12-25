@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use crate::{
     achievements::Feat,
     enemy::{Contact, Enemy, Look, squash},
+    finish::Finale,
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
@@ -23,6 +24,8 @@ pub const STOMP_BOUNCE: f32 = 420.0;
 pub enum Status {
     #[default]
     Playing,
+    /// Il a touche le drapeau : la scene de fin se joue (voir finish.rs).
+    Finale,
     Won,
     Lost,
 }
@@ -115,7 +118,7 @@ fn leap_out(level: &Level, position: &mut Vec3, velocity: &mut Vec2, player: &mu
 }
 
 pub fn restart(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>) {
-    if !keys.just_pressed(KeyCode::KeyR) {
+    if !keys.just_pressed(KeyCode::KeyR) || game.status == Status::Finale {
         return;
     }
     game.restart_level();
@@ -270,6 +273,10 @@ pub fn interactions(
             respawn(&level, &mut transform, &mut velocity, &mut player);
         }
     } else if position.x >= level.flag.x {
-        game.status = Status::Won;
+        game.status = Status::Finale;
+        // Plus rien ne le gene pendant la scene.
+        (player.dash, player.pound, player.sliding) = (0.0, None, false);
+        player.invincible = 0.0;
+        player.finale = Some(Finale::new(position));
     }
 }

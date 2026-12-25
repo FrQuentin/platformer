@@ -8,7 +8,7 @@ use bevy::{
 };
 
 use crate::{
-    game::Game,
+    game::{Game, Status},
     level::{Level, Levels},
     menu::{Action, AppState},
     settings::Settings,
@@ -36,11 +36,14 @@ pub enum Sfx {
     Flame,
     Checkpoint,
     Achievement,
+    /// Le long du mat du drapeau.
+    Slide,
+    Win,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 17] = [
+    const ALL: [(Self, &str); 19] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Smash, "smash"),
@@ -58,6 +61,8 @@ impl Sfx {
         (Self::Flame, "flame"),
         (Self::Checkpoint, "checkpoint"),
         (Self::Achievement, "achievement"),
+        (Self::Slide, "slide"),
+        (Self::Win, "win"),
     ];
 }
 
@@ -65,7 +70,6 @@ impl Sfx {
 struct Sounds {
     sfx: HashMap<Sfx, Handle<AudioSource>>,
     click: Handle<AudioSource>,
-    win: Handle<AudioSource>,
     lose: Handle<AudioSource>,
 }
 
@@ -83,8 +87,6 @@ impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<Sfx>()
             .add_systems(Startup, setup_sounds)
-            .add_systems(OnEnter(AppState::Won), play_win)
-            .add_systems(OnEnter(AppState::Transition), play_win)
             .add_systems(OnEnter(AppState::Lost), play_lose)
             .add_systems(
                 Update,
@@ -99,7 +101,6 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
             .map(|(sfx, name)| (sfx, assets.load(format!("sounds/{name}.ogg"))))
             .into(),
         click: assets.load("sounds/click.ogg"),
-        win: assets.load("sounds/win.ogg"),
         lose: assets.load("sounds/lose.ogg"),
     });
 
@@ -199,24 +200,23 @@ fn play_clicks(
     }
 }
 
-fn play_win(mut commands: Commands, sounds: Res<Sounds>, settings: Res<Settings>) {
-    play(&mut commands, &sounds.win, &settings);
-}
-
 fn play_lose(mut commands: Commands, sounds: Res<Sounds>, settings: Res<Settings>) {
     play(&mut commands, &sounds.lose, &settings);
 }
 
-/// La musique tourne a l'accueil, en jeu et dans les reglages.
+/// La musique tourne a l'accueil, en jeu et dans les reglages. Elle se tait
+/// quand il attrape le drapeau.
 fn update_music(
     state: Res<State<AppState>>,
     settings: Res<Settings>,
+    game: Res<Game>,
     mut music: Query<&mut AudioSink, With<Music>>,
 ) {
     // L'AudioSink n'existe qu'une fois le fichier charge.
     for mut sink in &mut music {
         sink.set_volume(volume(&settings, settings.music));
         match state.get() {
+            AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
             | AppState::LevelSelect
             | AppState::Shop
