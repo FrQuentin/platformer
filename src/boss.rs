@@ -743,7 +743,14 @@ impl Plugin for BossPlugin {
         app.init_resource::<BossArt>()
             .init_resource::<Tries>()
             .add_systems(Startup, spawn_bar)
-            .add_systems(PostUpdate, (show_boss, show_shots, show_gates, show_bar));
+            .add_systems(
+                PostUpdate,
+                (
+                    // A l'accueil, tout le niveau reste cache (voir title.rs).
+                    (show_boss, show_shots, show_gates).run_if(resource_equals(OnTitle(false))),
+                    show_bar,
+                ),
+            );
     }
 }
 
