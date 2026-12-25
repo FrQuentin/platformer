@@ -1,0 +1,234 @@
+//! La foret sans lumiere, derriere la porte du bois hante : tout est noir,
+//! sauf autour du heros. Seuls brillent les yeux des animaux, les pieces et
+//! des champignons.
+
+use bevy::prelude::*;
+
+use crate::{
+    art::{Animated, Art, light},
+    level::{Level, LevelEntity},
+    physics::TILE,
+    player::Player,
+    title::OnTitle,
+};
+
+/// Le noir passe devant tout le niveau, et ce qui brille devant le noir.
+const DARK: f32 = 7.0;
+const SHINE: f32 = 7.2;
+/// La taille du trou de lumiere, bords compris.
+const HOLE: f32 = 480.0;
+/// Assez grand pour cacher tout l'ecran autour du trou.
+const COVER: f32 = 40_000.0;
+const BLACK: Color = Color::srgb_u8(6, 4, 14);
+/// La lumiere s'ouvre quand il entre.
+const OPENING: f32 = 0.6;
+
+#[derive(Component)]
+pub struct Darkness;
+
+pub fn spawn_darkness(mut commands: Commands, art: Res<Art>) {
+    let far = (HOLE + COVER) / 2.0 - 2.0;
+    commands
+        .spawn((
+            Darkness,
+            Sprite {
+                custom_size: Some(Vec2::splat(HOLE)),
+                ..art.dark.sprite(0)
+            },
+            Transform::from_xyz(0.0, 0.0, DARK),
+            Visibility::Hidden,
+        ))
+        .with_children(|hole| {
+            for side in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
+                let size = Vec2::new(COVER, if side.x == 0.0 { COVER } else { HOLE });
+                hole.spawn((
+                    Sprite::from_color(BLACK, size),
+                    Transform::from_translation((side * far).extend(0.0)),
+                ));
+            }
+        });
+}
+
+pub fn update_darkness(
+    time: Res<Time>,
+    on_title: Res<OnTitle>,
+    level: Res<Level>,
+    hero: Single<&Transform, (With<Player>, Without<Darkness>)>,
+    darkness: Single<(&mut Transform, &mut Visibility, &mut Sprite), With<Darkness>>,
+    mut inside: Local<f32>,
+) {
+    let (mut transform, mut visibility, mut sprite) = darkness.into_inner();
+    let hero = hero.translation.truncate();
+    if on_title.0 || !level.is_dark(hero.x) {
+        *inside = 0.0;
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    }
+    visibility.set_if_neq(Visibility::Inherited);
+    *inside += time.delta_secs();
+    let open = (*inside / OPENING).min(1.0);
+    let scale = 0.1 + 0.9 * open * (2.0 - open);
+    transform.translation = hero.extend(DARK);
+    transform.scale = Vec2::splat(scale).extend(1.0);
+    // La lumiere tremble un peu, comme une flamme.
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = [0, 1, 2, 1][(time.elapsed_secs() * 6.0) as usize % 4];
+    }
+}
+
+/// Ce qui brille chez un animal, par-dessus le noir : son enfant.
+#[derive(Component)]
+pub struct Eyes;
+
+/// `depth` : la profondeur de l'animal.
+pub fn eyes(art: &Art, image: usize, size: Vec2, depth: f32) -> impl Bundle + use<> {
+    (
+        Eyes,
+        Sprite {
+            custom_size: Some(size),
+            ..art.night_eyes.sprite(image)
+        },
+        Transform::from_xyz(0.0, 0.0, SHINE - depth),
+    )
+}
+
+/// Les yeux suivent l'animal, et clignent de temps en temps.
+pub fn update_eyes(
+    time: Res<Time>,
+    animals: Query<(&Sprite, &Transform), Without<Eyes>>,
+    mut eyes: Query<(&ChildOf, &mut Sprite, &mut Visibility), With<Eyes>>,
+) {
+    for (animal, mut sprite, mut visibility) in &mut eyes {
+        let Ok((body, place)) = animals.get(animal.parent()) else {
+            continue;
+        };
+        sprite.flip_x = body.flip_x;
+        if let (Some(eyes), Some(body)) = (&mut sprite.texture_atlas, &body.texture_atlas) {
+            eyes.index = body.index;
+        }
+        // Chacun a son rythme.
+        let clock = time.elapsed_secs() + place.translation.x * 0.001;
+        visibility.set_if_neq(if clock % 3.1 < 0.12 {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
+}
+
+/// L'eclat d'une piece, enfant de cette piece.
+#[derive(Component)]
+pub struct Glint(f32);
+
+/// `depth` : la profondeur de l'objet.
+pub fn glint(art: &Art, x: f32, depth: f32) -> impl Bundle + use<> {
+    (
+        Glint(x / TILE * 0.35),
+        Sprite {
+            custom_size: Some(Vec2::splat(2.0 * TILE)),
+            ..art.night_lights.sprite(light::SPARK)
+        },
+        Transform::from_xyz(4.0, 6.0, SHINE - depth),
+    )
+}
+
+/// Les eclats passent d'une piece a l'autre.
+pub fn twinkle(time: Res<Time>, mut glints: Query<(&Glint, &mut Transform)>) {
+    for (&Glint(shift), mut transform) in &mut glints {
+        let turn = (time.elapsed_secs() * 0.55 - shift).rem_euclid(1.0);
+        let size = (1.0 - (turn * 6.0 - 1.0).abs()).max(0.0);
+        transform.scale = Vec2::splat(size).extend(1.0);
+    }
+}
+
+/// La lueur d'un champignon, par-dessus le noir.
+#[derive(Component)]
+pub struct Glow;
+
+/// Un champignon qui brille, pose au bas de sa case.
+pub fn spawn_mushroom(commands: &mut Commands, art: &Art, place: Vec2) {
+    let picture = || {
+        let sprite = Sprite {
+            custom_size: Some(Vec2::splat(2.0 * TILE)),
+            ..art.night_lights.sprite(0)
+        };
+        let animation = Animated {
+            first: 0,
+            frames: 2,
+            fps: 1.5,
+        };
+        (LevelEntity, sprite, animation)
+    };
+    let place = place + Vec2::Y * TILE / 2.0;
+    commands.spawn((picture(), Transform::from_translation(place.extend(0.6))));
+    commands.spawn((
+        picture(),
+        Glow,
+        Transform::from_translation(place.extend(SHINE)),
+    ));
+}
+
+/// Pres du heros, on voit deja le champignon : sa lueur s'efface, pour ne pas
+/// cacher ceux qui passent devant.
+pub fn fade_glows(
+    hero: Single<&Transform, (With<Player>, Without<Glow>)>,
+    mut glows: Query<(&Transform, &mut Sprite), With<Glow>>,
+) {
+    let hero = hero.translation.truncate();
+    for (place, mut sprite) in &mut glows {
+        let far = hero.distance(place.translation.truncate());
+        let light = ((far - 100.0) / 70.0).clamp(0.0, 1.0);
+        sprite.color = Color::WHITE.with_alpha(light);
+    }
+}
+
+/// La taille de la porte, et son image : allumee, elle s'ouvre.
+const DOOR: Vec2 = Vec2::new(56.0, 72.0);
+
+pub fn spawn_door(commands: &mut Commands, art: &Art, place: Vec2, lit: bool) {
+    let mut door = commands.spawn((
+        LevelEntity,
+        Sprite {
+            custom_size: Some(DOOR),
+            ..art.door.sprite(0)
+        },
+        Transform::from_translation((place + Vec2::Y * (DOOR.y - TILE) / 2.0).extend(0.4)),
+    ));
+    if lit {
+        door.insert(Animated {
+            first: 0,
+            frames: 2,
+            fps: 2.0,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::Levels;
+
+    /// La porte mene dans le noir, celle du fond en ramene, et le niveau ne se
+    /// finit pas la-bas.
+    #[test]
+    fn the_door_leads_to_the_dark_and_back() {
+        let levels = Levels::load();
+        let dark = |number| Level::new(levels.get(number).unwrap());
+        assert!(!dark(1).is_dark(9e9));
+        let level = dark(6);
+        let doors: Vec<_> = level
+            .portals
+            .iter()
+            .map(|(entrance, exit)| (level.is_dark(entrance.x), level.is_dark(exit.x)))
+            .collect();
+        assert_eq!(doors, [(false, true), (true, false)]);
+        let inside = level.portals[0].1;
+        assert!(inside.x > level.flag.x && !level.is_won(inside));
+        assert!(level.is_won(level.flag));
+        // La barre d'avancement attend devant la porte.
+        assert_eq!(level.outside(inside.x), level.portals[0].0.x);
+        // La camera ne montre jamais les deux endroits a la fois.
+        let (outside, dark) = (level.bounds(level.flag.x), level.bounds(inside.x));
+        assert!(outside.1 == dark.0 && dark.1 == level.width as f32 * TILE);
+    }
+}

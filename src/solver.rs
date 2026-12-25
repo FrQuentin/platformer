@@ -229,9 +229,17 @@ fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<St
     // Les ennemis trop loin de cette etape dorment : inutile de les copier.
     let (left, right) = (from.position.x.min(goal.x), from.position.x.max(goal.x));
     let near = left - 30.0 * TILE..right + 30.0 * TILE;
-    first
-        .enemies
-        .retain(|enemy| near.contains(&enemy.position.x));
+    let dark = level.is_dark(goal.x) || level.is_dark(from.position.x);
+    let start = from.position.x;
+    first.enemies.retain(|enemy| {
+        let x = enemy.position.x;
+        if dark {
+            // Du monde normal, seulement ceux autour de la porte.
+            level.is_dark(x) || (x - level.outside(start)).abs() < 30.0 * TILE
+        } else {
+            near.contains(&x)
+        }
+    });
     let mut states = vec![first];
     let mut queue = BinaryHeap::from([(Reverse(0), 0)]);
     let mut seen = HashSet::new();
@@ -261,7 +269,7 @@ fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<St
                         Some((item, place)) => {
                             overlaps(state.position, PLAYER_SIZE, place, item.size())
                         }
-                        None => alive && state.position.x >= goal.x,
+                        None => alive && level.is_won(state.position),
                     };
                     if won {
                         return Ok(state);
@@ -414,11 +422,18 @@ fn every_item_can_be_taken() {
                     let from = states
                         .iter()
                         .rev()
-                        .find(|state| state.position.x <= place.x);
+                        .find(|state| state.position.x <= level.outside(place.x));
                     let from = from.unwrap_or(&states[0]);
                     let map = if secret { open } else { level };
                     if reach(map, from, Some((*item, *place))).is_err() {
                         report("hors d'atteinte");
+                    }
+                    // Du noir, on peut toujours revenir.
+                    if level.is_dark(place.x) {
+                        let back = (Item::Coin, level.portals[1].1);
+                        if reach(level, &start(level, *place), Some(back)).is_err() {
+                            report("on ne peut pas ressortir du noir");
+                        }
                     }
                     // De la mer aussi, on peut revenir sur une plage.
                     if sea && place.y < 0.0 {

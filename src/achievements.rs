@@ -48,6 +48,8 @@ pub enum Feat {
     /// Un ennemi renverse en glissant dans une pente.
     /// Son rang dans cette glissade : 1, 2, 3...
     Strike(u32),
+    /// La foret sans lumiere traversee, jusqu'a la porte du fond.
+    Night,
     Boss(Kind),
     /// Ceux-ci ne servent qu'aux statistiques (voir stats.rs).
     Jump,
@@ -84,6 +86,7 @@ pub struct Progress {
     rovers: u32,
     icicles: u32,
     pub strikes: u32,
+    nights: u32,
     secrets: u32,
     pub coins: u32,
     unhurt: u32,
@@ -126,6 +129,7 @@ impl Progress {
             Feat::Rover => self.rovers += 1,
             Feat::Icicle => self.icicles += 1,
             Feat::Strike(_) => self.strikes += 1,
+            Feat::Night => self.nights += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -192,7 +196,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 28;
+const COUNT: usize = 29;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -404,6 +408,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         ),
         goal: 10,
         value: |facts| facts.progress.strikes,
+    },
+    Achievement {
+        id: "night",
+        names: ("Même pas peur !", "Not even scared!"),
+        texts: (
+            "Traverser la forêt sans lumière",
+            "Cross the forest without light",
+        ),
+        goal: 1,
+        value: |facts| facts.progress.nights,
     },
     Achievement {
         id: "medals",
@@ -864,6 +878,7 @@ mod tests {
             (Feat::Rover, 3),
             (Feat::Icicle, 5),
             (Feat::Strike(1), 10),
+            (Feat::Night, 1),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

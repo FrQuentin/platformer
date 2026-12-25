@@ -778,7 +778,15 @@ pub fn player_movement(
         commands.entity(spring).insert(Spring::default());
     }
     if moved.teleported {
-        sfx.write(Sfx::Portal);
+        sfx.write(if level.has_doors() {
+            Sfx::Door
+        } else {
+            Sfx::Portal
+        });
+        // On ne ressort du noir que par la porte du fond.
+        if level.has_doors() && !level.is_dark(position.x) {
+            feats.write(Feat::Night);
+        }
     }
     if moved.dashed {
         feats.write(Feat::Dash);

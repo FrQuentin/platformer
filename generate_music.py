@@ -52,10 +52,11 @@ DRUMS = {
     "gigue": "G . h C . h",
     "abordage": "G h C G G G C C",
     "balade": "G . h h C . h .",
+    "coeur": "G G . . . . . .",
     "aucune": ". . . . . . . .",
 }
 
-# numero du niveau, "boss", "captain", "map", "story" ou "credits" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
+# numero du niveau, "boss", "captain", "map", "story", "credits" ou "dark" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
 #           accords A, theme A, accords B, theme B)
 SONGS = {
     1: (132, 60, "majeur", "carre", "saute", "marche", 0.1,  # La prairie
@@ -118,6 +119,9 @@ SONGS = {
     "credits": (126, 60, "majeur", "flute", "saute", "marche", 0.2,  # Le generique
         [0, 4, 5, 3], "4 . 4 5 4 - 2 4 | 6 - 4 6 8 - 6 - | 9 - 7 9 7 - 5 - | 7 - 5 3 5 - . .",
         [3, 4, 0, 5], "10 - 9 7 7 - 5 - | 8 - 6 8 11 - 8 - | 11 - 9 7 9 - 7 4 | 9 - 7 5 7 - 9 8"),
+    "dark": (76, 50, "harmonique", "cloche", "bourdon", "coeur", 0.5,  # La foret sans lumiere : une boite a musique
+        [0, 5, 0, 4], "7 - . 4 2 - . . | 5 - . 4 9 - 7 . | 7 - . 8 9 - . 4 | 8 - 6 - 4 - - .",
+        [3, 0, 1, 4], "10 - . 9 7 - 5 . | 9 - . 8 7 - 4 . | 8 - . 7 5 - 3 . | 6 - - 5 4 - . ."),
 }
 
 # Basses, en croches : 0 = fondamentale, 4 = quinte, 7 = octave.

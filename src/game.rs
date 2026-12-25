@@ -392,7 +392,7 @@ pub fn interactions(
             respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
             player.bubble = game.difficulty.gives_bubble();
         }
-    } else if position.x >= level.flag.x {
+    } else if level.is_won(position) {
         game.status = Status::Finale;
         // Plus rien ne le gene pendant la scene.
         (player.dash, player.pound, player.sliding) = (0.0, None, false);

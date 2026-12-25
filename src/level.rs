@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::{
     art::{Animated, Art, Swaying, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
+    dark::{glint, spawn_door, spawn_mushroom},
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
@@ -119,7 +120,7 @@ const SOLID: &str = "#B?TIS<>()Qq";
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
+const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -134,7 +135,8 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 /// 1 et 2 clignotent en alternance
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
-/// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover
+/// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover ;
+/// dans le noir : g chauve-souris pendue au plafond, k serpent, p cerf
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser
@@ -157,7 +159,7 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 /// sont caches dedans, a la place de sa piece
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
-/// ! grand decor du theme (palmier ou mat)
+/// ! decor du theme (palmier, mat, ou champignon qui brille)
 ///
 /// Boss : Z sa place, ( et ) les grilles a gauche et a droite de son arene.
 /// Son nom est dans `boss`.
@@ -167,6 +169,10 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 ///
 /// `towers` : des morceaux de niveau a poser au-dessus de `tiles`, a partir de
 /// la colonne `x`, pour grimper. Ailleurs, le haut de l'ecran est ferme.
+///
+/// `dark` : a partir de cette colonne, apres le drapeau, un endroit sans
+/// lumiere (voir dark.rs). A et D sont alors des portes, qui y menent et en
+/// ramenent.
 #[derive(Deserialize)]
 pub struct LevelFile {
     name: String,
@@ -198,6 +204,8 @@ pub struct LevelFile {
     under: Vec<String>,
     #[serde(default)]
     towers: Vec<Tower>,
+    #[serde(default)]
+    dark: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -316,6 +324,19 @@ impl LevelFile {
                 return Err(format!(
                     "il faut un seul portail {entrance} et sa sortie {exit}"
                 ));
+            }
+        }
+        if let Some(dark) = self.dark {
+            let within = |symbol| {
+                self.cells()
+                    .find(|(_, c)| *c == symbol)
+                    .map(|(cell, _)| cell.x)
+            };
+            let inside = ['A', 'a', 'D', 'd', 'F']
+                .map(|symbol| within(symbol).is_some_and(|x| x as usize >= dark));
+            let walled = (0..HEIGHT as i32).all(|y| self.at(IVec2::new(dark as i32, y)) == '#');
+            if inside != [false, true, true, false, false] || !walled {
+                return Err("l'endroit sombre a besoin d'un mur a gauche, et de ses portes".into());
             }
         }
         let arena = ['Z', '(', ')'].map(|symbol| self.count(&[symbol]) > 0);
@@ -465,6 +486,8 @@ pub struct Level {
     pub water: bool,
     pub scroll: Option<Scroll>,
     pub theme: Theme,
+    /// Le bord gauche de l'endroit sans lumiere.
+    dark: Option<f32>,
     /// Le debut du niveau ; `spawn` avance avec les points de controle.
     pub start: Vec2,
     pub spawn: Vec2,
@@ -537,6 +560,7 @@ impl Level {
             water: file.water,
             scroll: None,
             theme: file.theme,
+            dark: file.dark.map(|column| column as f32 * TILE),
             start: Vec2::ZERO,
             spawn: Vec2::ZERO,
             flag: Vec2::ZERO,
@@ -763,6 +787,39 @@ impl Level {
         self.water || (position.y < SEA_LEVEL && self.is_bathing(position.x))
     }
 
+    /// Est-ce dans l'endroit sans lumiere ?
+    pub fn is_dark(&self, x: f32) -> bool {
+        self.dark.is_some_and(|dark| x >= dark)
+    }
+
+    /// Ses portails sont des portes.
+    pub fn has_doors(&self) -> bool {
+        self.dark.is_some()
+    }
+
+    /// Les bords de ce que la camera peut montrer d'ici.
+    pub fn bounds(&self, x: f32) -> (f32, f32) {
+        let end = self.width as f32 * TILE;
+        match self.dark {
+            Some(dark) if x >= dark => (dark, end),
+            Some(dark) => (0.0, dark),
+            None => (0.0, end),
+        }
+    }
+
+    /// Sa place dans le reste du niveau : dans le noir, celle de la porte.
+    pub fn outside(&self, x: f32) -> f32 {
+        match self.portals.first() {
+            Some((door, _)) if self.is_dark(x) => door.x,
+            _ => x,
+        }
+    }
+
+    /// Est-il au drapeau ?
+    pub fn is_won(&self, position: Vec2) -> bool {
+        position.x >= self.flag.x && !self.is_dark(position.x)
+    }
+
     /// Casse le bloc de glace que ce canon vient de tirer.
     pub fn shatter(&mut self, home: Vec2, time: f32) {
         self.shattered.retain(|(cannon, _)| *cannon != home);
@@ -975,6 +1032,14 @@ pub fn spawn_level(
         }
     }
     for (entrance, exit) in &level.portals {
+        if level.has_doors() {
+            spawn_door(&mut commands, &art, *entrance, true);
+            // Dehors, il ressort a cote de la premiere porte.
+            if level.is_dark(exit.x) {
+                spawn_door(&mut commands, &art, *exit, false);
+            }
+            continue;
+        }
         for (position, first) in [(entrance, object::PORTAL_IN), (exit, object::PORTAL_OUT)] {
             commands.spawn((
                 LevelEntity,
@@ -989,6 +1054,11 @@ pub fn spawn_level(
     }
     for (item, position) in &level.items {
         let entity = spawn_item(&mut commands, &art, *item, *position);
+        if level.is_dark(position.x) {
+            commands
+                .entity(entity)
+                .with_child(glint(&art, position.x, 1.0));
+        }
         // Deja prise une autre fois : on voit a travers.
         if let Item::Medal(index) = item
             && taken[*index]
@@ -1075,6 +1145,10 @@ fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
 
 /// Un palmier ou un mat, pose au bas de sa case, derriere tout le reste.
 fn spawn_scenery(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
+    if theme == Theme::Haunted {
+        spawn_mushroom(commands, art, center(cell));
+        return;
+    }
     let (sprite, size, fps) = match theme {
         Theme::Pirate => (art.mast.sprite(0), Vec2::new(96.0, 144.0) * 2.0, 8.0),
         _ => (art.palm.sprite(0), Vec2::new(60.0, 80.0) * 2.0, 5.0),
@@ -1336,7 +1410,7 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level("##k#")).contains("symbole inconnu 'k'"));
+        assert!(error(&level("##&#")).contains("symbole inconnu '&'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
@@ -1352,7 +1426,7 @@ mod tests {
         };
         assert!(tower(3, &["##"]).is_err());
         assert!(tower(1, &["##", "#"]).is_err());
-        assert!(tower(1, &["#k"]).is_err());
+        assert!(tower(1, &["#&"]).is_err());
         let file = tower(1, &["#o", ".#"]).unwrap();
         let (low, high) = (HEIGHT as i32, HEIGHT as i32 + 1);
         assert_eq!(file.at(IVec2::new(1, high)), '#');

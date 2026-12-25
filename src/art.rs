@@ -91,6 +91,12 @@ pub struct Art {
     pub mine: Sheet,
     pub blast: Sheet,
     pub chain: Handle<Image>,
+    /// La foret sans lumiere (voir `night`, `light` et dark.rs).
+    pub night: Sheet,
+    pub night_eyes: Sheet,
+    pub night_lights: Sheet,
+    pub door: Sheet,
+    pub dark: Sheet,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -168,6 +174,23 @@ pub mod rover {
     pub const COUNT: usize = 18;
 }
 
+/// night.png : une ligne par animal, dans l'ordre de generate_night.py. Les
+/// quatre premieres images pour bouger ; ecrase est a la place `foe::FLAT`.
+pub mod night {
+    pub const READY: usize = 4;
+    pub const ATTACK: usize = 6; // deux images
+    /// La chauve-souris dort, les autres soufflent.
+    pub const REST: usize = 8; // deux images
+    pub const COLUMNS: usize = 10;
+    pub const ROWS: usize = 3;
+}
+
+/// night_lights.png : le champignon (deux images), puis l'etincelle.
+pub mod light {
+    pub const SPARK: usize = 2;
+    pub const COUNT: usize = 3;
+}
+
 pub fn load_art(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -240,6 +263,17 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let mut animals = |path: &'static str| Sheet {
+        image: assets.load(path),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(32),
+            night::COLUMNS as u32,
+            night::ROWS as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
+    let (night, night_eyes) = (animals("night.png"), animals("night_eyes.png"));
     let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -268,6 +302,9 @@ pub fn load_art(
     let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
     let crusher = strip("crusher.png", UVec2::splat(16), hazard::PRESS_FRAMES + 1);
+    let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
+    let door = strip("door.png", UVec2::new(28, 36), 2);
+    let dark = strip("dark.png", UVec2::splat(240), 3);
     let palm = strip("palm.png", UVec2::new(60, 80), WIND_FRAMES);
     let mast = strip("mast.png", UVec2::new(96, 144), WIND_FRAMES);
     // `border` : marge autour de chaque case dans l'image.
@@ -322,6 +359,11 @@ pub fn load_art(
         mine,
         blast,
         chain: assets.load("chain.png"),
+        night,
+        night_eyes,
+        night_lights,
+        door,
+        dark,
     });
 }
 

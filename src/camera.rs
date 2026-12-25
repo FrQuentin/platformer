@@ -96,7 +96,9 @@ pub fn camera_follow(
     };
     // La camera ne sort pas du niveau.
     let half = view * aspect / 2.0;
-    let max = (level.width as f32 * TILE - half).max(half);
+    let (left, right) = level.bounds(player.translation.x);
+    let min = left + half;
+    let max = (right - half).max(min);
     let mut x = player.translation.x;
     // Le bateau tangue doucement.
     let mut roll = 0.0;
@@ -107,7 +109,7 @@ pub fn camera_follow(
         }
         roll = 3.0 * (level_time.seconds() * 1.1).sin();
     }
-    transform.translation.x = x.lerp(middle, smooth).clamp(half, max);
+    transform.translation.x = x.lerp(middle, smooth).clamp(min, max);
     // Dans un trou, elle descend plus vite que lui : on voit ou il tombe.
     // Dans la mer, elle le suit plus calmement.
     let pace = if level.is_bathing(player.translation.x) {

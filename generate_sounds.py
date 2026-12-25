@@ -300,3 +300,10 @@ save("thunder", thunder())
 save("power", bells([67, 71, 74, 79, 83], 0.07, 0.5, 0.3))
 save("fire", mix(tone(1, 1, 0.16, "noise", 0.12), tone(380, 950, 0.16, "triangle", 0.32)))
 save("medal", mix(bells([76, 83, 88, 95], 0.09, 0.8, 0.3), notes([64, 71, 76], 0.09, shape="triangle", volume=0.2)))
+
+# La foret sans lumiere : la porte grince puis claque, et ses animaux.
+save("door", tone(170, 260, 0.16, "square", 0.08) + tone(230, 340, 0.2, "square", 0.08)
+     + mix(tone(110, 50, 0.16, "square", 0.22), tone(1, 1, 0.1, "noise", 0.2)))
+save("squeak", tone(2500, 3300, 0.06, "triangle", 0.22) + tone(3200, 2200, 0.09, "triangle", 0.22))
+save("hiss", tone(1, 1, 0.42, "noise", 0.13))
+save("bellow", mix(tone(165, 95, 0.7, "triangle", 0.45), tone(168, 92, 0.7, "square", 0.1)))

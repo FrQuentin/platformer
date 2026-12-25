@@ -10,6 +10,7 @@ mod art;
 mod background;
 mod boss;
 mod camera;
+mod dark;
 mod difficulty;
 mod display;
 mod enemy;
@@ -58,6 +59,7 @@ use crate::{
     background::{Stroll, scroll_background, spawn_background},
     boss::{BossPlugin, boss_fight},
     camera::{Shake, camera_follow, spawn_camera},
+    dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     difficulty::DifficultyPlugin,
     display::DisplayPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying},
@@ -133,6 +135,7 @@ fn main() {
                 spawn_timer,
                 (spawn_progress, spawn_slope_tag),
                 spawn_developer_tag,
+                spawn_darkness.after(load_art),
                 load_roar,
                 load_cracks,
                 load_growls,
@@ -199,6 +202,7 @@ fn main() {
                     ),
                 // Ceux-ci tournent tout le temps.
                 camera_follow,
+                (update_darkness, update_eyes, twinkle, fade_glows),
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
                 scroll_background,

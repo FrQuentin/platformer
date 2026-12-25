@@ -4,7 +4,8 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     achievements::Feat,
-    art::{Animated, Art, foe, rover},
+    art::{Animated, Art, foe, night, rover},
+    dark::eyes,
     game::{Game, Status},
     level::{Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
@@ -40,6 +41,29 @@ const CHARGE_SPEED: f32 = 235.0;
 const CHARGE_START: f32 = 0.55;
 const CHARGE_END: f32 = 1.6;
 const CHARGE_REST: f32 = 2.5;
+
+/// Les animaux de la foret sans lumiere (voir dark.rs), et leurs images.
+const SNAKE_SIZE: Vec2 = Vec2::new(44.0, 16.0);
+const STAG_SIZE: Vec2 = Vec2::splat(44.0);
+const NIGHT_IMAGE: Vec2 = Vec2::splat(64.0);
+/// La chauve-souris dort au plafond, se reveille quand il passe dessous,
+/// plonge a travers sa place, puis rentre dormir.
+const BAT_SIGHT: f32 = 4.5 * TILE;
+const BAT_WAKE: f32 = 0.5;
+const BAT_DIVE: f32 = 1.5;
+const BAT_RETURN: f32 = 1.4;
+const BAT_REST: f32 = 1.2;
+
+/// Une charge : la marche avant, la distance ou il voit le heros, sa vitesse,
+/// puis les instants ou elle part, s'arrete, et ou il a repris son souffle.
+struct Rush {
+    prowl: f32,
+    sight: f32,
+    speed: f32,
+    start: f32,
+    end: f32,
+    rest: f32,
+}
 
 /// Le rover patrouille, s'arrete en voyant le heros, vise, tire un laser et
 /// repart. Un premier saut l'abime : il devient plus rapide.
@@ -89,6 +113,12 @@ pub enum Kind {
     /// Le rover de la lune, qui a perdu la Terre : il tire, et il faut lui
     /// sauter dessus deux fois. Il a ses propres images (rover.png).
     Rover,
+    /// Dans le noir : pendue au plafond, elle plonge.
+    Bat,
+    /// Il se dresse, puis se detend d'un coup.
+    Snake,
+    /// Il charge de loin. Ses bois le protegent tant qu'il court.
+    Stag,
 }
 
 impl Kind {
@@ -101,8 +131,30 @@ impl Kind {
             'K' => Self::Charger,
             'V' => Self::Flyer,
             'j' => Self::Rover,
+            'g' => Self::Bat,
+            'k' => Self::Snake,
+            'p' => Self::Stag,
             _ => return None,
         })
+    }
+
+    fn size(self) -> Vec2 {
+        match self {
+            Self::Rover => ROVER_SIZE,
+            Self::Snake => SNAKE_SIZE,
+            Self::Stag => STAG_SIZE,
+            _ => ENEMY_SIZE,
+        }
+    }
+
+    fn flies(self) -> bool {
+        matches!(self, Self::Flyer | Self::Bat)
+    }
+
+    /// Sa ligne dans night.png, s'il vit dans le noir.
+    fn night_row(self) -> Option<usize> {
+        let animals = [Self::Bat, Self::Snake, Self::Stag];
+        animals.iter().position(|&kind| kind == self)
     }
 
     /// La premiere de ses images (voir `foe`). Une ligne de
@@ -110,6 +162,9 @@ impl Kind {
     fn first_image(self, theme: Theme) -> usize {
         if self == Self::Rover {
             return 0;
+        }
+        if let Some(row) = self.night_row() {
+            return row * night::COLUMNS;
         }
         theme as usize * foe::COLUMNS + self as usize * foe::FRAMES
     }
@@ -144,6 +199,9 @@ pub struct Enemy {
     /// Rover : deja abime, et encore sonne pour ce temps.
     hurt: bool,
     stun: f32,
+    /// Chauve-souris : ou elle plonge, depuis son plafond, et d'ou elle rentre.
+    dive: Vec2,
+    from: Vec2,
 }
 
 /// Comment le heros touche un ennemi.
@@ -157,6 +215,9 @@ pub enum Contact {
 
 impl Enemy {
     pub fn new(kind: Kind, home: Vec2) -> Self {
+        // Plus grand qu'une case, il a quand meme les pieds sur le sol.
+        let lift = (kind.size().y - TILE).max(0.0) / 2.0;
+        let home = home + Vec2::Y * lift;
         Self {
             kind,
             home,
@@ -168,6 +229,8 @@ impl Enemy {
             seed: None,
             hurt: false,
             stun: 0.0,
+            dive: Vec2::ZERO,
+            from: home,
         }
     }
 
@@ -176,11 +239,7 @@ impl Enemy {
     }
 
     pub fn size(&self) -> Vec2 {
-        if self.is_rover() {
-            ROVER_SIZE
-        } else {
-            ENEMY_SIZE
-        }
+        self.kind.size()
     }
 
     /// Le heros lui a saute dessus : est-il battu ?
@@ -199,7 +258,7 @@ impl Enemy {
         let half = self.size() / 2.0;
         let center = (cell.as_vec2() + 0.5) * TILE;
         let height = self.position.y - half.y - (center.y + TILE / 2.0);
-        self.kind != Kind::Flyer
+        !self.kind.flies()
             && height.abs() < 6.0
             && (self.position.x - center.x).abs() < half.x + TILE / 2.0
     }
@@ -225,7 +284,8 @@ impl Enemy {
                 self.fall(level, dt);
                 self.spit(gap, dt);
             }
-            Kind::Charger => self.hunt(gap, level, dt),
+            Kind::Charger | Kind::Snake | Kind::Stag => self.hunt(gap, level, dt),
+            Kind::Bat => self.swoop(gap, level, dt),
             Kind::Rover => self.drive(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
@@ -267,7 +327,8 @@ impl Enemy {
 
     /// Y a-t-il du sol juste en dessous, `ahead` plus loin ?
     fn ground_at(&self, ahead: f32, level: &Level) -> bool {
-        let point = self.position + Vec2::new(ahead, -TILE / 2.0);
+        let below = (self.size().y / 2.0 + 4.0).max(TILE / 2.0);
+        let point = self.position + Vec2::new(ahead, -below);
         // Une pente qui descend compte aussi.
         let slope = level.slope(point);
         level.is_ground(point) || slope.is_some_and(|slope| point.y - slope.top < 0.75 * TILE)
@@ -369,23 +430,107 @@ impl Enemy {
         }
     }
 
-    /// Ce qu'on entend du rover, compare a l'image d'avant.
+    /// Ce qu'on entend de lui, compare a l'image d'avant.
     fn noise(&self, before: &Self) -> Option<Sfx> {
-        if self.kind != Kind::Rover {
-            return None;
+        let starts = before.clock == 0.0 && self.clock > 0.0;
+        match self.kind {
+            Kind::Rover => {}
+            Kind::Bat => return starts.then_some(Sfx::Squeak),
+            Kind::Snake => return starts.then_some(Sfx::Hiss),
+            Kind::Stag => return starts.then_some(Sfx::Bellow),
+            _ => return None,
         }
         let age = |enemy: &Self| enemy.seed.map_or(f32::MAX, |seed| seed.age);
         if age(self) < age(before) {
             return Some(Sfx::Laser);
         }
-        (before.clock == 0.0 && self.clock > 0.0).then_some(Sfx::Beep)
+        starts.then_some(Sfx::Beep)
+    }
+
+    fn rush(&self) -> Rush {
+        match self.kind {
+            Kind::Snake => Rush {
+                prowl: 32.0,
+                sight: 3.4 * TILE,
+                speed: 340.0,
+                start: 0.5,
+                end: 0.75,
+                rest: 1.8,
+            },
+            Kind::Stag => Rush {
+                prowl: 38.0,
+                sight: 9.0 * TILE,
+                speed: 290.0,
+                start: 0.75,
+                end: 2.2,
+                rest: 3.6,
+            },
+            _ => Rush {
+                prowl: PROWL_SPEED,
+                sight: CHARGE_SIGHT,
+                speed: CHARGE_SPEED,
+                start: CHARGE_START,
+                end: CHARGE_END,
+                rest: CHARGE_REST,
+            },
+        }
+    }
+
+    fn swoop(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        if self.clock < 0.0 {
+            self.clock = (self.clock + dt).min(0.0);
+            return;
+        }
+        if self.clock == 0.0 {
+            // Seulement s'il passe dessous.
+            if gap.x.abs() < BAT_SIGHT && gap.y < -TILE {
+                self.clock = dt;
+            }
+            return;
+        }
+        let before = self.clock;
+        self.clock += dt;
+        if self.clock < BAT_WAKE {
+            self.direction = if gap.x < 0.0 { -1.0 } else { 1.0 };
+            return;
+        }
+        if before < BAT_WAKE {
+            // Ensuite, elle ne corrige plus sa trajectoire.
+            self.dive = Vec2::new(gap.x.clamp(-BAT_SIGHT, BAT_SIGHT), gap.y);
+        }
+        let part = (self.clock - BAT_WAKE) / BAT_DIVE;
+        if part < 1.0 {
+            let shift = Vec2::new(2.0 * part, 4.0 * part * (1.0 - part));
+            let next = self.home + self.dive * shift;
+            let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
+            let blocked = corners.into_iter().any(|(x, y)| {
+                let corner = next + Vec2::new(x, y) * (self.size() / 2.0 - 0.5);
+                level.is_ground(corner)
+            });
+            if blocked {
+                self.clock = BAT_WAKE + BAT_DIVE;
+            } else {
+                self.position = next;
+            }
+            self.from = self.position;
+            return;
+        }
+        let part = (self.clock - BAT_WAKE - BAT_DIVE) / BAT_RETURN;
+        self.position = self.from.lerp(self.home, part.min(1.0));
+        if self.from.x != self.home.x {
+            self.direction = (self.home.x - self.from.x).signum();
+        }
+        if part >= 1.0 {
+            self.clock = -BAT_REST;
+        }
     }
 
     fn hunt(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        let rush = self.rush();
         if self.clock == 0.0 {
-            self.walk(PROWL_SPEED, level, dt);
+            self.walk(rush.prowl, level, dt);
             let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
-            let sees = gap.x.abs() < CHARGE_SIGHT && gap.y.abs() < 1.5 * TILE;
+            let sees = gap.x.abs() < rush.sight && gap.y.abs() < 1.5 * TILE;
             // Au bord d'un trou, il ne fonce pas : il finirait par y tomber.
             if sees && self.grounded && self.ground_at(toward * TILE, level) {
                 self.direction = toward;
@@ -396,15 +541,15 @@ impl Enemy {
         self.clock += dt;
         if self.is_charging() {
             let direction = self.direction;
-            self.walk(CHARGE_SPEED, level, dt);
+            self.walk(rush.speed, level, dt);
             // Arrete par un mur ou un trou.
             if self.direction != direction {
-                self.clock = CHARGE_END;
+                self.clock = rush.end;
             }
         } else {
             self.velocity.x = 0.0;
             self.fall(level, dt);
-            if self.clock > CHARGE_REST {
+            if self.clock > rush.rest {
                 self.clock = 0.0;
             }
         }
@@ -430,14 +575,17 @@ impl Enemy {
     }
 
     fn is_charging(&self) -> bool {
-        (CHARGE_START..CHARGE_END).contains(&self.clock)
+        let rush = self.rush();
+        (rush.start..rush.end).contains(&self.clock)
     }
 
     pub fn contact(&self, hero: Vec2, hero_velocity: Vec2) -> Option<Contact> {
         if overlaps(hero, PLAYER_SIZE, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
             let ready = self.stun <= STUN - UNTOUCHED;
-            if above && ready && self.kind != Kind::Spiky {
+            // Des piques, ou des bois en avant.
+            let armed = self.kind == Kind::Spiky || (self.kind == Kind::Stag && self.is_charging());
+            if above && ready && !armed {
                 return Some(Contact::Stomp);
             } else if self.stun <= 0.0 {
                 return Some(Contact::Body);
@@ -466,6 +614,18 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         };
         let anchor = ROVER_SIZE.y / 2.0 / ROVER_IMAGE.y - 0.5;
         (image(first), image(rover::LASER), anchor)
+    } else if enemy.kind.night_row().is_some() {
+        let image = |index| Sprite {
+            custom_size: Some(NIGHT_IMAGE),
+            ..art.night.sprite(index)
+        };
+        // Elle vole : son image est centree sur elle.
+        let anchor = if enemy.kind == Kind::Bat {
+            0.0
+        } else {
+            enemy.size().y / 2.0 / NIGHT_IMAGE.y - 0.5
+        };
+        (image(first), image(first), anchor)
     } else {
         let image = |index| art.foes.sprite(index);
         (image(first), image(foe::SEED), -4.0 / TILE)
@@ -486,6 +646,10 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         },
         Transform::from_translation(enemy.position.extend(2.0)),
     ));
+    if enemy.kind.night_row().is_some() {
+        let place = Anchor(Vec2::new(0.0, anchor));
+        entity.with_child((eyes(art, first, NIGHT_IMAGE, 2.0), place));
+    }
     if is_rover || enemy.kind == Kind::Spitter {
         entity.with_child((SeedSprite, seed, Visibility::Hidden));
     }
@@ -606,6 +770,23 @@ pub fn enemy_look(
             Kind::Charger => walk(8.0),
             Kind::Flyer => walk(14.0),
             Kind::Rover => enemy.rover_look(),
+            Kind::Bat if enemy.clock <= 0.0 => still(night::REST),
+            Kind::Bat if enemy.clock < BAT_WAKE => still(night::READY),
+            Kind::Bat if enemy.clock < BAT_WAKE + BAT_DIVE / 2.0 => {
+                (look.first + night::ATTACK, 2, 12.0)
+            }
+            Kind::Bat => walk(16.0),
+            Kind::Snake | Kind::Stag if enemy.clock > 0.0 => {
+                let rush = enemy.rush();
+                if enemy.clock < rush.start {
+                    still(night::READY)
+                } else if enemy.clock < rush.end {
+                    (look.first + night::ATTACK, 2, 9.0)
+                } else {
+                    (look.first + night::REST, 2, 3.0)
+                }
+            }
+            Kind::Snake | Kind::Stag => walk(6.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
         sprite.color = color;
@@ -663,7 +844,7 @@ mod tests {
                         let what = format!("{name}, colonne {column} : {:?}", start.kind);
                         let bottom = TILE.min(start.home.y - TILE);
                         assert!(enemy.position.y > bottom, "{what} tombe");
-                        if enemy.kind == Kind::Flyer {
+                        if enemy.kind.flies() {
                             let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
                             for (x, y) in corners {
                                 let corner = enemy.position + Vec2::new(x, y) * ENEMY_SIZE / 2.0;
@@ -744,6 +925,61 @@ mod tests {
                 assert_eq!(touch(&enemy), Some(Contact::Body));
                 assert!(enemy.take_stomp());
             }
+        }
+    }
+
+    /// Elle dort, plonge a travers la place du heros, puis rentre chez elle.
+    #[test]
+    fn the_bat_dives_then_goes_home() {
+        let level = Level::new(Levels::load().get(6).unwrap());
+        let bats = level.enemies.iter().filter(|enemy| enemy.kind == Kind::Bat);
+        assert!(bats.clone().count() >= 3);
+        for start in bats {
+            let mut enemy = start.clone();
+            let far = start.home - Vec2::new(6.0, 6.0) * TILE;
+            (0..60).for_each(|_| enemy.act(far, &level, DT));
+            assert_eq!(enemy.position, start.home);
+            // Le sol est sept cases plus bas que son plafond.
+            let hero = start.home - Vec2::new(1.5, 5.5) * TILE;
+            let mut closest = f32::MAX;
+            enemy.act(hero, &level, DT);
+            for _ in 0..240 {
+                enemy.act(hero, &level, DT);
+                closest = closest.min(enemy.position.distance(hero));
+            }
+            assert!(closest < 0.5 * TILE, "{closest}");
+            (0..240).for_each(|_| enemy.act(far, &level, DT));
+            assert_eq!(enemy.position, start.home);
+        }
+    }
+
+    /// Ses bois le protegent seulement pendant sa charge.
+    #[test]
+    fn the_stag_is_safe_only_while_it_charges() {
+        let level = Level::new(Levels::load().get(6).unwrap());
+        let mut stags = level
+            .enemies
+            .iter()
+            .filter(|enemy| enemy.kind == Kind::Stag);
+        let mut stag = stags.next().unwrap().clone();
+        let contact = |stag: &Enemy| {
+            let above = stag.position + 24.0 * Vec2::Y;
+            stag.contact(above, -200.0 * Vec2::Y)
+        };
+        let hero = stag.position - 7.0 * TILE * Vec2::X;
+        let mut seen = Vec::new();
+        for _ in 0..240 {
+            stag.act(hero, &level, DT);
+            seen.push((stag.is_charging(), contact(&stag)));
+        }
+        assert!(seen.iter().any(|(charging, _)| *charging));
+        for (charging, contact) in seen {
+            let wanted = if charging {
+                Contact::Body
+            } else {
+                Contact::Stomp
+            };
+            assert_eq!(contact, Some(wanted));
         }
     }
 

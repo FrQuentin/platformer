@@ -56,6 +56,12 @@ def slide():
     img.alpha_composite(fox.crop(fox.getbbox()), (12, 0))
     return img
 
+def stag():
+    """La tete du cerf dans le noir, agrandie deux fois."""
+    img = Image.new("RGBA", (24, 24), (6, 4, 14, 255))
+    img.alpha_composite(load("night").crop((1, 69, 25, 93)))
+    return img.resize((48, 48), Image.NEAREST)
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -83,6 +89,7 @@ ICONS = [
     rover(),
     load("icicle").crop((1, 1, 17, 25)).resize((32, 48), Image.NEAREST),
     slide(),
+    stag(),
     load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]

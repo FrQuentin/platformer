@@ -12,6 +12,7 @@ use crate::{
     game::{Game, Status},
     level::{Level, Levels},
     menu::{Action, AppState},
+    player::Player,
     settings::Settings,
     story::Story,
     title::OnTitle,
@@ -56,12 +57,17 @@ pub enum Sfx {
     Achievement,
     /// Le long du mat du drapeau.
     Slide,
+    /// La porte du bois hante, et les animaux qui vivent derriere.
+    Door,
+    Squeak,
+    Hiss,
+    Bellow,
     Win,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 28] = [
+    const ALL: [(Self, &str); 32] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -89,6 +95,10 @@ impl Sfx {
         (Self::Checkpoint, "checkpoint"),
         (Self::Achievement, "achievement"),
         (Self::Slide, "slide"),
+        (Self::Door, "door"),
+        (Self::Squeak, "squeak"),
+        (Self::Hiss, "hiss"),
+        (Self::Bellow, "bellow"),
         (Self::Win, "win"),
     ];
 
@@ -155,7 +165,7 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
 }
 
 /// Les musiques qui ne sont pas celles d'un niveau.
-const SPECIAL: [&str; 5] = ["map", "boss", "captain", "story", "credits"];
+const SPECIAL: [&str; 6] = ["map", "boss", "captain", "story", "credits", "dark"];
 
 /// La place d'une de ces musiques, dans une liste de `count` musiques.
 fn special_song(name: &str, count: usize) -> usize {
@@ -181,15 +191,20 @@ fn choose_music(
     game: Res<Game>,
     story: Res<Story>,
     level: Option<Res<Level>>,
+    hero: Option<Single<&Transform, With<Player>>>,
     playing: Query<(Entity, &Music)>,
 ) {
     let special = |name| special_song(name, playlist.0.len());
-    let fight = level.and_then(|level| {
+    // Un combat de boss, ou la foret sans lumiere.
+    let moment = level.and_then(|level| {
+        if hero.is_some_and(|hero| level.is_dark(hero.translation.x)) {
+            return Some(special("dark"));
+        }
         let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;
         let captain = boss.kind == Kind::Captain;
         Some(special(if captain { "captain" } else { "boss" }))
     });
-    let wanted = Music(match (state.get(), fight) {
+    let wanted = Music(match (state.get(), moment) {
         (AppState::LevelSelect, _) => special("map"),
         (AppState::Story, _) if story.in_credits() => special("credits"),
         (AppState::Story, _) => special("story"),

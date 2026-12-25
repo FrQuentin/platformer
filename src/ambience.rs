@@ -101,9 +101,11 @@ fn wanted<'a>(
     items: impl Iterator<Item = (&'a Transform, &'a Item)>,
 ) -> f32 {
     match ambience {
+        // Une porte ne bourdonne pas.
         Ambience::Portal => level
             .portals
             .iter()
+            .filter(|_| !level.has_doors())
             .flat_map(|(entrance, exit)| [entrance, exit])
             .map(|portal| nearness(place.distance(*portal), 9.0))
             .fold(0.0, f32::max),
