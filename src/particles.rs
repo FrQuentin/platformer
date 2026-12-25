@@ -69,6 +69,32 @@ pub fn smoke(commands: &mut Commands, muzzle: Vec2) {
     }
 }
 
+/// Un bloc de glace en mille morceaux.
+pub fn ice_shards(commands: &mut Commands, place: Vec2) {
+    for i in 0..10 {
+        let turn = i as f32 / 10.0 * std::f32::consts::TAU;
+        let debris = Debris {
+            velocity: Vec2::from_angle(turn) * Vec2::new(150.0, 130.0) + Vec2::Y * 130.0,
+            gravity: 800.0,
+            spin: 9.0,
+            life: 0.6,
+            age: 0.0,
+        };
+        let color = [
+            Color::srgb_u8(143, 212, 246),
+            Color::WHITE,
+            Color::srgb_u8(90, 164, 220),
+        ][i % 3];
+        let sprite = Sprite::from_color(color, Vec2::splat(9.0 - (i % 4) as f32));
+        spawn(
+            commands,
+            place + Vec2::from_angle(turn) * 8.0,
+            sprite,
+            debris,
+        );
+    }
+}
+
 /// Les gouttes d'un plongeon.
 pub fn splash(commands: &mut Commands, place: Vec2) {
     for i in 0..10 {

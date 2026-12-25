@@ -135,6 +135,35 @@ def blast(duration=0.7):
 
 save("cannon", blast())
 
+# Le canon du pic gele : un souffle rond, puis du givre qui tinte.
+def frosty_pop(duration=0.5):
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * 0.25
+        boom = math.sin(2 * math.pi * (95 * t + 4 * (1 - math.exp(-t * 30))))
+        chime = sum(math.sin(2 * math.pi * f * t) for f in (1568, 2093, 3136)) / 3
+        v = 0.6 * boom * math.exp(-t * 14) + 0.5 * low * math.exp(-t * 12) + 0.12 * chime * math.exp(-t * 9)
+        out.append(v * min(1.0, i / 60) * (1 - t / duration))
+    return out
+
+save("ice_shot", frosty_pop())
+
+# Un bloc de glace qui se brise : un craquement, puis des eclats qui tombent.
+def shatter(duration=0.55):
+    shards = [(random.uniform(0, 0.22), random.uniform(1800, 5200), random.uniform(18, 40)) for _ in range(14)]
+    out = []
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        v = 0.3 * random.uniform(-1, 1) * math.exp(-t * 38)
+        for start, f, fade in shards:
+            if t > start:
+                v += 0.09 * math.sin(2 * math.pi * f * (t - start)) * math.exp(-(t - start) * fade)
+        out.append(v * min(1.0, i / 40) * (1 - t / duration))
+    return out
+
+save("shatter", shatter())
+
 # Un plongeon : un claquement, puis des gouttes qui retombent.
 def plunge(duration=0.8):
     out, low = [], 0.0

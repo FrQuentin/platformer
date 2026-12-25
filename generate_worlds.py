@@ -881,6 +881,59 @@ def gun(back=0, up=0, flash=0, spark=0, smoke=False):
 strip("cannon", [gun(), gun(spark=1), gun(back=1, spark=2), gun(back=3, up=1, flash=4), gun(back=4, up=2, flash=2),
                  gun(back=3, up=1, smoke=True), gun(back=1)])
 
+def ice_gun(back=0, up=0, flash=0, frost=0, smoke=False):
+    """Comme `gun`, pour le pic gele : un gros tube de glace sous la neige."""
+    img = Image.new("RGBA", (40, 16))
+    d = ImageDraw.Draw(img)
+    x, y = 20 + back, -up
+    # Le tube, arrondi au fond, et sa grande bouche noire tournee vers nous.
+    d.rectangle([x + 4, y + 2, x + 12, y + 13], fill=rgb("4a7cc8"), outline=INK)
+    d.ellipse([x + 9, y + 2, x + 15, y + 13], fill=rgb("4a7cc8"), outline=INK)
+    d.rectangle([x + 7, y + 3, x + 12, y + 12], fill=rgb("4a7cc8"))
+    d.line([x + 7, y + 11, x + 13, y + 11], fill=rgb("2f5698"))
+    d.line([x + 10, y + 3, x + 10, y + 12], fill=rgb("8fc4f0"))
+    d.ellipse([x, y, x + 8, y + 15], fill=rgb("8fc4f0"), outline=INK)
+    d.ellipse([x + 1, y + 3, x + 6, y + 12], fill=rgb("16233f"), outline=rgb("dff4ff"))
+    # La neige sur son dos, un glacon, et le tas ou il est pose.
+    d.line([x + 7, y + 1, x + 13, y + 1], fill=rgb("ffffff"))
+    d.line([x + 8, y + 2, x + 14, y + 2], fill=rgb("ffffff"))
+    d.line([x + 12, y + 3, x + 12, y + 5], fill=rgb("ffffff"))
+    d.line([20, 15, 35, 15], fill=rgb("c4dcf2"))
+    d.line([22, 14, 35, 14], fill=rgb("ffffff"))
+    d.line([28, 13, 34, 13], fill=rgb("ffffff"))
+    if frost:  # le givre s'amasse a la bouche
+        for dx, dy in ((-2, 3), (-4, 7), (-2, 11), (-6, 5), (-6, 9))[:1 + 2 * frost]:
+            d.point((x + dx, y + dy), fill=rgb("bfe6ff"))
+        d.ellipse([x + 2, y + 5, x + 5, y + 10], fill=rgb("bfe6ff"))
+    if flash:
+        for k, (dx, dy, r) in enumerate(((-3, 7, 4), (-7, 4, 3), (-7, 10, 3), (-11, 7, 2), (-14, 5, 1), (-14, 10, 1))):
+            if k < flash + 2:
+                d.ellipse([x + dx - r, dy - r, x + dx + r, dy + r], fill=rgb("ffffff" if k % 2 else "d4efff"))
+    if smoke:
+        for a, b, r in ((14, 5, 3), (9, 3, 2), (15, 10, 1)):
+            d.ellipse([a - r, b - r, a + r, b + r], fill=rgb("e4f6ff"))
+    return img
+
+def ice_block(shine):
+    """Ce qu'il tire : un glacon de mauvaise humeur, tourne vers la gauche."""
+    img, d = blank()
+    d.rectangle([1, 1, 14, 15], fill=rgb("8fd4f6"), outline=INK)
+    d.rectangle([2, 2, 13, 3], fill=rgb("e4f8ff"))
+    d.line([2, 4, 2, 13], fill=rgb("c4ecff"))
+    d.line([3, 14, 13, 14], fill=rgb("5aa4dc"))
+    d.line([13, 4, 13, 14], fill=rgb("5aa4dc"))
+    d.line([11, 13, 12, 12] if shine else [10, 12, 12, 10], fill=rgb("ffffff"))
+    for ex in (4, 8):
+        d.rectangle([ex, 7, ex + 1, 9], fill=INK)
+    d.line([3, 5, 5, 6], fill=INK)
+    d.line([8, 6, 10, 5], fill=INK)
+    d.line([5, 12, 8, 12], fill=INK)
+    return img
+
+strip("ice_cannon", [ice_gun(), ice_gun(frost=1), ice_gun(back=1, frost=2), ice_gun(back=3, up=1, flash=4),
+                     ice_gun(back=4, up=1, flash=2), ice_gun(back=3, up=1, smoke=True), ice_gun(back=1)])
+strip("ice_block", [ice_block(0), ice_block(1)])
+
 # Un palmier et un mat dans le vent, en boucle.
 strip("palm", [palm(i / 8) for i in range(8)])
 strip("mast", [mast(i / 8) for i in range(8)])

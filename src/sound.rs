@@ -25,6 +25,8 @@ pub enum Sfx {
     Splash,
     /// Le canon d'un boss.
     Cannon,
+    /// Un bloc de glace casse.
+    Shatter,
     Smash,
     Boing,
     Coin,
@@ -48,10 +50,11 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 21] = [
+    const ALL: [(Self, &str); 22] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
+        (Self::Shatter, "shatter"),
         (Self::Splash, "splash"),
         (Self::Smash, "smash"),
         (Self::Boing, "boing"),
@@ -275,6 +278,7 @@ mod tests {
             "crusher",
             "geyser",
             "cannon",
+            "ice_shot",
         ] {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }

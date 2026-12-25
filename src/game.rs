@@ -9,7 +9,7 @@ use crate::{
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
-    particles::sparkle,
+    particles::{ice_shards, sparkle},
     physics::{TILE, Velocity, overlaps},
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
     save::Save,
@@ -221,10 +221,24 @@ pub fn interactions(
         }
     }
 
+    let now = time.seconds();
+    let mut broken = None;
     for hazard in &level.hazards {
-        if let Some((center, size)) = hazard.area(time.seconds())
+        if let Some((center, size)) = hazard.area(now)
             && overlaps(position, PLAYER_SIZE, center, size)
+            && !level.is_shattered(hazard, now)
         {
+            if hazard.breakable() {
+                let stomp = velocity.0.y < 0.0 && position.y > center.y + 8.0;
+                let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
+                if stomp || charging {
+                    if stomp {
+                        velocity.0.y = STOMP_BOUNCE;
+                    }
+                    broken = Some((hazard.home, center));
+                    continue;
+                }
+            }
             burning |= hazard.burns();
             if hazard.always() {
                 dead = true;
@@ -232,6 +246,12 @@ pub fn interactions(
                 hurt = true;
             }
         }
+    }
+
+    if let Some((cannon, place)) = broken {
+        level.shatter(cannon, now);
+        ice_shards(&mut commands, place);
+        sfx.write(Sfx::Shatter);
     }
 
     if let Some(boss) = &mut level.boss {

@@ -32,9 +32,11 @@ pub enum Trap {
     Jelly,
     /// Un canon : son boulet part vers la gauche (-1) ou la droite (1), et
     /// disparait `range` plus loin.
+    /// Celui du pic gele tire un bloc de glace, qu'on casse en sautant dessus.
     Cannon {
         side: f32,
         range: f32,
+        ice: bool,
     },
     /// S'allume par intermittence, sur `length` vers le bas.
     Laser {
@@ -60,6 +62,7 @@ const CRUSH_RISE: f32 = 2.0;
 /// Un canon tire toutes les `SHOT_CYCLE` secondes.
 const SHOT_CYCLE: f32 = 3.0;
 const SHOT_SPEED: f32 = 190.0;
+const ICE_SPEED: f32 = 165.0;
 /// Le boulet n'est visible qu'une fois sorti du canon.
 const MUZZLE: f32 = 18.0;
 /// La plus longue portee, en cases : le boulet disparait avant le suivant.
@@ -109,6 +112,32 @@ impl Hazard {
         (shots(now) > shots(before)).then_some(self.home + Vec2::X * side * MUZZLE)
     }
 
+    /// Peut-on casser son tir ?
+    pub fn breakable(&self) -> bool {
+        matches!(self.trap, Trap::Cannon { ice: true, .. })
+    }
+
+    /// Ces deux instants sont-ils ceux du meme tir ?
+    pub fn same_shot(&self, a: f32, b: f32) -> bool {
+        let shot = |time| (self.clock(time) / SHOT_CYCLE).floor();
+        shot(a) == shot(b)
+    }
+
+    /// L'endroit ou un bloc de glace vient de finir sa course, entre ces deux
+    /// instants.
+    pub fn crash(&self, before: f32, now: f32) -> Option<Vec2> {
+        let Trap::Cannon {
+            side,
+            range,
+            ice: true,
+        } = self.trap
+        else {
+            return None;
+        };
+        let ends = |time| ((self.clock(time) - range / ICE_SPEED) / SHOT_CYCLE).floor();
+        (ends(now) > ends(before)).then_some(self.home + Vec2::X * side * range)
+    }
+
     /// Plus loin que ca sur les cotes, il ne peut toucher personne. Pour le
     /// solveur.
     #[cfg(test)]
@@ -152,9 +181,14 @@ impl Hazard {
                 pose.deadly = fallen < drop;
                 pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
             }
-            Trap::Cannon { side, range } => {
-                let flown = clock % SHOT_CYCLE * SHOT_SPEED;
-                pose.center += Vec2::new(side * flown.min(range), 4.0);
+            Trap::Cannon { side, range, ice } => {
+                let (speed, height) = if ice {
+                    (ICE_SPEED, 0.0)
+                } else {
+                    (SHOT_SPEED, 4.0)
+                };
+                let flown = clock % SHOT_CYCLE * speed;
+                pose.center += Vec2::new(side * flown.min(range), height);
                 pose.deadly = (MUZZLE..range).contains(&flown);
                 pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
             }
@@ -191,6 +225,7 @@ impl Hazard {
             Trap::Saw => (0.0, Vec2::splat(22.0)),
             Trap::Crusher { .. } => (0.0, Vec2::new(26.0, 30.0)),
             Trap::Meteor { .. } => (-3.0, Vec2::splat(18.0)),
+            Trap::Cannon { ice: true, .. } => (-3.0, Vec2::new(22.0, 24.0)),
             Trap::Cannon { .. } => (0.0, Vec2::splat(14.0)),
             Trap::Ghost => (0.0, Vec2::new(18.0, 20.0)),
             Trap::Jelly => (0.0, Vec2::new(20.0, 22.0)),
@@ -203,6 +238,7 @@ impl Hazard {
 
 pub fn hazard_movement(
     time: Res<LevelTime>,
+    level: Res<crate::level::Level>,
     mut hazards: Query<(&Hazard, &mut Transform, &mut Sprite)>,
 ) {
     for (hazard, mut transform, mut sprite) in &mut hazards {
@@ -213,7 +249,10 @@ pub fn hazard_movement(
         }
         transform.translation.x = pose.center.x;
         transform.translation.y = pose.center.y;
-        sprite.color.set_alpha(pose.alpha);
+        let broken = level.is_shattered(hazard, time.seconds());
+        sprite
+            .color
+            .set_alpha(if broken { 0.0 } else { pose.alpha });
     }
 }
 
@@ -311,7 +350,7 @@ pub struct PlatformTile {
 #[derive(Component)]
 pub struct Gun(pub Hazard);
 
-/// Les images de cannon.png : repos, meche (deux), eclair (deux), recul,
+/// Les images de cannon.png et ice_cannon.png : repos, meche (deux), eclair (deux), recul,
 /// retour. Elles debordent de la case, vers l'avant pour l'eclair.
 pub const GUN_FRAMES: usize = 7;
 pub const GUN: Vec2 = Vec2::new(80.0, 32.0);
@@ -501,6 +540,26 @@ mod tests {
         assert_eq!(gun_look(1.5), (0, 0.0));
         assert!((0..300).all(|i| gun_look(i as f32 / 100.0).0 < GUN_FRAMES));
         assert_eq!(gun_look(0.0).0, 3);
+    }
+
+    /// Le bloc glisse a hauteur du heros, et se brise avant le tir suivant.
+    #[test]
+    fn an_ice_block_slides_then_crashes() {
+        let hazard = Hazard {
+            trap: Trap::Cannon {
+                side: -1.0,
+                range: (SHOT_REACH as f32 + 0.3) * TILE,
+                ice: true,
+            },
+            home: Vec2::ZERO,
+        };
+        let (center, _) = hazard.area(1.0).unwrap();
+        assert!(center.x < -4.0 * TILE);
+        let times = (0..600).map(|i| i as f32 / 100.0);
+        let crashes = times.filter(|&t| hazard.crash(t, t + 0.01).is_some());
+        assert_eq!(crashes.count(), 2);
+        assert!(hazard.area(SHOT_CYCLE - 0.01).is_none());
+        assert!(hazard.same_shot(0.1, 2.9) && !hazard.same_shot(2.9, 3.1));
     }
 
     /// Elle previent, s'ecrase au moment du choc, puis reprend sa forme.

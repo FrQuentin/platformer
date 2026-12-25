@@ -12,7 +12,7 @@ use crate::{
     item::Item,
     level::Level,
     menu::AppState,
-    particles::{puff, smoke},
+    particles::{ice_shards, puff, smoke},
     physics::TILE,
     player::Player,
     settings::Settings,
@@ -61,13 +61,16 @@ impl Plugin for AmbiencePlugin {
 #[derive(Resource)]
 pub struct Thud(Handle<AudioSource>);
 
-/// Un coup de canon.
+/// Un coup de canon, celui d'un canon a glace, et son bloc qui se brise.
 #[derive(Resource)]
-pub struct Blast(Handle<AudioSource>);
+pub struct Blast([Handle<AudioSource>; 3]);
 
 fn spawn_ambience(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(Thud(assets.load("sounds/crusher.ogg")));
-    commands.insert_resource(Blast(assets.load("sounds/cannon.ogg")));
+    let shots = ["cannon", "ice_shot", "shatter"];
+    commands.insert_resource(Blast(
+        shots.map(|name| assets.load(format!("sounds/{name}.ogg"))),
+    ));
     for (ambience, path) in Ambience::ALL {
         commands.spawn((
             ambience,
@@ -185,23 +188,35 @@ pub fn cannon_shots(
 ) {
     let now = time.seconds();
     let place = player.translation.truncate();
-    let mut near = 0.0_f32;
+    let mut near = [0.0_f32; 3];
     for hazard in &level.hazards {
+        let ice = usize::from(hazard.breakable());
         if let Some(muzzle) = hazard.shot(*before, now) {
             let loud = nearness(place.distance(muzzle), 18.0);
             if loud > 0.0 {
                 smoke(&mut commands, muzzle);
             }
-            near = near.max(loud);
+            near[ice] = near[ice].max(loud);
+        }
+        if let Some(place_of_crash) = hazard.crash(*before, now)
+            && !level.is_shattered(hazard, *before)
+        {
+            let loud = nearness(place.distance(place_of_crash), 14.0);
+            if loud > 0.0 {
+                ice_shards(&mut commands, place_of_crash);
+            }
+            near[2] = near[2].max(0.7 * loud);
         }
     }
     *before = now;
-    if near > 0.0 {
-        let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-        commands.spawn((
-            AudioPlayer::new(blast.0.clone()),
-            PlaybackSettings::DESPAWN.with_volume(volume),
-        ));
+    for (near, sound) in near.into_iter().zip(&blast.0) {
+        if near > 0.0 {
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
+            commands.spawn((
+                AudioPlayer::new(sound.clone()),
+                PlaybackSettings::DESPAWN.with_volume(volume),
+            ));
+        }
     }
 }
 

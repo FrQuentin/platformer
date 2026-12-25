@@ -100,6 +100,7 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!";
 ///
 /// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
 /// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
+/// (des blocs de glace dans le theme ice)
 ///
 /// Plateformes : m horizontale, w verticale, ~ fragile,
 /// 1 et 2 clignotent en alternance
@@ -355,6 +356,8 @@ pub struct Level {
     pub geysers: Vec<Geyser>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus.
     pub touched: Vec<f32>,
+    /// Les blocs de glace casses : la case du canon, et quand.
+    pub shattered: Vec<(Vec2, f32)>,
     /// (entree, sortie)
     pub portals: Vec<(Vec2, Vec2)>,
     pub items: Vec<(Item, Vec2)>,
@@ -390,6 +393,7 @@ impl Level {
             platforms: Vec::new(),
             geysers: Vec::new(),
             touched: Vec::new(),
+            shattered: Vec::new(),
             portals: Vec::new(),
             items: Vec::new(),
             boss: None,
@@ -451,12 +455,20 @@ impl Level {
             }
             'Q' | 'q' => {
                 let side = if symbol == 'Q' { -1 } else { 1 };
+                let ice = file.theme == Theme::Ice;
                 let free = (1..=SHOT_REACH)
-                    .take_while(|i| !self.is_solid(cell + IVec2::X * side * i))
+                    .map(|i| cell + IVec2::X * side * i)
+                    .take_while(|&place| !self.is_solid(place))
+                    // Un bloc de glace glisse sur le sol, et epargne ceux qui
+                    // reviennent a un point de controle.
+                    .take_while(|&place| {
+                        !ice || file.at(place - IVec2::Y) != '.' && !"^c".contains(file.at(place))
+                    })
                     .count();
                 let trap = Trap::Cannon {
                     side: side as f32,
                     range: (free as f32 + 0.3) * TILE,
+                    ice,
                 };
                 self.hazards.push(Hazard { trap, home });
             }
@@ -559,6 +571,17 @@ impl Level {
     /// Le heros est-il dans l'eau, a cette place ?
     pub fn swims(&self, position: Vec2) -> bool {
         self.water || (position.y < SEA_LEVEL && self.is_bathing(position.x))
+    }
+
+    /// Casse le bloc de glace que ce canon vient de tirer.
+    pub fn shatter(&mut self, home: Vec2, time: f32) {
+        self.shattered.retain(|(cannon, _)| *cannon != home);
+        self.shattered.push((home, time));
+    }
+
+    pub fn is_shattered(&self, hazard: &Hazard, time: f32) -> bool {
+        let mut shattered = self.shattered.iter();
+        shattered.any(|&(home, when)| home == hazard.home && hazard.same_shot(when, time))
     }
 
     pub fn is_solid(&self, cell: IVec2) -> bool {
@@ -838,7 +861,11 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         'B' if file.theme.has_sea() => return art.objects.sprite(object::CRATE),
         'B' => 2,
         'Q' | 'q' => {
-            let mut sprite = art.cannon.sprite(0);
+            let sheet = match file.theme {
+                Theme::Ice => &art.ice_cannon,
+                _ => &art.cannon,
+            };
+            let mut sprite = sheet.sprite(0);
             sprite.custom_size = Some(GUN);
             sprite.flip_x = symbol == 'q';
             return sprite;
@@ -887,6 +914,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Meteor { .. } if file.theme == Theme::Pirate => {
             (objects(object::SHELL), Some(animated(object::SHELL, 8.0)))
         }
+        Trap::Cannon { ice: true, .. } => (art.ice_block.sprite(0), Some(animated(0, 4.0))),
         Trap::Cannon { .. } => (objects(object::CANNONBALL), None),
         Trap::Meteor { .. } => (objects(object::METEOR), Some(animated(object::METEOR, 8.0))),
         Trap::Ghost => (objects(object::GHOST), Some(animated(object::GHOST, 3.0))),
@@ -906,7 +934,15 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         sprite.flip_x = (home.x / TILE) as i32 % 2 == 0;
         anchor = Anchor(Vec2::new(0.0, -0.25));
     }
+    if let Trap::Cannon {
+        side, ice: true, ..
+    } = hazard.trap
+    {
+        sprite.flip_x = side > 0.0;
+    }
     let depth = match hazard.trap {
+        // Il sort du tube.
+        Trap::Cannon { ice: true, .. } => 0.2,
         // Derriere la lave, pour en sortir.
         Trap::Fireball => -1.0,
         Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes => 0.0,

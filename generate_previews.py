@@ -83,6 +83,9 @@ def preview(number):
         simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "o": COIN[0]}
         if c == "B" and theme in ("island", "pirate"):
             return OBJECTS[41]
+        if c in "Qq" and theme == "ice":
+            gun = load("ice_cannon").crop((21, 1, 37, 17))
+            return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
         if c == "q":
             return OBJECTS[37].transpose(Image.FLIP_LEFT_RIGHT)
         if c == "M" and theme == "pirate":

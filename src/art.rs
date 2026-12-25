@@ -65,6 +65,9 @@ pub struct Art {
     pub whale: Sheet,
     pub crusher: Sheet,
     pub cannon: Sheet,
+    /// Le canon du pic gele, et le bloc de glace qu'il tire.
+    pub ice_cannon: Sheet,
+    pub ice_block: Sheet,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -186,6 +189,8 @@ pub fn load_art(
     };
     let whale = strip("whale.png", UVec2::new(56, 26), hazard::WHALE_FRAMES);
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
+    let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
+    let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
     let crusher = strip("crusher.png", UVec2::splat(16), hazard::PRESS_FRAMES + 1);
     let palm = strip("palm.png", UVec2::new(60, 80), WIND_FRAMES);
     let mast = strip("mast.png", UVec2::new(96, 144), WIND_FRAMES);
@@ -225,6 +230,8 @@ pub fn load_art(
         whale,
         crusher,
         cannon,
+        ice_cannon,
+        ice_block,
     });
 }
 
