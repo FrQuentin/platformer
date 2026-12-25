@@ -48,6 +48,8 @@ pub struct Art {
     pub fireball: Sheet,
     /// Les ennemis de tous les mondes (voir `foe`).
     pub foes: Sheet,
+    /// Voir `rover`.
+    pub rover: Sheet,
     /// Sols des dimensions (voir `Theme::ground`).
     pub grounds: Sheet,
     /// Pieges et bonus (voir `object`).
@@ -150,6 +152,20 @@ pub mod foe {
     pub const PENGUIN_SLIDE: usize = SEED + 1;
 }
 
+/// rover.png, dans l'ordre de generate_foes.py. L'epave est a la place
+/// `foe::FLAT`, comme pour les autres ennemis.
+pub mod rover {
+    pub const FIRE: usize = 4;
+    pub const AIM: usize = 6; // deux images
+    /// Abime : il roule, vise, tire.
+    pub const HURT: usize = 8; // quatre images
+    pub const HURT_AIM: usize = 12; // deux images
+    pub const HURT_FIRE: usize = 14;
+    pub const STUNNED: usize = 15; // deux images
+    pub const LASER: usize = 17;
+    pub const COUNT: usize = 18;
+}
+
 pub fn load_art(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -235,6 +251,7 @@ pub fn load_art(
     let whale = strip("whale.png", UVec2::new(56, 26), hazard::WHALE_FRAMES);
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
+    let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
     let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
     let powers = strip(
@@ -275,6 +292,7 @@ pub fn load_art(
         flag: sheet("flag.png", 2),
         fireball: sheet("fireball.png", 2),
         foes,
+        rover,
         grounds,
         objects,
         springs,

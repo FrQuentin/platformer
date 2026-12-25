@@ -173,7 +173,7 @@ pub fn interactions(
         (Entity, &Transform, &Item, &mut Sprite),
         (Without<Player>, Without<Enemy>, Without<Emerging>),
     >,
-    mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite), Without<Player>>,
+    mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite), Without<Player>>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
 ) {
@@ -234,15 +234,19 @@ pub fn interactions(
     let mut hurt = false;
     let mut burning = false;
 
-    for (entity, enemy, look, mut sprite) in &mut enemies {
+    for (entity, mut enemy, look, mut sprite) in &mut enemies {
         let Some(contact) = enemy.contact(position, velocity.0) else {
             continue;
         };
         let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
         let stomp = contact == Contact::Stomp;
         if stomp || (charging && contact == Contact::Body) {
-            squash(&mut commands, entity, look, &mut sprite);
-            feats.write(Feat::Enemy);
+            // Une charge le bat toujours ; un simple saut, pas forcement.
+            if charging || enemy.take_stomp() {
+                squash(&mut commands, entity, look, &mut sprite);
+                feats.write(Feat::Enemy);
+                feats.write_batch(enemy.is_rover().then_some(Feat::Rover));
+            }
             if stomp {
                 velocity.0.y = STOMP_BOUNCE;
             }

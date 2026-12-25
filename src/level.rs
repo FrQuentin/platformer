@@ -110,7 +110,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntU";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -123,7 +123,7 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntU";
 /// 1 et 2 clignotent en alternance
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
-/// K scarabee, V volant (abeille, chauve-souris... selon le theme)
+/// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser

@@ -25,7 +25,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
 - 🗼 **Des tours à grimper**, hautes de trois écrans, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
-- 🏆 **25 succès** et un chrono pour battre tes records.
+- 🏆 **26 succès** et un chrono pour battre tes records.
 - 🎵 **Une musique différente** dans chaque niveau.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
 - 🌍 En **français** et en **anglais**.

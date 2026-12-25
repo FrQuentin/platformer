@@ -1,9 +1,9 @@
-"""Genere assets/foes.png (pip install pillow) : les ennemis de chaque monde.
+"""Genere assets/foes.png et rover.png (pip install pillow) : les ennemis de chaque monde.
 Ils regardent a gauche. Une ligne par monde, dans l'ordre de `Theme`
 (src/level.rs) ; sur chaque ligne, un ennemi par comportement, dans l'ordre de
 `Kind` (src/enemy.rs), en six images : voir `frames`. La derniere ligne
 contient le reste : la graine, et le pingouin qui glisse."""
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 def rgb(text):
     return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
@@ -367,3 +367,108 @@ for y, row in enumerate(rows):
     for x, frame in enumerate(row):
         sheet.paste(frame, (18 * x + 1, 18 * y + 1))
 sheet.save("assets/foes.png")
+
+# rover.png : le rover perdu sur la lune. Ses images : voir `rover` dans
+# src/art.rs. Lui aussi regarde a gauche.
+INK, WHITE = rgb("231928"), rgb("fff8e8")
+METAL, SHADE, DARK = rgb("d2dae6"), rgb("8c96b4"), rgb("50587a")
+GOLD, GOLD_DARK, PANEL, SHINE = rgb("f0b43c"), rgb("b4782d"), rgb("3c64c8"), rgb("78aaff")
+RED, BRIGHT, SMOKE = rgb("ff3c46"), rgb("ffd2be"), rgb("787882")
+SEA, LAND = rgb("46a0ff"), rgb("64c864")
+
+def bubble(draw, alert):
+    """Ce qu'il pense : la Terre ne repond plus, ou il a vu quelqu'un."""
+    draw.rounded_rectangle((13, 0, 26, 12), 4, WHITE, INK)
+    draw.line((13, 14, 14, 13), INK)
+    if alert:
+        draw.rectangle((19, 3, 20, 7), RED)
+        draw.rectangle((19, 9, 20, 10), RED)
+    else:
+        draw.ellipse((16, 2, 23, 9), SEA, INK)
+        draw.point([(18, 4), (19, 4), (18, 5), (21, 6), (20, 7), (21, 7)], LAND)
+        draw.line((16, 9, 23, 2), RED)
+
+def rover(step=0, eye=RED, alert=False, talk=True, back=0, hurt=False, flash=False, sparks=0):
+    img = Image.new("RGBA", (28, 40))
+    draw = ImageDraw.Draw(img)
+    bounce = step % 2
+    if talk:
+        bubble(draw, alert)
+    x, y = back, bounce
+    # L'antenne qui cherche la Terre, puis cassee.
+    if hurt:
+        draw.line((21 + x, 23 + y, 24 + x, 20 + y), INK)
+        draw.line((24 + x, 20 + y, 26 + x, 22 + y), INK)
+    else:
+        lean = (0, 1, 0, -1)[step % 4]
+        draw.line((21 + x, 23 + y, 21 + x + lean, 18 + y), INK)
+        draw.polygon([(18 + x + lean, 15 + y), (24 + x + lean, 15 + y), (21 + x + lean, 19 + y)], METAL, INK)
+    # Le mat et sa camera.
+    draw.rectangle((7 + x, 19 + y, 8 + x, 26 + y), SHADE)
+    low = y + (2 if hurt else 0)
+    draw.rectangle((3 + x, 14 + low, 11 + x, 20 + low), METAL, INK)
+    draw.rectangle((9 + x, 15 + low, 10 + x, 19 + low), SHADE)
+    draw.rectangle((4 + x, 16 + low, 6 + x, 18 + low), eye)
+    draw.point((4 + x, 16 + low), BRIGHT)
+    # Le corps dore, et son panneau solaire.
+    draw.rectangle((4 + x, 25 + y, 24 + x, 33 + y), GOLD, INK)
+    draw.rectangle((5 + x, 31 + y, 23 + x, 32 + y), GOLD_DARK)
+    draw.point([(8 + x, 28 + y), (13 + x, 29 + y), (18 + x, 28 + y)], WHITE)
+    draw.rectangle((11 + x, 22 + y, 26 + x, 25 + y), PANEL, INK)
+    draw.point([(13 + x, 23 + y), (17 + x, 23 + y), (21 + x, 23 + y), (14 + x, 24 + y), (18 + x, 24 + y)], SHINE)
+    if hurt:
+        draw.line([(15 + x, 26 + y), (17 + x, 28 + y), (15 + x, 30 + y), (18 + x, 32 + y)], INK)
+        draw.point([(20 + x, 23 + y), (21 + x, 24 + y), (22 + x, 22 + y)], (0, 0, 0, 0))
+        puff = 14 - 3 * (step % 4)
+        draw.ellipse((17, puff, 20 + step % 2, puff + 3), SMOKE)
+    # Le petit canon de l'avant.
+    draw.rectangle((max(0, 1 + x), 28 + y, 5 + x, 30 + y), DARK, INK)
+    if flash:
+        draw.polygon([(0, 26), (3, 29), (0, 32)], BRIGHT, RED)
+    # Les roues, dont les rayons tournent.
+    for middle in (6, 14, 22):
+        draw.ellipse((middle - 3, 33, middle + 3, 39), DARK, INK)
+        turn = [(0, -1), (1, -1), (1, 0), (1, 1)][step % 4]
+        for side in (-1, 1):
+            draw.point((middle + side * turn[0], 36 + side * turn[1]), METAL)
+        draw.point((middle, 36), WHITE)
+    for i in range(sparks):
+        px, py = [(2, 11), (12, 12), (26, 17), (1, 23), (16, 17), (25, 29)][i * 2 % 6 + i // 3]
+        draw.line((px - 1, py, px + 1, py), rgb("ffe65a"))
+        draw.line((px, py - 1, px, py + 1), rgb("ffe65a"))
+    return img
+
+def wreck():
+    img = Image.new("RGBA", (28, 40))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((8, 16, 14, 22), SMOKE)
+    draw.ellipse((13, 11, 17, 15), SMOKE)
+    draw.polygon([(3, 34), (22, 30), (24, 37), (5, 38)], GOLD_DARK, INK)
+    draw.line((12, 31, 25, 27), PANEL, 2)
+    draw.rectangle((1, 33, 7, 38), SHADE, INK)
+    draw.rectangle((2, 35, 4, 36), INK)
+    for middle in (12, 23):
+        draw.ellipse((middle - 3, 33, middle + 3, 39), DARK, INK)
+        draw.point((middle, 36), WHITE)
+    return img
+
+def laser():
+    img = Image.new("RGBA", (28, 40))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((8, 18, 19, 21), 1, RED)
+    draw.line((9, 19, 18, 19), BRIGHT)
+    draw.line((9, 20, 16, 20), WHITE)
+    return img
+
+AIM = [dict(alert=True), dict(alert=True, eye=BRIGHT)]
+looks = ([rover(i) for i in range(4)] + [rover(alert=True, back=1, flash=True), wreck()]
+         + [rover(**aim) for aim in AIM]
+         + [rover(i, hurt=True, talk=False) for i in range(4)]
+         + [rover(hurt=True, **aim) for aim in AIM]
+         + [rover(hurt=True, alert=True, back=1, flash=True)]
+         + [rover(hurt=True, talk=False, eye=INK, step=i, sparks=3 + 3 * i) for i in range(2)]
+         + [laser()])
+sheet = Image.new("RGBA", (30 * len(looks), 42))
+for x, look in enumerate(looks):
+    sheet.paste(look, (30 * x + 1, 1))
+sheet.save("assets/rover.png")

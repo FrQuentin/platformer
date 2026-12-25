@@ -7,7 +7,7 @@ use crate::{
     achievements::Feat,
     art::{Art, power},
     camera::{SHAKE_TIME, Shake},
-    enemy::{ENEMY_SIZE, Enemy, Look, squash},
+    enemy::{Enemy, Look, squash},
     game::{Game, Status},
     gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
     hazard::{Hazard, Trap},
@@ -153,9 +153,11 @@ impl Prey<'_, '_> {
             return hits;
         }
         for (entity, enemy, look, mut sprite) in &mut self.enemies {
-            if let Some(zone) = touched(zones, (enemy.position, ENEMY_SIZE)) {
+            if let Some(zone) = touched(zones, (enemy.position, enemy.size())) {
                 squash(&mut self.commands, entity, look, &mut sprite);
                 violet_bits(&mut self.commands, enemy.position);
+                self.feats
+                    .write_batch(enemy.is_rover().then_some(Feat::Rover));
                 hits.push((zone, enemy.position));
             }
         }

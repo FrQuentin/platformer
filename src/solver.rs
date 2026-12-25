@@ -82,12 +82,12 @@ impl State {
                 avoided(item) && overlaps(hero, PLAYER_SIZE, *place, item.size())
             });
         let mut bounce = false;
-        self.enemies.retain(|enemy| {
+        self.enemies.retain_mut(|enemy| {
             let contact = enemy.contact(hero, self.velocity);
             let stomp = contact == Some(Contact::Stomp);
             bounce |= stomp;
             dead |= contact.is_some() && !stomp;
-            !stomp
+            !(stomp && enemy.take_stomp())
         });
         if bounce {
             self.velocity.y = STOMP_BOUNCE;

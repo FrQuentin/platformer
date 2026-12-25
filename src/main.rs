@@ -59,7 +59,7 @@ use crate::{
     camera::{Shake, camera_follow, spawn_camera},
     difficulty::DifficultyPlugin,
     display::DisplayPlugin,
-    enemy::{enemy_look, enemy_movement, remove_dying},
+    enemy::{enemy_look, enemy_movement, knock_off, remove_dying},
     finish::play_finale,
     game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
@@ -88,7 +88,7 @@ use crate::{
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shop::{ShopPlugin, update_head},
-    smash::move_debris,
+    smash::{Broken, move_debris},
     sound::SoundPlugin,
     story::StoryPlugin,
     times::{BestTimes, LevelTime, tick_time},
@@ -115,6 +115,7 @@ fn main() {
         .insert_resource(Levels::load())
         .insert_resource(BestTimes::load())
         .insert_resource(Medals::load())
+        .add_message::<Broken>()
         .init_resource::<LevelTime>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
@@ -157,7 +158,7 @@ fn main() {
                     (restart, mark_developer).chain(),
                     tick_time,
                     measure_view,
-                    player_movement,
+                    (player_movement, knock_off).chain(),
                     enemy_movement,
                     boss_fight,
                     (

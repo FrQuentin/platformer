@@ -41,6 +41,8 @@ pub enum Feat {
     Blast,
     /// Un ennemi battu avec un pouvoir (voir power.rs).
     Power,
+    /// Un rover detruit, d'une facon ou d'une autre.
+    Rover,
     Boss(Kind),
     /// Un niveau fini.
     Finish {
@@ -65,6 +67,7 @@ pub struct Progress {
     burns: u32,
     blasts: u32,
     powers: u32,
+    rovers: u32,
     secrets: u32,
     coins: u32,
     unhurt: u32,
@@ -104,6 +107,7 @@ impl Progress {
             Feat::Burn => self.burns += 1,
             Feat::Blast => self.blasts += 1,
             Feat::Power => self.powers += 1,
+            Feat::Rover => self.rovers += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -158,7 +162,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 25;
+const COUNT: usize = 26;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -340,6 +344,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         ),
         goal: 50,
         value: |facts| facts.progress.powers,
+    },
+    Achievement {
+        id: "rovers",
+        names: ("Allô la Terre ?", "Hello, Earth?"),
+        texts: (
+            "Détruire 3 rovers sur la lune",
+            "Destroy 3 rovers on the moon",
+        ),
+        goal: 3,
+        value: |facts| facts.progress.rovers,
     },
     Achievement {
         id: "medals",
@@ -795,6 +809,7 @@ mod tests {
             (Feat::Burn, 1),
             (Feat::Blast, 10),
             (Feat::Power, 50),
+            (Feat::Rover, 3),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

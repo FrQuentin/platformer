@@ -32,6 +32,19 @@ def mine():
     """Une mine allumee, agrandie deux fois."""
     return load("mine").crop((25, 1, 47, 23)).resize((44, 44), Image.NEAREST)
 
+def rover():
+    """Le rover sans sa bulle, agrandi deux fois. Pour tenir dans la case, il
+    perd sa roue du milieu et un bout de son mat."""
+    look = load("rover").crop((1, 1, 29, 41))
+    look.paste((0, 0, 0, 0), (11, 34, 18, 40))
+    columns = [x for x in range(28) if not 12 <= x <= 17]
+    rows = [y for y in range(14, 40) if y not in (17, 21)]
+    img = Image.new("RGBA", (len(columns), len(rows)))
+    for y, row in enumerate(rows):
+        for x, column in enumerate(columns):
+            img.putpixel((x, y), look.getpixel((column, row)))
+    return img.resize((img.width * 2, img.height * 2), Image.NEAREST)
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -56,6 +69,7 @@ ICONS = [
     geyser(),
     mine(),
     cell("power", 1, y=1),               # feu de renard
+    rover(),
     load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]

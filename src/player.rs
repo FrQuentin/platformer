@@ -21,7 +21,7 @@ use crate::{
     power::spawn_glows,
     settings::{GameKey, Settings},
     shop::Dressed,
-    smash::{break_apart, raise_dust},
+    smash::{Broken, break_apart, raise_dust},
     sound::Sfx,
     times::LevelTime,
 };
@@ -606,6 +606,7 @@ pub fn player_movement(
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
+    mut broken: MessageWriter<Broken>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -719,6 +720,7 @@ pub fn player_movement(
             break_apart(&mut commands, (cell.as_vec2() + 0.5) * TILE);
             sfx.write(Sfx::Smash);
             feats.write(Feat::Brick);
+            broken.write(Broken(cell));
             // Un coup de tete secoue moins que l'attaque vers le bas.
             let head = moved.ceiling == Some(cell);
             shake.0 = shake.0.max(if head { 0.4 } else { 1.0 } * SHAKE_TIME);

@@ -264,6 +264,9 @@ save("spit", fire_spit())
 # Une mine : son bip, puis l'explosion etouffee par l'eau, et ses bulles.
 save("beep", tone(1180, 1180, 0.07, "square", 0.16))
 
+# Le laser du rover.
+save("laser", mix(tone(1500, 260, 0.24, "square", 0.16), tone(760, 130, 0.24, "triangle", 0.25)))
+
 def deep_blast(duration=1.1):
     bubbles = [(random.uniform(0.15, 0.8), random.uniform(260, 620)) for _ in range(12)]
     out, low = [], 0.0

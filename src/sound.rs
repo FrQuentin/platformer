@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// Bruitage demande par le jeu.
-#[derive(Message, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Message, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sfx {
     Jump,
     Dash,
@@ -47,6 +47,9 @@ pub enum Sfx {
     Power,
     Fire,
     Thunder,
+    /// Le rover vise, puis tire.
+    Beep,
+    Laser,
     Checkpoint,
     Achievement,
     /// Le long du mat du drapeau.
@@ -56,7 +59,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 26] = [
+    const ALL: [(Self, &str); 28] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -79,6 +82,8 @@ impl Sfx {
         (Self::Power, "power"),
         (Self::Fire, "fire"),
         (Self::Thunder, "thunder"),
+        (Self::Beep, "beep"),
+        (Self::Laser, "laser"),
         (Self::Checkpoint, "checkpoint"),
         (Self::Achievement, "achievement"),
         (Self::Slide, "slide"),

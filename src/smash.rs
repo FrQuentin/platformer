@@ -7,6 +7,10 @@ use crate::{
     physics::{GRAVITY, TILE, step},
 };
 
+/// Une brique vient de casser, dans cette case.
+#[derive(Message)]
+pub struct Broken(pub IVec2);
+
 /// Un petit carre qui vole puis s'efface.
 #[derive(Component)]
 pub struct Debris {
