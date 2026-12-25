@@ -212,7 +212,7 @@ pub fn animate_hero(
         (pose::LAND, 1, 1.0) // roule en boule
     } else if player.sliding {
         (pose::WALL, 1, 1.0)
-    } else if !player.grounded && level.water {
+    } else if !player.grounded && level.swims(transform.translation.truncate()) {
         shown = Some(effect::BUBBLES);
         // Il brasse plus vite en remontant.
         (pose::SWIM, 4, if velocity.y > 0.0 { 12.0 } else { 6.0 })

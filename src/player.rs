@@ -38,6 +38,11 @@ const SWIM_SPEED: f32 = 190.0;
 const SWIM_STROKE: f32 = 270.0;
 const SWIM_GRAVITY: f32 = 560.0;
 const SWIM_FALL: f32 = 160.0;
+/// Pour sortir de la mer : assez pour la plage, pas pour une falaise.
+const SURFACE_JUMP: f32 = 500.0;
+const SURFACE: f32 = 20.0;
+/// En dessous de cette vitesse, on entre dans l'eau sans eclabousser.
+const PLUNGE: f32 = 250.0;
 /// Sur la glace, on accelere et on freine mal.
 const ICE_ACCEL: f32 = 420.0;
 pub const SPRING_SPEED: f32 = 1020.0;
@@ -116,6 +121,8 @@ pub struct Player {
     wall_coyote: f32,
     /// Le mur du dernier saut : il faut en changer, ou retoucher le sol.
     used_wall: Option<Wall>,
+    /// Sorti de l'eau sans avoir touche le sol : il glisse contre les murs.
+    wet: bool,
     /// Temps restant sans controle apres un saut contre un mur.
     wall_lock: f32,
     /// Attaque vers le bas en cours : depuis combien de temps.
@@ -156,6 +163,7 @@ impl Default for Player {
             wall: None,
             wall_coyote: 0.0,
             used_wall: None,
+            wet: false,
             wall_lock: 0.0,
             pound: None,
             impact: 0.0,
@@ -267,7 +275,8 @@ pub fn advance(
         '.'
     };
 
-    let speed = if level.water { SWIM_SPEED } else { RUN_SPEED };
+    let water = level.swims(*position);
+    let speed = if water { SWIM_SPEED } else { RUN_SPEED };
     let accel = if floor == 'I' { ICE_ACCEL } else { ACCEL };
     player.impact -= dt;
     if input.pound_pressed && player.pound.is_none() && !player.grounded {
@@ -283,6 +292,14 @@ pub fn advance(
     }
 
     if player.grounded {
+        player.wet = false;
+    }
+    player.wet |= water;
+    if water {
+        player.air_jump = true;
+        player.air_dash = true;
+    }
+    if player.grounded {
         player.coyote = COYOTE_TIME;
         player.air_jump = true;
         player.air_dash = true;
@@ -296,7 +313,7 @@ pub fn advance(
     }
 
     let mut beside = None;
-    if player.grounded || level.water {
+    if player.grounded || player.wet {
         player.used_wall = None;
         player.wall_coyote = 0.0;
     } else if player.wall_jumps && !pounding {
@@ -334,8 +351,14 @@ pub fn advance(
     }
     let in_air =
         input.jump_pressed && !moved.jumped && !pounding && player.wings && player.air_jump;
-    if player.jump_buffer > 0.0 && (level.water || on_ground || in_air) {
-        velocity.y = if level.water { SWIM_STROKE } else { JUMP_SPEED };
+    if player.jump_buffer > 0.0 && (water || on_ground || in_air) {
+        velocity.y = if !water {
+            JUMP_SPEED
+        } else if !level.water && position.y > SEA_LEVEL - SURFACE {
+            SURFACE_JUMP
+        } else {
+            SWIM_STROKE
+        };
         if !on_ground {
             player.air_jump = false;
         }
@@ -351,7 +374,7 @@ pub fn advance(
     }
     player.dash_wait -= dt;
     let ready = player.dashes > 0 && player.dash_wait <= 0.0 && !pounding;
-    if input.dash_pressed && ready && (player.air_dash || level.water) {
+    if input.dash_pressed && ready && (player.air_dash || water) {
         player.dashes -= 1;
         player.dash = DASH_TIME;
         player.dash_wait = DASH_TIME + DASH_REST;
@@ -371,7 +394,7 @@ pub fn advance(
     if velocity.y <= 0.0 {
         player.launched = false;
     }
-    let (gravity, max_fall) = if level.water {
+    let (gravity, max_fall) = if water {
         (SWIM_GRAVITY, SWIM_FALL)
     } else if velocity.y > 0.0 && !input.jump_held && !player.launched {
         (GRAVITY * 2.2, MAX_FALL) // relacher la touche tot = petit saut
@@ -568,8 +591,10 @@ pub fn player_movement(
     );
     level.touched = touched;
     // Un plongeon.
-    let above = transform.translation.y > SEA_LEVEL;
-    if above && position.y <= SEA_LEVEL && level.is_sea(position.x) {
+    let before = transform.translation.truncate();
+    let crossed = (before.y > SEA_LEVEL) != (position.y > SEA_LEVEL);
+    let gentle = level.is_bathing(position.x) && fall.abs() < PLUNGE;
+    if crossed && !gentle && level.is_sea(position.x) {
         splash(&mut commands, Vec2::new(position.x, SEA_LEVEL));
         sfx.write(Sfx::Splash);
     }
@@ -577,7 +602,7 @@ pub fn player_movement(
     transform.translation.y = position.y;
 
     let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
-    if level.water {
+    if level.swims(before) || level.swims(position) {
         // Une bulle de temps en temps, trois a chaque brasse.
         *breath += dt;
         let count = if moved.jumped { 3 } else { 1 };

@@ -541,6 +541,16 @@ impl Level {
         self.theme.has_sea() && ground == Some(&false)
     }
 
+    /// Autour de l'ile, on nage dans la mer. Celle des pirates est mortelle.
+    pub fn is_bathing(&self, x: f32) -> bool {
+        self.theme == Theme::Island && self.is_sea(x)
+    }
+
+    /// Le heros est-il dans l'eau, a cette place ?
+    pub fn swims(&self, position: Vec2) -> bool {
+        self.water || (position.y < SEA_LEVEL && self.is_bathing(position.x))
+    }
+
     pub fn is_solid(&self, cell: IVec2) -> bool {
         // Les cotes et le haut sont fermes ; le bas est ouvert (trous).
         cell.x < 0 || cell.x >= self.width || cell.y >= self.height || self.solid(cell) != '.'
@@ -686,7 +696,13 @@ pub fn spawn_level(
         spawn_item(&mut commands, &art, *item, *position);
     }
     for enemy in &level.enemies {
-        spawn_enemy(&mut commands, &art, enemy, file.theme);
+        // Sous la mer, ce sont les animaux des abysses.
+        let theme = if level.swims(enemy.position) {
+            Theme::Ocean
+        } else {
+            file.theme
+        };
+        spawn_enemy(&mut commands, &art, enemy, theme);
     }
     spawn_flag(&mut commands, &art, level.flag);
     spawn_player(&mut commands, &art, level.spawn);
@@ -703,7 +719,7 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
             let cell = IVec2::new(x as i32, y);
             // Un bateau flotte : la mer passe aussi devant sa coque.
             if (file.theme.has_sea() && !ground) || file.theme == Theme::Pirate {
-                spawn_sea(commands, art, cell);
+                spawn_sea(commands, art, file.theme, cell);
             }
             let sprite = if !ground {
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
@@ -723,21 +739,32 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
     }
 }
 
-/// Une case de mer, devant le heros.
-fn spawn_sea(commands: &mut Commands, art: &Art, cell: IVec2) {
+/// Une case de mer, devant le heros. Autour de l'ile, ou l'on nage, elle est
+/// surtout derriere lui : on voit bien ce qu'il y a dans l'eau.
+fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
     let surface = cell.y == 1;
     let image = if surface {
         object::SEA
     } else {
         object::SEA_BODY
     };
-    let mut sea = commands.spawn((
-        LevelEntity,
-        art.objects.sprite(image),
-        Transform::from_translation(center(cell).extend(3.4)),
-    ));
-    if surface {
-        sea.insert(animated(image, 1.6));
+    let layers: &[(f32, f32)] = match (theme, surface) {
+        (Theme::Island, true) => &[(-1.4, 1.0), (3.4, 0.55)],
+        (Theme::Island, false) => &[(-1.4, 1.0), (3.4, 0.2)],
+        _ => &[(3.4, 1.0)],
+    };
+    for &(z, alpha) in layers {
+        let mut sea = commands.spawn((
+            LevelEntity,
+            Sprite {
+                color: Color::WHITE.with_alpha(alpha),
+                ..art.objects.sprite(image)
+            },
+            Transform::from_translation(center(cell).extend(z)),
+        ));
+        if surface {
+            sea.insert(animated(image, 1.6));
+        }
     }
 }
 

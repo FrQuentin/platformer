@@ -346,7 +346,8 @@ fn every_item_can_be_taken() {
                             level.height - cell.y
                         ));
                     };
-                    let secret = place.y < 0.0;
+                    let sea = level.is_bathing(place.x);
+                    let secret = place.y < 0.0 && !sea;
                     let from = states
                         .iter()
                         .rev()
@@ -355,6 +356,18 @@ fn every_item_can_be_taken() {
                     let map = if secret { open } else { level };
                     if reach(map, from, Some((*item, *place))).is_err() {
                         report("hors d'atteinte");
+                    }
+                    // De la mer aussi, on peut revenir sur une plage.
+                    if sea && place.y < 0.0 {
+                        let beach = (0..level.width)
+                            .filter(|&x| level.is_solid(IVec2::new(x, 1)))
+                            .filter(|&x| !level.is_solid(IVec2::new(x, 2)))
+                            .map(|x| Vec2::new(x as f32 + 0.5, 2.5) * TILE)
+                            .min_by(|a, b| a.distance(*place).total_cmp(&b.distance(*place)));
+                        let beach = (Item::Coin, beach.expect("mer sans plage"));
+                        if reach(level, &start(level, *place), Some(beach)).is_err() {
+                            report("on ne peut pas sortir de l'eau");
+                        }
                     }
                     // Il y a une gemme dans chaque salle.
                     if secret && *item == Item::Gem {
@@ -374,4 +387,24 @@ fn every_item_can_be_taken() {
     let mut missing = missing.into_inner().unwrap();
     missing.sort();
     assert!(missing.is_empty(), "{missing:#?}");
+}
+
+/// De la mer, on remonte sur la plage, mais pas sur une falaise : il faut la
+/// baleine. Meme avec les sauts contre les murs.
+#[test]
+fn the_sea_leads_to_the_beach_but_not_up_the_cliffs() {
+    let level = Level::new(Levels::load().get(14).unwrap());
+    // Le premier bras de mer a baleine : la plage a gauche, la falaise a droite.
+    for (column, direction, out) in [(65, -1, true), (75, 1, false)] {
+        let mut state = start(&level, Vec2::new(column as f32 + 0.5, 0.5) * TILE);
+        state.player.wall_jumps = true;
+        state.enemies.clear();
+        let mut left = false;
+        for frame in 0..1200 {
+            // Il appuie sur sauter sans arret, dix images sur vingt.
+            state.step(&level, (direction, frame % 20 < 10));
+            left |= state.player.grounded && state.position.y > 2.0 * TILE;
+        }
+        assert_eq!(left, out, "colonne {column} : {}", state.position / TILE);
+    }
 }

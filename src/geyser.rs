@@ -42,6 +42,8 @@ mod image {
 }
 const SIZE: Vec2 = Vec2::new(1.5 * TILE, TILE);
 const PARTS: usize = 6;
+/// La hauteur ou l'on range un jet eteint.
+const AWAY: f32 = -1000.0;
 
 /// Un geyser, designe par le milieu de sa case au ras du sol.
 #[derive(Clone, Copy)]
@@ -123,8 +125,7 @@ pub fn spawn_geysers(commands: &mut Commands, art: &Art, level: &Level) {
                 },
                 sprite(image::JET),
                 // Derriere le sol : il en sort. geyser_eruptions le place.
-                Transform::from_xyz(geyser.0.x, -1000.0, -0.5),
-                Visibility::Hidden,
+                Transform::from_xyz(geyser.0.x, AWAY, -0.5),
             ));
         }
     }
@@ -139,7 +140,7 @@ pub fn geyser_eruptions(
     settings: Res<Settings>,
     level: Res<Level>,
     hero: Single<&Transform, (With<Player>, Without<Jet>, Without<Vent>)>,
-    mut jets: Query<(&Jet, &mut Transform, &mut Sprite, &mut Visibility), Without<Vent>>,
+    mut jets: Query<(&Jet, &mut Transform, &mut Sprite), Without<Vent>>,
     mut vents: Query<(&Vent, &mut Transform), Without<Jet>>,
     mut shake: ResMut<Shake>,
     mut before: Local<f32>,
@@ -147,18 +148,15 @@ pub fn geyser_eruptions(
     mut seed: Local<u32>,
 ) {
     let now = time.seconds();
-    for (jet, mut transform, mut sprite, mut visibility) in &mut jets {
+    for (jet, mut transform, mut sprite) in &mut jets {
         let geyser = level.geysers[jet.geyser];
         let height = geyser.height(now);
         let y = geyser.ground() + height - (jet.part as f32 + 0.5) * TILE;
         // Rien ne depasse sous une baleine ; ailleurs, le sol cache le reste.
         let hidden = level.theme.has_sea() && y < geyser.ground() - TILE / 2.0;
-        visibility.set_if_neq(if height > 0.0 && !hidden {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-        transform.translation.y = y;
+        // Range loin du niveau : title.rs decide deja de sa visibilite.
+        let shown = height > 0.0 && !hidden;
+        transform.translation.y = if shown { y } else { AWAY };
         let first = if jet.part == 0 {
             image::TOP
         } else {

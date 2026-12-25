@@ -91,7 +91,13 @@ pub fn camera_follow(
     }
     transform.translation.x = x.lerp(middle, smooth).clamp(half, max);
     // Dans un trou, elle descend plus vite que lui : on voit ou il tombe.
-    let dive = ((player.translation.y - 2.0 * TILE) * 2.0).clamp(-DEPTH as f32 * TILE, 0.0);
+    // Dans la mer, elle le suit plus calmement.
+    let pace = if level.is_bathing(player.translation.x) {
+        1.2
+    } else {
+        2.0
+    };
+    let dive = ((player.translation.y - 2.0 * TILE) * pace).clamp(-DEPTH as f32 * TILE, 0.0);
     shake.0 = (shake.0 - time.delta_secs()).max(0.0);
     let jolt = (shake.0 * 90.0).sin() * 7.0 * shake.0 / SHAKE_TIME;
     // Le haut de l'ecran reste en haut du niveau : on voit plus de sol.

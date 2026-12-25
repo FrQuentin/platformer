@@ -13,7 +13,7 @@ use crate::{
     boss::Kind,
     game::Game,
     lang::tr,
-    level::Levels,
+    level::{Level, Levels},
     menu::{Action, AppState, add_button, spawn_screen},
     player::Player,
     save::write_json,
@@ -393,16 +393,19 @@ fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut progress: Re
     }
 }
 
-/// Il n'y a de sol sous terre que dans les salles secretes.
+/// Il n'y a de sol sous terre que dans les salles secretes, et au fond de la mer.
 fn find_secrets(
     player: Single<(&Transform, &Player)>,
+    level: Res<Level>,
     game: Res<Game>,
     mut progress: ResMut<Progress>,
 ) {
     let (transform, player) = player.into_inner();
     // Une fois suffit : `progress` n'est pas modifie pour rien.
     // Quand il meurt, il traverse le sol : ca ne compte pas.
-    let below = transform.translation.y < 0.0 && player.grounded && player.death.is_none();
+    let place = transform.translation;
+    let below = place.y < 0.0 && !level.is_bathing(place.x);
+    let below = below && player.grounded && player.death.is_none();
     if progress.secrets == 0 && !game.developer && below {
         progress.secrets = 1;
     }
