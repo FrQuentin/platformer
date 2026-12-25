@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     boss::Kind,
+    game::Game,
     lang::tr,
     level::Levels,
     menu::{Action, AppState, add_button, spawn_screen},
@@ -346,17 +347,26 @@ impl Plugin for AchievementsPlugin {
     }
 }
 
-fn count_feats(mut feats: MessageReader<Feat>, mut progress: ResMut<Progress>) {
+fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut progress: ResMut<Progress>) {
+    if game.developer {
+        feats.clear();
+        return;
+    }
     for &feat in feats.read() {
         progress.count(feat);
     }
 }
 
 /// Il n'y a de sol sous terre que dans les salles secretes.
-fn find_secrets(player: Single<(&Transform, &Player)>, mut progress: ResMut<Progress>) {
+fn find_secrets(
+    player: Single<(&Transform, &Player)>,
+    game: Res<Game>,
+    mut progress: ResMut<Progress>,
+) {
     let (transform, player) = player.into_inner();
     // Une fois suffit : `progress` n'est pas modifie pour rien.
-    if progress.secrets == 0 && player.grounded && transform.translation.y < 0.0 {
+    if progress.secrets == 0 && !game.developer && player.grounded && transform.translation.y < 0.0
+    {
         progress.secrets = 1;
     }
 }

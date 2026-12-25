@@ -38,7 +38,7 @@ const SWIM_GRAVITY: f32 = 560.0;
 const SWIM_FALL: f32 = 160.0;
 /// Sur la glace, on accelere et on freine mal.
 const ICE_ACCEL: f32 = 420.0;
-const SPRING_SPEED: f32 = 1020.0;
+pub const SPRING_SPEED: f32 = 1020.0;
 const BELT_SPEED: f32 = 130.0;
 
 /// L'attaque vers le bas : un tour sur lui-meme, puis il fonce.
@@ -90,13 +90,13 @@ pub struct Player {
     coyote: f32,
     jump_buffer: f32,
     /// Lance par un ressort : relacher le saut ne freine pas.
-    launched: bool,
+    pub launched: bool,
     /// Le second saut des ailes est disponible.
     air_jump: bool,
     /// Charges de dash restantes : les flammes en redonnent.
     pub dashes: u32,
     /// Temps restant du dash en cours.
-    dash: f32,
+    pub dash: f32,
     /// Temps avant de pouvoir recommencer.
     dash_wait: f32,
     /// Un seul dash en l'air : il faut retoucher le sol.

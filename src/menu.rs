@@ -508,7 +508,14 @@ fn spawn_won_menu(
                 game.lives
             );
             panel.spawn(label(&score, MEDIUM, Color::WHITE));
-            panel.spawn(label(&time.summary(), MEDIUM, Color::WHITE));
+            // Le panneau cache le bandeau du mode developpeur.
+            let mode = if game.developer {
+                tr("   (mode développeur)", "   (developer mode)")
+            } else {
+                ""
+            };
+            let summary = time.summary() + mode;
+            panel.spawn(label(&summary, MEDIUM, Color::WHITE));
             add_button(panel, &art, 0, tr("Rejouer", "Play again"), Action::NewGame);
             add_button(
                 panel,
@@ -572,8 +579,11 @@ fn check_end(
             unhurt: game.unhurt,
             complete: total.is_some_and(|total| game.level_coins() >= total),
         });
-        wardrobe.earn(game.level_coins());
-        time.record = best.improve(game.level, time.tenths());
+        time.record = false;
+        if !game.developer {
+            wardrobe.earn(game.level_coins());
+            time.record = best.improve(game.level, time.tenths());
+        }
         if time.record {
             best.store();
         }
@@ -582,7 +592,7 @@ fn check_end(
         Status::Won if levels.get(game.level + 1).is_some() => next.set(AppState::Transition),
         Status::Won => {
             // Partie terminee : il n'y a plus rien a continuer.
-            if !game.free {
+            if !game.free && !game.developer {
                 Save::delete();
             }
             next.set(AppState::Won);

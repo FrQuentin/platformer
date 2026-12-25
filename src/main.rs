@@ -48,11 +48,14 @@ use crate::{
     camera::{Shake, camera_follow, spawn_camera},
     display::DisplayPlugin,
     enemy::{enemy_look, enemy_movement, remove_dying},
-    game::{Game, interactions, restart},
+    game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
     hazard::{animate_springs, hazard_movement, platform_movement},
     hero::{animate_hero, dash_trail, play_death},
-    hud::{spawn_hud, spawn_timer, update_dashes, update_hud, update_timer},
+    hud::{
+        spawn_developer_tag, spawn_hud, spawn_timer, update_dashes, update_developer_tag,
+        update_hud, update_timer,
+    },
     item::update_auras,
     level::{Levels, spawn_level},
     menu::{AppState, MenuPlugin},
@@ -98,6 +101,7 @@ fn main() {
                 spawn_background,
                 spawn_hud,
                 spawn_timer,
+                spawn_developer_tag,
             ),
         )
         // Apres DefaultPlugins, dont les etats ont besoin.
@@ -119,7 +123,7 @@ fn main() {
             (
                 // La logique du jeu s'arrete dans les menus.
                 (
-                    restart,
+                    (restart, mark_developer).chain(),
                     tick_time,
                     player_movement,
                     enemy_movement,
@@ -155,6 +159,7 @@ fn main() {
                 update_hud,
                 update_dashes,
                 update_timer,
+                update_developer_tag,
             )
                 .chain(),
         )

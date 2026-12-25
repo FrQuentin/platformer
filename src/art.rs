@@ -33,12 +33,13 @@ pub struct Art {
     pub hero: Sheet,
     /// Flammes, bulles... autour du heros.
     pub effects: Sheet,
+    /// La gelee de l'ecran titre.
     pub slime: Sheet,
     pub coin: Sheet,
     pub tiles: Sheet,
     pub flag: Sheet,
     pub fireball: Sheet,
-    /// Ennemis autres que la gelee (voir `foe`).
+    /// Les ennemis de tous les mondes (voir `foe`).
     pub foes: Sheet,
     /// Sols des dimensions (voir `Theme::ground`).
     pub grounds: Sheet,
@@ -79,18 +80,15 @@ pub mod object {
     pub const FLAME: usize = 32; // deux images
 }
 
-/// Les cases de foes.png, dans l'ordre de generate_foes.py : trois images par
-/// ennemi, la derniere quand il est ecrase.
+/// foes.png : une ligne par monde (voir `Kind::first_image` dans enemy.rs),
+/// puis une ligne avec le reste.
 pub mod foe {
-    pub const HEDGEHOG: usize = 0;
-    pub const FROG: usize = 3;
-    pub const PLANT: usize = 6;
-    pub const BEETLE: usize = 9;
-    pub const BEE: usize = 12;
-    pub const BAT: usize = 15;
-    pub const FISH: usize = 18;
-    pub const UFO: usize = 21;
-    pub const SEED: usize = 24;
+    use crate::level::Theme;
+
+    pub const COLUMNS: usize = 18;
+    pub const ROWS: usize = Theme::Castle as usize + 2;
+    pub const SEED: usize = (ROWS - 1) * COLUMNS;
+    pub const PENGUIN_SLIDE: usize = SEED + 1;
 }
 
 pub fn load_art(
@@ -122,6 +120,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let foes = Sheet {
+        image: assets.load("foes.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(16),
+            foe::COLUMNS as u32,
+            foe::ROWS as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     // `border` : marge autour de chaque case dans l'image.
     let mut grid = |path: &'static str, frames: u32, border: u32| Sheet {
         image: assets.load(path),
@@ -136,7 +144,6 @@ pub fn load_art(
     let tiles = grid("tiles.png", 16, 1);
     let grounds = grid("grounds.png", 20, 1);
     let objects = grid("objects.png", 34, 1);
-    let foes = grid("foes.png", 25, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero: sheet("hero.png", pose::COUNT as u32),

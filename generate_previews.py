@@ -5,7 +5,7 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 28, 2: 52, 3: 94, 4: 60, 5: 35, 6: 68, 7: 24, 8: 13, 9: 24, 10: 38, 11: 50, 12: 60, 13: 25}
+PLACES = {1: 28, 2: 52, 3: 94, 4: 60, 5: 170, 6: 68, 7: 24, 8: 13, 9: 24, 10: 38, 11: 50, 12: 60, 13: 25}
 COLUMNS, ROWS, FIRST = 19, 10, 5
 W, H = COLUMNS * 16, ROWS * 16
 
@@ -18,17 +18,22 @@ def frames(name, border):
     return [img.crop((i + border, border, i + border + 16, border + 16))
             for i in range(0, img.width, size)]
 
-TILES, GROUNDS, OBJECTS, FOES = (frames(n, 1) for n in ("tiles", "grounds", "objects", "foes"))
-SLIME, COIN, FIRE = (frames(n, 0) for n in ("slime", "coin", "fireball"))
+TILES, GROUNDS, OBJECTS = (frames(n, 1) for n in ("tiles", "grounds", "objects"))
+COIN, FIRE = (frames(n, 0) for n in ("coin", "fireball"))
+FOES = load("foes")
 CACTUS = load("cactus")
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
-# Les cases de objects.png et foes.png : voir src/art.rs.
+# Les cases de objects.png : voir src/art.rs.
 OBJECT = {"I": 4, "<": 6, ">": 6, "X": 8, "C": 10, "M": 11, "G": 13, "J": 15, "m": 0, "w": 0, "~": 1,
           "1": 2, "2": 3, "A": 19, "D": 19, "a": 21, "d": 21, "h": 23, "s": 24, "W": 25, "b": 26,
           "$": 27, "c": 28, "*": 32}
-FOE = {"H": 0, "R": 3, "N": 6, "K": 9}
-FLYERS = {"ocean": 18, "space": 21, "factory": 21, "neon": 21, "cave": 15, "haunted": 15, "castle": 15}
+# foes.png : une ligne par monde, trois images par ennemi (voir generate_foes.py).
+FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
+
+def foe(theme, symbol):
+    x, y = "EHRNKV".index(symbol) * 54 + 1, FOE_ROWS.index(theme) * 18 + 1
+    return FOES.crop((x, y, x + 16, y + 16))
 
 def backdrop(theme):
     if theme == "meadow":
@@ -71,13 +76,11 @@ def preview(number):
                 tint.putalpha(spikes.getchannel("A"))
                 spikes = tint
             return spikes.transpose(Image.FLIP_TOP_BOTTOM) if c == "v" else spikes
-        if c == "V":
-            return FOES[FLYERS.get(theme, 12)]
-        simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "E": SLIME[0], "o": COIN[0]}
+        simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "o": COIN[0]}
         if c in simple:
             return simple[c]
-        if c in FOE:
-            return FOES[FOE[c]]
+        if c in "EHRNKV":
+            return foe(theme, c)
         return OBJECTS[OBJECT[c]] if c in OBJECT else None
 
     for y in range(15):

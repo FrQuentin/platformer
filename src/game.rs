@@ -9,8 +9,9 @@ use crate::{
     item::{GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
     particles::sparkle,
-    physics::{Velocity, overlaps},
-    player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player},
+    physics::{TILE, Velocity, overlaps},
+    player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
+    settings::Settings,
     sound::Sfx,
     times::LevelTime,
 };
@@ -39,6 +40,9 @@ pub struct Game {
     /// Partie lancee depuis l'ecran des niveaux : elle ne doit pas faire
     /// reculer la sauvegarde.
     pub free: bool,
+    /// Le mode developpeur a servi dans ce niveau, meme un instant : ni temps,
+    /// ni pieces, ni succes, ni sauvegarde.
+    pub developer: bool,
     pub status: Status,
 }
 
@@ -58,6 +62,7 @@ impl Game {
             lives: MAX_LIVES,
             unhurt: true,
             free: false,
+            developer: false,
             status: Status::Playing,
         }
     }
@@ -89,6 +94,26 @@ impl Game {
     }
 }
 
+/// Couper le mode en cours de niveau ne suffit pas a l'effacer.
+pub fn mark_developer(settings: Res<Settings>, mut game: ResMut<Game>) {
+    if settings.developer && !game.developer {
+        game.developer = true;
+    }
+}
+
+/// Mode developpeur : le heros ressort du trou d'un grand bond.
+fn leap_out(level: &Level, position: &mut Vec3, velocity: &mut Vec2, player: &mut Player) {
+    position.y = 2.5 * TILE;
+    let cell = (position.truncate() / TILE).floor().as_ivec2();
+    if level.is_solid(cell) {
+        *position = level.spawn.extend(position.z);
+    }
+    *velocity = Vec2::new(0.0, SPRING_SPEED);
+    player.launched = true;
+    player.pound = None;
+    player.dash = 0.0;
+}
+
 pub fn restart(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>) {
     if !keys.just_pressed(KeyCode::KeyR) {
         return;
@@ -102,6 +127,7 @@ pub fn interactions(
     mut commands: Commands,
     mut game: ResMut<Game>,
     time: Res<LevelTime>,
+    settings: Res<Settings>,
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut items: Query<(Entity, &Transform, &Item, &mut Sprite), (Without<Player>, Without<Enemy>)>,
@@ -198,6 +224,20 @@ pub fn interactions(
         hurt |= boss.strike(position, &mut velocity.0, &mut player);
         if velocity.0.y != bounce {
             sfx.write(Sfx::Stomp);
+        }
+    }
+
+    if settings.developer {
+        (hurt, dead) = (false, false);
+        if fell {
+            leap_out(
+                &level,
+                &mut transform.translation,
+                &mut velocity.0,
+                &mut player,
+            );
+            sfx.write(Sfx::Boing);
+            return;
         }
     }
 

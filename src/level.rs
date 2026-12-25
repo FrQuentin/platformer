@@ -31,6 +31,7 @@ pub const BOTTOM: f32 = -(DEPTH as f32 + 1.0) * TILE;
 /// L'ambiance d'un niveau : son decor et ses tuiles.
 #[derive(Component, Deserialize, Default, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
+// L'ordre est aussi celui des lignes de foes.png.
 pub enum Theme {
     #[default]
     Meadow,

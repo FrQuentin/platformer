@@ -3,7 +3,10 @@
 use std::{env, fs, path::PathBuf};
 
 use bevy::{
-    input::keyboard::{Key, KeyboardInput},
+    input::{
+        InputSystems,
+        keyboard::{Key, KeyboardInput},
+    },
     prelude::*,
     ui_widgets::{
         Slider, SliderDragState, SliderPrecision, SliderRange, SliderThumb, SliderValue,
@@ -175,6 +178,10 @@ pub struct Settings {
     pub resolution: [u32; 2],
     pub vsync: bool,
     pub show_fps: bool,
+    /// Invincible, et tous les niveaux ouverts, mais rien n'est enregistre.
+    /// Voir `toggle_developer` ; coupe a chaque lancement.
+    #[serde(skip)]
+    pub developer: bool,
     /// Volumes, de 0 a 100 %.
     #[serde(rename = "general_volume")]
     pub general: u8,
@@ -207,6 +214,7 @@ impl Default for Settings {
             resolution: [1280, 720],
             vsync: true,
             show_fps: false,
+            developer: false,
             general: 100,
             music: 40,
             sfx: 70,
@@ -502,8 +510,42 @@ impl Plugin for SettingsPlugin {
                     .chain()
                     .run_if(in_state(AppState::Settings)),
             )
+            .add_systems(PreUpdate, toggle_developer.after(InputSystems))
             // En dernier, pour voir aussi la fermeture de la fenetre.
             .add_systems(Last, save_settings);
+    }
+}
+
+/// Le mode developpeur n'est dans aucun menu : Cmd + D sur Mac, Ctrl + Maj + D
+/// ailleurs (Ctrl seul peut servir a sauter en courant vers la droite).
+fn toggle_developer(
+    mut events: MessageReader<KeyboardInput>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    rebinding: Res<Rebinding>,
+    state: Res<State<AppState>>,
+    mut next: ResMut<NextState<AppState>>,
+    mut settings: ResMut<Settings>,
+) {
+    let asked = events
+        .read()
+        .any(|event| event.key_code == KeyCode::KeyD && event.state.is_pressed() && !event.repeat);
+    let combination = if cfg!(target_os = "macos") {
+        keys.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight])
+    } else {
+        keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])
+            && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
+    };
+    if !combination || rebinding.target.is_some() {
+        return;
+    }
+    // Ce D ne doit ni deplacer le heros, ni changer un reglage.
+    keys.reset(KeyCode::KeyD);
+    if asked {
+        settings.developer = !settings.developer;
+        // Les niveaux s'ouvrent ou se referment tout de suite.
+        if *state.get() == AppState::LevelSelect {
+            next.set(AppState::LevelSelect);
+        }
     }
 }
 
@@ -702,8 +744,9 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
             }
             field_row(panel, art, LANGUAGE_ROW, Field::Language);
             let reset = tr("Tout par défaut", "Reset all");
-            text_row(panel, art, 5, reset, Action::ResetSettings);
-            text_row(panel, art, 6, tr("Retour", "Back"), Action::Back);
+            text_row(panel, art, LANGUAGE_ROW + 1, reset, Action::ResetSettings);
+            let back = tr("Retour", "Back");
+            text_row(panel, art, LANGUAGE_ROW + 2, back, Action::Back);
             return;
         }
         Page::Display => {
@@ -1156,6 +1199,7 @@ mod tests {
         settings.repair();
         assert_eq!((settings.music, settings.sfx), (20, 30));
         assert_eq!(settings.general, 100);
+        assert!(!settings.developer);
         assert!(settings.jump.code == KeyCode::KeyJ);
         assert_eq!(settings.resolution, [1280, 720]);
         // Et les boutons de manette survivent a l'enregistrement.

@@ -11,6 +11,7 @@ use crate::{
     level::Levels,
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     save::Save,
+    settings::Settings,
     times::{BestTimes, format_time},
     ui::{MEDIUM, UiArt, button, framed, label},
 };
@@ -50,9 +51,14 @@ fn spawn_level_select(
     assets: Res<AssetServer>,
     levels: Res<Levels>,
     best: Res<BestTimes>,
+    settings: Res<Settings>,
 ) {
     let count = levels.names().count();
-    let open = unlocked(&levels, &best, Save::load(&levels).as_ref());
+    let open = if settings.developer {
+        count
+    } else {
+        unlocked(&levels, &best, Save::load(&levels).as_ref())
+    };
     spawn_screen(
         &mut commands,
         &art,

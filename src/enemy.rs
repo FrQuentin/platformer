@@ -14,10 +14,10 @@ use crate::{
 const SLEEP: f32 = 600.0;
 pub const ENEMY_SIZE: Vec2 = Vec2::new(28.0, 24.0);
 
-const SLIME_SPEED: f32 = 70.0;
-const HEDGEHOG_SPEED: f32 = 45.0;
+const WALK_SPEED: f32 = 70.0;
+const SPIKY_SPEED: f32 = 45.0;
 
-/// Le saut de la grenouille, et son repos au sol.
+/// Un saut, et le repos au sol.
 const HOP: Vec2 = Vec2::new(130.0, 430.0);
 const HOP_REST: f32 = 0.9;
 
@@ -30,54 +30,54 @@ const SEED_SPEED: f32 = 170.0;
 const SEED_LIFE: f32 = 2.4;
 const SEED_SIZE: Vec2 = Vec2::splat(10.0);
 
-/// Le scarabee marche, rougit en voyant le heros, fonce, puis souffle.
-const BEETLE_SPEED: f32 = 50.0;
-const BEETLE_SIGHT: f32 = 7.0 * TILE;
+/// Il marche, rougit en voyant le heros, fonce, puis souffle.
+const PROWL_SPEED: f32 = 50.0;
+const CHARGE_SIGHT: f32 = 7.0 * TILE;
 const CHARGE_SPEED: f32 = 235.0;
 const CHARGE_START: f32 = 0.55;
 const CHARGE_END: f32 = 1.6;
 const CHARGE_REST: f32 = 2.5;
 
+/// Un comportement. L'animal, lui, depend du monde (voir generate_foes.py).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
-    Slime,
-    /// Ses piques interdisent de lui sauter dessus.
-    Hedgehog,
-    Frog,
-    Plant,
-    Beetle,
-    /// Vole en ondulant. Son apparence depend de la dimension.
+    /// Marche tout droit : gelee, phoque, mouton...
+    Walker,
+    /// Ses piques interdisent de lui sauter dessus : herisson, oursin.
+    Spiky,
+    /// Grenouille, lievre, chat...
+    Hopper,
+    /// Une plante qui crache des graines.
+    Spitter,
+    /// Fonce sur le heros : scarabee, sanglier, pingouin.
+    Charger,
+    /// Vole en ondulant : abeille, chauve-souris, poisson...
     Flyer,
 }
 
 impl Kind {
     pub fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
-            'E' => Self::Slime,
-            'H' => Self::Hedgehog,
-            'R' => Self::Frog,
-            'N' => Self::Plant,
-            'K' => Self::Beetle,
+            'E' => Self::Walker,
+            'H' => Self::Spiky,
+            'R' => Self::Hopper,
+            'N' => Self::Spitter,
+            'K' => Self::Charger,
             'V' => Self::Flyer,
             _ => return None,
         })
     }
 
-    /// La premiere de ses trois images (la troisieme : ecrase).
+    /// La premiere de ses trois images (la troisieme : ecrase). Une ligne de
+    /// foes.png par monde, et les comportements dans l'ordre de `Kind`.
     fn first_image(self, theme: Theme) -> usize {
-        match self {
-            Self::Slime => 0, // dans slime.png
-            Self::Hedgehog => foe::HEDGEHOG,
-            Self::Frog => foe::FROG,
-            Self::Plant => foe::PLANT,
-            Self::Beetle => foe::BEETLE,
-            Self::Flyer => match theme {
-                Theme::Ocean => foe::FISH,
-                Theme::Space | Theme::Factory | Theme::Neon => foe::UFO,
-                Theme::Cave | Theme::Haunted | Theme::Castle => foe::BAT,
-                _ => foe::BEE,
-            },
-        }
+        theme as usize * foe::COLUMNS + self as usize * 3
+    }
+
+    /// L'image de sa charge, s'il en a une a lui.
+    fn charge_image(self, theme: Theme) -> Option<usize> {
+        // Le pingouin glisse sur le ventre.
+        (self == Self::Charger && theme == Theme::Ice).then_some(foe::PENGUIN_SLIDE)
     }
 }
 
@@ -133,15 +133,15 @@ impl Enemy {
             return;
         }
         match self.kind {
-            Kind::Slime => self.walk(SLIME_SPEED, level, dt),
-            Kind::Hedgehog => self.walk(HEDGEHOG_SPEED, level, dt),
-            Kind::Frog => self.hop(level, dt),
-            Kind::Plant => {
+            Kind::Walker => self.walk(WALK_SPEED, level, dt),
+            Kind::Spiky => self.walk(SPIKY_SPEED, level, dt),
+            Kind::Hopper => self.hop(level, dt),
+            Kind::Spitter => {
                 self.direction = if gap.x < 0.0 { -1.0 } else { 1.0 };
                 self.fall(level, dt);
                 self.spit(gap, dt);
             }
-            Kind::Beetle => self.hunt(gap, level, dt),
+            Kind::Charger => self.hunt(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
                 self.position = self.flight(self.clock);
@@ -244,9 +244,9 @@ impl Enemy {
 
     fn hunt(&mut self, gap: Vec2, level: &Level, dt: f32) {
         if self.clock == 0.0 {
-            self.walk(BEETLE_SPEED, level, dt);
+            self.walk(PROWL_SPEED, level, dt);
             let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
-            let sees = gap.x.abs() < BEETLE_SIGHT && gap.y.abs() < 1.5 * TILE;
+            let sees = gap.x.abs() < CHARGE_SIGHT && gap.y.abs() < 1.5 * TILE;
             // Au bord d'un trou, il ne fonce pas : il finirait par y tomber.
             if sees && self.grounded && self.ground_at(toward * TILE, level) {
                 self.direction = toward;
@@ -278,7 +278,7 @@ impl Enemy {
     pub fn contact(&self, hero: Vec2, hero_velocity: Vec2) -> Option<Contact> {
         if overlaps(hero, PLAYER_SIZE, self.position, ENEMY_SIZE) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
-            return Some(if above && self.kind != Kind::Hedgehog {
+            return Some(if above && self.kind != Kind::Spiky {
                 Contact::Stomp
             } else {
                 Contact::Body
@@ -299,16 +299,14 @@ pub struct SeedSprite;
 
 pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: Theme) {
     let first = enemy.kind.first_image(theme);
-    let sheet = if enemy.kind == Kind::Slime {
-        &art.slime
-    } else {
-        &art.foes
-    };
     let mut entity = commands.spawn((
         LevelEntity,
         enemy.clone(),
-        Look { first },
-        sheet.sprite(first),
+        Look {
+            first,
+            charge: enemy.kind.charge_image(theme),
+        },
+        art.foes.sprite(first),
         Anchor(Vec2::new(0.0, -4.0 / TILE)),
         Animated {
             first,
@@ -317,15 +315,16 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         },
         Transform::from_translation(enemy.position.extend(2.0)),
     ));
-    if enemy.kind == Kind::Plant {
+    if enemy.kind == Kind::Spitter {
         entity.with_child((SeedSprite, art.foes.sprite(foe::SEED), Visibility::Hidden));
     }
 }
 
-/// Le numero de sa premiere image.
+/// Les numeros de ses images.
 #[derive(Component)]
 pub struct Look {
     first: usize,
+    charge: Option<usize>,
 }
 
 /// Remplace l'ennemi par son image ecrasee, bientot effacee.
@@ -368,20 +367,27 @@ pub fn enemy_look(
         let still = |second: bool| (look.first + usize::from(second), 1, 1.0);
         let mut color = Color::WHITE;
         let (first, frames, fps) = match enemy.kind {
-            Kind::Slime | Kind::Hedgehog => (look.first, 2, 4.0),
-            Kind::Frog => still(!enemy.grounded),
-            Kind::Plant => still(enemy.clock > SPIT_EVERY - SPIT_WARNING),
-            Kind::Beetle if enemy.clock > 0.0 && enemy.clock < CHARGE_END => {
+            Kind::Walker | Kind::Spiky => (look.first, 2, 4.0),
+            Kind::Hopper => still(!enemy.grounded),
+            Kind::Spitter => still(enemy.clock > SPIT_EVERY - SPIT_WARNING),
+            Kind::Charger if enemy.clock > 0.0 && enemy.clock < CHARGE_END => {
                 color = Color::srgb(1.0, 0.45, 0.45);
-                (look.first, 2, 16.0)
+                match look.charge {
+                    // Reconnaissable a sa pose : pas besoin de rouge.
+                    Some(image) if enemy.is_charging() => {
+                        color = Color::WHITE;
+                        (image, 1, 1.0)
+                    }
+                    _ => (look.first, 2, 16.0),
+                }
             }
-            Kind::Beetle => (look.first, 2, 4.0),
+            Kind::Charger => (look.first, 2, 4.0),
             Kind::Flyer => (look.first, 2, 8.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
         sprite.color = color;
-        // Dessines tournes vers la gauche ; la gelee est vue de face.
-        sprite.flip_x = enemy.direction > 0.0 && enemy.kind != Kind::Slime;
+        // Dessines tournes vers la gauche.
+        sprite.flip_x = enemy.direction > 0.0;
     }
     for (plant, mut transform, mut visibility) in &mut seeds {
         let Ok((enemy, ..)) = enemies.get(plant.parent()) else {
@@ -448,12 +454,22 @@ mod tests {
         }
     }
 
+    /// Un nouveau monde ou un nouvel ennemi : relancer generate_foes.py.
     #[test]
-    fn hedgehogs_cannot_be_stomped() {
+    fn every_world_has_its_animals() {
+        assert_eq!((Kind::Flyer as usize + 1) * 3, foe::COLUMNS);
+        let png = include_bytes!("../assets/foes.png");
+        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+        let wanted = [foe::COLUMNS, foe::ROWS].map(|cells| 18 * cells as u32);
+        assert_eq!([side(16), side(20)], wanted);
+    }
+
+    #[test]
+    fn spiky_ones_cannot_be_stomped() {
         let falling = Vec2::new(0.0, -200.0);
         let above = Vec2::new(0.0, 20.0);
         let contact = |kind| Enemy::new(kind, Vec2::ZERO).contact(above, falling);
-        assert_eq!(contact(Kind::Beetle), Some(Contact::Stomp));
-        assert_eq!(contact(Kind::Hedgehog), Some(Contact::Body));
+        assert_eq!(contact(Kind::Charger), Some(Contact::Stomp));
+        assert_eq!(contact(Kind::Spiky), Some(Contact::Body));
     }
 }

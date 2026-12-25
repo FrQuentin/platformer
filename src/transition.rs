@@ -44,6 +44,16 @@ fn spawn_curtain(
     let (name, hint) = levels
         .get(number)
         .map_or(("", ""), |level| (level.name(), level.hint()));
+    let gain = if game.developer {
+        tr(
+            "Mode développeur : rien n'est enregistré",
+            "Developer mode: nothing is saved",
+        )
+        .into()
+    } else {
+        let shop = tr("pièces pour la boutique", "coins for the shop");
+        format!("+{} {shop}", game.level_coins())
+    };
     commands.spawn((
         DespawnOnExit(AppState::Transition),
         Curtain::default(),
@@ -68,15 +78,7 @@ fn spawn_curtain(
             label(name, MEDIUM, Color::NONE),
             label(hint, MEDIUM, Color::NONE),
             label(&time.summary(), MEDIUM, Color::NONE),
-            label(
-                &format!(
-                    "+{} {}",
-                    game.level_coins(),
-                    tr("pièces pour la boutique", "coins for the shop")
-                ),
-                MEDIUM,
-                Color::NONE
-            ),
+            label(&gain, MEDIUM, Color::NONE),
         ],
     ));
 }
@@ -107,9 +109,10 @@ fn move_curtain(
     // Tout est noir : on change de niveau sans que ca se voie.
     if elapsed >= FADE && !curtain.switched {
         curtain.switched = true;
+        let developer = game.developer;
         game.next_level();
         let further = Save::load(&levels).is_none_or(|save| game.level > save.level);
-        if !game.free || further {
+        if !developer && (!game.free || further) {
             Save {
                 level: game.level,
                 coins: game.coins,

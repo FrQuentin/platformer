@@ -4,9 +4,12 @@ use bevy::prelude::*;
 
 use crate::{
     game::Game,
+    lang::tr,
     player::{MAX_DASHES, Player},
+    settings::Settings,
     times::{LevelTime, format_time},
-    ui::{UiArt, framed},
+    title::OnTitle,
+    ui::{MEDIUM, UiArt, framed, label},
 };
 
 /// Taille d'un chiffre dans digits.png.
@@ -131,6 +134,70 @@ pub fn spawn_timer(mut commands: Commands, art: Res<UiArt>) {
                     }
                 });
         });
+}
+
+/// Le bandeau du mode developpeur : en haut au milieu pendant le jeu, dans un
+/// coin sur l'accueil et ses menus.
+#[derive(Component)]
+pub struct DeveloperTag;
+
+pub fn spawn_developer_tag(mut commands: Commands) {
+    commands.spawn((
+        DeveloperTag,
+        GlobalZIndex(2),
+        Node {
+            // Montre par `update_developer_tag`.
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            width: Val::Percent(100.0),
+            ..default()
+        },
+        children![(
+            Node {
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(0.75, 0.12, 0.18)),
+            children![(label("", MEDIUM, Color::WHITE), Pickable::IGNORE)],
+            Pickable::IGNORE,
+        )],
+        Pickable::IGNORE,
+    ));
+}
+
+/// Reste affiche jusqu'a la fin du niveau, meme si on coupe le mode : on ne
+/// peut pas filmer un faux record.
+pub fn update_developer_tag(
+    game: Res<Game>,
+    settings: Res<Settings>,
+    on_title: Res<OnTitle>,
+    tag: Single<(Entity, &mut Node), With<DeveloperTag>>,
+    children: Query<&Children>,
+    mut texts: Query<&mut Text>,
+) {
+    let (entity, mut node) = tag.into_inner();
+    let shown = settings.developer || (game.developer && !on_title.0);
+    let (top, bottom, justify_content) = if on_title.0 {
+        (Val::Auto, Val::Px(12.0), JustifyContent::FlexStart)
+    } else {
+        (Val::Px(4.0), Val::Auto, JustifyContent::Center)
+    };
+    node.set_if_neq(Node {
+        display: if shown { Display::Flex } else { Display::None },
+        top,
+        bottom,
+        justify_content,
+        padding: UiRect::left(Val::Px(if on_title.0 { 12.0 } else { 0.0 })),
+        ..node.clone()
+    });
+    let text = tr("MODE DÉVELOPPEUR", "DEVELOPER MODE");
+    for child in children.iter_descendants(entity) {
+        if let Ok(mut shown) = texts.get_mut(child)
+            && shown.0 != text
+        {
+            shown.0 = text.into();
+        }
+    }
 }
 
 /// Ecrit un temps avec les chiffres en pixel art.
