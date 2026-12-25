@@ -45,6 +45,17 @@ def rover():
             img.putpixel((x, y), look.getpixel((column, row)))
     return img.resize((img.width * 2, img.height * 2), Image.NEAREST)
 
+def slide():
+    """Kitsu assis dans une pente d'herbe."""
+    img = Image.new("RGBA", (48, 48))
+    hill = load("slopes").crop((1, 1, 17, 17)).transpose(Image.FLIP_LEFT_RIGHT)
+    img.alpha_composite(hill.resize((48, 48), Image.NEAREST))
+    x = FIRST["assis"] * 16
+    fox = load("hero").crop((x, 0, x + 16, 16)).resize((32, 32), Image.NEAREST)
+    fox = fox.rotate(-45, Image.NEAREST, expand=True)
+    img.alpha_composite(fox.crop(fox.getbbox()), (12, 0))
+    return img
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -71,6 +82,7 @@ ICONS = [
     cell("power", 1, y=1),               # feu de renard
     rover(),
     load("icicle").crop((1, 1, 17, 25)).resize((32, 48), Image.NEAREST),
+    slide(),
     load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]

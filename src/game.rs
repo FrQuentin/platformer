@@ -246,6 +246,7 @@ pub fn interactions(
                 squash(&mut commands, entity, look, &mut sprite);
                 feats.write(Feat::Enemy);
                 feats.write_batch(enemy.is_rover().then_some(Feat::Rover));
+                feats.write_batch(player.gliding.then_some(Feat::Strike));
             }
             if stomp {
                 velocity.0.y = STOMP_BOUNCE;
