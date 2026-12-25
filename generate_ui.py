@@ -354,3 +354,21 @@ icon("progress_boss", [
     ".KWKWKWK.",
     "..KKKKK..",
 ], {"K": INK, "W": (255, 248, 232, 255), "R": (255, 80, 60, 255)})
+
+# Les grosses pieces : trois par niveau.
+MEDAL = [
+    "...KKKK...",
+    ".KKGGGGKK.",
+    ".KGOGGOGK.",
+    "KGGOOOOGGK",
+    "KGOKOOKOGK",
+    "KGOOOOOOGK",
+    "KGGWKKWGDK",
+    ".KGGWWGDK.",
+    ".KKDDDDKK.",
+    "...KKKK...",
+]
+icon("medal_full", MEDAL, {"K": INK, "G": GOLD, "D": DARK, "O": (232, 120, 32, 255), "W": (255, 248, 232, 255)})
+SHADE = (70, 56, 96, 255)
+icon("medal_empty", MEDAL,
+     {"K": INK, "G": SHADE, "D": SHADE, "O": (92, 76, 122, 255), "W": (92, 76, 122, 255)})

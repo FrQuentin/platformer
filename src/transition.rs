@@ -6,6 +6,7 @@ use crate::{
     game::Game,
     lang::tr,
     level::Levels,
+    medal::{self, Medals, PER_LEVEL},
     menu::AppState,
     physics::step,
     save::Save,
@@ -42,6 +43,7 @@ fn spawn_curtain(
     game: Res<Game>,
     levels: Res<Levels>,
     time: Res<LevelTime>,
+    medals: Res<Medals>,
 ) {
     let number = game.level;
     let title = tr(
@@ -62,6 +64,7 @@ fn spawn_curtain(
         let shop = tr("pièces pour la boutique", "coins for the shop");
         format!("+{} {shop}", game.level_coins())
     };
+    let big = Medals::summary(medal::count(medals.get(number)), PER_LEVEL);
     commands.spawn((
         Curtain::default(),
         // Devant tout, compteur compris.
@@ -85,6 +88,7 @@ fn spawn_curtain(
                 Pickable::IGNORE
             ),
             (label(&gain, MEDIUM, Color::NONE), Pickable::IGNORE),
+            (label(&big, MEDIUM, Color::NONE), Pickable::IGNORE),
             (
                 label(&following, MEDIUM, Color::NONE),
                 Node {

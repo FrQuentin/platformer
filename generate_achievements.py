@@ -56,6 +56,7 @@ ICONS = [
     geyser(),
     mine(),
     cell("power", 1, y=1),               # feu de renard
+    load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))

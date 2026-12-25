@@ -41,6 +41,8 @@ pub struct Art {
     /// La gelee de l'ecran titre.
     pub slime: Sheet,
     pub coin: Sheet,
+    /// Une grosse piece qui tourne.
+    pub medal: Sheet,
     pub tiles: Sheet,
     pub flag: Sheet,
     pub fireball: Sheet,
@@ -118,6 +120,8 @@ pub mod object {
     pub const SHELL: usize = 39; // deux images
     pub const CRATE: usize = 41;
 }
+
+pub const MEDAL_FRAMES: usize = 6;
 
 /// power.png
 pub mod power {
@@ -239,6 +243,7 @@ pub fn load_art(
         power::FIRE + power::FIRE_FRAMES,
     );
     let bolt = strip("bolt.png", UVec2::new(24, 96), power::BOLT_FRAMES);
+    let medal = strip("medal.png", UVec2::splat(24), MEDAL_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
     let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
@@ -287,6 +292,7 @@ pub fn load_art(
         ice_block,
         icicle,
         plant,
+        medal,
         power: powers,
         bolt,
         pipes,

@@ -8,6 +8,7 @@ use crate::{
     item::Item,
     lang::tr,
     level::Level,
+    medal,
     player::{MAX_DASHES, Player},
     settings::Settings,
     shop::{OutfitArt, spawn_head},
@@ -126,6 +127,16 @@ pub fn spawn_timer(mut commands: Commands, art: Res<UiArt>) {
                     ..default()
                 })
                 .with_children(|panel| {
+                    panel
+                        .spawn((
+                            medal::InGame,
+                            Node {
+                                column_gap: Val::Px(4.0),
+                                margin: UiRect::right(Val::Px(18.0)),
+                                ..default()
+                            },
+                        ))
+                        .with_children(|row| medal::spawn_slots(row, &art));
                     panel.spawn((
                         ImageNode::new(art.clock.clone()),
                         Node {

@@ -21,6 +21,7 @@ use crate::{
     icicle::{Icicle, spawn_icicles},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
+    medal::Medals,
     mine::{Mine, spawn_mines},
     particles::spawn_weather,
     physics::TILE,
@@ -107,7 +108,7 @@ impl Theme {
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzernt";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntU";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -134,7 +135,7 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzernt";
 ///
 /// O dos de baleine, large de trois cases : son jet lance aussi le heros
 ///
-/// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
+/// Bonus : o piece, $ gemme, U grosse piece (trois par niveau), h coeur, s etoile, W ailes, b bulle,
 /// * flamme (une charge de dash), c point de passage
 ///
 /// Pouvoirs : r feu de renard, n ronde de flammes, t eclair
@@ -450,6 +451,15 @@ impl Level {
         for (cell, symbol) in file.cells() {
             level.place(file, cell, symbol);
         }
+        let mut medals: Vec<_> = level
+            .items
+            .iter_mut()
+            .filter(|(item, _)| matches!(item, Item::Medal(_)))
+            .collect();
+        medals.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
+        for (index, (item, _)) in medals.into_iter().enumerate() {
+            *item = Item::Medal(index);
+        }
         level.touched = vec![INTACT; level.platforms.len()];
         let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
         level.scroll = file.scroll.map(scroll);
@@ -686,8 +696,10 @@ pub fn spawn_level(
     boss_art: Res<BossArt>,
     levels: Res<Levels>,
     game: Res<Game>,
+    medals: Res<Medals>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
+    let taken = medals.get(game.level);
     for entity in &old {
         commands.entity(entity).despawn();
     }
@@ -801,7 +813,16 @@ pub fn spawn_level(
         }
     }
     for (item, position) in &level.items {
-        spawn_item(&mut commands, &art, *item, *position);
+        let entity = spawn_item(&mut commands, &art, *item, *position);
+        // Deja prise une autre fois : on voit a travers.
+        if let Item::Medal(index) = item
+            && taken[*index]
+        {
+            commands
+                .entity(entity)
+                .entry::<Sprite>()
+                .and_modify(|mut sprite| sprite.color = Color::srgba(0.7, 0.85, 1.0, 0.45));
+        }
     }
     for enemy in &level.enemies {
         // Sous la mer, ce sont les animaux des abysses.

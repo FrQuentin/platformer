@@ -13,6 +13,7 @@ use crate::{
     hero::{Acting, FEET, pose},
     lang::tr,
     level::Levels,
+    medal::{self, Medals},
     menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
     pet,
     physics::TILE,
@@ -50,17 +51,25 @@ const fn article(
 pub const COLUMNS: usize = 8;
 /// Un onglet par emplacement ; meme ordre que generate_outfits.py. Un nouvel
 /// emplacement va a la fin : shop.json garde les tenues dans cet ordre.
-const SLOTS: [(&str, &str); 6] = [
+const SLOTS: [(&str, &str); 7] = [
     ("Chapeaux", "Hats"),
     ("Manteaux", "Coats"),
     ("Bottes", "Boots"),
     ("Écharpes", "Scarves"),
     ("Pelages", "Furs"),
     ("Animaux", "Pets"),
+    ("Légende", "Legend"),
 ];
-/// Le dernier emplacement n'est pas un vetement.
+/// Les emplacements d'avant sont des vetements.
 const PETS: usize = 5;
-const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
+/// Une tenue d'un seul tenant, offerte avec toutes les grosses pieces.
+const COSTUMES: usize = 6;
+const COSTUME: usize = COSTUMES * COLUMNS;
+/// Elle remplace le chapeau, le manteau, les bottes et l'echarpe.
+const REPLACED: std::ops::Range<usize> = 0..FURS;
+/// Sa ligne dans outfits.png, apres les vetements.
+const COSTUME_ROW: usize = PETS * COLUMNS;
+const ARTICLES: [Article; COSTUME + 1] = [
     article("cap", "Casquette", "Cap", 15),
     article("santa_hat", "Bonnet de Noël", "Santa hat", 25),
     article("top_hat", "Haut-de-forme", "Top hat", 40),
@@ -115,7 +124,13 @@ const ARTICLES: [Article; SLOTS.len() * COLUMNS] = [
     article("pet_owl", "Chouette", "Owl", 160),
     article("pet_ghost", "Petit fantôme", "Little ghost", 200),
     article("pet_dragon", "Bébé dragon", "Baby dragon", 400),
+    article("fox_king", "Roi des renards", "King of foxes", 0),
 ];
+
+/// Nombre d'articles d'un onglet.
+fn cells(slot: usize) -> usize {
+    if slot == COSTUMES { 1 } else { COLUMNS }
+}
 
 /// Le porte-monnaie et la garde-robe, enregistres dans shop.json.
 #[derive(Resource, Serialize, Deserialize, Default)]
@@ -167,7 +182,16 @@ impl Wardrobe {
 
     /// Le numero de l'article porte a cet emplacement.
     fn worn(&self, slot: usize) -> Option<usize> {
-        (slot * COLUMNS..(slot + 1) * COLUMNS).find(|&index| self.wears(index))
+        (slot * COLUMNS..slot * COLUMNS + cells(slot)).find(|&index| self.wears(index))
+    }
+
+    /// La ligne de outfits.png a afficher sur cette couche. La tenue d'un seul
+    /// tenant prend celle du chapeau, au-dessus des autres.
+    fn row(&self, slot: usize) -> Option<usize> {
+        if slot == HATS && self.worn(COSTUMES).is_some() {
+            return Some(COSTUME_ROW);
+        }
+        self.worn(slot)
     }
 
     /// Nombre de vetements portes en meme temps.
@@ -177,7 +201,7 @@ impl Wardrobe {
 
     /// Nombre de compagnons achetes.
     pub fn pets(&self) -> usize {
-        (PETS * COLUMNS..ARTICLES.len())
+        (PETS * COLUMNS..COSTUME)
             .filter(|&index| self.owns(index))
             .count()
     }
@@ -202,7 +226,13 @@ impl Wardrobe {
         if self.worn.len() < SLOTS.len() {
             self.worn.resize(SLOTS.len(), None);
         }
-        self.worn[index / COLUMNS] = worn;
+        let slot = index / COLUMNS;
+        self.worn[slot] = worn;
+        if slot == COSTUMES {
+            self.worn[REPLACED].fill(None);
+        } else if REPLACED.contains(&slot) {
+            self.worn[COSTUMES] = None;
+        }
         true
     }
 }
@@ -230,7 +260,7 @@ impl FromWorld for OutfitArt {
         let layout = layouts.add(TextureAtlasLayout::from_grid(
             CLOTH,
             FRAMES as u32,
-            (PETS * COLUMNS) as u32,
+            (COSTUME_ROW + 1) as u32,
             Some(UVec2::splat(2)),
             Some(UVec2::splat(1)),
         ));
@@ -271,6 +301,10 @@ pub struct Tab(pub usize);
 /// Le bouton d'un onglet.
 #[derive(Component)]
 struct TabButton(usize);
+
+/// Une case ; celles en trop sont cachees.
+#[derive(Component)]
+struct Cell(usize);
 
 /// L'image et le prix d'une case ; ils changent avec l'onglet.
 #[derive(Component)]
@@ -345,8 +379,7 @@ fn update_clothes(
     )>,
 ) {
     for (&Cloth(slot), parent, mut sprite, mut transform, mut visibility) in &mut clothes {
-        let (Some(article), Ok((hero, acting))) =
-            (wardrobe.worn(slot), heroes.get(parent.parent()))
+        let (Some(article), Ok((hero, acting))) = (wardrobe.row(slot), heroes.get(parent.parent()))
         else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
@@ -431,7 +464,7 @@ pub fn update_head(
         let Some(slot) = slot else {
             continue;
         };
-        let article = wardrobe.worn(slot);
+        let article = wardrobe.row(slot);
         let rect = article.map(head_rect);
         if rect.is_some() && image.rect != rect {
             image.rect = rect;
@@ -495,7 +528,7 @@ fn update_dolls(
         };
         let row = match slot {
             None => Some(0),
-            Some(slot) => wardrobe.worn(slot),
+            Some(slot) => wardrobe.row(slot),
         };
         visibility.set_if_neq(if row.is_some() {
             Visibility::Inherited
@@ -545,7 +578,12 @@ pub fn navigate(index: usize, tab: usize, right: i32, down: i32, turn: i32) -> (
     if shift != 0 {
         let count = SLOTS.len() as i32;
         let open = (tab as i32 + shift).rem_euclid(count) as usize;
-        return (if on_tabs { TABS + open } else { index }, open);
+        let index = match index {
+            _ if on_tabs => TABS + open,
+            BACK => BACK,
+            _ => index.min(cells(open) - 1),
+        };
+        return (index, open);
     }
     let index = match (on_tabs, down) {
         (true, 1) => 0,
@@ -555,7 +593,10 @@ pub fn navigate(index: usize, tab: usize, right: i32, down: i32, turn: i32) -> (
         (false, -1) if index < ROW => TABS + tab,
         (false, 1) if index == BACK => TABS + tab,
         (false, _) if (right, down) == (0, 0) => index,
-        (false, _) => move_in_grid(index, COLUMNS, ROW, right, down),
+        (false, _) => match move_in_grid(index, cells(tab), ROW, right, down) {
+            cell if cell < cells(tab) => cell,
+            _ => BACK,
+        },
     };
     (index, tab)
 }
@@ -604,7 +645,12 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, outfits: Res<OutfitArt>, a
                 .with_children(|row| {
                     row.spawn(Node {
                         flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
                         row_gap: Val::Px(8.0),
+                        // La meme place, meme avec un seul article.
+                        width: Val::Px(ROW as f32 * (CELL.x + 8.0) - 8.0),
+                        height: Val::Px((COLUMNS / ROW) as f32 * (CELL.y + 8.0) - 8.0),
                         ..default()
                     })
                     .with_children(|grid| {
@@ -667,7 +713,7 @@ fn add_tab(tabs: &mut ChildSpawnerCommands, ui: &UiArt, slot: usize, name: &str)
 
 fn add_cell(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, index: usize) {
     let action = Action::Article(index);
-    line.spawn(button(ui, index, action, CELL))
+    line.spawn((Cell(index), button(ui, index, action, CELL)))
         .insert(children![(
             Node {
                 flex_direction: FlexDirection::Column,
@@ -763,13 +809,28 @@ fn update_page(
     art: Res<Art>,
     mut icons: Query<(&Icon, &mut ImageNode)>,
     mut tabs: Query<(&TabButton, &mut ImageNode), Without<Icon>>,
+    mut places: Query<(&Cell, &mut Node)>,
 ) {
+    for (&Cell(column), mut node) in &mut places {
+        let display = if column < cells(tab.0) {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+    }
     for (&Icon(column), mut image) in &mut icons {
         // Une marge d'un pixel entoure chaque image.
         let (sheet, corner) = if tab.0 == PETS {
             (&art.pets.image, Vec2::new(1.0, column as f32 * 18.0 + 1.0))
         } else {
-            let index = tab.0 * COLUMNS + column;
+            let index = if tab.0 == COSTUMES {
+                COSTUME_ROW
+            } else {
+                tab.0 * COLUMNS + column
+            };
             (&outfits.icons, Vec2::new(index as f32 * 18.0 + 1.0, 1.0))
         };
         let rect = Some(Rect::from_corners(corner, corner + 16.0));
@@ -793,6 +854,7 @@ fn update_page(
 fn choose_article(
     mut actions: MessageReader<Action>,
     mut wardrobe: ResMut<Wardrobe>,
+    medals: Res<Medals>,
     mut tab: ResMut<Tab>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -806,6 +868,9 @@ fn choose_article(
             _ => continue,
         };
         let new = !wardrobe.owns(index);
+        if index == COSTUME && new && medals.total() < medal::ALL {
+            continue;
+        }
         if wardrobe.choose(index) {
             wardrobe.store();
             if new {
@@ -817,10 +882,10 @@ fn choose_article(
 
 /// L'article de la case choisie, s'il y en a une.
 fn chosen(selection: &Selection, tab: &Tab) -> Option<usize> {
-    (selection.index < COLUMNS).then(|| tab.0 * COLUMNS + selection.index)
+    (selection.index < cells(tab.0)).then(|| tab.0 * COLUMNS + selection.index)
 }
 
-fn article_info(wardrobe: &Wardrobe, index: Option<usize>) -> String {
+fn article_info(wardrobe: &Wardrobe, medals: usize, index: Option<usize>) -> String {
     let Some(index) = index else {
         return " ".into(); // garde la hauteur de la ligne
     };
@@ -847,6 +912,14 @@ fn article_info(wardrobe: &Wardrobe, index: Option<usize>) -> String {
             "{name}{}",
             tr(" : valide pour le mettre", ": confirm to wear it")
         )
+    } else if index == COSTUME && medals < medal::ALL {
+        let all = medal::ALL;
+        tr(
+            format!("{name} : trouve les {all} grosses pièces des niveaux"),
+            format!("{name}: find all {all} big coins in the levels"),
+        )
+    } else if index == COSTUME {
+        format!("{name}{}", tr(" : elle est à toi !", ": it's yours!"))
     } else if wardrobe.coins >= *price {
         format!(
             "{name}{}",
@@ -863,6 +936,7 @@ fn article_info(wardrobe: &Wardrobe, index: Option<usize>) -> String {
 
 fn update_texts(
     wardrobe: Res<Wardrobe>,
+    medals: Res<Medals>,
     selection: Res<Selection>,
     tab: Res<Tab>,
     mut tags: Query<(&PriceTag, &mut Text, &mut TextColor)>,
@@ -870,6 +944,9 @@ fn update_texts(
     mut info: Single<&mut Text, (With<ArticleInfo>, Without<PriceTag>, Without<Wallet>)>,
 ) {
     for (&PriceTag(column), mut text, mut color) in &mut tags {
+        if column >= cells(tab.0) {
+            continue;
+        }
         let index = tab.0 * COLUMNS + column;
         let price = ARTICLES[index].price;
         let (wanted, tint) = if wardrobe.wears(index) {
@@ -881,6 +958,14 @@ fn update_texts(
             (text.into(), Color::srgb(0.05, 0.42, 0.20))
         } else if wardrobe.owns(index) {
             (tr("À toi", "Owned").into(), Color::srgb(0.10, 0.30, 0.60))
+        } else if index == COSTUME && medals.total() < medal::ALL {
+            let text = format!("{} / {}", medals.total(), medal::ALL);
+            (text, Color::srgb(0.75, 0.12, 0.12))
+        } else if index == COSTUME {
+            (
+                tr("Cadeau !", "Gift!").into(),
+                Color::srgb(0.05, 0.42, 0.20),
+            )
         } else if wardrobe.coins >= price {
             (price.to_string(), INK)
         } else {
@@ -890,7 +975,23 @@ fn update_texts(
         color.set_if_neq(TextColor(tint));
     }
     wallet.set_if_neq(Text(wardrobe.coins.to_string()));
-    info.set_if_neq(Text(article_info(&wardrobe, chosen(&selection, &tab))));
+    info.set_if_neq(Text(article_info(
+        &wardrobe,
+        medals.total(),
+        chosen(&selection, &tab),
+    )));
+}
+
+/// Comme `Wardrobe::row`, avec l'article a l'essai.
+fn tried_row(wardrobe: &Wardrobe, tried: Option<usize>, slot: usize) -> Option<usize> {
+    match tried.map(|index| (index, index / COLUMNS)) {
+        Some((_, COSTUMES)) if slot == HATS => Some(COSTUME_ROW),
+        Some((_, COSTUMES)) if REPLACED.contains(&slot) => None,
+        Some((index, at)) if at == slot => Some(index),
+        // Un vetement a l'essai enleve la tenue d'un seul tenant.
+        Some((_, at)) if REPLACED.contains(&at) => wardrobe.worn(slot),
+        _ => wardrobe.row(slot),
+    }
 }
 
 /// Le renard court, avec sa tenue et l'article choisi a l'essai.
@@ -907,9 +1008,7 @@ fn update_preview(
     for (&Preview(layer), mut image, mut node, mut visibility) in &mut layers {
         let row = match layer {
             None => Some(0),
-            Some(slot) => tried
-                .filter(|index| index / COLUMNS == slot)
-                .or(wardrobe.worn(slot)),
+            Some(slot) => tried_row(&wardrobe, tried, slot),
         };
         visibility.set_if_neq(if row.is_some() {
             Visibility::Inherited
@@ -993,17 +1092,53 @@ mod tests {
         assert_eq!((wardrobe.pet(), wardrobe.pets()), (None, 1));
     }
 
+    /// Elle remplace les vetements, mais garde le pelage et le compagnon.
+    #[test]
+    fn the_costume_replaces_the_clothes() {
+        let mut wardrobe = Wardrobe {
+            coins: 1000,
+            ..default()
+        };
+        let (fur, pet) = (FURS * COLUMNS, PETS * COLUMNS);
+        for index in [0, COLUMNS, 2 * COLUMNS, 3 * COLUMNS, fur, pet] {
+            assert!(wardrobe.choose(index));
+        }
+        let rows = |wardrobe: &Wardrobe| [0, 1, 2, 3, 4].map(|slot| wardrobe.row(slot));
+        let king = [Some(COSTUME_ROW), None, None, None, Some(fur)];
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(|slot| tried_row(&wardrobe, Some(COSTUME), slot)),
+            king
+        );
+        assert!(wardrobe.choose(COSTUME));
+        assert_eq!(rows(&wardrobe), king);
+        assert_eq!(wardrobe.pet(), Some(0));
+        // Un manteau a l'essai, puis mis : la tenue s'enleve.
+        assert_eq!(tried_row(&wardrobe, Some(COLUMNS), HATS), None);
+        assert!(wardrobe.choose(COLUMNS));
+        assert_eq!(
+            rows(&wardrobe),
+            [None, Some(COLUMNS), None, None, Some(fur)]
+        );
+        assert_eq!(wardrobe.pets(), 1);
+    }
+
     #[test]
     fn moving_between_tabs_and_cells() {
         let tabs = |tab| TABS + tab;
         assert_eq!(navigate(2, 3, 0, 0, 0), (2, 3));
         assert_eq!(navigate(2, 3, 0, -1, 0), (tabs(3), 3)); // monte aux onglets
         assert_eq!(navigate(tabs(3), 3, 1, 0, 0), (tabs(4), 4));
-        assert_eq!(navigate(tabs(0), 0, -1, 0, 0), (tabs(PETS), PETS));
+        assert_eq!(navigate(tabs(0), 0, -1, 0, 0), (tabs(COSTUMES), COSTUMES));
         assert_eq!(navigate(tabs(4), 4, 0, 1, 0), (0, 4));
         assert_eq!(navigate(1, 0, 0, 1, 0), (1 + ROW, 0));
         assert_eq!(navigate(1 + ROW, 0, 0, 1, 0), (BACK, 0));
-        assert_eq!(navigate(6, PETS, 0, 0, 1), (6, 0)); // L1 et R1, ou Tab
+        assert_eq!(navigate(6, 0, 0, 0, 1), (6, 1)); // L1 et R1, ou Tab
+        // Un seul article dans le dernier onglet.
+        assert_eq!(navigate(6, PETS, 0, 0, 1), (0, COSTUMES));
+        assert_eq!(navigate(BACK, PETS, 0, 0, 1), (BACK, COSTUMES));
+        assert_eq!(navigate(0, COSTUMES, 1, 0, 0), (0, COSTUMES));
+        assert_eq!(navigate(0, COSTUMES, 0, 1, 0), (BACK, COSTUMES));
+        assert_eq!(navigate(BACK, COSTUMES, 0, -1, 0), (0, COSTUMES));
     }
 
     #[test]

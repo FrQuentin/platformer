@@ -296,3 +296,4 @@ def thunder(duration=1.0):
 save("thunder", thunder())
 save("power", bells([67, 71, 74, 79, 83], 0.07, 0.5, 0.3))
 save("fire", mix(tone(1, 1, 0.16, "noise", 0.12), tone(380, 950, 0.16, "triangle", 0.32)))
+save("medal", mix(bells([76, 83, 88, 95], 0.09, 0.8, 0.3), notes([64, 71, 76], 0.09, shape="triangle", volume=0.2)))

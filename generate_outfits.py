@@ -274,6 +274,34 @@ for colors in FURS:
     image.alpha_composite(frames[0].crop((0, TOP, W, TOP + 9)), (0, 3))
     articles.append((frames, image))
 
+# --- La tenue du roi des renards, d'un seul tenant : la recompense des 45
+# grosses pieces. Toujours a la derniere ligne ---
+CROWN = (["......kk........", "..k..krrk..k....", ".kyk.krrk.kyk...", ".kyykkyykkyyk...",
+          ".kyyyyyyyyyyk...", ".kyryybbyyryk...", ".kYYYYYYYYYYk...", "kwwKwwwKwwwKwk..",
+          ".kkkkkkkkkkkk..."],
+         {"y": rgb("ffcd28"), "Y": rgb("c88c14"), "r": rgb("dc323c"), "b": rgb("46a0f0"),
+          "w": rgb("fff8e8"), "K": INK})
+
+def royal():
+    parts = [coat(rgb("ffcd28"), rgb("fff8e8"), rgb("c8143c")),
+             boots((rgb("dc323c"), rgb("ffcd28"))),
+             scarf(lambda x: INK if x % 4 == 1 else rgb("fff8e8")),  # hermine
+             hat(*CROWN)]
+    frames = []
+    for i, layers in enumerate(zip(*parts)):
+        img = Image.new("RGBA", (WIDE, H))
+        for layer in layers:
+            img.alpha_composite(layer, (SIDE, 0))
+        # Des eclats dores autour de lui, qui changent a chaque image.
+        for x, y in [[(3, 12), (27, 5)], [(5, 6), (28, 14)], [(2, 17), (26, 9)]][i % 3]:
+            img.putpixel((x, y), rgb("fffbe0"))
+            for px, py in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                img.putpixel((px, py), rgb("ffcd28"))
+        frames.append(img)
+    return frames
+
+articles.append((royal(), icon(*CROWN)))
+
 # Marge transparente d'un pixel autour de chaque case.
 outfits = Image.new("RGBA", ((WIDE + 2) * FRAMES, (H + 2) * len(articles)))
 icons = Image.new("RGBA", (18 * len(articles), 18))

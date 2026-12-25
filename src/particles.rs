@@ -164,7 +164,7 @@ pub fn splash(commands: &mut Commands, place: Vec2) {
 pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
     let color = match item {
         Item::Fox | Item::Ring => Color::srgb_u8(178, 104, 255),
-        Item::Coin | Item::Star | Item::Thunder => Color::srgb_u8(255, 214, 64),
+        Item::Coin | Item::Medal(_) | Item::Star | Item::Thunder => Color::srgb_u8(255, 214, 64),
         Item::Gem => Color::srgb_u8(70, 220, 180),
         Item::Heart => Color::srgb_u8(240, 70, 90),
         Item::Flame | Item::Bubble => Color::srgb_u8(110, 200, 255),

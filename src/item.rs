@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, object, power},
+    art::{Animated, Art, MEDAL_FRAMES, object, power},
     level::LevelEntity,
     physics::{TILE, step},
     player::Player,
@@ -15,6 +15,8 @@ pub enum Item {
     Coin,
     /// Vaut plusieurs pieces.
     Gem,
+    /// Une des trois grosses pieces du niveau (voir medal.rs).
+    Medal(usize),
     /// Rend une vie (ou des pieces si on les a toutes).
     Heart,
     /// Invincible un moment, et ecrase les ennemis au contact.
@@ -43,6 +45,8 @@ impl Item {
         Some(match symbol {
             'o' => Self::Coin,
             '$' => Self::Gem,
+            // Numerotees une fois le niveau lu.
+            'U' => Self::Medal(0),
             'h' => Self::Heart,
             's' => Self::Star,
             'W' => Self::Wings,
@@ -69,6 +73,7 @@ impl Item {
         match self {
             Self::Coin => Sfx::Coin,
             Self::Gem => Sfx::Gem,
+            Self::Medal(_) => Sfx::Medal,
             Self::Heart => Sfx::Heart,
             Self::Star => Sfx::Star,
             Self::Wings => Sfx::Wings,
@@ -83,6 +88,7 @@ impl Item {
     pub fn size(self) -> Vec2 {
         match self {
             Self::Coin => Vec2::splat(16.0),
+            Self::Medal(_) => Vec2::splat(40.0),
             // Haut, pour ne pas le rater en sautant.
             Self::Checkpoint => Vec2::new(20.0, 160.0),
             _ => Vec2::splat(24.0),
@@ -129,6 +135,10 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
     let sprite = match item {
         Item::Coin => art.coin.sprite(0),
         Item::Gem => art.objects.sprite(object::GEM),
+        Item::Medal(_) => Sprite {
+            custom_size: Some(Vec2::splat(1.5 * TILE)),
+            ..art.medal.sprite(0)
+        },
         Item::Heart => art.objects.sprite(object::HEART),
         Item::Star => art.objects.sprite(object::STAR),
         Item::Wings => art.objects.sprite(object::WINGS),
@@ -147,6 +157,7 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
     ));
     let animation = match item {
         Item::Coin => (0, 4, 8.0),
+        Item::Medal(_) => (0, MEDAL_FRAMES, 7.0),
         Item::Flame => (object::FLAME, 2, 6.0),
         Item::Fox => (power::FOX, 2, 5.0),
         _ => return entity.id(),

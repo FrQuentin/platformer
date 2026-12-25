@@ -1236,3 +1236,24 @@ def bolt(seed, width):
     return img
 
 strip("bolt", [bolt(3, 3), bolt(8, 2), bolt(5, 0)])
+
+# --- Les grosses pieces : voir src/medal.rs ---
+def medal(half):
+    """Une piece de 24x24 a tete de renard, vue de plus en plus de cote."""
+    img = Image.new("RGBA", (24, 24))
+    d = ImageDraw.Draw(img)
+    d.ellipse([12 - half, 1, 11 + half, 22], fill=rgb("ffcd28"), outline=INK)
+    if half > 3:
+        d.ellipse([13 - half, 2, 10 + half, 21], outline=rgb("c88c14"))
+        d.arc([13 - half, 2, 10 + half, 21], 170, 290, fill=rgb("fff5aa"))
+        face = pixels(["O.......O", "OO.....OO", "OLO...OLO", "OOOOOOOOO", "OOKOOOKOO", "OOOOOOOOO", ".WWWKWWW.", "..WWWWW..", "...WWW..."],
+                      {"O": "e87820", "L": "ffb870", "K": "241433", "W": "fff8e8"})
+        face = face.crop(face.getbbox())
+        width = max(2, round(face.width * half / 11))
+        face = face.resize((width, face.height), Image.NEAREST)
+        img.alpha_composite(face, (12 - (width + 1) // 2, 7))
+    else:
+        d.line([12, 3, 12, 20], fill=rgb("fff5aa"))
+    return img
+
+strip("medal", [medal(half) for half in (11, 9, 5, 2, 5, 9)])

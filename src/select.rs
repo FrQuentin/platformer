@@ -15,6 +15,7 @@ use crate::{
     hero::pose,
     lang::tr,
     level::Levels,
+    medal::{Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
     menu::{Action, AppState, Hovered, Selection, add_sized_button},
     pet,
     save::Save,
@@ -22,7 +23,7 @@ use crate::{
     shop::{Doll, OutfitArt, Wardrobe, spawn_doll},
     sound::Sfx,
     times::{BestTimes, format_time},
-    ui::{MEDIUM, UiArt, framed, label},
+    ui::{MEDIUM, SMALL, UiArt, framed, label},
 };
 
 /// Pixels de la carte -> pixels de l'interface.
@@ -196,6 +197,9 @@ struct CardImage(Vec<Handle<Image>>);
 struct CardName;
 #[derive(Component)]
 struct CardRecord;
+/// Les grosses pieces du niveau.
+#[derive(Component)]
+struct CardMedals;
 
 pub struct SelectPlugin;
 
@@ -209,7 +213,14 @@ impl Plugin for SelectPlugin {
             .add_systems(OnEnter(AppState::Playing), remember_level)
             .add_systems(
                 Update,
-                (travel, show_travelers, lift_fog, animate_map, update_card)
+                (
+                    travel,
+                    show_travelers,
+                    lift_fog,
+                    animate_map,
+                    update_card,
+                    update_card_medals,
+                )
                     .chain()
                     .run_if(in_state(AppState::LevelSelect)),
             );
@@ -261,7 +272,7 @@ fn spawn_map(
     outfits: Res<OutfitArt>,
     assets: Res<AssetServer>,
     levels: Res<Levels>,
-    best: Res<BestTimes>,
+    (best, medals): (Res<BestTimes>, Res<Medals>),
     settings: Res<Settings>,
     trail: Res<Trail>,
     picture: Res<MapPicture>,
@@ -351,7 +362,7 @@ fn spawn_map(
                         add_fog(map, &assets, trail.places[stop], stop, opening);
                     }
                 });
-            add_card(screen, &art, &assets, count);
+            add_card(screen, &art, &assets, count, medals.total());
             add_help(screen, &art);
         });
 }
@@ -439,7 +450,15 @@ fn add_fog(
 }
 
 /// Le panneau du haut : le niveau ou il se trouve.
-fn add_card(screen: &mut ChildSpawnerCommands, art: &UiArt, assets: &AssetServer, count: usize) {
+fn add_card(
+    screen: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    assets: &AssetServer,
+    count: usize,
+    medals: usize,
+) {
+    // Sur toute la partie.
+    let total = format!("Total : {medals} / {}", PER_LEVEL * count);
     let images: Vec<_> = (1..=count)
         .map(|number| match preview(number) {
             // Lissee, car affichee plus petite que le fichier.
@@ -487,6 +506,24 @@ fn add_card(screen: &mut ChildSpawnerCommands, art: &UiArt, assets: &AssetServer
                     .with_children(|lines| {
                         lines.spawn((CardName, label(" ", MEDIUM, Color::WHITE)));
                         lines.spawn((CardRecord, label(" ", MEDIUM, GOLD)));
+                    });
+                    card.spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(4.0),
+                        ..default()
+                    })
+                    .with_children(|column| {
+                        column
+                            .spawn((
+                                CardMedals,
+                                Node {
+                                    column_gap: Val::Px(4.0),
+                                    ..default()
+                                },
+                            ))
+                            .with_children(|row| spawn_slots(row, art));
+                        column.spawn(label(&total, SMALL, Color::WHITE));
                     });
                 });
         });
@@ -685,6 +722,20 @@ fn animate_map(time: Res<Time>, mut map: Single<&mut ImageNode, With<MapImage>>)
     ));
     if map.rect != rect {
         map.rect = rect;
+    }
+}
+
+fn update_card_medals(
+    journey: Res<Journey>,
+    medals: Res<Medals>,
+    art: Res<UiArt>,
+    row: Single<&Children, With<CardMedals>>,
+    mut slots: Query<(&Slot, &mut ImageNode)>,
+) {
+    for &child in *row {
+        if let Ok((slot, mut image)) = slots.get_mut(child) {
+            fill_slot(slot, medals.get(journey.goal + 1), &mut image, &art);
+        }
     }
 }
 

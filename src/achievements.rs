@@ -15,6 +15,7 @@ use crate::{
     gamepad::Pad,
     lang::tr,
     level::{Level, Levels},
+    medal::{self, Medals},
     menu::{Action, AppState, add_button, add_scrollbar, spawn_screen},
     player::Player,
     save::write_json,
@@ -132,6 +133,8 @@ struct Facts<'a> {
     outfit: usize,
     /// Nombre de compagnons achetes.
     pets: usize,
+    /// Nombre de grosses pieces gardees.
+    medals: usize,
 }
 
 impl Facts<'_> {
@@ -155,7 +158,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 24;
+const COUNT: usize = 25;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -339,6 +342,13 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         value: |facts| facts.progress.powers,
     },
     Achievement {
+        id: "medals",
+        names: ("Chasseur de trésors", "Treasure hunter"),
+        texts: ("Trouver les 45 grosses pièces", "Find all 45 big coins"),
+        goal: medal::ALL as u32,
+        value: |facts| facts.medals as u32,
+    },
+    Achievement {
         id: "legend",
         names: ("La légende de Kitsu", "The Legend of Kitsu"),
         texts: (
@@ -407,7 +417,8 @@ impl Plugin for AchievementsPlugin {
                     unlock.run_if(
                         resource_changed::<Progress>
                             .or_else(resource_changed::<BestTimes>)
-                            .or_else(resource_changed::<Wardrobe>),
+                            .or_else(resource_changed::<Wardrobe>)
+                            .or_else(resource_changed::<Medals>),
                     ),
                     announce,
                 )
@@ -452,6 +463,7 @@ fn unlock(
     mut progress: ResMut<Progress>,
     best: Res<BestTimes>,
     wardrobe: Res<Wardrobe>,
+    medals: Res<Medals>,
     levels: Res<Levels>,
     mut announced: ResMut<Announced>,
 ) {
@@ -461,6 +473,7 @@ fn unlock(
         levels: levels.names().count(),
         outfit: wardrobe.outfit(),
         pets: wardrobe.pets(),
+        medals: medals.total(),
     });
     if reached.is_empty() {
         return;
@@ -619,6 +632,7 @@ fn spawn_achievements(
     progress: Res<Progress>,
     best: Res<BestTimes>,
     wardrobe: Res<Wardrobe>,
+    medals: Res<Medals>,
     levels: Res<Levels>,
 ) {
     let facts = Facts {
@@ -627,6 +641,7 @@ fn spawn_achievements(
         levels: levels.names().count(),
         outfit: wardrobe.outfit(),
         pets: wardrobe.pets(),
+        medals: medals.total(),
     };
     let done = ACHIEVEMENTS.iter().filter(|a| progress.has(a)).count();
     spawn_screen(
@@ -744,6 +759,7 @@ mod tests {
         best: &BestTimes,
         outfit: usize,
         pets: usize,
+        medals: usize,
     ) -> Vec<&'static str> {
         let facts = Facts {
             progress,
@@ -751,6 +767,7 @@ mod tests {
             levels: LEVELS,
             outfit,
             pets,
+            medals,
         };
         let new = newly_reached(&facts);
         new.into_iter().map(|i| ACHIEVEMENTS[i].id).collect()
@@ -758,7 +775,7 @@ mod tests {
 
     #[test]
     fn a_new_player_has_nothing() {
-        assert!(reached(&Progress::default(), &BestTimes::default(), 0, 0).is_empty());
+        assert!(reached(&Progress::default(), &BestTimes::default(), 0, 0, 0).is_empty());
         let ids: BTreeSet<_> = ACHIEVEMENTS.iter().map(|a| a.id).collect();
         assert_eq!(ids.len(), COUNT);
         // Le succes "tous les niveaux" suit le vrai nombre de niveaux.
@@ -795,27 +812,27 @@ mod tests {
         (1..=LEVELS).for_each(|level| {
             best.improve(level, FAST);
         });
-        let first = reached(&progress, &best, 5, crate::shop::COLUMNS);
+        let first = reached(&progress, &best, 5, crate::shop::COLUMNS, medal::ALL);
         assert_eq!(first.len(), COUNT - 1, "{first:?}");
         progress
             .unlocked
             .extend(first.iter().map(|id| id.to_string()));
         assert_eq!(
-            reached(&progress, &best, 5, crate::shop::COLUMNS),
+            reached(&progress, &best, 5, crate::shop::COLUMNS, medal::ALL),
             ["legend"]
         );
         // Deja obtenus : ils ne reviennent pas, meme sans la tenue.
         progress.unlocked.insert("legend".into());
-        assert!(reached(&progress, &best, 0, 0).is_empty());
+        assert!(reached(&progress, &best, 0, 0, 0).is_empty());
     }
 
     #[test]
     fn counters_need_the_exact_goal() {
         let (mut progress, best) = (Progress::default(), BestTimes::default());
         (0..99).for_each(|_| progress.count(Feat::Enemy));
-        assert!(reached(&progress, &best, 4, 0).is_empty());
+        assert!(reached(&progress, &best, 4, 0, 0).is_empty());
         progress.count(Feat::Enemy);
-        assert_eq!(reached(&progress, &best, 4, 0), ["enemies"]);
+        assert_eq!(reached(&progress, &best, 4, 0, 0), ["enemies"]);
         // La sauvegarde garde tout, et une ancienne peut avoir moins de champs.
         let text = serde_json::to_string(&progress).unwrap();
         let read: Progress = serde_json::from_str(&text).unwrap();

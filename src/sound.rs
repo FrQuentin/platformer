@@ -34,6 +34,7 @@ pub enum Sfx {
     Hurt,
     Portal,
     Gem,
+    Medal,
     Heart,
     Star,
     Wings,
@@ -54,7 +55,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 25] = [
+    const ALL: [(Self, &str); 26] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -67,6 +68,7 @@ impl Sfx {
         (Self::Hurt, "hurt"),
         (Self::Portal, "portal"),
         (Self::Gem, "gem"),
+        (Self::Medal, "medal"),
         (Self::Heart, "heart"),
         (Self::Star, "star"),
         (Self::Wings, "wings"),

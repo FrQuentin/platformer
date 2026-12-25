@@ -23,6 +23,7 @@ mod icicle;
 mod item;
 mod lang;
 mod level;
+mod medal;
 mod menu;
 mod mine;
 mod particles;
@@ -72,6 +73,7 @@ use crate::{
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
     level::{Levels, spawn_level},
+    medal::{Medals, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
     particles::drift,
@@ -108,6 +110,7 @@ fn main() {
         .insert_resource(settings)
         .insert_resource(Levels::load())
         .insert_resource(BestTimes::load())
+        .insert_resource(Medals::load())
         .init_resource::<LevelTime>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
@@ -194,7 +197,12 @@ fn main() {
                 update_hud,
                 update_dashes,
                 update_timer,
-                (update_progress, update_head, update_power_tag),
+                (
+                    update_progress,
+                    update_head,
+                    update_power_tag,
+                    update_medals,
+                ),
                 update_developer_tag,
             )
                 .chain(),

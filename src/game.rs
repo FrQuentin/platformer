@@ -9,6 +9,7 @@ use crate::{
     hero::{Death, respawn},
     item::{Emerging, GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
+    medal::Taken,
     particles::{ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
@@ -41,6 +42,8 @@ pub struct Game {
     /// Pieces en arrivant dans ce niveau, rendues si on le recommence.
     start_coins: u32,
     pub lives: u32,
+    /// Grosses pieces prises : gardees seulement si on finit le niveau.
+    pub medals: Taken,
     /// Aucune vie perdue dans ce niveau.
     pub unhurt: bool,
     /// Niveau rejoue depuis la carte : il ne doit pas faire reculer la
@@ -66,6 +69,7 @@ impl Game {
             coins,
             start_coins: coins,
             lives: MAX_LIVES,
+            medals: Taken::default(),
             unhurt: true,
             free: false,
             developer: false,
@@ -188,6 +192,7 @@ pub fn interactions(
         match item {
             Item::Coin => game.coins += 1,
             Item::Gem => game.coins += GEM_VALUE,
+            Item::Medal(index) => game.medals[*index] = true,
             Item::Heart if game.lives < MAX_LIVES => game.lives += 1,
             Item::Heart => game.coins += GEM_VALUE,
             Item::Star => player.star = STAR_TIME,

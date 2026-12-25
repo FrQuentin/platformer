@@ -14,6 +14,7 @@ use crate::{
     hud::spawn_time,
     lang::tr,
     level::{LevelFile, Levels, spawn_level},
+    medal::{Medals, PER_LEVEL},
     save::Save,
     select::Journey,
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
@@ -475,6 +476,7 @@ fn spawn_won_menu(
     game: Res<Game>,
     levels: Res<Levels>,
     time: Res<LevelTime>,
+    medals: Res<Medals>,
 ) {
     let total = levels.total_coins();
     // 1 etoile pour avoir fini, 2 avec la moitie des pieces, 3 avec toutes.
@@ -510,6 +512,8 @@ fn spawn_won_menu(
                 game.lives
             );
             panel.spawn(label(&score, MEDIUM, Color::WHITE));
+            let big = Medals::summary(medals.total(), PER_LEVEL * levels.names().count());
+            panel.spawn(label(&big, MEDIUM, Color::WHITE));
             // Le panneau cache le bandeau du mode developpeur.
             let mode = if game.developer {
                 tr("   (mode développeur)", "   (developer mode)")
@@ -573,6 +577,7 @@ fn check_end(
     levels: Res<Levels>,
     mut time: ResMut<LevelTime>,
     mut best: ResMut<BestTimes>,
+    mut medals: ResMut<Medals>,
     mut wardrobe: ResMut<Wardrobe>,
     mut feats: MessageWriter<Feat>,
     mut next: ResMut<NextState<AppState>>,
@@ -588,6 +593,9 @@ fn check_end(
         if !game.developer {
             wardrobe.earn(game.level_coins());
             time.record = best.improve(game.level, time.tenths());
+            if medals.keep(game.level, game.medals) {
+                medals.store();
+            }
         }
         if time.record {
             best.store();
