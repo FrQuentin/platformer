@@ -98,6 +98,13 @@ impl Theme {
         }
     }
 
+    /// Ses deux cases dans slopes.png, pour les mondes qui ont des pentes.
+    fn slopes(self) -> Option<usize> {
+        let themes = [Self::Meadow, Self::Desert, Self::Ice];
+        let position = themes.iter().position(|&theme| theme == self);
+        position.map(|row| 2 * row)
+    }
+
     /// La case de sa surface dans grounds.png (l'interieur est juste apres).
     fn ground(self) -> usize {
         let position = Self::DIMENSIONS
@@ -109,14 +116,18 @@ impl Theme {
 
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq";
+/// Les pentes a 45 degres : montent vers la droite, vers la gauche.
+const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
 /// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
 /// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
 /// (des blocs de glace dans le theme ice)
+///
+/// Pentes, posees sur du sol : / monte vers la droite, | descend vers la droite
 ///
 /// Plateformes : m horizontale, w verticale, ~ sable fragile,
 /// % nuage ou l'on s'enfonce,
@@ -284,6 +295,14 @@ impl LevelFile {
             .find(|&(_, c)| c != '.' && !SOLID.contains(c) && !OTHERS.contains(c))
         {
             return Err(format!("tour : symbole inconnu '{symbol}'"));
+        }
+        let floating = |&(cell, c): &(IVec2, char)| {
+            SLOPES.contains(c) && (self.theme.slopes().is_none() || self.at(cell - IVec2::Y) != '#')
+        };
+        if let Some((cell, _)) = self.cells().find(floating) {
+            return Err(format!(
+                "pente {cell} : il faut du sol dessous, et un monde qui en a"
+            ));
         }
         for (symbol, name) in [('P', "depart P"), ('F', "drapeau F")] {
             let count = self.count(&[symbol]);
@@ -455,6 +474,8 @@ pub struct Level {
     pub pace: f32,
     pub hazards: Vec<Hazard>,
     pub platforms: Vec<Platform>,
+    /// Les pentes, et si elles montent vers la droite.
+    slopes: HashMap<IVec2, bool>,
     pub geysers: Vec<Geyser>,
     pub icicles: Vec<Icicle>,
     pub plants: Vec<Plant>,
@@ -522,6 +543,7 @@ impl Level {
             enemies: Vec::new(),
             hazards: Vec::new(),
             platforms: Vec::new(),
+            slopes: HashMap::default(),
             geysers: Vec::new(),
             icicles: Vec::new(),
             plants: Vec::new(),
@@ -579,6 +601,9 @@ impl Level {
                 }
             }
             'F' => self.flag = home,
+            '/' | '|' => {
+                self.slopes.insert(cell, symbol == '/');
+            }
             'L' => trap(Trap::Lava),
             'f' => {
                 trap(Trap::Lava);
@@ -757,6 +782,37 @@ impl Level {
             || self.solid(cell) != '.'
     }
 
+    /// La pente a la hauteur de ces pieds, ou tout pres.
+    pub fn slope(&self, feet: Vec2) -> Option<Slope> {
+        if self.slopes.is_empty() {
+            return None;
+        }
+        let cell = (feet / TILE).floor().as_ivec2();
+        [1, 0, -1, -2].into_iter().find_map(|shift| {
+            let cell = cell + IVec2::Y * shift;
+            let rises_right = *self.slopes.get(&cell)?;
+            let along = feet.x - cell.x as f32 * TILE;
+            let height = if rises_right { along } else { TILE - along };
+            Some(Slope {
+                top: cell.y as f32 * TILE + height,
+                downhill: if rises_right { -1.0 } else { 1.0 },
+            })
+        })
+    }
+
+    /// Les colonnes des pentes qui descendent vers la droite.
+    #[cfg(test)]
+    pub fn slopes_to_the_right(&self) -> impl Iterator<Item = i32> {
+        let slopes = self.slopes.iter();
+        slopes.filter(|(_, rises)| !**rises).map(|(cell, _)| cell.x)
+    }
+
+    /// Ce point est-il dans le sol, pentes comprises ?
+    pub fn is_ground(&self, point: Vec2) -> bool {
+        self.is_solid((point / TILE).floor().as_ivec2())
+            || self.slope(point).is_some_and(|slope| point.y < slope.top)
+    }
+
     /// De combien la camera peut monter au-dessus de cette place : la hauteur
     /// de la tour.
     pub fn headroom(&self, x: f32) -> f32 {
@@ -787,6 +843,15 @@ impl Level {
         self.grid[index] = '.';
         self.blocks.remove(&cell)
     }
+}
+
+/// Une pente, sous un point.
+#[derive(Clone, Copy)]
+pub struct Slope {
+    /// La hauteur de sa surface.
+    pub top: f32,
+    /// Le cote ou elle descend : -1 = gauche, 1 = droite.
+    pub downhill: f32,
 }
 
 fn center(cell: IVec2) -> Vec2 {
@@ -825,7 +890,8 @@ pub fn spawn_level(
     }
 
     for (cell, symbol) in file.cells().filter(|(_, c)| {
-        SOLID.contains(*c) && !matches!(c, '(' | ')') // les grilles : voir boss.rs
+        // Les grilles : voir boss.rs.
+        SLOPES.contains(*c) || (SOLID.contains(*c) && !matches!(c, '(' | ')'))
     }) {
         let mut entity = commands.spawn((
             LevelEntity,
@@ -1046,6 +1112,14 @@ fn animated(first: usize, fps: f32) -> Animated {
     }
 }
 
+/// `part` : la pente, ou la case juste en dessous.
+fn slope_sprite(art: &Art, theme: Theme, part: usize, symbol: char) -> Sprite {
+    Sprite {
+        flip_x: symbol == '|',
+        ..art.slopes.sprite(theme.slopes().unwrap_or(0) + part)
+    }
+}
+
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let above = file.at(cell + IVec2::Y);
     let index = match symbol {
@@ -1055,8 +1129,12 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
             let ceiling = matches!(file.theme, Theme::Cave | Theme::Ice)
                 && cell.y == file.ceiling(cell.x) - 1;
             let inside = matches!(above, '#' | 'L' | 'f') || ceiling;
+            if SLOPES.contains(above) {
+                return slope_sprite(art, file.theme, 1, above);
+            }
             return ground_sprite(art, file.theme, inside);
         }
+        '/' | '|' => return slope_sprite(art, file.theme, 0, symbol),
         'B' if file.theme.has_sea() => return art.objects.sprite(object::CRATE),
         'B' => 2,
         'Q' | 'q' => {

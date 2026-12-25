@@ -6,12 +6,14 @@ use bevy::prelude::*;
 use crate::{
     difficulty::Difficulty,
     game::Game,
+    gamepad::{PadIcon, ShownWithPad, icon_index, pad_icon},
     item::Item,
     lang::tr,
     level::Level,
     medal,
+    physics::step,
     player::{MAX_DASHES, Player},
-    settings::Settings,
+    settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
     times::{LevelTime, format_time},
     title::OnTitle,
@@ -507,6 +509,100 @@ pub fn update_hud(
         } else {
             Display::None
         };
+    }
+}
+
+/// L'aide affichee sur une pente, jusqu'a la premiere glissade.
+#[derive(Component)]
+pub struct SlopeTag;
+
+/// La touche a appuyer.
+#[derive(Component)]
+pub struct SlopeKey;
+
+/// Ce qu'elle fait.
+#[derive(Component)]
+pub struct SlopeText;
+
+pub fn spawn_slope_tag(mut commands: Commands, ui: Res<UiArt>) {
+    commands
+        .spawn((
+            Hud,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                bottom: Val::Px(24.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|line| {
+            line.spawn((
+                SlopeTag,
+                Node {
+                    display: Display::None,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(10.0),
+                    padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.09, 0.06, 0.13, 0.85)),
+                Pickable::IGNORE,
+            ))
+            .with_children(|tag| {
+                tag.spawn((
+                    SlopeKey,
+                    ShownWithPad(false),
+                    label("", MEDIUM, Color::srgb(1.0, 0.8, 0.25)),
+                    Node::default(),
+                ));
+                tag.spawn((ShownWithPad(true), Node::default()))
+                    .with_children(|pad| {
+                        pad.spawn((SlopeKey, pad_icon(&ui, None)));
+                    });
+                tag.spawn((SlopeText, label("", MEDIUM, Color::WHITE)));
+            });
+        });
+}
+
+pub fn update_slope_tag(
+    time: Res<Time>,
+    settings: Res<Settings>,
+    player: Single<&Player>,
+    mut left: Local<f32>,
+    mut learned: Local<bool>,
+    mut tag: Single<&mut Node, With<SlopeTag>>,
+    mut key: Single<&mut Text, With<SlopeKey>>,
+    mut text: Single<&mut Text, (With<SlopeText>, Without<SlopeKey>)>,
+    mut icon: Single<&mut PadIcon, With<SlopeKey>>,
+) {
+    *learned |= player.gliding;
+    // Elle reste un instant, pour avoir le temps de la lire.
+    *left = if player.downhill != 0.0 {
+        2.0
+    } else {
+        *left - step(&time)
+    };
+    let display = if *left > 0.0 && !*learned {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    if tag.display != display {
+        tag.display = display;
+    }
+    key.set_if_neq(Text(settings.key_name(GameKey::Pound)));
+    text.set_if_neq(Text(
+        tr(
+            "Glisser dans la pente, et renverser les ennemis !",
+            "Slide down the slope and bowl enemies over!",
+        )
+        .into(),
+    ));
+    let button = icon_index(settings.pad.pound);
+    if icon.0 != button {
+        icon.0 = button;
     }
 }
 

@@ -33,6 +33,7 @@ pub fn is_stuck(position: Vec2, size: Vec2, level: &Level) -> bool {
 }
 
 /// Deplace un rectangle axe par axe et le bloque contre les tuiles solides.
+/// Sur une pente, c'est le milieu de ses pieds qui suit la surface.
 pub fn move_and_collide(
     position: &mut Vec2,
     velocity: &mut Vec2,
@@ -42,12 +43,37 @@ pub fn move_and_collide(
 ) -> Hits {
     let mut hits = Hits::default();
     let half = size / 2.0;
+    let feet = |position: Vec2| position - Vec2::Y * half.y;
+    // Pose sur le sol, il y reste colle dans une descente.
+    let resting = velocity.y <= 0.0 && level.is_ground(feet(*position) - Vec2::Y * 1.5);
+    let dx = velocity.x * dt;
+    let stick = dx.abs() + 3.0;
+    let start = feet(*position);
+    let from_slope = level
+        .slope(start)
+        .is_some_and(|slope| start.y - slope.top <= stick);
 
     // Axe X
-    let dx = velocity.x * dt;
     position.x += dx;
+    let place = feet(*position);
+    let slope = level.slope(place).map(|slope| slope.top);
+    // Au bout d'une pente, le sol plat la prolonge.
+    let flat = || {
+        let line = ((place.y + stick) / TILE).floor();
+        let cell = IVec2::new((place.x / TILE).floor() as i32, line as i32);
+        let edge = level.is_solid(cell - IVec2::Y) && !level.is_solid(cell);
+        (from_slope && edge).then_some(line * TILE)
+    };
+    let surface = slope
+        .or_else(flat)
+        .filter(|top| place.y >= top - stick && (slope.is_some() || place.y <= top + stick));
+    // Le sol d'a cote, a cette hauteur, ne l'arrete pas : ses pieds y arrivent.
+    let blocks = |cell: IVec2| {
+        let top = (cell.y + 1) as f32 * TILE;
+        level.is_solid(cell) && surface.is_none_or(|surface| top > surface + half.x + 1.0)
+    };
     for cell in overlapping_cells(*position, size) {
-        if dx != 0.0 && level.is_solid(cell) {
+        if dx != 0.0 && blocks(cell) {
             position.x = if dx > 0.0 {
                 cell.x as f32 * TILE - half.x
             } else {
@@ -64,7 +90,7 @@ pub fn move_and_collide(
     position.y += dy;
     // Sous un plafond, on retient le bloc le plus proche du centre du joueur.
     let hit = overlapping_cells(*position, size)
-        .filter(|&cell| level.is_solid(cell))
+        .filter(|&cell| blocks(cell))
         .min_by(|a, b| {
             let distance = |c: &IVec2| ((c.x as f32 + 0.5) * TILE - position.x).abs();
             distance(a).total_cmp(&distance(b))
@@ -78,6 +104,18 @@ pub fn move_and_collide(
             hits.ground = true;
         }
         velocity.y = 0.0;
+    }
+
+    let near = if resting { stick } else { 0.0 };
+    if let Some(top) = surface {
+        let gap = feet(*position).y - top;
+        if dy <= 0.0 && gap <= near {
+            position.y = top + half.y;
+            velocity.y = 0.0;
+            hits.ground = true;
+        } else if gap < 0.0 {
+            position.y = top + half.y;
+        }
     }
 
     hits

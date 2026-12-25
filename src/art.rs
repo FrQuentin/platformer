@@ -48,6 +48,8 @@ pub struct Art {
     pub fireball: Sheet,
     /// Les ennemis de tous les mondes (voir `foe`).
     pub foes: Sheet,
+    /// Une pente, puis la case en dessous : herbe, sable, neige.
+    pub slopes: Sheet,
     /// Voir `rover`.
     pub rover: Sheet,
     /// Sols des dimensions (voir `Theme::ground`).
@@ -280,6 +282,7 @@ pub fn load_art(
         )),
     };
     let tiles = grid("tiles.png", 16, 1);
+    let slopes = grid("slopes.png", 6, 1);
     let grounds = grid("grounds.png", 24, 1);
     let objects = grid("objects.png", 42, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
@@ -292,6 +295,7 @@ pub fn load_art(
         flag: sheet("flag.png", 2),
         fireball: sheet("fireball.png", 2),
         foes,
+        slopes,
         rover,
         grounds,
         objects,

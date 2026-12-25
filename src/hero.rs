@@ -94,6 +94,8 @@ pub struct Acting {
     /// L'animation en cours, et depuis combien d'images.
     first: usize,
     played: f32,
+    /// Son inclinaison dans une pente.
+    lean: f32,
     /// Etire en hauteur (positif) ou ecrase (negatif).
     stretch: f32,
 }
@@ -305,6 +307,8 @@ pub fn animate_hero(
         }
     } else if player.sliding {
         (pose::WALL, 2, 8.0)
+    } else if player.gliding {
+        (pose::SIT, 2, 14.0)
     } else if !player.grounded && level.swims(transform.translation.truncate()) {
         shown = Some(effect::BUBBLES);
         // Il brasse plus vite en remontant.
@@ -345,6 +349,10 @@ pub fn animate_hero(
         sprite.flip_x = velocity.x < 0.0;
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
+    // Assis, il est couche contre la pente ; debout, il se penche un peu.
+    let steep = if player.gliding { 0.7 } else { 0.25 };
+    let lean = -player.downhill * steep;
+    acting.lean += (lean - acting.lean) * (1.0 - (-18.0 * dt).exp());
     // Les vetements et les effets, ses enfants, penchent avec lui.
     let tilt = match player.death {
         Some(death) if !death.burning => side * death.elapsed * 3.0,
@@ -356,7 +364,7 @@ pub fn animate_hero(
         None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
             -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
         }
-        _ => 0.0,
+        _ => acting.lean,
     };
     transform.rotation = Quat::from_rotation_z(tilt);
     sprite.color = tint(player, time.elapsed_secs());

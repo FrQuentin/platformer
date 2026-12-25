@@ -238,7 +238,7 @@ pub fn interactions(
         let Some(contact) = enemy.contact(position, velocity.0) else {
             continue;
         };
-        let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
+        let charging = player.is_charging();
         let stomp = contact == Contact::Stomp;
         if stomp || (charging && contact == Contact::Body) {
             // Une charge le bat toujours ; un simple saut, pas forcement.
@@ -265,7 +265,7 @@ pub fn interactions(
         {
             if hazard.breakable() {
                 let stomp = velocity.0.y < 0.0 && position.y > center.y + 8.0;
-                let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
+                let charging = player.is_charging();
                 if stomp || charging {
                     if stomp {
                         velocity.0.y = STOMP_BOUNCE;
@@ -288,7 +288,7 @@ pub fn interactions(
 
     hurt |= level.mines.iter().any(|mine| mine.hurts(position, 0.0));
 
-    let charging = player.star > 0.0 || player.is_dashing() || player.is_pounding();
+    let charging = player.is_charging();
     let touches = |area: Option<(Vec2, Vec2)>| {
         area.is_some_and(|(center, size)| overlaps(position, PLAYER_SIZE, center, size))
     };

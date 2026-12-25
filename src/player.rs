@@ -56,6 +56,14 @@ const POUND_SPEED: f32 = 880.0;
 /// Juste apres l'impact, les ennemis touches sont encore assommes.
 const POUND_IMPACT: f32 = 0.1;
 
+/// Sur les fesses dans une pente : l'elan, la vitesse gagnee et perdue par
+/// seconde, et celle ou il se releve.
+const GLIDE_START: f32 = 160.0;
+const GLIDE_ACCEL: f32 = 800.0;
+const GLIDE_BRAKE: f32 = 420.0;
+const GLIDE_SPEED: f32 = 440.0;
+const GLIDE_END: f32 = 110.0;
+
 /// Contre un mur, il glisse lentement...
 const SLIDE_FALL: f32 = 110.0;
 /// ... et sauter l'en ecarte a cette vitesse, sans controle un court instant.
@@ -123,6 +131,10 @@ pub struct Player {
     pub facing_left: bool,
     /// Il glisse contre un mur.
     pub sliding: bool,
+    /// Il glisse sur une pente, et renverse les ennemis.
+    pub gliding: bool,
+    /// Le cote ou descend la pente sous ses pieds : -1, 1, ou 0 sur du plat.
+    pub downhill: f32,
     /// Le dernier mur touche, et le temps pour encore sauter dessus.
     wall: Option<Wall>,
     wall_coyote: f32,
@@ -175,6 +187,8 @@ impl Default for Player {
             air_dash: false,
             facing_left: false,
             sliding: false,
+            gliding: false,
+            downhill: 0.0,
             wall: None,
             wall_coyote: 0.0,
             used_wall: None,
@@ -212,6 +226,18 @@ impl Player {
     /// Il s'ecrase vers le bas : meme effet sur les ennemis.
     pub fn is_pounding(&self) -> bool {
         self.pound.is_some() || self.impact > 0.0
+    }
+
+    /// Il assomme tout ce qu'il touche.
+    pub fn is_charging(&self) -> bool {
+        self.star > 0.0 || self.is_dashing() || self.is_pounding() || self.gliding
+    }
+
+    /// Il se laisse glisser dans la pente.
+    fn glide(&mut self, velocity: &mut Vec2) {
+        self.gliding = true;
+        self.dash = 0.0;
+        velocity.x = self.downhill * GLIDE_START.max(velocity.x * self.downhill);
     }
 }
 
@@ -264,6 +290,8 @@ pub struct Moved {
     /// Un geyser vient de l'emporter.
     pub blown: bool,
     pub dashed: bool,
+    /// Il commence a glisser dans une pente.
+    pub glided: bool,
     /// Il vient de passer un portail.
     pub teleported: bool,
     pub ceiling: Option<IVec2>,
@@ -314,8 +342,26 @@ pub fn advance(
         player.launched = false;
     }
     let pounding = player.pound.is_some();
+    if input.pound_pressed && player.grounded && player.downhill != 0.0 && !player.gliding {
+        player.glide(velocity);
+        moved.glided = true;
+    }
+    if water || pounding || player.riding.is_some() {
+        player.gliding = false;
+    }
     player.wall_lock -= dt;
-    if player.wall_lock <= 0.0 {
+    if player.gliding {
+        if player.downhill != 0.0 {
+            velocity.x += player.downhill * GLIDE_ACCEL * dt;
+            velocity.x = velocity.x.clamp(-GLIDE_SPEED, GLIDE_SPEED);
+        } else if player.grounded {
+            velocity.x -= velocity.x.signum() * GLIDE_BRAKE * dt;
+            // Pousser dans l'autre sens le releve aussi.
+            let against = input.direction * velocity.x < 0.0;
+            player.gliding = velocity.x.abs() > GLIDE_END && !against;
+        }
+        player.facing_left = velocity.x < 0.0;
+    } else if player.wall_lock <= 0.0 {
         let change = input.direction * speed - velocity.x;
         velocity.x += change.clamp(-accel * dt, accel * dt);
     }
@@ -398,7 +444,12 @@ pub fn advance(
         moved.jumped = true;
     }
 
-    if input.direction != 0.0 && !player.is_dashing() && player.wall_lock <= 0.0 {
+    if moved.jumped {
+        player.gliding = false;
+    }
+
+    let free = !player.is_dashing() && !player.gliding && player.wall_lock <= 0.0;
+    if input.direction != 0.0 && free {
         player.facing_left = input.direction < 0.0;
     }
     player.dash_wait -= dt;
@@ -412,6 +463,7 @@ pub fn advance(
             player.facing_left = !player.facing_left; // pas dans le mur
         }
         moved.dashed = true;
+        player.gliding = false;
     }
     let forward = if player.facing_left { -1.0 } else { 1.0 };
     if moved.jumped && !moved.dashed && player.is_dashing() {
@@ -492,6 +544,7 @@ pub fn advance(
     let hits = move_and_collide(position, &mut motion, PLAYER_SIZE, level, dt);
     velocity.y = motion.y;
     if hits.wall {
+        player.gliding = false;
         velocity.x = 0.0;
         player.dash = 0.0;
     } else if player.is_dashing() {
@@ -501,6 +554,11 @@ pub fn advance(
         }
     }
     player.grounded = hits.ground;
+    let slope = level.slope(*position - Vec2::Y * feet);
+    player.downhill = match slope {
+        Some(slope) if hits.ground => slope.downhill,
+        _ => 0.0,
+    };
     player.sliding &= !hits.ground;
     let before = player.riding.take();
     moved.ceiling = hits.ceiling;
@@ -563,6 +621,10 @@ pub fn advance(
             player.pound = None;
             player.impact = POUND_IMPACT;
             moved.landed = true;
+            if player.downhill != 0.0 {
+                player.glide(velocity);
+                moved.glided = true;
+            }
         }
     }
 
@@ -708,6 +770,9 @@ pub fn player_movement(
     }
     if moved.dashed {
         sfx.write(Sfx::Dash);
+    }
+    if moved.glided {
+        sfx.write(Sfx::Slide);
     }
     if moved.landed {
         sfx.write(Sfx::Stomp);
@@ -1021,6 +1086,122 @@ mod tests {
         let single = climb(&shaft('.'), |_| -1.0);
         assert!(single < 9.0, "{single} cases");
         println!("deux murs : {zigzag:.1} cases, un seul : {single:.1}");
+    }
+
+    /// Marche ou glisse, image par image. Donne ses places et ses vitesses.
+    fn cross(level: &Level, x: f32, direction: f32, glide: bool, dt: f32) -> Vec<(Vec2, Player)> {
+        let mut player = Player::default();
+        let mut position = Vec2::new(x * TILE, 2.0 * TILE + PLAYER_SIZE.y / 2.0);
+        let mut heights = [7.0, 5.0, 3.0].into_iter();
+        if let Some(slope) = heights.find_map(|y| level.slope(Vec2::new(position.x, y * TILE))) {
+            position.y = slope.top + PLAYER_SIZE.y / 2.0;
+        }
+        let mut velocity = Vec2::ZERO;
+        let mut path = Vec::new();
+        for frame in 0..(4.0 / dt) as usize {
+            let input = Input {
+                direction: if glide { 0.0 } else { direction },
+                pound_pressed: glide && frame == 2,
+                ..default()
+            };
+            let mut touched = level.touched.clone();
+            let time = frame as f32 * dt;
+            advance(
+                &mut player,
+                &mut position,
+                &mut velocity,
+                input,
+                level,
+                &mut touched,
+                time,
+                dt,
+            );
+            path.push((position, player.clone()));
+            if (position.x / TILE - x).abs() > 12.0 {
+                break; // un trou attend plus loin
+            }
+        }
+        path
+    }
+
+    /// On monte et on descend les collines sans a-coups ni petits sauts.
+    #[test]
+    fn hills_are_smooth() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        for dt in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 144.0] {
+            for (start, direction) in [(77.0, 1.0), (93.0, -1.0), (58.0, 1.0), (67.0, -1.0)] {
+                let path = cross(&level, start, direction, false, dt);
+                let mut high = 0.0_f32;
+                for pair in path[2..].windows(2) {
+                    let (before, (now, player)) = (pair[0].0, &pair[1]);
+                    let step = *now - before;
+                    assert!(player.grounded, "{start} {direction} {dt} : {now}");
+                    assert!(step.y.abs() <= step.x.abs() + 0.1, "{now} : {step}");
+                    assert!(step.x * direction >= 0.0);
+                    high = high.max(now.y);
+                }
+                let wanted = if start > 70.0 { 7.0 } else { 4.0 } * TILE;
+                assert!(high > wanted + PLAYER_SIZE.y / 2.0 - 10.0, "{high}");
+                let end = path.last().unwrap().0;
+                assert!((end.x / TILE - start).abs() > 9.0, "{end}");
+            }
+        }
+    }
+
+    /// Glisser vers la droite sans rien toucher : aucune pente ne mene droit
+    /// dans un trou ou sur des piques.
+    #[test]
+    fn slopes_are_safe_to_slide() {
+        let levels = Levels::load();
+        let mut count = 0;
+        for (number, _) in levels.names() {
+            let level = Level::new(levels.get(number).unwrap());
+            for x in level.slopes_to_the_right() {
+                count += 1;
+                let path = cross(&level, x as f32 + 0.1, 0.0, true, 1.0 / 60.0);
+                assert!(path[5].1.gliding, "niveau {number}, colonne {x}");
+                for (place, _) in path.iter().take_while(|(_, player)| player.gliding) {
+                    let hurt = level.hazards.iter().any(|hazard| {
+                        let area = hazard.area(0.0);
+                        area.is_some_and(|(center, size)| {
+                            overlaps(*place, PLAYER_SIZE, center, size)
+                        })
+                    });
+                    assert!(
+                        place.y > 2.0 * TILE && !hurt,
+                        "niveau {number}, colonne {x} : {place}"
+                    );
+                }
+            }
+        }
+        assert!(count > 0);
+    }
+
+    #[test]
+    fn he_slides_down_then_gets_up() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        for (start, side) in [(86.0, 1.0), (61.7, -1.0)] {
+            for dt in [1.0 / 30.0, 1.0 / 144.0] {
+                let path = cross(&level, start, 0.0, true, dt);
+                assert!(path.iter().all(|(_, player)| player.grounded));
+                let mut gliding = path.iter().filter(|(_, player)| player.gliding);
+                assert!(gliding.clone().all(|(_, player)| player.is_charging()));
+                assert_eq!(gliding.next().unwrap().1.facing_left, side < 0.0);
+                let fastest = path
+                    .windows(2)
+                    .map(|pair| (pair[1].0.x - pair[0].0.x) * side / dt)
+                    .fold(0.0, f32::max);
+                assert!(fastest > RUN_SPEED * 1.2, "{fastest}");
+                let (end, player) = path.last().unwrap();
+                assert!(
+                    !player.gliding && (end.x / TILE - start) * side > 5.0,
+                    "{end}"
+                );
+            }
+        }
+        // Sur du plat, rien ne se passe.
+        let path = cross(&level, 92.0, 0.0, true, 1.0 / 60.0);
+        assert!(path.iter().all(|(_, player)| !player.gliding));
     }
 
     #[test]

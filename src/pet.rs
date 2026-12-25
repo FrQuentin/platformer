@@ -70,9 +70,7 @@ impl Place {
             let platform = &level.platforms[index];
             (self.at.x - platform.top(time).x).abs() < platform.width / 2.0
         });
-        on_platform
-            && !level.is_solid((self.at / TILE).floor().as_ivec2())
-            && self.holds(level, time)
+        on_platform && !level.is_ground(self.at) && self.holds(level, time)
     }
 
     /// Peut-on s'y tenir debout ?
@@ -81,10 +79,9 @@ impl Place {
             return level.platforms[index].present(time, level.touched[index]);
         }
         let feet = self.at.y - PLAYER_SIZE.y / 2.0 - 1.2;
-        [-10.0, 0.0, 10.0].into_iter().any(|x| {
-            let cell = Vec2::new(self.at.x + x, feet) / TILE;
-            level.is_solid(cell.floor().as_ivec2())
-        })
+        [-10.0, 0.0, 10.0]
+            .into_iter()
+            .any(|x| level.is_ground(Vec2::new(self.at.x + x, feet)))
     }
 }
 

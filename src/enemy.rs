@@ -241,8 +241,7 @@ impl Enemy {
         if let Some(seed) = &mut self.seed {
             seed.age += dt;
             seed.position.x += seed.direction * speed * dt;
-            let cell = (seed.position / TILE).floor().as_ivec2();
-            if seed.age > SEED_LIFE || level.is_solid(cell) {
+            if seed.age > SEED_LIFE || level.is_ground(seed.position) {
                 self.seed = None;
             }
         }
@@ -269,7 +268,9 @@ impl Enemy {
     /// Y a-t-il du sol juste en dessous, `ahead` plus loin ?
     fn ground_at(&self, ahead: f32, level: &Level) -> bool {
         let point = self.position + Vec2::new(ahead, -TILE / 2.0);
-        level.is_solid((point / TILE).floor().as_ivec2())
+        // Une pente qui descend compte aussi.
+        let slope = level.slope(point);
+        level.is_ground(point) || slope.is_some_and(|slope| point.y - slope.top < 0.75 * TILE)
     }
 
     /// Marche, et fait demi-tour contre un mur ou au bord d'un trou.

@@ -137,8 +137,7 @@ impl Plant {
         if let Some(fire) = &mut self.fire {
             fire.velocity.y -= FIRE_GRAVITY * dt;
             fire.position += fire.velocity * dt;
-            let cell = (fire.position / TILE).floor().as_ivec2();
-            if fire.position.y < 0.0 || level.is_solid(cell) {
+            if fire.position.y < 0.0 || level.is_ground(fire.position) {
                 self.fire = None;
             }
         }

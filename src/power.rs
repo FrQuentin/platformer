@@ -72,7 +72,7 @@ impl FoxFire {
 
     /// Un pas de temps. Faux quand il s'eteint.
     fn fly(&mut self, position: &mut Vec2, level: &Level, dt: f32) -> bool {
-        let solid = |x: f32, y: f32| level.is_solid((Vec2::new(x, y) / TILE).floor().as_ivec2());
+        let solid = |x: f32, y: f32| level.is_ground(Vec2::new(x, y));
         self.age += dt;
         // Dans l'eau, il file tout droit.
         self.velocity.y = if level.swims(*position) {
@@ -87,7 +87,9 @@ impl FoxFire {
         position.x = x;
         let y = position.y + self.velocity.y * dt;
         if self.velocity.y < 0.0 && solid(x, y - RADIUS) {
-            position.y = (((y - RADIUS) / TILE).floor() + 1.0) * TILE + RADIUS;
+            let flat = (((y - RADIUS) / TILE).floor() + 1.0) * TILE;
+            let slope = level.slope(Vec2::new(x, y - RADIUS));
+            position.y = slope.map_or(flat, |slope| slope.top) + RADIUS;
             self.velocity.y = BOUNCE;
         } else if self.velocity.y > 0.0 && solid(x, y + RADIUS) {
             self.velocity.y = 0.0;

@@ -87,6 +87,23 @@ def dirt(grass):
             d.rectangle([x, 4, x + 1, 4], fill=PAL["G"])
     return img
 
+def slope(inside, light, middle, edge, below):
+    """Une pente qui monte vers la droite, ou le bout de sa surface qui deborde
+    sur la case juste en dessous. `edge` : le bord, un pixel sur deux."""
+    img = inside.copy()
+    for y in range(16):
+        for x in range(16):
+            depth = x + y + 1 if below else x + y - 15
+            if depth < 0:
+                img.putpixel((x, y), PAL["."])
+            elif depth < 2:
+                img.putpixel((x, y), light)
+            elif depth < 5:
+                img.putpixel((x, y), middle)
+            elif depth == 5 and x % 4 < 2:
+                img.putpixel((x, y), edge)
+    return img
+
 def brick():
     img, d = tile((195, 100, 55, 255))
     for y in (3, 7, 11, 15):
@@ -193,3 +210,14 @@ def flag(phase):
 
 sheet("flag", [flag(0), flag(2)])
 print("Sprites generes dans assets/")
+
+# --- Pentes : herbe, sable et neige. A lancer apres generate_worlds.py, dont
+# elles reprennent les sols ---
+def world_slopes(index):
+    grounds = Image.open("assets/grounds.png").convert("RGBA")
+    top, inside = (grounds.crop((18 * i + 1, 1, 18 * i + 17, 17)) for i in (2 * index, 2 * index + 1))
+    light, middle = top.getpixel((0, 0)), top.getpixel((0, 3))
+    return [slope(inside, light, middle, middle, below) for below in (False, True)]
+
+meadow = [slope(dirt(False), PAL["l"], PAL["g"], PAL["G"], below) for below in (False, True)]
+padded_sheet("slopes", meadow + world_slopes(0) + world_slopes(1))
