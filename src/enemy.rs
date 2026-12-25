@@ -9,7 +9,7 @@ use crate::{
     level::{Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
-    smash::{Broken, Debris},
+    smash::{Debris, Knocked},
     sound::Sfx,
 };
 
@@ -510,15 +510,15 @@ pub fn squash(commands: &mut Commands, entity: Entity, look: &Look, sprite: &mut
         .insert(Dying(Timer::from_seconds(0.4, TimerMode::Once)));
 }
 
-/// Casser une brique bat les ennemis poses dessus : ils basculent dans le vide.
+/// Casser une brique ou ouvrir un bloc "?" bat les ennemis poses dessus : ils basculent dans le vide.
 pub fn knock_off(
     mut commands: Commands,
-    mut broken: MessageReader<Broken>,
+    mut knocked: MessageReader<Knocked>,
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite)>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
 ) {
-    let cells: Vec<_> = broken.read().map(|brick| brick.0).collect();
+    let cells: Vec<_> = knocked.read().map(|block| block.0).collect();
     for (entity, enemy, look, mut sprite) in &mut enemies {
         let Some(cell) = cells.iter().find(|&&cell| enemy.stands_on(cell)) else {
             continue;
@@ -687,7 +687,7 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_brick_beats_what_stands_on_it() {
+    fn a_knocked_block_beats_what_stands_on_it() {
         let cell = IVec2::new(4, 2);
         let on = |kind, x: f32, lift: f32| {
             let mut enemy = Enemy::new(kind, Vec2::ZERO);

@@ -7,9 +7,9 @@ use crate::{
     physics::{GRAVITY, TILE, step},
 };
 
-/// Une brique vient de casser, dans cette case.
+/// Une brique vient de casser, ou un bloc "?" de s'ouvrir, dans cette case.
 #[derive(Message)]
-pub struct Broken(pub IVec2);
+pub struct Knocked(pub IVec2);
 
 /// Un petit carre qui vole puis s'efface.
 #[derive(Component)]

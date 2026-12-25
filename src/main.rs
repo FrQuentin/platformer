@@ -88,7 +88,7 @@ use crate::{
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shop::{ShopPlugin, update_head},
-    smash::{Broken, move_debris},
+    smash::{Knocked, move_debris},
     sound::SoundPlugin,
     story::StoryPlugin,
     times::{BestTimes, LevelTime, tick_time},
@@ -115,7 +115,7 @@ fn main() {
         .insert_resource(Levels::load())
         .insert_resource(BestTimes::load())
         .insert_resource(Medals::load())
-        .add_message::<Broken>()
+        .add_message::<Knocked>()
         .init_resource::<LevelTime>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
