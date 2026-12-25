@@ -30,6 +30,12 @@ pub enum Trap {
     Ghost,
     /// Monte et descend.
     Jelly,
+    /// Un canon : son boulet part vers la gauche (-1) ou la droite (1), et
+    /// disparait `range` plus loin.
+    Cannon {
+        side: f32,
+        range: f32,
+    },
     /// S'allume par intermittence, sur `length` vers le bas.
     Laser {
         length: f32,
@@ -47,6 +53,14 @@ pub struct Hazard {
 /// Duree du cycle d'une presse, et l'instant ou elle touche le sol.
 const CRUSH_CYCLE: f32 = 3.0;
 const CRUSH_IMPACT: f32 = 1.55;
+
+/// Un canon tire toutes les `SHOT_CYCLE` secondes.
+const SHOT_CYCLE: f32 = 3.0;
+const SHOT_SPEED: f32 = 190.0;
+/// Le boulet n'est visible qu'une fois sorti du canon.
+const MUZZLE: f32 = 18.0;
+/// La plus longue portee, en cases : le boulet disparait avant le suivant.
+pub const SHOT_REACH: i32 = 15;
 
 /// Ou est un piege a un instant donne.
 pub struct Pose {
@@ -83,6 +97,25 @@ impl Hazard {
         (falls(now) > falls(before)).then_some(self.home - Vec2::Y * drop)
     }
 
+    /// La bouche d'un canon qui vient de tirer, entre ces deux instants.
+    pub fn shot(&self, before: f32, now: f32) -> Option<Vec2> {
+        let Trap::Cannon { side, .. } = self.trap else {
+            return None;
+        };
+        let shots = |time| (self.clock(time) / SHOT_CYCLE).floor();
+        (shots(now) > shots(before)).then_some(self.home + Vec2::X * side * MUZZLE)
+    }
+
+    /// Plus loin que ca sur les cotes, il ne peut toucher personne. Pour le
+    /// solveur.
+    #[cfg(test)]
+    pub fn reach(&self) -> f32 {
+        match self.trap {
+            Trap::Cannon { range, .. } => range + 2.0 * TILE,
+            _ => 5.0 * TILE,
+        }
+    }
+
     pub fn pose(&self, time: f32) -> Pose {
         let clock = self.clock(time);
         let mut pose = Pose {
@@ -112,6 +145,12 @@ impl Hazard {
                 let fallen = clock % (drop / 330.0 + 1.3) * 330.0;
                 pose.center.y -= fallen;
                 pose.deadly = fallen < drop;
+                pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
+            }
+            Trap::Cannon { side, range } => {
+                let flown = clock % SHOT_CYCLE * SHOT_SPEED;
+                pose.center += Vec2::new(side * flown.min(range), 4.0);
+                pose.deadly = (MUZZLE..range).contains(&flown);
                 pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
             }
             Trap::Ghost => {
@@ -147,6 +186,7 @@ impl Hazard {
             Trap::Saw => (0.0, Vec2::splat(22.0)),
             Trap::Crusher { .. } => (0.0, Vec2::new(26.0, 30.0)),
             Trap::Meteor { .. } => (-3.0, Vec2::splat(18.0)),
+            Trap::Cannon { .. } => (0.0, Vec2::splat(14.0)),
             Trap::Ghost => (0.0, Vec2::new(18.0, 20.0)),
             Trap::Jelly => (0.0, Vec2::new(20.0, 22.0)),
             Trap::Laser { length } => (0.0, Vec2::new(8.0, length)),
@@ -177,6 +217,8 @@ pub fn hazard_movement(
 pub enum Kind {
     Slide,
     Lift,
+    /// Le dos d'une baleine : il monte et descend a peine.
+    Whale,
     /// S'effondre apres le premier pas, puis revient.
     Crumble,
     /// Presente une fois sur deux ; `true` et `false` alternent.
@@ -204,6 +246,7 @@ impl Platform {
         match self.kind {
             Kind::Slide => self.home + Vec2::X * 2.5 * TILE * (time * TAU / 5.0 + shift).sin(),
             Kind::Lift => self.home + Vec2::Y * 2.0 * TILE * (time * TAU / 4.5 + shift).sin(),
+            Kind::Whale => self.home + Vec2::Y * 4.0 * (time * 1.6 + shift).sin(),
             Kind::Crumble | Kind::Blink(_) => self.home,
         }
     }
@@ -211,7 +254,7 @@ impl Platform {
     /// `touched` : quand on a marche dessus pour la derniere fois.
     pub fn present(&self, time: f32, touched: f32) -> bool {
         match self.kind {
-            Kind::Slide | Kind::Lift => true,
+            Kind::Slide | Kind::Lift | Kind::Whale => true,
             Kind::Crumble => !(CRUMBLE_DELAY..CRUMBLE_BACK).contains(&(time - touched)),
             Kind::Blink(first) => ((time / BLINK) as u32).is_multiple_of(2) == first,
         }
@@ -257,6 +300,26 @@ pub fn animate_springs(
 pub struct PlatformTile {
     pub index: usize,
     pub offset: f32,
+}
+
+/// L'image d'une baleine : le numero de sa plateforme.
+#[derive(Component)]
+pub struct Whale(pub usize);
+
+/// Taille affichee ; son dos est le haut de l'image.
+pub const WHALE: Vec2 = Vec2::new(112.0, 52.0);
+
+pub fn whale_movement(
+    time: Res<LevelTime>,
+    level: Res<crate::level::Level>,
+    mut whales: Query<(&Whale, &mut Transform)>,
+) {
+    for (whale, mut transform) in &mut whales {
+        let top = level.platforms[whale.0].top(time.seconds());
+        // La queue depasse a droite : le dos est un peu a gauche du milieu.
+        transform.translation.x = top.x + 8.0;
+        transform.translation.y = top.y - WHALE.y / 2.0;
+    }
 }
 
 pub fn platform_movement(

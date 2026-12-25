@@ -28,6 +28,7 @@ mod pet;
 mod physics;
 mod player;
 mod save;
+mod scroll;
 mod select;
 mod settings;
 mod shop;
@@ -44,7 +45,7 @@ use bevy::prelude::*;
 
 use crate::{
     achievements::AchievementsPlugin,
-    ambience::{AmbiencePlugin, crusher_impacts},
+    ambience::{AmbiencePlugin, cannon_shots, crusher_impacts},
     art::{animate, load_art},
     background::{Stroll, scroll_background, spawn_background},
     boss::{BossPlugin, boss_fight},
@@ -55,7 +56,7 @@ use crate::{
     game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
-    hazard::{animate_springs, hazard_movement, platform_movement},
+    hazard::{animate_springs, hazard_movement, platform_movement, whale_movement},
     hero::{animate_hero, dash_trail, play_death},
     hud::{
         spawn_developer_tag, spawn_hud, spawn_timer, update_dashes, update_developer_tag,
@@ -67,6 +68,7 @@ use crate::{
     particles::drift,
     pet::{pet_movement, update_title_pet},
     player::player_movement,
+    scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shop::ShopPlugin,
@@ -132,11 +134,17 @@ fn main() {
                 (
                     (restart, mark_developer).chain(),
                     tick_time,
+                    measure_view,
                     player_movement,
                     enemy_movement,
                     boss_fight,
-                    (hazard_movement, crusher_impacts, geyser_eruptions),
-                    platform_movement,
+                    (
+                        hazard_movement,
+                        crusher_impacts,
+                        cannon_shots,
+                        geyser_eruptions,
+                    ),
+                    (platform_movement, whale_movement),
                     interactions,
                     enemy_look,
                     (play_death, play_finale),

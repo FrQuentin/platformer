@@ -14,8 +14,8 @@ use crate::{
     hero::{Acting, Death, spawn_effect},
     item::Item,
     item::spawn_auras,
-    level::{Level, LevelEntity},
-    particles::{blow_bubbles, puff, sparkle},
+    level::{Level, LevelEntity, SEA_LEVEL},
+    particles::{blow_bubbles, puff, sparkle, splash},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, move_and_collide, overlaps, step},
     settings::{GameKey, Settings},
     shop::Dressed,
@@ -95,6 +95,8 @@ pub struct Player {
     pub launched: bool,
     /// L'instant de son dernier envol sur un geyser.
     pub flown: f32,
+    /// Ecrase contre un mur par l'ecran qui avance (voir scroll.rs).
+    pub crushed: bool,
     /// Le second saut des ailes est disponible.
     air_jump: bool,
     /// Charges de dash restantes : les flammes en redonnent.
@@ -143,6 +145,7 @@ impl Default for Player {
             jump_buffer: 0.0,
             launched: false,
             flown: f32::NEG_INFINITY,
+            crushed: false,
             air_jump: false,
             dashes: START_DASHES,
             dash: 0.0,
@@ -499,6 +502,9 @@ pub fn advance(
             moved.teleported = true;
         }
     }
+    if let Some(scroll) = &level.scroll {
+        player.crushed = scroll.hold(position, velocity, level, time);
+    }
     moved
 }
 
@@ -561,6 +567,12 @@ pub fn player_movement(
         dt,
     );
     level.touched = touched;
+    // Un plongeon.
+    let above = transform.translation.y > SEA_LEVEL;
+    if above && position.y <= SEA_LEVEL && level.is_sea(position.x) {
+        splash(&mut commands, Vec2::new(position.x, SEA_LEVEL));
+        sfx.write(Sfx::Splash);
+    }
     transform.translation.x = position.x;
     transform.translation.y = position.y;
 

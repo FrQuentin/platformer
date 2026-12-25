@@ -5,7 +5,7 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 28, 2: 52, 3: 94, 4: 60, 5: 170, 6: 68, 7: 24, 8: 13, 9: 24, 10: 38, 11: 50, 12: 60, 13: 25}
+PLACES = {1: 28, 2: 52, 3: 94, 4: 60, 5: 170, 6: 68, 7: 24, 8: 13, 9: 24, 10: 38, 11: 50, 12: 60, 13: 25, 14: 60, 15: 60}
 COLUMNS, ROWS, FIRST = 19, 10, 5
 W, H = COLUMNS * 16, ROWS * 16
 
@@ -23,14 +23,15 @@ COIN, FIRE = (frames(n, 0) for n in ("coin", "fireball"))
 FOES = load("foes")
 CACTUS = load("cactus")
 GEYSER = load("geyser")
+PALM, MAST, WHALE = (load(n) for n in ("palm", "mast", "whale"))
 SPRING = load("springs").crop((1, 17, 17, 33))
-WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
+WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 # Les cases de objects.png : voir src/art.rs.
 OBJECT = {"I": 4, "<": 6, ">": 6, "X": 8, "C": 10, "M": 11, "G": 13, "J": 15, "m": 0, "w": 0, "~": 1,
           "1": 2, "2": 3, "A": 19, "D": 19, "a": 21, "d": 21, "h": 23, "s": 24, "W": 25, "b": 26,
-          "$": 27, "c": 28, "*": 32}
+          "$": 27, "c": 28, "*": 32, "Q": 37, "q": 37}
 # foes.png : une ligne par monde, trois images par ennemi (voir generate_foes.py).
-FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle"]
+FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
 def foe(theme, symbol):
     x, y = "EHRNKV".index(symbol) * 54 + 1, FOE_ROWS.index(theme) * 18 + 1
@@ -78,12 +79,26 @@ def preview(number):
                 spikes = tint
             return spikes.transpose(Image.FLIP_TOP_BOTTOM) if c == "v" else spikes
         simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "o": COIN[0]}
+        if c == "B" and theme in ("island", "pirate"):
+            return OBJECTS[41]
+        if c == "q":
+            return OBJECTS[37].transpose(Image.FLIP_LEFT_RIGHT)
+        if c == "M" and theme == "pirate":
+            return OBJECTS[39]
         if c in simple:
             return simple[c]
         if c in "EHRNKV":
             return foe(theme, c)
         return OBJECTS[OBJECT[c]] if c in OBJECT else None
 
+    for y in range(15):  # les grands decors, derriere tout
+        for x in range(first - 4, first + COLUMNS + 4):
+            if at(x, y) == "!":
+                big = MAST if theme == "pirate" else PALM
+                left, top = (x - first) * 16 + 8 - big.width // 2, (y - FIRST + 1) * 16 - big.height
+                layer = Image.new("RGBA", img.size)
+                layer.paste(big, (left, top))
+                img.alpha_composite(layer)
     for y in range(15):
         for x in range(first, first + COLUMNS):
             c = at(x, y)
@@ -93,6 +108,11 @@ def preview(number):
                 beam = OBJECTS[18].resize((16, (end - y - 1) * 16))
                 img.alpha_composite(beam, (px, max(py + 16, 0)))
                 img.alpha_composite(OBJECTS[17], (px, max(py, 0)))
+                continue
+            if c == "O":
+                layer = Image.new("RGBA", img.size)
+                layer.paste(WHALE, (px + 8 - 24, py + 11))
+                img.alpha_composite(layer)
                 continue
             if c == "Y":  # le jet, sommet compris
                 for part in range(5):
@@ -107,6 +127,11 @@ def preview(number):
             image = picture(x, y, c) if y >= FIRST else None
             if image:
                 img.alpha_composite(image, (px, py))
+    if theme in ("island", "pirate"):
+        for x in range(first, first + COLUMNS):
+            if theme == "pirate" or at(x, 14) == ".":
+                for y in (13, 14):
+                    img.alpha_composite(OBJECTS[34 if y == 13 else 36], ((x - first) * 16, (y - FIRST) * 16))
     img.convert("RGB").save(f"assets/previews/{number}.png")
 
 os.makedirs("assets/previews", exist_ok=True)

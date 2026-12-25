@@ -24,11 +24,11 @@ mod image {
 /// La poussiere a la couleur du sol, pour se voir sur les decors clairs.
 fn dust_color(theme: Theme) -> Color {
     match theme {
-        Theme::Desert => Color::srgb_u8(240, 212, 150),
+        Theme::Desert | Theme::Island => Color::srgb_u8(240, 212, 150),
         Theme::Ice => Color::srgb_u8(250, 253, 255),
         Theme::Clouds => Color::srgb_u8(186, 170, 230),
         Theme::Candy => Color::srgb_u8(226, 130, 180),
-        Theme::Meadow => Color::srgb_u8(226, 206, 172),
+        Theme::Meadow | Theme::Pirate => Color::srgb_u8(226, 206, 172),
         _ => Color::srgb_u8(190, 186, 204),
     }
 }
@@ -50,6 +50,43 @@ pub fn puff(commands: &mut Commands, feet: Vec2, theme: Theme, landing: bool) {
             let sprite = Sprite::from_color(dust_color(theme), Vec2::splat(8.0 - 1.5 * i));
             spawn(commands, place, sprite, debris);
         }
+    }
+}
+
+/// La fumee d'un canon.
+pub fn smoke(commands: &mut Commands, muzzle: Vec2) {
+    for i in 0..5 {
+        let i = i as f32;
+        let debris = Debris {
+            velocity: Vec2::from_angle(i * 1.3) * (22.0 + 9.0 * i) + Vec2::Y * 18.0,
+            gravity: -30.0,
+            spin: 3.0,
+            life: 0.6,
+            age: 0.0,
+        };
+        let sprite = Sprite::from_color(Color::srgb_u8(214, 208, 220), Vec2::splat(13.0 - i));
+        spawn(commands, muzzle, sprite, debris);
+    }
+}
+
+/// Les gouttes d'un plongeon.
+pub fn splash(commands: &mut Commands, place: Vec2) {
+    for i in 0..10 {
+        let side = i as f32 / 4.5 - 1.0;
+        let debris = Debris {
+            velocity: Vec2::new(side * 130.0, 330.0 - 170.0 * side.abs()),
+            gravity: 900.0,
+            spin: 5.0,
+            life: 0.75,
+            age: 0.0,
+        };
+        let color = if i % 2 == 0 {
+            Color::srgb_u8(196, 240, 255)
+        } else {
+            Color::srgb_u8(74, 159, 214)
+        };
+        let sprite = Sprite::from_color(color, Vec2::splat(6.0 + (i % 3) as f32));
+        spawn(commands, place + Vec2::X * side * 10.0, sprite, debris);
     }
 }
 

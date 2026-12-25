@@ -143,6 +143,66 @@ def battlements(d, img, base, color, edge):
         d.rectangle([x, base - 8, x + 8, base], fill=color)
     d.rectangle([0, base, W, H], fill=color)
 
+def sea(d, base, color, edge):
+    """La mer jusqu'en bas, avec des reflets."""
+    d.rectangle([0, base, W, H], fill=color)
+    d.line([0, base, W, base], fill=edge)
+    for i in range(46):
+        x, y = random.randint(0, W), base + 3 + random.randint(0, 38)
+        for c in around(x):
+            d.line([c, y, c + 4 + (y - base) // 4, y], fill=edge)
+
+def islands(d, img, base, color, edge):
+    """Des iles au loin, dont une a un volcan."""
+    green, shade = rgb("5fae7c"), rgb("478f6a")
+    for cx, half, h in ((70, 62, 34), (250, 46, 22), (400, 78, 58)):
+        for c in around(cx):
+            d.polygon([(c - half, base), (c - half // 4, base - h), (c + half // 5, base - h), (c + half, base)], fill=green)
+            d.polygon([(c + half // 5, base - h), (c + half, base), (c + half // 4, base)], fill=shade)
+            d.rectangle([c - half - 6, base - 2, c + half + 6, base], fill=rgb("f3dca0"))
+    sea(d, base, color, edge)
+
+def draw_palm(d, x, y, h, trunk, leaf, light):
+    """Un palmier penche, pose en (x, y)."""
+    for k in range(h):
+        bend = round(8 * (k / h) ** 2)
+        d.rectangle([x + bend - 2, y - k, x + bend + 1, y - k], fill=trunk if k % 5 else mix(trunk, INK, 0.3))
+    tx, ty = x + 8, y - h
+    for dx, dy in ((-22, 6), (-18, -6), (-6, -13), (9, -12), (20, -4), (22, 8)):
+        for t in range(24):
+            k = t / 23
+            px, py = tx + dx * k, ty + dy * k + 9 * k * k
+            thick = 3 * (1 - k) + 1
+            d.line([px, py - 1, px, py + thick], fill=leaf)
+            d.point((px, py - 1), fill=light)
+    d.ellipse([tx - 3, ty + 1, tx, ty + 4], fill=rgb("7a4a2c"))
+    d.ellipse([tx + 1, ty + 2, tx + 4, ty + 5], fill=rgb("7a4a2c"))
+
+def palms(d, img, base, color, edge):
+    hills(d, img, base, color, edge, 0.4)
+    for i, cx in enumerate((40, 96, 210, 300, 352, 470)):
+        for c in around(cx):
+            draw_palm(d, c, base + 4, 44 + i * 13 % 30, rgb("b08a5c"), rgb("3f9a6c"), rgb("74c48a"))
+
+def ship(d, x, y, s, hull, sail):
+    d.polygon([(x - 30 * s, y - 12 * s), (x + 34 * s, y - 14 * s), (x + 24 * s, y), (x - 22 * s, y)], fill=hull)
+    d.rectangle([x - 30 * s, y - 19 * s, x - 16 * s, y - 11 * s], fill=hull)
+    for mx, h in ((-12, 48), (10, 56)):
+        d.line([x + mx * s, y - 10 * s, x + mx * s, y - h * s], fill=hull, width=2)
+        for k in (0.35, 0.68):
+            top, half = y - h * s * (k + 0.28), 12 * s * (1.25 - k * 0.6)
+            d.polygon([(x + mx * s - half, top), (x + mx * s + half, top), (x + mx * s + half * 1.25, top + 13 * s), (x + mx * s - half * 0.75, top + 13 * s)], fill=sail)
+
+def fleet(d, img, base, color, edge):
+    """Les autres bateaux, en ombres sur le soleil couchant."""
+    for cx, s in ((84, 1.0), (262, 0.6), (408, 1.3)):
+        for c in around(cx):
+            ship(d, c, base + 3, s, rgb("4a2c50"), rgb("8c4a66"))
+    sea(d, base, color, edge)
+
+def waves(d, img, base, color, edge):
+    fill_ground(img, d, [base - 7 * abs(math.sin(math.pi * 8 * x / W)) ** 0.7 + wave(x, (3, 1, 0)) for x in range(W)], color, edge)
+
 def stars(img, count, color):
     d = ImageDraw.Draw(img)
     for _ in range(count):
@@ -208,6 +268,10 @@ world("neon", ["0a0618", "241046", "7a1e78"], (towers, 184, "1a0d38", "4a2a88", 
 orb("neon", rgb("ff4f9a"), rgb("ffb35c"), 28)
 world("castle", ["1c0a12", "4a1420", "a8401f"], (battlements, 182, "32101c", "f08a30"), (battlements, 212, "1c0a14", "c04a20"), "ff9a5a")
 orb("castle", rgb("d83a2a"), rgb("f0603a"), 26, spots=((8, 4, 5),))
+world("island", ["2f9be6", "86d3f7", "fdf3cf"], (islands, 176, "36a9cf", "8fe0ee"), (palms, 210, "e6c98a", "fbe8b4"))
+orb("island", rgb("ffe98a"), rgb("fffbdc"), 22)
+world("pirate", ["2a1f4e", "9c4470", "ffae62"], (fleet, 178, "5c3a72", "f09a72"), (waves, 208, "33285c", "7a5a94"))
+orb("pirate", rgb("ff9a52"), rgb("ffd08a"), 28)
 
 # ---------------------------------------------------------------- Tuiles
 def blank(color=(0, 0, 0, 0)):
@@ -245,6 +309,12 @@ def ground(body, dots, top, shine, style="dots"):
         elif style == "stripes":
             for k in range(-16, 16, 8):
                 d.line([k, 15, k + 15, 0], fill=dots, width=3)
+        elif style == "planks":
+            for row, y in enumerate((7, 11, 15)):
+                d.line([0, y, 15, y], fill=dots)
+                x = (row * 6 + 3) % 16
+                d.line([x, y - 3, x, y], fill=dots)
+                d.point((x + 1, y - 2), fill=shine)
         elif style == "circuit":
             d.line([3, 0, 3, 8], fill=dots)
             d.line([3, 8, 11, 8], fill=dots)
@@ -270,6 +340,8 @@ padded_sheet("grounds", sum([
     ground("c8b478", "a8935c", "e8d8a0", "fff4c8"),
     ground("1c1238", "7a3ae0", "38d8e8", "c0fbff", "circuit"),
     ground("5a3440", "3c2029", "8a5260", "b87a80", "bricks"),
+    ground("ecd295", "d2b071", "fbeebc", "fffbe0"),
+    ground("8a5a38", "5f3b26", "b57d4c", "deab72", "planks"),
 ], []))
 
 # ---------------------------------------------------------------- Objets
@@ -529,6 +601,56 @@ FLAME_2 = [
     "..KKKK...",
 ]
 
+def sea_top(phase):
+    """La surface de la mer, un peu transparente."""
+    img, d = blank()
+    for x in range(16):
+        top = 4 + round(1.6 * math.sin((x + phase * 8) * math.pi / 8))
+        d.line([x, top, x, 15], fill=(48, 128, 190, 205))
+        d.point((x, top), fill=(238, 252, 255, 255))
+        d.point((x, top + 1), fill=(140, 214, 240, 235))
+    d.line([3 + phase * 6, 10, 7 + phase * 6, 10], fill=(110, 186, 224, 220))
+    return img
+
+def sea_body():
+    return blank((48, 128, 190, 205))[0]
+
+def cannon():
+    """Il tire vers la gauche."""
+    img, d = blank()
+    d.rectangle([2, 3, 13, 10], fill=rgb("3c4256"), outline=INK)
+    d.rectangle([0, 2, 3, 11], fill=rgb("5a6280"), outline=INK)
+    d.rectangle([13, 5, 15, 8], fill=rgb("5a6280"), outline=INK)
+    d.line([4, 4, 12, 4], fill=rgb("9aa4c0"))
+    d.line([8, 4, 8, 9], fill=rgb("ffcd28"))
+    d.rectangle([4, 11, 14, 12], fill=rgb("8a5a38"))
+    for x in (4, 11):
+        d.ellipse([x - 1, 10, x + 4, 15], fill=rgb("b57d4c"), outline=INK)
+    return img
+
+def cannonball():
+    img, d = blank()
+    d.ellipse([3, 3, 12, 12], fill=rgb("3c4256"), outline=INK)
+    d.rectangle([5, 5, 6, 6], fill=rgb("c2cae0"))
+    return img
+
+def shell(phase):
+    """Un boulet enflamme qui tombe du ciel."""
+    img, d = blank()
+    for x, h, c in ((4, 5, "ff8a30"), (11, 4, "ff8a30"), (8, 7, "ffd75a")):
+        d.polygon([(x - 2, 9), (x + 2, 9), (x, 7 - h + phase)], fill=rgb(c))
+    d.ellipse([3, 6, 12, 15], fill=rgb("3c4256"), outline=INK)
+    d.rectangle([5, 8, 6, 9], fill=rgb("c2cae0"))
+    return img
+
+def crate():
+    img, d = blank(rgb("b57d4c"))
+    d.line([1, 14, 14, 1], fill=rgb("7a4c30"), width=2)
+    d.line([1, 1, 14, 14], fill=rgb("7a4c30"), width=2)
+    d.rectangle([0, 0, 15, 15], outline=INK)
+    d.rectangle([1, 1, 14, 14], outline=rgb("deab72"))
+    return img
+
 # L'ordre correspond aux constantes de art.rs.
 padded_sheet("objects", [
     moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(),
@@ -538,6 +660,7 @@ padded_sheet("objects", [
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
     HEART, star(), WINGS, shield(), gem(), checkpoint(False), checkpoint(True), bubble(8), cactus(),
     pixels(FLAME_1, FLAME), pixels(FLAME_2, FLAME),
+    sea_top(0), sea_top(1), sea_body(), cannon(), cannonball(), shell(0), shell(2), crate(),
 ])
 # Ses etapes quand il lance le heros : voir `Spring` dans src/hazard.rs.
 springs = [spring(height) for height in (16, 28, 9, 22, 13)]
@@ -579,9 +702,11 @@ sheet.save("assets/particles.png")
 tall_cactus().save("assets/cactus.png")
 
 # --- Le geyser de sable du desert : cases de 24x16, voir src/geyser.rs ---
+# Une ligne par couleur : le sable, puis l'eau des baleines.
 SAND = [rgb(c) for c in ("fff0c0", "f0cf8a", "dcae66", "b98444")]
+WATER = [rgb(c) for c in ("ffffff", "c4f0ff", "86d4f2", "4a9fd6")]
 
-def jet(phase, top):
+def jet(phase, top, colors):
     """Quatre images qui montent en boucle ; `top` : le panache du sommet."""
     img = Image.new("RGBA", (24, 16))
     for y in range(16):
@@ -598,7 +723,7 @@ def jet(phase, top):
             shade = 0 if streak < 5 else 1 if streak < 11 else 2
             if x in (left, right) and (x + flow) % 3 or (top and y == 0):
                 shade = 3
-            img.putpixel((x, y), SAND[shade])
+            img.putpixel((x, y), colors[shade])
     return img
 
 vent = Image.new("RGBA", (24, 16))
@@ -607,9 +732,63 @@ for y, (left, right) in enumerate([(8, 15), (5, 18), (3, 20), (1, 22)]):
         hole = y == 0 and 9 <= x <= 14
         edge = x in (left, right) or y == 0
         vent.putpixel((x, 12 + y), SAND[3] if hole or edge else SAND[(x * 5 + y * 3) % 3])
-geyser = [jet(i, False) for i in range(4)] + [jet(i, True) for i in range(4)] + [vent]
-sheet = Image.new("RGBA", (26 * len(geyser), 18))
-for i, frame in enumerate(geyser):
-    sheet.paste(frame, (26 * i + 1, 1))
+sheet = Image.new("RGBA", (26 * 9, 18 * 2))
+for row, colors in enumerate((SAND, WATER)):
+    frames = [jet(i, top, colors) for top in (False, True) for i in range(4)] + [vent] * (row == 0)
+    for i, frame in enumerate(frames):
+        sheet.paste(frame, (26 * i + 1, 18 * row + 1))
 sheet.save("assets/geyser.png")
+
+# --- Les grands decors des niveaux 14 et 15, et la baleine ---
+palm = Image.new("RGBA", (60, 80))
+draw_palm(ImageDraw.Draw(palm), 24, 79, 56, rgb("b9824e"), rgb("2f9a4e"), rgb("8fdc6a"))
+palm.save("assets/palm.png")
+
+def mast():
+    """Un mat, sa vigie, deux voiles et le drapeau noir : 96x144."""
+    img = Image.new("RGBA", (96, 144))
+    d = ImageDraw.Draw(img)
+    wood, dark, cloth, fold = rgb("8a5a38"), rgb("5f3b26"), rgb("efe3c6"), rgb("cdbb98")
+    d.rectangle([45, 6, 50, 143], fill=wood, outline=INK)
+    d.line([49, 8, 49, 143], fill=dark)
+    for top, half, height in ((34, 30, 34), (76, 42, 42)):
+        d.polygon([(48 - half, top), (48 + half, top), (48 + half - 5, top + height // 2), (48 + half, top + height),
+                   (48 - half, top + height), (48 - half - 4, top + height // 2)], fill=cloth, outline=INK)
+        for x in range(48 - half + 10, 48 + half - 4, 12):
+            d.line([x, top + 2, x - 2, top + height - 2], fill=fold)
+        d.rectangle([48 - half - 4, top - 2, 48 + half + 4, top + 1], fill=wood, outline=INK)
+    # La tete de mort de la grande voile.
+    d.line([32, 108, 64, 90], fill=INK, width=3)
+    d.line([32, 90, 64, 108], fill=INK, width=3)
+    d.ellipse([39, 86, 57, 102], fill=INK)
+    d.rectangle([43, 100, 53, 107], fill=INK)
+    d.rectangle([42, 92, 46, 96], fill=cloth)
+    d.rectangle([50, 92, 54, 96], fill=cloth)
+    d.line([46, 102, 46, 106], fill=cloth)
+    d.line([50, 102, 50, 106], fill=cloth)
+    d.rectangle([38, 22, 57, 30], fill=wood, outline=INK)
+    d.line([39, 26, 56, 26], fill=dark)
+    d.polygon([(51, 6), (74, 8), (70, 12), (75, 17), (51, 18)], fill=INK)
+    d.rectangle([59, 9, 63, 12], fill=cloth)
+    d.line([57, 15, 65, 15], fill=cloth)
+    return img
+mast().save("assets/mast.png")
+
+def whale():
+    """Son dos est le haut de l'image : 56x26."""
+    img = Image.new("RGBA", (56, 26))
+    d = ImageDraw.Draw(img)
+    body, light, belly = rgb("4a78c8"), rgb("86b0ee"), rgb("e4f0ff")
+    d.polygon([(44, 12), (50, 4), (47, 0), (52, 2), (55, 0), (54, 7), (50, 16), (44, 20)], fill=body, outline=INK)
+    d.rounded_rectangle([0, 0, 47, 25], 9, fill=body, outline=INK)
+    d.rounded_rectangle([2, 15, 40, 24], 5, fill=belly)
+    for x in range(6, 38, 5):
+        d.line([x, 19, x, 23], fill=rgb("b0c8e8"))
+    d.line([8, 1, 40, 1], fill=light)
+    d.rectangle([8, 9, 10, 12], fill=INK)
+    d.point((8, 9), fill=(255, 255, 255, 255))
+    d.line([2, 15, 13, 15], fill=INK)
+    d.rectangle([21, 0, 26, 1], fill=INK)
+    return img
+whale().save("assets/whale.png")
 print("Dimensions generees dans assets/")

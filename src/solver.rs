@@ -68,7 +68,8 @@ impl State {
 
         // L'etoile et les ailes changeraient la suite : on les evite.
         let avoided = |item: &Item| matches!(item, Item::Star | Item::Wings);
-        let mut dead = hero.y < BOTTOM
+        let mut dead = self.player.crushed
+            || hero.y < BOTTOM
             || level.items.iter().any(|(item, place)| {
                 avoided(item) && overlaps(hero, PLAYER_SIZE, *place, item.size())
             });
@@ -86,7 +87,7 @@ impl State {
         // Une marge : un humain n'est pas precis au pixel.
         let hero_size = PLAYER_SIZE + 4.0;
         dead |= level.hazards.iter().any(|hazard| {
-            (hazard.home.x - hero.x).abs() < 5.0 * TILE
+            (hazard.home.x - hero.x).abs() < hazard.reach()
                 && hazard
                     .area(time)
                     .is_some_and(|(center, size)| overlaps(hero, hero_size, center, size))

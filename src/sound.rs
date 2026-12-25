@@ -20,6 +20,8 @@ use crate::{
 pub enum Sfx {
     Jump,
     Dash,
+    /// Il tombe dans la mer.
+    Splash,
     Smash,
     Boing,
     Coin,
@@ -43,9 +45,10 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 19] = [
+    const ALL: [(Self, &str); 20] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
+        (Self::Splash, "splash"),
         (Self::Smash, "smash"),
         (Self::Boing, "boing"),
         (Self::Coin, "coin"),
@@ -247,7 +250,9 @@ mod tests {
         for (_, name) in Sfx::ALL {
             assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
         }
-        assert!(folder.join("crusher.ogg").exists());
+        for name in ["crusher", "geyser", "cannon"] {
+            assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
+        }
         for name in ["portal", "laser", "bonus", "star"] {
             let file = folder.join(format!("ambience/{name}.ogg"));
             assert!(file.exists(), "ambience/{name}");

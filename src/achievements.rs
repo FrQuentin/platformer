@@ -185,8 +185,8 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
     Achievement {
         id: "all_levels",
         names: ("Le tour des mondes", "Around the worlds"),
-        texts: ("Finir les 13 niveaux", "Finish all 13 levels"),
-        goal: 13,
+        texts: ("Finir les 15 niveaux", "Finish all 15 levels"),
+        goal: 15,
         value: |facts| facts.finished(),
     },
     Achievement {
@@ -643,7 +643,7 @@ fn add_card(line: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts:
 mod tests {
     use super::*;
 
-    const LEVELS: usize = 13;
+    const LEVELS: usize = 15;
 
     fn reached(
         progress: &Progress,

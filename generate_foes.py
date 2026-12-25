@@ -185,14 +185,14 @@ owl = beast([
     "ww.wGwwGww.www", "w...wwGww...ww", "....oo.oo.....", "..............", "..............",
 ], y="ffd23c", o="f08c32", G="a0aac8")
 
-cat = beast([
+cat = lambda **colors: beast([
     ".c...c........", ".cc.cc........", ".ccccc........", ".yccyc.....cc.", ".ccccc......c.",
     ".cpccc......c.", "..cccccc...cc.", "...ccccccc.c..", "...ccccccccc..", "...cc.cccCcc..",
     "...cc.ccCccc..", "..ccc.cccccc..",
 ], [
     ".c...c......cc", ".cc.cc.....cc.", ".ccccc....cc..", ".yccyccccccc..", ".ccccccccccc..",
     ".cpccccccCcc..", "..ccccccccCcc.", ".cc..ccc..ccc.", "cc.........ccc", "............cc",
-], c="8470b4", C="5f4e8c", y="ffe646", p="ff8caa")
+], **colors)
 
 BOAR = [".....BBBBBB...", "...BBBBBBBBB..", ".b.bbBbbBbbbb.", ".bbwkbbbbbbbbb", ".bbkkbbbbbbbbb",
         "bbbbbbbbbbbbbb", "pbbbbbbbbbbbb.", "pwbwbbbbbbbbb.", "..bbbbbbbbbbb."]
@@ -246,8 +246,7 @@ butterfly = beast([
 
 CRAB = ["rrr.w....w.rrr", "r.r.k....k.r.r", "rrr.r....r.rrr", ".rr.rrrrrr.rr.", "..rrrhrrhrrr..",
         "...rrrrrrrr...", "..rrrrrrrrrr..", ".r.rRRRRRRr.r."]
-crab = beast(CRAB + [".r.r.r..r.r.r."], ["r.r.w....w.r.r"] + CRAB[1:] + ["r..r.r..r.r..r"],
-             r="ff643c", R="c83c28", h="ffaa82")
+crab = lambda **colors: beast(CRAB + [".r.r.r..r.r.r."], ["r.r.w....w.r.r"] + CRAB[1:] + ["r..r.r..r.r..r"], **colors)
 
 URCHIN = ["..v..v..v..v..", "...v.vv.v.v...", ".v.vvvvvvvv.v.", "..vvVvvvVvvv..", "vvvvvvvvvvvvvv",
           ".vwkvvwkvvvv..", "vvwkvvwkvvvvvv", "..vvvvvvvvvv..", ".vvvVvvvVvvvv."]
@@ -270,6 +269,31 @@ dragon = beast([
     "....yyppppr.rr", ".....yppppp..r", ".....rrpp.pp..",
 ], r="b43246", p="ff8c46", y="ffd282")
 
+parrot = beast([
+    "...rrr....bb..", "..rrrrr..bbb..", ".yrwkrr.bbby..", "yyrwwrrbbbyy..", "ykrrrrbbbyy...",
+    "...rrrrbbyrr..", "...rrrrrrrrrg.", "....rrrrrrgggg", "......rr..ggg.", "..............",
+], [
+    "...rrr........", "..rrrrr.......", ".yrwkrr.......", "yyrwwrrrrr....", "ykrrrryyyyrr..",
+    "...rrrybbbyrg.", "...rrrbbbbbggg", "....rrrbbb.ggg", "......bb......", "..............",
+], r="eb3c46", b="3282e6", y="ffcd3c", g="46b45a")
+
+gull = beast([
+    "........ww....", ".......wwg....", ".www..wwgg....", "wwkww.wwg.....", "owwwwwwwgg....",
+    "o.wwwwwwwwwwk.", "...wwwwwwwwkk.", ".....wwwww....", "......o.o.....", "..............",
+], [
+    "..............", ".www..........", "wwkww.........", "owwwwwwwwwwwk.", "o.wwwwwwgggkk.",
+    "...wwwwwggg...", ".....wwwgg....", "......wgg.....", "......gg......", "..............",
+], g="a0b4d2", o="ffa02e")
+
+SKELETON = [".rrrrrrr......", "rrrwrrrrrr....", ".wwwwwwww.r...", ".kkwkkwww.....", ".kkwkkwww.....",
+            ".wwwwwwww.....", "..wkwkww......", "....ww........", "..wwwwwww.....", ".w.wwwww.w....",
+            ".w..www..w....", "...wwwww......"]
+skeleton = beast(SKELETON + ["...ww.ww......", "..www.www....."], SKELETON + ["....www.......", "...wwwww......"], r="dc323c")
+
+pirate_rat = beast(["..rrrr........", ".rrrrrr......."] + RAT[2:] + ["...gg...ggg..p", "..pp...ppp.pp."],
+                   ["..rrrr........", ".rrrrrr......."] + RAT[2:] + ["....gg.ggg..pp", "....pp..pp...."],
+                   g="9b8c82", G="6e5f5a", p="f0969b", r="dc323c")
+
 slime = [ImageOps.mirror(Image.open("assets/slime.png").convert("RGBA").crop((i * 16, 0, i * 16 + 16, 16)))
          for i in range(3)]
 
@@ -282,7 +306,7 @@ WORLDS = {
                plant(r="ff78a0", R="c84678", g="50b478", G="2d7d5a"), beetle(c="3ca0aa", C="236478", h="aaf0e6"), bee()],
     "ice": [seal, hedgehog(b="96d2ff", B="508cd2", f="f0f5ff"), hare(g="f0f5ff", G="aabede", p="ffaabe"),
             plant(r="82c8ff", R="508cd2", g="b4e6e6", G="6eaabe"), penguin, owl],
-    "haunted": [spider, hedgehog(b="9682be", B="463764", f="c8d2b4"), cat, plant(r="a05ad2", R="6e3796"),
+    "haunted": [spider, hedgehog(b="9682be", B="463764", f="c8d2b4"), cat(c="8470b4", C="5f4e8c", y="ffe646", p="ff8caa"), plant(r="a05ad2", R="6e3796"),
                 boar(b="87644f", B="503a3c", p="e6969b"), bat()],
     "clouds": [sheep, hedgehog(b="ffe15a", B="7882aa", f="dce6ff"), chick, plant(),
                beetle(c="78b4f0", C="4678c8", h="e6faff"), bee()],
@@ -296,7 +320,7 @@ WORLDS = {
     "candy": [gummy, hedgehog(b="ff96c8", B="c85096", f="fff0d2"), hare(g="965a37", G="6e3c28", p="ff96b4"),
               plant(r="ff96d2", R="d25aa0", g="8ce6be", G="50aa8c"),
               beetle(c="ff8cbe", C="c8468c", h="ffe6f5", d="8c5046"), butterfly],
-    "ocean": [crab, urchin, frog(), plant(), beetle(), fish()],
+    "ocean": [crab(r="ff643c", R="c83c28", h="ffaa82"), urchin, frog(), plant(), beetle(), fish()],
     "neon": [mouse(m="46dce6", M="2882be", y="ff5ac8", c="ffff64", r="ff5ac8"),
              hedgehog(b="ff5ac8", B="6e32aa", f="64f0f0"), frog(g="ff5ac8", G="a02da0", y="64f0f0"),
              plant(r="46dce6", R="2882be", g="ff5ac8", G="a02da0", y="ffff64"),
@@ -305,6 +329,10 @@ WORLDS = {
     "castle": [rat, hedgehog(b="a0a5b4", B="46465a", f="d26450"), frog(g="b43c46", G="6e2332", y="ffb45a"),
                plant(r="8c2d5a", R="5a1e46", g="7d8c50", G="4b5a37"),
                boar(b="5f556e", B="b42d37", p="d28c8c"), dragon],
+    "island": [crab(r="4696f0", R="2864b4", h="a0d2ff"), urchin, frog(g="50be5a", G="2d8246", y="ffe678"),
+               plant(r="ff7850", R="c84632", g="3cb478", G="288255"), boar(b="c87d5a", B="6e3c32", p="ffaaa0"), parrot],
+    "pirate": [skeleton, hedgehog(b="78c8c8", B="286478", f="fff0c8"), cat(c="3c3c50", C="28283a", y="ffe646", p="ff8caa"),
+               plant(r="a05ad2", R="6e3796"), pirate_rat, gull],
 }
 rows = [sum(world, []) for world in WORLDS.values()] + [[seed, penguin_slide]]
 # Une marge transparente d'un pixel entoure chaque case.

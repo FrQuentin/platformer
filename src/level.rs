@@ -14,12 +14,13 @@ use crate::{
     finish::{FLAG_TOP, Flag, POLE},
     game::Game,
     geyser::{Geyser, spawn_geysers},
-    hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, Trap},
+    hazard::{Hazard, INTACT, Kind, Platform, PlatformTile, SHOT_REACH, Trap, WHALE, Whale},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
     particles::spawn_weather,
     physics::TILE,
     player::spawn_player,
+    scroll::Scroll,
     times::LevelTime,
 };
 
@@ -29,6 +30,9 @@ pub const HEIGHT: usize = 15;
 pub const DEPTH: i32 = 8;
 /// Plus bas, le heros est perdu.
 pub const BOTTOM: f32 = -(DEPTH as f32 + 1.0) * TILE;
+
+/// La surface de la mer.
+pub const SEA_LEVEL: f32 = 1.75 * TILE;
 
 /// L'ambiance d'un niveau : son decor et ses tuiles.
 #[derive(Component, Deserialize, Default, Clone, Copy, PartialEq)]
@@ -48,12 +52,14 @@ pub enum Theme {
     Ocean,
     Neon,
     Castle,
+    Island,
+    Pirate,
 }
 
 impl Theme {
     /// Les dimensions de generate_worlds.py : meme ordre que grounds.png,
     /// et le nom de leurs images de decor.
-    pub const DIMENSIONS: [(Self, &str); 10] = [
+    pub const DIMENSIONS: [(Self, &str); 12] = [
         (Self::Desert, "desert"),
         (Self::Ice, "ice"),
         (Self::Haunted, "haunted"),
@@ -64,7 +70,14 @@ impl Theme {
         (Self::Ocean, "ocean"),
         (Self::Neon, "neon"),
         (Self::Castle, "castle"),
+        (Self::Island, "island"),
+        (Self::Pirate, "pirate"),
     ];
+
+    /// La mer remplit les trous.
+    pub fn has_sea(self) -> bool {
+        matches!(self, Self::Island | Self::Pirate)
+    }
 
     /// La case de sa surface dans grounds.png (l'interieur est juste apres).
     fn ground(self) -> usize {
@@ -76,14 +89,14 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()";
+const SOLID: &str = "#B?TIS<>()Qq";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZY";
+const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
 /// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
-/// < > tapis roulants
+/// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
 ///
 /// Plateformes : m horizontale, w verticale, ~ fragile,
 /// 1 et 2 clignotent en alternance
@@ -96,10 +109,13 @@ const OTHERS: &str = "PFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZY";
 ///
 /// Y geyser de sable, pose sur le sol : il lance le heros sans le blesser
 ///
+/// O dos de baleine, large de trois cases : son jet lance aussi le heros
+///
 /// Bonus : o piece, $ gemme, h coeur, s etoile, W ailes, b bulle,
 /// * flamme (une charge de dash), c point de passage
 ///
-/// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide
+/// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
+/// ! grand decor du theme (palmier ou mat)
 ///
 /// Boss : Z sa place, ( et ) les grilles a gauche et a droite de son arene.
 /// Son nom est dans `boss`.
@@ -126,6 +142,9 @@ pub struct LevelFile {
     /// On nage au lieu de sauter.
     #[serde(default)]
     water: bool,
+    /// L'ecran avance tout seul, a cette vitesse (voir scroll.rs).
+    #[serde(default)]
+    scroll: Option<f32>,
     /// Le boss qui garde la sortie.
     #[serde(default)]
     boss: Option<boss::Kind>,
@@ -211,6 +230,12 @@ impl LevelFile {
         let arena = ['Z', '(', ')'].map(|symbol| self.count(&[symbol]) > 0);
         if arena != [self.boss.is_some(); 3] || self.count(&['Z']) > 1 {
             return Err("un boss a besoin de son nom, d'un seul Z, et de ( et )".into());
+        }
+        if self
+            .scroll
+            .is_some_and(|speed| !(20.0..=200.0).contains(&speed))
+        {
+            return Err("defilement hors de 20 a 200".into());
         }
         if !(0.1..=3.0).contains(&self.gravity) {
             return Err(format!("gravite {} hors de 0.1 a 3", self.gravity));
@@ -311,6 +336,7 @@ pub struct Level {
     deep: Vec<bool>,
     pub gravity: f32,
     pub water: bool,
+    pub scroll: Option<Scroll>,
     pub theme: Theme,
     pub spawn: Vec2,
     pub flag: Vec2,
@@ -345,6 +371,7 @@ impl Level {
                 .collect(),
             gravity: file.gravity,
             water: file.water,
+            scroll: None,
             theme: file.theme,
             spawn: Vec2::ZERO,
             flag: Vec2::ZERO,
@@ -370,6 +397,8 @@ impl Level {
             level.place(file, cell, symbol);
         }
         level.touched = vec![INTACT; level.platforms.len()];
+        let scroll = |speed| Scroll::new(speed, level.spawn, level.flag);
+        level.scroll = file.scroll.map(scroll);
         level
     }
 
@@ -402,6 +431,25 @@ impl Level {
             'v' => trap(Trap::CeilingSpikes),
             'X' => trap(Trap::Saw),
             'Y' => self.geysers.push(Geyser(home)),
+            'O' => {
+                self.add_platform(Kind::Whale, home - Vec2::Y * 0.7 * TILE, 3.0);
+                // add_platform compte a partir de la premiere case.
+                if let Some(whale) = self.platforms.last_mut() {
+                    whale.home.x = home.x;
+                }
+                self.geysers.push(Geyser(home + Vec2::Y * 2.0));
+            }
+            'Q' | 'q' => {
+                let side = if symbol == 'Q' { -1 } else { 1 };
+                let free = (1..=SHOT_REACH)
+                    .take_while(|i| !self.is_solid(cell + IVec2::X * side * i))
+                    .count();
+                let trap = Trap::Cannon {
+                    side: side as f32,
+                    range: (free as f32 + 0.3) * TILE,
+                };
+                self.hazards.push(Hazard { trap, home });
+            }
             'G' => trap(Trap::Ghost),
             'J' => trap(Trap::Jelly),
             'C' | 'M' | 'l' => {
@@ -484,6 +532,13 @@ impl Level {
                     boss.is_fighting()
                 }
             })
+    }
+
+    /// Y a-t-il de la mer dans cette colonne ?
+    pub fn is_sea(&self, x: f32) -> bool {
+        let column = usize::try_from((x / TILE).floor() as i32).ok();
+        let ground = column.and_then(|x| self.deep.get(x));
+        self.theme.has_sea() && ground == Some(&false)
     }
 
     pub fn is_solid(&self, cell: IVec2) -> bool {
@@ -578,11 +633,27 @@ pub fn spawn_level(
         spawn_hazard(&mut commands, &art, file, hazard);
     }
     spawn_geysers(&mut commands, &art, &level);
+    for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
+        spawn_scenery(&mut commands, &art, file.theme, cell);
+    }
     for (index, platform) in level.platforms.iter().enumerate() {
+        if platform.kind == Kind::Whale {
+            commands.spawn((
+                LevelEntity,
+                Whale(index),
+                Sprite {
+                    custom_size: Some(WHALE),
+                    ..art.whale.clone()
+                },
+                // whale_movement la place. Sous la surface de la mer.
+                Transform::from_xyz(-WHALE.x, 0.0, 2.2),
+            ));
+            continue;
+        }
         let count = (platform.width / TILE) as usize;
         for i in 0..count {
             let image = match platform.kind {
-                Kind::Slide | Kind::Lift => object::MOVING,
+                Kind::Slide | Kind::Lift | Kind::Whale => object::MOVING,
                 Kind::Crumble => object::CRUMBLE,
                 Kind::Blink(first) => object::BLINK + usize::from(!first),
             };
@@ -630,6 +701,10 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
     for (x, ground) in level.deep.iter().enumerate() {
         for y in -DEPTH..2 {
             let cell = IVec2::new(x as i32, y);
+            // Un bateau flotte : la mer passe aussi devant sa coque.
+            if (file.theme.has_sea() && !ground) || file.theme == Theme::Pirate {
+                spawn_sea(commands, art, cell);
+            }
             let sprite = if !ground {
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
                 let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
@@ -646,6 +721,43 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
             commands.spawn((LevelEntity, sprite, place));
         }
     }
+}
+
+/// Une case de mer, devant le heros.
+fn spawn_sea(commands: &mut Commands, art: &Art, cell: IVec2) {
+    let surface = cell.y == 1;
+    let image = if surface {
+        object::SEA
+    } else {
+        object::SEA_BODY
+    };
+    let mut sea = commands.spawn((
+        LevelEntity,
+        art.objects.sprite(image),
+        Transform::from_translation(center(cell).extend(3.4)),
+    ));
+    if surface {
+        sea.insert(animated(image, 1.6));
+    }
+}
+
+/// Un palmier ou un mat, pose au bas de sa case, derriere tout le reste.
+fn spawn_scenery(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
+    let (sprite, size) = match theme {
+        Theme::Pirate => (&art.mast, Vec2::new(96.0, 144.0) * 2.0),
+        _ => (&art.palm, Vec2::new(60.0, 80.0) * 2.0),
+    };
+    let base = center(cell) - Vec2::Y * TILE / 2.0;
+    commands.spawn((
+        LevelEntity,
+        Sprite {
+            custom_size: Some(size),
+            // Un palmier sur deux penche de l'autre cote.
+            flip_x: theme == Theme::Island && cell.x % 2 == 0,
+            ..sprite.clone()
+        },
+        Transform::from_translation((base + Vec2::Y * size.y / 2.0).extend(-1.5)),
+    ));
 }
 
 /// Une tuile de sol : la surface, ou l'interieur.
@@ -677,7 +789,13 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
             let inside = matches!(above, '#' | 'L' | 'f') || ceiling;
             return ground_sprite(art, file.theme, inside);
         }
+        'B' if file.theme.has_sea() => return art.objects.sprite(object::CRATE),
         'B' => 2,
+        'Q' | 'q' => {
+            let mut sprite = art.objects.sprite(object::CANNON);
+            sprite.flip_x = symbol == 'q';
+            return sprite;
+        }
         '?' => 3,
         'I' => return art.objects.sprite(object::ICE),
         'S' => {
@@ -719,6 +837,10 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
         Trap::Saw => (objects(object::SAW), Some(animated(object::SAW, 12.0))),
         Trap::Crusher { .. } => (objects(object::CRUSHER), None),
+        Trap::Meteor { .. } if file.theme == Theme::Pirate => {
+            (objects(object::SHELL), Some(animated(object::SHELL, 8.0)))
+        }
+        Trap::Cannon { .. } => (objects(object::CANNONBALL), None),
         Trap::Meteor { .. } => (objects(object::METEOR), Some(animated(object::METEOR, 8.0))),
         Trap::Ghost => (objects(object::GHOST), Some(animated(object::GHOST, 3.0))),
         Trap::Jelly => (objects(object::JELLY), Some(animated(object::JELLY, 3.0))),

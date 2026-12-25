@@ -12,6 +12,7 @@ use crate::{
     item::Item,
     level::Level,
     menu::AppState,
+    particles::smoke,
     physics::TILE,
     player::Player,
     settings::Settings,
@@ -60,8 +61,13 @@ impl Plugin for AmbiencePlugin {
 #[derive(Resource)]
 pub struct Thud(Handle<AudioSource>);
 
+/// Un coup de canon.
+#[derive(Resource)]
+pub struct Blast(Handle<AudioSource>);
+
 fn spawn_ambience(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(Thud(assets.load("sounds/crusher.ogg")));
+    commands.insert_resource(Blast(assets.load("sounds/cannon.ogg")));
     for (ambience, path) in Ambience::ALL {
         commands.spawn((
             ambience,
@@ -154,6 +160,38 @@ pub fn crusher_impacts(
     ));
     // Plus leger que l'attaque vers le bas.
     shake.0 = shake.0.max(0.8 * near * SHAKE_TIME);
+}
+
+/// Un canon qui tire fume, et s'entend quand on est pres.
+pub fn cannon_shots(
+    mut commands: Commands,
+    mut before: Local<f32>,
+    time: Res<LevelTime>,
+    blast: Res<Blast>,
+    settings: Res<Settings>,
+    level: Res<Level>,
+    player: Single<&Transform, With<Player>>,
+) {
+    let now = time.seconds();
+    let place = player.translation.truncate();
+    let mut near = 0.0_f32;
+    for hazard in &level.hazards {
+        if let Some(muzzle) = hazard.shot(*before, now) {
+            let loud = nearness(place.distance(muzzle), 18.0);
+            if loud > 0.0 {
+                smoke(&mut commands, muzzle);
+            }
+            near = near.max(loud);
+        }
+    }
+    *before = now;
+    if near > 0.0 {
+        let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
+        commands.spawn((
+            AudioPlayer::new(blast.0.clone()),
+            PlaybackSettings::DESPAWN.with_volume(volume),
+        ));
+    }
 }
 
 fn update_ambience(

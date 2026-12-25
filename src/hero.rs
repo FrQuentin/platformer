@@ -11,6 +11,7 @@ use crate::{
     level::{Level, LevelEntity},
     physics::{GRAVITY, TILE, Velocity, step},
     player::{INVINCIBLE_TIME, POUND_SPIN, Player, START_DASHES},
+    times::LevelTime,
 };
 
 /// Les images de hero.png, dans l'ordre de generate_hero.py.
@@ -108,7 +109,8 @@ pub fn spawn_effect(hero: &mut ChildSpawnerCommands, art: &Art) {
 /// Pendant la mise en scene, plus rien ne l'arrete ni ne le blesse.
 pub fn play_death(
     time: Res<Time>,
-    level: Res<Level>,
+    level_time: Res<LevelTime>,
+    mut level: ResMut<Level>,
     mut game: ResMut<Game>,
     hero: Single<(&mut Transform, &mut Velocity, &mut Player)>,
 ) {
@@ -129,17 +131,23 @@ pub fn play_death(
     if game.lives == 0 {
         game.status = Status::Lost;
     } else {
-        respawn(&level, &mut transform, &mut velocity, &mut player);
+        let now = level_time.seconds();
+        respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
     }
 }
 
 pub fn respawn(
-    level: &Level,
+    level: &mut Level,
+    time: f32,
     transform: &mut Transform,
     velocity: &mut Velocity,
     player: &mut Player,
 ) {
     transform.translation = level.spawn.extend(3.0);
+    let spawn = level.spawn;
+    if let Some(scroll) = &mut level.scroll {
+        scroll.restart(spawn, time);
+    }
     velocity.0 = Vec2::ZERO;
     // Les bonus sont perdus, sauf les charges de dash : les flammes prises
     // ne reviennent pas.

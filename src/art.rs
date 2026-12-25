@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    geyser,
     hero::{effect_layout, pose},
     pet,
     physics::TILE,
@@ -51,12 +52,16 @@ pub struct Art {
     pub springs: Sheet,
     /// Les compagnons (voir pet.rs).
     pub pets: Sheet,
-    /// Le geyser de sable (voir geyser.rs).
+    /// Le geyser de sable, et celui des baleines (voir geyser.rs).
     pub geyser: Sheet,
     /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
     pub particles: Sheet,
     /// Le grand cactus du desert.
     pub cactus: Sprite,
+    /// Les grands decors de l'ile et du bateau.
+    pub palm: Sprite,
+    pub mast: Sprite,
+    pub whale: Sprite,
 }
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
@@ -84,6 +89,12 @@ pub mod object {
     pub const BUBBLE: usize = 30;
     pub const CACTUS: usize = 31;
     pub const FLAME: usize = 32; // deux images
+    pub const SEA: usize = 34; // deux images
+    pub const SEA_BODY: usize = 36;
+    pub const CANNON: usize = 37;
+    pub const CANNONBALL: usize = 38;
+    pub const SHELL: usize = 39; // deux images
+    pub const CRATE: usize = 41;
 }
 
 /// foes.png : une ligne par monde (voir `Kind::first_image` dans enemy.rs),
@@ -92,7 +103,7 @@ pub mod foe {
     use crate::level::Theme;
 
     pub const COLUMNS: usize = 18;
-    pub const ROWS: usize = Theme::Castle as usize + 2;
+    pub const ROWS: usize = Theme::Pirate as usize + 2;
     pub const SEED: usize = (ROWS - 1) * COLUMNS;
     pub const PENGUIN_SLIDE: usize = SEED + 1;
 }
@@ -130,8 +141,8 @@ pub fn load_art(
         image: assets.load("geyser.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
             UVec2::new(24, 16),
-            9,
-            1,
+            geyser::COLUMNS as u32,
+            2,
             Some(UVec2::splat(2)),
             Some(UVec2::splat(1)),
         )),
@@ -168,8 +179,8 @@ pub fn load_art(
         )),
     };
     let tiles = grid("tiles.png", 16, 1);
-    let grounds = grid("grounds.png", 20, 1);
-    let objects = grid("objects.png", 34, 1);
+    let grounds = grid("grounds.png", 24, 1);
+    let objects = grid("objects.png", 42, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero: sheet("hero.png", pose::COUNT as u32),
@@ -187,6 +198,9 @@ pub fn load_art(
         geyser,
         particles,
         cactus: Sprite::from_image(assets.load("cactus.png")),
+        palm: Sprite::from_image(assets.load("palm.png")),
+        mast: Sprite::from_image(assets.load("mast.png")),
+        whale: Sprite::from_image(assets.load("whale.png")),
     });
 }
 

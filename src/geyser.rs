@@ -1,5 +1,5 @@
 //! Les geysers de sable du desert : le sol fremit, puis le sable jaillit et
-//! emporte le heros, sans le blesser.
+//! emporte le heros, sans le blesser. Le jet d'une baleine marche pareil.
 
 use bevy::{audio::Volume, prelude::*};
 
@@ -30,6 +30,9 @@ const REACH: f32 = 18.0;
 pub const LIFT: f32 = 560.0;
 /// Retomber dans le meme jet ne compte pas comme un nouvel envol.
 pub const FLIGHT: f32 = CYCLE - ERUPT + 0.1;
+
+/// Images par ligne de geyser.png : le sable, puis l'eau.
+pub const COLUMNS: usize = 9;
 
 /// Les cases de geyser.png (voir generate_worlds.py).
 mod image {
@@ -99,9 +102,10 @@ pub fn load_roar(mut commands: Commands, assets: Res<AssetServer>) {
 }
 
 pub fn spawn_geysers(commands: &mut Commands, art: &Art, level: &Level) {
+    let row = if level.theme.has_sea() { COLUMNS } else { 0 };
     let sprite = |index| Sprite {
         custom_size: Some(SIZE),
-        ..art.geyser.sprite(index)
+        ..art.geyser.sprite(row + index)
     };
     for (index, geyser) in level.geysers.iter().enumerate() {
         commands.spawn((
@@ -146,18 +150,20 @@ pub fn geyser_eruptions(
     for (jet, mut transform, mut sprite, mut visibility) in &mut jets {
         let geyser = level.geysers[jet.geyser];
         let height = geyser.height(now);
-        visibility.set_if_neq(if height > 0.0 {
+        let y = geyser.ground() + height - (jet.part as f32 + 0.5) * TILE;
+        // Rien ne depasse sous une baleine ; ailleurs, le sol cache le reste.
+        let hidden = level.theme.has_sea() && y < geyser.ground() - TILE / 2.0;
+        visibility.set_if_neq(if height > 0.0 && !hidden {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
-        let top = geyser.ground() + height - TILE / 2.0;
-        transform.translation.y = top - jet.part as f32 * TILE;
+        transform.translation.y = y;
         let first = if jet.part == 0 {
             image::TOP
         } else {
             image::JET
-        };
+        } + if level.theme.has_sea() { COLUMNS } else { 0 };
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = first + (now * 18.0) as usize % 4;
         }
@@ -181,7 +187,7 @@ pub fn geyser_eruptions(
             if (geyser.0.x - place.x).abs() < 20.0 * TILE {
                 *seed = seed.wrapping_add(1);
                 let chance = (*seed as f32 * 0.618_034).fract();
-                throw_grain(&mut commands, geyser, now, chance);
+                throw_grain(&mut commands, geyser, now, chance, level.theme.has_sea());
             }
         }
     }
@@ -205,7 +211,7 @@ pub fn geyser_eruptions(
 }
 
 /// `chance` : de 0 a 1.
-fn throw_grain(commands: &mut Commands, geyser: &Geyser, now: f32, chance: f32) {
+fn throw_grain(commands: &mut Commands, geyser: &Geyser, now: f32, chance: f32, water: bool) {
     let height = geyser.height(now);
     let side = chance * 2.0 - 1.0;
     let velocity = if height > 0.5 * HEIGHT {
@@ -222,10 +228,11 @@ fn throw_grain(commands: &mut Commands, geyser: &Geyser, now: f32, chance: f32) 
         life: 0.7,
         age: 0.0,
     };
-    let color = if chance < 0.5 {
-        Color::srgb_u8(255, 236, 180)
-    } else {
-        Color::srgb_u8(196, 140, 74)
+    let color = match (water, chance < 0.5) {
+        (false, true) => Color::srgb_u8(255, 236, 180),
+        (false, false) => Color::srgb_u8(196, 140, 74),
+        (true, true) => Color::srgb_u8(232, 250, 255),
+        (true, false) => Color::srgb_u8(98, 186, 232),
     };
     let from = Vec2::new(geyser.0.x + side * 14.0, geyser.ground() + height);
     let sprite = Sprite::from_color(color, Vec2::splat(4.0 + 3.0 * chance));

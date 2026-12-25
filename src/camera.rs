@@ -6,6 +6,7 @@ use crate::{
     level::{DEPTH, HEIGHT, Level},
     physics::TILE,
     player::Player,
+    times::LevelTime,
 };
 
 /// Hauteur visible = hauteur du niveau, quelle que soit la fenetre.
@@ -15,6 +16,14 @@ const VIEW: f32 = HEIGHT as f32 * TILE;
 /// avec ses grilles. `aspect` : largeur de l'ecran / hauteur.
 fn arena_view(width: f32, aspect: f32) -> f32 {
     ((width + 2.0 * TILE) / aspect).max(VIEW)
+}
+
+/// La largeur visible.
+pub fn view_width(projection: &Projection) -> f32 {
+    match projection {
+        Projection::Orthographic(ortho) => VIEW * ortho.area.width() / ortho.area.height(),
+        _ => 0.0,
+    }
 }
 
 pub fn spawn_camera(mut commands: Commands) {
@@ -41,6 +50,7 @@ pub fn camera_follow(
     mut shake: ResMut<Shake>,
     mut lock: Local<f32>,
     level: Res<Level>,
+    level_time: Res<LevelTime>,
     player: Single<&Transform, With<Player>>,
     camera: Single<(&mut Transform, &mut Projection), (With<Camera2d>, Without<Player>)>,
 ) {
@@ -69,14 +79,20 @@ pub fn camera_follow(
     // La camera ne sort pas du niveau.
     let half = view * aspect / 2.0;
     let max = (level.width as f32 * TILE - half).max(half);
-    let x = player.translation.x.lerp(middle, smooth);
+    let mut x = player.translation.x.lerp(middle, smooth);
+    // Le bateau tangue doucement.
+    let mut roll = 0.0;
+    if let Some(scroll) = &level.scroll {
+        x = scroll.left(level_time.seconds()) + half;
+        roll = 3.0 * (level_time.seconds() * 1.1).sin();
+    }
     transform.translation.x = x.clamp(half, max);
     // Dans un trou, elle descend plus vite que lui : on voit ou il tombe.
     let dive = ((player.translation.y - 2.0 * TILE) * 2.0).clamp(-DEPTH as f32 * TILE, 0.0);
     shake.0 = (shake.0 - time.delta_secs()).max(0.0);
     let jolt = (shake.0 * 90.0).sin() * 7.0 * shake.0 / SHAKE_TIME;
     // Le haut de l'ecran reste en haut du niveau : on voit plus de sol.
-    transform.translation.y = VIEW - view / 2.0 + dive + jolt.round();
+    transform.translation.y = VIEW - view / 2.0 + dive + jolt.round() + roll;
 }
 
 #[cfg(test)]

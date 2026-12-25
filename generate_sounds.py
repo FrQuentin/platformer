@@ -123,6 +123,30 @@ def gush(duration=1.4):
 
 save("geyser", gush())
 
+# Un canon : une detonation sourde, puis la fumee qui siffle.
+def blast(duration=0.7):
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * (0.05 + 0.5 * math.exp(-t * 30))
+        boom = math.sin(2 * math.pi * (48 * t + 5 * (1 - math.exp(-t * 26))))
+        out.append((0.7 * boom * math.exp(-t * 9) + 1.3 * low * math.exp(-t * 7)) * (1 - t / duration))
+    return out
+
+save("cannon", blast())
+
+# Un plongeon : un claquement, puis des gouttes qui retombent.
+def plunge(duration=0.8):
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        low += (random.uniform(-1, 1) - low) * (0.12 + 0.35 * math.exp(-t * 9))
+        drops = math.sin(2 * math.pi * (380 + 260 * math.sin(t * 47)) * t) * 0.1 * max(0.0, math.sin(t * 40))
+        out.append((low * math.exp(-t * 5) + drops * math.exp(-t * 4)) * min(1.0, t / 0.01) * (1 - t / duration))
+    return out
+
+save("splash", plunge())
+
 # Les ambiances, en boucle : voir src/ambience.rs. Chaque frequence fait un
 # nombre entier de tours dans la boucle, pour qu'on n'entende pas le raccord.
 def hum(duration, waves, pulse, depth, volume):

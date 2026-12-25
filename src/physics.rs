@@ -27,6 +27,11 @@ fn overlapping_cells(center: Vec2, size: Vec2) -> impl Iterator<Item = IVec2> {
     (min.y..=max.y).flat_map(move |y| (min.x..=max.x).map(move |x| IVec2::new(x, y)))
 }
 
+/// Ce rectangle touche-t-il une case solide ?
+pub fn is_stuck(position: Vec2, size: Vec2, level: &Level) -> bool {
+    overlapping_cells(position, size).any(|cell| level.is_solid(cell))
+}
+
 /// Deplace un rectangle axe par axe et le bloque contre les tuiles solides.
 pub fn move_and_collide(
     position: &mut Vec2,

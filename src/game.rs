@@ -104,12 +104,20 @@ pub fn mark_developer(settings: Res<Settings>, mut game: ResMut<Game>) {
     }
 }
 
-/// Mode developpeur : le heros ressort du trou d'un grand bond.
+/// Mode developpeur : le heros ressort du trou d'un grand bond, ou passe
+/// au-dessus du mur qui l'ecrase.
 fn leap_out(level: &Level, position: &mut Vec3, velocity: &mut Vec2, player: &mut Player) {
-    position.y = 2.5 * TILE;
-    let cell = (position.truncate() / TILE).floor().as_ivec2();
-    if level.is_solid(cell) {
-        *position = level.spawn.extend(position.z);
+    let column = (position.x / TILE).floor() as i32;
+    let free = (2..level.height).find(|&y| {
+        // L'ecran qui avance le pousse aussitot dans la colonne suivante.
+        let columns = column..=column + i32::from(level.scroll.is_some());
+        columns
+            .into_iter()
+            .all(|x| !level.is_solid(IVec2::new(x, y)))
+    });
+    match free {
+        Some(y) => position.y = (y as f32 + 0.5) * TILE,
+        None => *position = level.spawn.extend(position.z),
     }
     *velocity = Vec2::new(0.0, SPRING_SPEED);
     player.launched = true;
@@ -232,7 +240,8 @@ pub fn interactions(
 
     if settings.developer {
         (hurt, dead) = (false, false);
-        if fell {
+        if fell || player.crushed {
+            player.crushed = false;
             leap_out(
                 &level,
                 &mut transform.translation,
@@ -254,6 +263,8 @@ pub fn interactions(
         }
     }
 
+    // Rien ne protege non plus du bord de l'ecran.
+    dead |= player.crushed;
     if dead || fell {
         game.lives -= 1;
         game.unhurt = false;
@@ -270,7 +281,8 @@ pub fn interactions(
             game.status = Status::Lost;
         } else {
             // Au fond d'un trou, il n'y a rien a montrer.
-            respawn(&level, &mut transform, &mut velocity, &mut player);
+            let now = time.seconds();
+            respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
         }
     } else if position.x >= level.flag.x {
         game.status = Status::Finale;
