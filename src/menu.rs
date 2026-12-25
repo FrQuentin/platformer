@@ -8,6 +8,7 @@ use bevy::{
 
 use crate::{
     achievements::Feat,
+    difficulty::Difficulty,
     display::screen_size,
     game::{Game, Status},
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
@@ -29,6 +30,8 @@ use crate::{
 pub enum AppState {
     #[default]
     MainMenu,
+    /// Le choix avant une nouvelle partie (voir difficulty.rs).
+    Difficulty,
     LevelSelect,
     Shop,
     Achievements,
@@ -54,8 +57,10 @@ struct ReturnTo(AppState);
 /// Ce que declenche un bouton.
 #[derive(Message, Clone, Copy)]
 pub enum Action {
-    /// Raconte le debut de l'histoire, puis ouvre la carte devant le niveau 1.
+    /// Fait choisir la difficulte.
     NewGame,
+    /// Raconte le debut de l'histoire, puis ouvre la carte devant le niveau 1.
+    Begin(Difficulty),
     /// Ouvre la carte, devant le niveau sauvegarde.
     Continue,
     OpenLevels,
@@ -523,7 +528,12 @@ fn spawn_won_menu(
             } else {
                 ""
             };
-            let summary = time.summary() + mode;
+            let level = tr("Difficulté :", "Difficulty:");
+            let summary = format!(
+                "{}   {level} {}{mode}",
+                time.summary(),
+                game.difficulty.name()
+            );
             panel.spawn(label(&summary, MEDIUM, Color::WHITE));
             add_button(panel, &art, 0, tr("Rejouer", "Play again"), Action::NewGame);
             add_button(
@@ -706,7 +716,7 @@ fn menu_navigation(
             AppState::Settings => {
                 actions.write(Action::Back);
             }
-            AppState::Shop | AppState::Achievements => {
+            AppState::Shop | AppState::Achievements | AppState::Difficulty => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -756,16 +766,17 @@ fn apply_action(
     };
     let starts_level = match action {
         Action::StartLevel(number) => {
-            *game = if number == 1 && journey.fresh {
+            let new = if number == 1 && journey.fresh {
                 journey.fresh = false;
                 Game::default()
             } else {
                 Game::from_map(number, Save::load(&levels).as_ref())
             };
+            *game = new.on(settings.difficulty);
             true
         }
         Action::Restart => {
-            game.restart_level();
+            game.restart_level(settings.difficulty);
             true
         }
         _ => false,
@@ -778,7 +789,9 @@ fn apply_action(
         // Deja faites ci-dessus.
         Action::StartLevel(_) | Action::Restart => {}
         // L'histoire commence, puis la carte, devant le premier niveau.
-        Action::NewGame => {
+        Action::NewGame => next.set(AppState::Difficulty),
+        Action::Begin(difficulty) => {
+            settings.difficulty = difficulty;
             journey.fresh = true;
             journey.wait_at(1);
             story.tell([Chapter::Intro], AppState::LevelSelect);

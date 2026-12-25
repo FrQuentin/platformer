@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::{
     achievements::Feat,
     camera::{SHAKE_TIME, Shake},
+    difficulty::Difficulty,
     game::{Game, STOMP_BOUNCE, Status},
     item::{Item, spawn_item},
     lang::tr,
@@ -161,6 +162,9 @@ pub struct Boss {
     velocity: Vec2,
     facing_left: bool,
     hp: u32,
+    max_hp: u32,
+    /// Sa vitesse, selon la difficulte.
+    pace: f32,
     state: Mood,
     clock: f32,
     aim: Vec2,
@@ -169,6 +173,8 @@ pub struct Boss {
     shots: Vec<Shot>,
     /// Le temps depuis son dernier tir, et sa place : pour l'affichage.
     fired: (f32, Vec2),
+    /// Le heros l'a frappe de la mauvaise facon : on lui donne l'indice.
+    puzzling: bool,
 }
 
 impl Boss {
@@ -184,13 +190,23 @@ impl Boss {
             velocity: Vec2::ZERO,
             facing_left: true,
             hp: max_hp(kind),
+            max_hp: max_hp(kind),
+            pace: 1.0,
             state: Mood::Asleep,
             clock: 0.0,
             aim: home,
             attacks: 0,
             shots: Vec::new(),
             fired: (RECOIL, home),
+            puzzling: false,
         }
+    }
+
+    /// Avant le combat.
+    pub fn adapt(&mut self, difficulty: Difficulty) {
+        self.max_hp = difficulty.boss_hp(max_hp(self.kind));
+        self.hp = self.max_hp;
+        self.pace = difficulty.pace();
     }
 
     /// Le combat est en cours : les grilles sont fermees.
@@ -235,7 +251,7 @@ impl Boss {
 
     /// De 0 (en pleine forme) a presque 1.
     fn rage(&self) -> f32 {
-        1.0 - self.hp as f32 / max_hp(self.kind) as f32
+        1.0 - self.hp as f32 / self.max_hp as f32
     }
 
     fn enter(&mut self, state: Mood) {
@@ -253,6 +269,7 @@ impl Boss {
     }
 
     pub fn act(&mut self, hero: Vec2, dt: f32) -> Cue {
+        let dt = dt * self.pace;
         let mut cue = Cue::default();
         let old_clock = self.clock;
         self.clock += dt;
@@ -525,7 +542,8 @@ impl Boss {
             let stunned = self.state == Mood::Stunned;
             let right_blow = match self.style() {
                 Style::Charge | Style::Barrage => above,
-                Style::Fly => blow.dash,
+                // Kuro vient de changer de style : lui sauter dessus marche encore.
+                Style::Fly => blow.dash || (above && self.kind == Kind::Kuro),
                 Style::Leap => blow.pound && above,
             };
             if stunned && right_blow {
@@ -540,6 +558,7 @@ impl Boss {
                 return Some(Touch::Hit);
             }
             if above {
+                self.puzzling |= stunned;
                 return Some(Touch::Bounce);
             }
             if !stunned {
@@ -601,6 +620,10 @@ impl Boss {
             Style::Charge => tr(
                 "Sonné contre le mur ? Saute-lui sur la tête !",
                 "Dazed against the wall? Jump on its head!",
+            ),
+            Style::Fly if self.kind == Kind::Kuro => tr(
+                "Sonné au sol ? Saute-lui dessus, ou fonce avec le dash !",
+                "Dazed on the ground? Jump on him, or dash right in!",
             ),
             Style::Fly => tr(
                 "Sonné au sol ? Fonce dessus avec le dash !",
@@ -732,7 +755,8 @@ struct BossHint;
 #[derive(Component)]
 struct Pip(u32);
 
-/// Le nombre d'essais rates : au deuxieme, on donne un indice.
+/// Le nombre d'essais rates : au deuxieme, on donne un indice (ou des qu'il
+/// frappe de la mauvaise facon : voir `Boss::puzzling`).
 #[derive(Resource, Default)]
 pub struct Tries(u32);
 
@@ -1099,7 +1123,7 @@ fn spawn_bar(mut commands: Commands, art: Res<UiArt>) {
                                     ..default()
                                 })
                                 .with_children(|bar| {
-                                    for i in 0..max_hp(Kind::Kuro) {
+                                    for i in 0..Difficulty::Hard.boss_hp(max_hp(Kind::Kuro)) {
                                         bar.spawn((
                                             Pip(i),
                                             BackgroundColor(Color::NONE),
@@ -1138,19 +1162,16 @@ fn show_bar(
     bar.set_if_neq(Visibility::Inherited);
     name.set_if_neq(Text(boss.name().into()));
     let (mut text, mut node) = hint.into_inner();
-    let shown = if tries.0 > 0 {
-        Display::Flex
-    } else {
-        Display::None
-    };
+    let help = tries.0 > 0 || boss.puzzling;
+    let shown = if help { Display::Flex } else { Display::None };
     if node.display != shown {
         node.display = shown;
     }
-    if tries.0 > 0 {
+    if help {
         text.set_if_neq(Text(boss.hint().into()));
     }
     for (&Pip(i), mut node, mut color) in &mut pips {
-        let display = if i < max_hp(boss.kind) {
+        let display = if i < boss.max_hp {
             Display::Flex
         } else {
             Display::None
@@ -1185,6 +1206,10 @@ mod tests {
         velocity: Vec2,
         jump_held: bool,
         time: f32,
+        /// Faux : il ne se sert jamais du dash.
+        dashes: bool,
+        /// Celle qui apparait dans l'arene, comme dans `boss_fight`.
+        flame: Option<Vec2>,
     }
 
     /// Direction, saut, dash, attaque vers le bas.
@@ -1198,7 +1223,7 @@ mod tests {
                 direction,
                 jump_held: jump,
                 jump_pressed: jump && !self.jump_held,
-                dash_pressed: dash,
+                dash_pressed: dash && self.dashes,
                 pound_pressed: pound,
             };
             self.jump_held = jump;
@@ -1214,9 +1239,14 @@ mod tests {
             );
             self.player.invincible -= DT;
             self.boss.act(self.position, DT);
-            // Dans le jeu, une flamme apparait.
-            if self.player.dashes == 0 && self.boss.style() == Style::Fly {
-                self.player.dashes = 1;
+            if self.player.dashes == 0 && self.flame.is_none() {
+                self.flame = self.boss.flame_place(self.position);
+            }
+            if let Some(flame) = self.flame
+                && overlaps(self.position, PLAYER_SIZE, flame, Item::Flame.size())
+            {
+                self.flame = None;
+                self.player.dashes += 1;
             }
             !self
                 .boss
@@ -1247,10 +1277,11 @@ mod tests {
 
     /// Joue le combat en imaginant a chaque instant plusieurs suites au
     /// hasard, et en gardant la meilleure. Donne sa duree.
-    fn duel(number: usize) -> Result<f32, String> {
+    fn duel(number: usize, dashes: bool, difficulty: Difficulty) -> Result<f32, String> {
         let mut level = Level::new(Levels::load().get(number).unwrap());
         level.platforms.clear();
         level.guarded = true;
+        level.adapt(difficulty);
         let boss = level.boss.as_mut().ok_or("pas de boss")?;
         boss.enter(Mood::Intro); // les grilles sont fermees
         let boss = boss.clone();
@@ -1263,6 +1294,8 @@ mod tests {
             velocity: Vec2::ZERO,
             jump_held: false,
             time: 0.0,
+            dashes,
+            flame: None,
         };
         let mut dice = Dice(number as u64 + 123);
         let mut plan: Vec<Choice> = Vec::new();
@@ -1300,6 +1333,9 @@ mod tests {
                     if duel.boss.state == Mood::Stunned {
                         score -= duel.position.distance(duel.boss.position) / 100.0;
                     }
+                    if let Some(flame) = duel.flame {
+                        score -= duel.position.distance(flame) / 100.0;
+                    }
                 }
                 if score > best.0 {
                     best = (score, choices);
@@ -1326,9 +1362,23 @@ mod tests {
     #[test]
     fn every_boss_can_be_beaten() {
         let results: Vec<_> = std::thread::scope(|scope| {
-            let fights: Vec<_> = [4, 7, 10, 13, 15]
+            // Kuro, une deuxieme fois sans le dash : on ne doit pas rester
+            // bloque si on n'y pense pas.
+            let all = [
+                (4, true),
+                (7, true),
+                (10, true),
+                (13, true),
+                (15, true),
+                (13, false),
+            ];
+            let fights = Difficulty::ALL
                 .into_iter()
-                .map(|number| scope.spawn(move || (number, duel(number))))
+                .flat_map(|difficulty| all.map(|(number, dashes)| (number, dashes, difficulty)));
+            let fights: Vec<_> = fights
+                .map(|fight @ (number, dashes, difficulty)| {
+                    scope.spawn(move || (fight, duel(number, dashes, difficulty)))
+                })
                 .collect();
             fights
                 .into_iter()
@@ -1379,6 +1429,20 @@ mod tests {
             assert_eq!(hit(falling, 35.0, Blow::default()), stomped, "{kind:?}");
             assert_eq!(hit(Vec2::X, 0.0, dash), dashed, "{kind:?}");
             assert_eq!(hit(falling, 35.0, pound), pounded, "{kind:?}");
+        }
+    }
+
+    /// Kuro change de point faible en plein combat : sauter dessus ne sert plus
+    /// a rien quand il bondit, mais on le dit aussitot.
+    #[test]
+    fn a_wrong_blow_shows_the_hint() {
+        let mut boss = Boss::new(Kind::Kuro, 0.0, 800.0, 64.0, 400.0);
+        let above = boss.position + Vec2::Y * 35.0;
+        for (hp, touch) in [(5, Touch::Hit), (3, Touch::Bounce), (2, Touch::Hit)] {
+            (boss.hp, boss.state, boss.puzzling) = (hp, Mood::Stunned, false);
+            let found = boss.touch(above, Vec2::NEG_Y, Blow::default());
+            assert_eq!(found, Some(touch), "{hp}");
+            assert_eq!(boss.puzzling, touch == Touch::Bounce);
         }
     }
 

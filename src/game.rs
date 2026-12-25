@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
+    difficulty::Difficulty,
     enemy::{Contact, Enemy, Look, squash},
     finish::Finale,
     hero::{Death, respawn},
@@ -21,7 +22,6 @@ use crate::{
     times::LevelTime,
 };
 
-pub const MAX_LIVES: u32 = 3;
 pub const STOMP_BOUNCE: f32 = 420.0;
 
 #[derive(PartialEq, Clone, Copy, Default)]
@@ -42,6 +42,8 @@ pub struct Game {
     /// Pieces en arrivant dans ce niveau, rendues si on le recommence.
     start_coins: u32,
     pub lives: u32,
+    /// Celle du debut de ce niveau.
+    pub difficulty: Difficulty,
     /// Grosses pieces prises : gardees seulement si on finit le niveau.
     pub medals: Taken,
     /// Aucune vie perdue dans ce niveau.
@@ -68,12 +70,22 @@ impl Game {
             level,
             coins,
             start_coins: coins,
-            lives: MAX_LIVES,
+            lives: Difficulty::default().lives(),
+            difficulty: Difficulty::default(),
             medals: Taken::default(),
             unhurt: true,
             free: false,
             developer: false,
             status: Status::Playing,
+        }
+    }
+
+    /// Le meme niveau, a cette difficulte. Seulement avant de le commencer.
+    pub fn on(self, difficulty: Difficulty) -> Self {
+        Self {
+            difficulty,
+            lives: difficulty.lives(),
+            ..self
         }
     }
 
@@ -94,10 +106,11 @@ impl Game {
         }
     }
 
-    pub fn restart_level(&mut self) {
+    /// Un changement de difficulte compte a partir d'ici.
+    pub fn restart_level(&mut self, difficulty: Difficulty) {
         *self = Self {
             free: self.free,
-            ..Self::at_level(self.level, self.start_coins)
+            ..Self::at_level(self.level, self.start_coins).on(difficulty)
         };
     }
 
@@ -135,11 +148,16 @@ fn leap_out(level: &Level, position: &mut Vec3, velocity: &mut Vec2, player: &mu
     player.dash = 0.0;
 }
 
-pub fn restart(mut commands: Commands, keys: Res<ButtonInput<KeyCode>>, mut game: ResMut<Game>) {
+pub fn restart(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    settings: Res<Settings>,
+    mut game: ResMut<Game>,
+) {
     if !keys.just_pressed(KeyCode::KeyR) || game.status == Status::Finale {
         return;
     }
-    game.restart_level();
+    game.restart_level(settings.difficulty);
     commands.run_system_cached(spawn_level);
 }
 
@@ -193,7 +211,7 @@ pub fn interactions(
             Item::Coin => game.coins += 1,
             Item::Gem => game.coins += GEM_VALUE,
             Item::Medal(index) => game.medals[*index] = true,
-            Item::Heart if game.lives < MAX_LIVES => game.lives += 1,
+            Item::Heart if game.lives < game.difficulty.lives() => game.lives += 1,
             Item::Heart => game.coins += GEM_VALUE,
             Item::Star => player.star = STAR_TIME,
             Item::Wings => player.wings = true,
@@ -346,6 +364,7 @@ pub fn interactions(
             // Au fond d'un trou, il n'y a rien a montrer.
             let now = time.seconds();
             respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
+            player.bubble = game.difficulty.gives_bubble();
         }
     } else if position.x >= level.flag.x {
         game.status = Status::Finale;
@@ -359,6 +378,17 @@ pub fn interactions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Changer de difficulte en jeu compte quand on recommence.
+    #[test]
+    fn difficulty_sets_the_lives() {
+        let mut game = Game::at_level(3, 40).on(Difficulty::Hard);
+        assert_eq!((game.lives, game.coins), (2, 40));
+        game.lives = 1;
+        game.restart_level(Difficulty::Easy);
+        assert_eq!((game.level, game.lives, game.coins), (3, 5, 40));
+        assert_eq!(game.difficulty, Difficulty::Easy);
+    }
 
     /// Passer par la carte ne coupe pas la partie en cours.
     #[test]

@@ -13,6 +13,7 @@ use std::{
 use bevy::prelude::*;
 
 use crate::{
+    difficulty::Difficulty,
     enemy::{Contact, Enemy},
     game::STOMP_BOUNCE,
     icicle::Icicle,
@@ -205,6 +206,16 @@ fn solve(level: &Level) -> Result<Vec<State>, IVec2> {
     Ok(states)
 }
 
+/// Il peut survivre un moment, en faisant toujours la meme chose.
+fn has_a_way_out(level: &Level, state: &State) -> bool {
+    [1, 0, -1].into_iter().any(|direction| {
+        [false, true].into_iter().any(|jump| {
+            let mut state = state.clone();
+            (0..40).all(|_| state.step(level, (direction, jump)))
+        })
+    })
+}
+
 /// Cherche un chemin jusqu'a un objet, ou jusqu'au drapeau.
 fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<State, IVec2> {
     let goal = target.map_or(level.flag, |(_, place)| place);
@@ -235,6 +246,18 @@ fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<St
                     alive = state.step(level, (direction, jump));
                     // Meme si l'objet est de ceux que le solveur evite.
                     let won = match target {
+                        // Une etape repart d'ici : il ne doit pas y etre coince
+                        // contre un ennemi.
+                        Some((Item::Checkpoint, place)) => {
+                            alive
+                                && overlaps(
+                                    state.position,
+                                    PLAYER_SIZE,
+                                    place,
+                                    Item::Checkpoint.size(),
+                                )
+                                && has_a_way_out(level, &state)
+                        }
                         Some((item, place)) => {
                             overlaps(state.position, PLAYER_SIZE, place, item.size())
                         }
@@ -277,6 +300,15 @@ fn impossible_levels_are_detected() {
 #[test]
 fn every_level_can_be_finished() {
     finish_all(|_| {});
+}
+
+/// Des ennemis plus rapides, ou plus lents, arrivent a d'autres moments.
+#[test]
+fn every_level_can_be_finished_at_any_difficulty() {
+    for difficulty in [Difficulty::Easy, Difficulty::Hard] {
+        println!("{difficulty:?}");
+        finish_all(|level| level.adapt(difficulty));
+    }
 }
 
 /// Les briques cassees ne reviennent pas : on ne doit jamais rester bloque.

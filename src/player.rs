@@ -215,11 +215,14 @@ impl Player {
     }
 }
 
-pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2) {
+pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: bool) {
     commands
         .spawn((
             LevelEntity,
-            Player::default(),
+            Player {
+                bubble,
+                ..default()
+            },
             Dressed,
             Acting::default(),
             Velocity::default(),

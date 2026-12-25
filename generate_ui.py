@@ -80,12 +80,14 @@ title("title_pause", "PAUSE", (80, 200, 205, 255))
 title("title_settings", "RÉGLAGES", (80, 200, 205, 255))
 title("title_shop", "BOUTIQUE", GOLD)
 title("title_achievements", "SUCCÈS", GOLD)
+title("title_difficulty", "DIFFICULTÉ", (80, 200, 205, 255))
 title("title_lost", "PERDU", (220, 50, 60, 255))
 # Les memes en anglais (PAUSE ne change pas).
 title("title_won_en", "YOU WIN!", GOLD)
 title("title_settings_en", "SETTINGS", (80, 200, 205, 255))
 title("title_shop_en", "SHOP", GOLD)
 title("title_achievements_en", "ACHIEVEMENTS", GOLD)
+title("title_difficulty_en", "DIFFICULTY", (80, 200, 205, 255))
 title("title_lost_en", "GAME OVER", (220, 50, 60, 255))
 
 def star(name, fill, shine):

@@ -17,6 +17,7 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    difficulty::Difficulty,
     display::next_resolution,
     gamepad::{Hint, Pad, PadIcon, icon_index, pad_icon},
     lang::{Language, tr},
@@ -95,6 +96,7 @@ impl PadKey {
 /// Un reglage qu'on change avec gauche / droite.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Field {
+    Difficulty,
     Language,
     Fullscreen,
     Resolution,
@@ -187,6 +189,7 @@ impl PadBindings {
 // Une valeur absente du fichier prend sa valeur par defaut.
 #[serde(default)]
 pub struct Settings {
+    pub difficulty: Difficulty,
     pub language: Language,
     pub fullscreen: bool,
     /// Taille de la fenetre (sans effet en plein ecran).
@@ -225,6 +228,7 @@ impl Default for Settings {
             name: name.to_string(),
         };
         Self {
+            difficulty: Difficulty::default(),
             language: Language::default(),
             fullscreen: false,
             resolution: [1280, 720],
@@ -396,6 +400,7 @@ impl Settings {
     /// `screen` : taille du plus grand ecran, pour la resolution.
     pub fn adjust(&mut self, field: Field, step: i8, screen: Vec2) {
         match field {
+            Field::Difficulty => self.difficulty = self.difficulty.turned(step),
             Field::Language => {
                 self.language = self.language.other();
                 self.language.activate();
@@ -637,6 +642,11 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) ->
     let target = match caption {
         Caption::Field(field) => {
             return match field {
+                Field::Difficulty => format!(
+                    "{} {}",
+                    tr("Difficulté :", "Difficulty:"),
+                    settings.difficulty.name()
+                ),
                 Field::Language => tr("Langue : Français", "Language: English").into(),
                 Field::Fullscreen => format!(
                     "{} {}",
@@ -777,10 +787,11 @@ fn fill_page(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
                 text_row(panel, art, index, page.name(), Action::OpenPage(page));
             }
             field_row(panel, art, LANGUAGE_ROW, Field::Language);
+            field_row(panel, art, LANGUAGE_ROW + 1, Field::Difficulty);
             let reset = tr("Tout par défaut", "Reset all");
-            text_row(panel, art, LANGUAGE_ROW + 1, reset, Action::ResetSettings);
+            text_row(panel, art, LANGUAGE_ROW + 2, reset, Action::ResetSettings);
             let back = tr("Retour", "Back");
-            text_row(panel, art, LANGUAGE_ROW + 2, back, Action::Back);
+            text_row(panel, art, LANGUAGE_ROW + 3, back, Action::Back);
             return;
         }
         Page::Display => {
@@ -1243,6 +1254,7 @@ mod tests {
         settings.repair();
         assert_eq!((settings.music, settings.sfx), (20, 30));
         assert_eq!(settings.general, 100);
+        assert_eq!(settings.difficulty, Difficulty::Medium);
         assert!(!settings.developer);
         assert!(settings.jump.code == KeyCode::KeyJ);
         assert_eq!(settings.resolution, [1280, 720]);

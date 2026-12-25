@@ -218,6 +218,7 @@ pub fn play_death(
     } else {
         let now = level_time.seconds();
         respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
+        player.bubble = game.difficulty.gives_bubble();
     }
 }
 

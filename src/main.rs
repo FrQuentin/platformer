@@ -10,6 +10,7 @@ mod art;
 mod background;
 mod boss;
 mod camera;
+mod difficulty;
 mod display;
 mod enemy;
 mod finish;
@@ -56,6 +57,7 @@ use crate::{
     background::{Stroll, scroll_background, spawn_background},
     boss::{BossPlugin, boss_fight},
     camera::{Shake, camera_follow, spawn_camera},
+    difficulty::DifficultyPlugin,
     display::DisplayPlugin,
     enemy::{enemy_look, enemy_movement, remove_dying},
     finish::play_finale,
@@ -145,7 +147,7 @@ fn main() {
             SettingsPlugin,
             (SoundPlugin, AmbiencePlugin),
             TitlePlugin,
-            (TransitionPlugin, StoryPlugin),
+            (TransitionPlugin, StoryPlugin, DifficultyPlugin),
         ))
         .add_systems(
             Update,

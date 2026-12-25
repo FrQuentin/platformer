@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::{
     art::{Animated, Art, Swaying, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
+    difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
     game::Game,
@@ -450,6 +451,8 @@ pub struct Level {
     pub spawn: Vec2,
     pub flag: Vec2,
     pub enemies: Vec<Enemy>,
+    /// Leur vitesse, selon la difficulte.
+    pub pace: f32,
     pub hazards: Vec<Hazard>,
     pub platforms: Vec<Platform>,
     pub geysers: Vec<Geyser>,
@@ -474,6 +477,28 @@ pub struct Level {
 }
 
 impl Level {
+    /// Regle ce niveau tout neuf sur une difficulte.
+    pub fn adapt(&mut self, difficulty: Difficulty) {
+        self.pace = difficulty.pace();
+        if let Some(boss) = &mut self.boss {
+            boss.adapt(difficulty);
+        }
+        if difficulty.skips_checkpoints() {
+            // Un sur deux, en gardant le dernier : le plus loin du depart.
+            let checkpoint = |item: &(Item, Vec2)| item.0 == Item::Checkpoint;
+            let mut places: Vec<_> = self.items.iter().filter(|item| checkpoint(item)).collect();
+            places.sort_by(|a, b| b.1.x.total_cmp(&a.1.x));
+            let removed: Vec<Vec2> = places
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .map(|item| item.1)
+                .collect();
+            self.items
+                .retain(|item| !checkpoint(item) || !removed.contains(&item.1));
+        }
+    }
+
     pub fn new(file: &LevelFile) -> Self {
         let tiles = &file.tiles;
         let width = tiles[0].len() as i32;
@@ -505,6 +530,7 @@ impl Level {
             shattered: Vec::new(),
             portals: Vec::new(),
             items: Vec::new(),
+            pace: 1.0,
             gifts: HashMap::default(),
             boss: None,
             guarded: false,
@@ -788,6 +814,7 @@ pub fn spawn_level(
     let file = levels.get(game.level).expect("niveau inconnu");
     let mut level = Level::new(file);
     level.guarded = true;
+    level.adapt(game.difficulty);
     if level.boss.is_some() {
         let gates: Vec<_> = file
             .cells()
@@ -916,7 +943,8 @@ pub fn spawn_level(
         spawn_enemy(&mut commands, &art, enemy, theme);
     }
     spawn_flag(&mut commands, &art, level.flag);
-    spawn_player(&mut commands, &art, level.spawn);
+    let bubble = game.difficulty.gives_bubble();
+    spawn_player(&mut commands, &art, level.spawn, bubble);
     spawn_weather(&mut commands, &art, file.theme);
 
     commands.insert_resource(LevelTime::default());

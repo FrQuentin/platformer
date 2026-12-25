@@ -257,6 +257,7 @@ fn update_music(
         match state.get() {
             AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
+            | AppState::Difficulty
             | AppState::LevelSelect
             | AppState::Story
             | AppState::Shop

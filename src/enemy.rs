@@ -128,6 +128,7 @@ impl Enemy {
     /// Un pas de temps. Ne depend que de ses arguments : le solveur
     /// (solver.rs) a donc exactement les memes ennemis que le jeu.
     pub fn act(&mut self, hero: Vec2, level: &Level, dt: f32) {
+        let dt = dt * level.pace;
         let gap = hero - self.position;
         if gap.x.abs() > SLEEP {
             return;

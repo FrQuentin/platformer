@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    difficulty::Difficulty,
     game::Game,
     item::Item,
     lang::tr,
@@ -69,7 +70,7 @@ pub fn spawn_hud(mut commands: Commands, art: Res<UiArt>) {
                     ..default()
                 })
                 .with_children(|panel| {
-                    for i in 0..Game::default().lives {
+                    for i in 0..Difficulty::MOST_LIVES {
                         panel.spawn((Heart(i), ImageNode::new(art.heart_full.clone())));
                     }
                     for i in 0..MAX_DASHES {
@@ -169,6 +170,12 @@ pub enum Progress {
     Hero,
 }
 
+/// La ligne de la barre d'avancement.
+#[derive(Component)]
+pub struct ProgressLine;
+/// Elle se decale pour laisser la place aux coeurs en plus du mode facile.
+const ROOM: f32 = 66.0;
+
 pub fn spawn_progress(mut commands: Commands, art: Res<UiArt>, outfits: Res<OutfitArt>) {
     // Une image de cette taille, centree sur le point `left` de la barre.
     let centered = |size: Vec2| Node {
@@ -182,6 +189,7 @@ pub fn spawn_progress(mut commands: Commands, art: Res<UiArt>, outfits: Res<Outf
     commands
         .spawn((
             Hud,
+            ProgressLine,
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(12.0),
@@ -469,19 +477,27 @@ pub fn update_dashes(
 pub fn update_hud(
     game: Res<Game>,
     art: Res<UiArt>,
-    mut hearts: Query<(&Heart, &mut ImageNode), Without<CoinDigit>>,
+    mut hearts: Query<(&Heart, &mut ImageNode, &mut Node), Without<CoinDigit>>,
     mut digits: Query<(&CoinDigit, &mut ImageNode, &mut Node)>,
+    mut line: Single<&mut Node, (With<ProgressLine>, Without<Heart>, Without<CoinDigit>)>,
 ) {
     if !game.is_changed() {
         return;
     }
-    for (heart, mut image) in &mut hearts {
+    for (heart, mut image, mut node) in &mut hearts {
+        node.display = if heart.0 < game.difficulty.lives() {
+            Display::Flex
+        } else {
+            Display::None
+        };
         image.image = if heart.0 < game.lives {
             art.heart_full.clone()
         } else {
             art.heart_empty.clone()
         };
     }
+    let crowded = game.difficulty.lives() > Difficulty::default().lives();
+    line.left = Val::Px(if crowded { ROOM } else { 0.0 });
     for (digit, mut image, mut node) in &mut digits {
         let power = 10_u32.pow(digit.0);
         image.rect = Some(digit_rect(game.coins / power % 10));
