@@ -46,8 +46,18 @@ pub enum Feat {
     /// Un ennemi ecrase par une stalactite.
     Icicle,
     /// Un ennemi renverse en glissant dans une pente.
-    Strike,
+    /// Son rang dans cette glissade : 1, 2, 3...
+    Strike(u32),
     Boss(Kind),
+    /// Ceux-ci ne servent qu'aux statistiques (voir stats.rs).
+    Jump,
+    Stroke,
+    Dash,
+    Slide,
+    Pound,
+    Death {
+        fell: bool,
+    },
     /// Un niveau fini.
     Finish {
         coins: u32,
@@ -63,25 +73,25 @@ pub enum Feat {
 #[serde(default)]
 pub struct Progress {
     unlocked: BTreeSet<String>,
-    enemies: u32,
-    bricks: u32,
-    wall_jumps: u32,
-    springs: u32,
-    geysers: u32,
+    pub enemies: u32,
+    pub bricks: u32,
+    pub wall_jumps: u32,
+    pub springs: u32,
+    pub geysers: u32,
     burns: u32,
     blasts: u32,
-    powers: u32,
+    pub powers: u32,
     rovers: u32,
     icicles: u32,
-    strikes: u32,
+    pub strikes: u32,
     secrets: u32,
-    coins: u32,
+    pub coins: u32,
     unhurt: u32,
     complete: u32,
     /// Victoires contre chaque boss, dans l'ordre de `Kind`.
-    bosses: [u32; 4],
+    pub bosses: [u32; 4],
     /// Arrive apres : a part, pour lire les anciennes sauvegardes.
-    captain: u32,
+    pub captain: u32,
 }
 
 impl Progress {
@@ -115,7 +125,7 @@ impl Progress {
             Feat::Power => self.powers += 1,
             Feat::Rover => self.rovers += 1,
             Feat::Icicle => self.icicles += 1,
-            Feat::Strike => self.strikes += 1,
+            Feat::Strike(_) => self.strikes += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -127,7 +137,19 @@ impl Progress {
                 self.unhurt += u32::from(unhurt);
                 self.complete += u32::from(complete);
             }
+            Feat::Jump
+            | Feat::Stroke
+            | Feat::Dash
+            | Feat::Slide
+            | Feat::Pound
+            | Feat::Death { .. } => {}
         }
+    }
+
+    /// Les succes obtenus, et leur nombre total.
+    pub fn unlocked(&self) -> (usize, usize) {
+        let done = ACHIEVEMENTS.iter().filter(|a| self.has(a)).count();
+        (done, COUNT)
     }
 
     fn has(&self, achievement: &Achievement) -> bool {
@@ -447,6 +469,8 @@ impl Plugin for AchievementsPlugin {
             .add_message::<Feat>()
             .add_systems(OnEnter(AppState::Achievements), spawn_achievements)
             .add_systems(OnExit(AppState::Playing), store_progress)
+            // Quitter en pleine partie ne perd rien.
+            .add_systems(Last, store_progress.run_if(on_message::<AppExit>))
             .add_systems(
                 Update,
                 scroll_achievements.run_if(in_state(AppState::Achievements)),
@@ -685,7 +709,7 @@ fn spawn_achievements(
         pets: wardrobe.pets(),
         medals: medals.total(),
     };
-    let done = ACHIEVEMENTS.iter().filter(|a| progress.has(a)).count();
+    let (done, _) = progress.unlocked();
     spawn_screen(
         &mut commands,
         &art,
@@ -839,7 +863,7 @@ mod tests {
             (Feat::Power, 50),
             (Feat::Rover, 3),
             (Feat::Icicle, 5),
-            (Feat::Strike, 10),
+            (Feat::Strike(1), 10),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

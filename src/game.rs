@@ -263,7 +263,7 @@ pub fn interactions(
                     let coins = player.strike();
                     game.add_bonus(coins);
                     float_gain(&mut commands, position, coins);
-                    feats.write(Feat::Strike);
+                    feats.write(Feat::Strike(coins));
                     sfx.write(Sfx::Combo(coins));
                 }
             }
@@ -374,6 +374,7 @@ pub fn interactions(
     if dead || fell {
         game.lives -= 1;
         game.unhurt = false;
+        feats.write(Feat::Death { fell });
         if burning && !fell {
             feats.write(Feat::Burn);
         }

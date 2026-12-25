@@ -42,6 +42,7 @@ mod smash;
 #[cfg(test)]
 mod solver;
 mod sound;
+mod stats;
 mod story;
 mod times;
 mod title;
@@ -91,6 +92,7 @@ use crate::{
     shop::{ShopPlugin, update_head},
     smash::{Knocked, move_debris},
     sound::SoundPlugin,
+    stats::StatsPlugin,
     story::StoryPlugin,
     times::{BestTimes, LevelTime, tick_time},
     title::TitlePlugin,
@@ -145,7 +147,7 @@ fn main() {
             DisplayPlugin,
             GamepadPlugin,
             SelectPlugin,
-            (ShopPlugin, AchievementsPlugin),
+            (ShopPlugin, AchievementsPlugin, StatsPlugin),
             SettingsPlugin,
             (SoundPlugin, AmbiencePlugin),
             TitlePlugin,

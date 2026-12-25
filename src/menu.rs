@@ -35,6 +35,7 @@ pub enum AppState {
     LevelSelect,
     Shop,
     Achievements,
+    Stats,
     Playing,
     /// Les images de l'histoire et le generique (voir story.rs).
     Story,
@@ -67,6 +68,7 @@ pub enum Action {
     StartLevel(usize),
     OpenShop,
     OpenAchievements,
+    OpenStats,
     /// Achete, met ou enleve l'article de cette case (voir shop.rs).
     Article(usize),
     /// Ouvre un onglet de la boutique.
@@ -320,6 +322,7 @@ fn spawn_main_menu(
                 tr("Succès", "Achievements").into(),
                 Action::OpenAchievements,
             ));
+            buttons.push((tr("Statistiques", "Statistics").into(), Action::OpenStats));
             buttons.push((tr("Réglages", "Settings").into(), Action::OpenSettings));
             buttons.push((tr("Quitter", "Quit").into(), Action::Quit));
             for (index, (text, action)) in buttons.iter().enumerate() {
@@ -716,7 +719,7 @@ fn menu_navigation(
             AppState::Settings => {
                 actions.write(Action::Back);
             }
-            AppState::Shop | AppState::Achievements | AppState::Difficulty => {
+            AppState::Shop | AppState::Achievements | AppState::Stats | AppState::Difficulty => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -808,6 +811,7 @@ fn apply_action(
         Action::Resume => next.set(AppState::Playing),
         Action::Article(_) | Action::ShopTab(_) => {}
         Action::OpenAchievements => next.set(AppState::Achievements),
+        Action::OpenStats => next.set(AppState::Stats),
         Action::OpenShop => next.set(AppState::Shop),
         Action::OpenLevels => {
             journey.fresh = false;

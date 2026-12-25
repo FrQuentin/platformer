@@ -738,6 +738,7 @@ pub fn player_movement(
         // Une bulle de temps en temps, trois a chaque brasse.
         *breath += dt;
         let count = if moved.jumped { 3 } else { 1 };
+        feats.write_batch(moved.jumped.then_some(Feat::Stroke));
         if moved.jumped || *breath > 0.9 {
             *breath = 0.0;
             let side = if player.facing_left { -1.0 } else { 1.0 };
@@ -745,6 +746,7 @@ pub fn player_movement(
             blow_bubbles(&mut commands, &art, mouth, count);
         }
     } else {
+        feats.write_batch(moved.jumped.then_some(Feat::Jump));
         let landing = player.grounded && !was_grounded && fall > 250.0;
         if moved.jumped || (landing && !moved.landed) {
             // Un petit bout de nuage, plutot que la poussiere du sol.
@@ -779,12 +781,15 @@ pub fn player_movement(
         sfx.write(Sfx::Portal);
     }
     if moved.dashed {
+        feats.write(Feat::Dash);
         sfx.write(Sfx::Dash);
     }
     if moved.glided {
+        feats.write(Feat::Slide);
         sfx.write(Sfx::Slide);
     }
     if moved.landed {
+        feats.write(Feat::Pound);
         sfx.write(Sfx::Stomp);
         shake.0 = SHAKE_TIME;
         raise_dust(&mut commands, feet);

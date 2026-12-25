@@ -283,6 +283,7 @@ fn update_music(
             | AppState::Story
             | AppState::Shop
             | AppState::Achievements
+            | AppState::Stats
             | AppState::Playing
             | AppState::Settings => sink.play(),
             _ => sink.pause(),

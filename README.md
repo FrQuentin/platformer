@@ -26,6 +26,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🗼 **Des tours à grimper**, hautes de trois écrans, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
 - 🏆 **28 succès** et un chrono pour battre tes records.
+- 📊 **Une page de statistiques** : temps de jeu, sauts, ennemis battus, morts, et bien plus.
 - 🎵 **Une musique différente** dans chaque niveau.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
 - 🌍 En **français** et en **anglais**.
