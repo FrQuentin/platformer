@@ -133,6 +133,8 @@ pub struct Player {
     pub sliding: bool,
     /// Il glisse sur une pente, et renverse les ennemis.
     pub gliding: bool,
+    /// Les ennemis renverses dans cette glissade.
+    combo: u32,
     /// Le cote ou descend la pente sous ses pieds : -1, 1, ou 0 sur du plat.
     pub downhill: f32,
     /// Le dernier mur touche, et le temps pour encore sauter dessus.
@@ -188,6 +190,7 @@ impl Default for Player {
             facing_left: false,
             sliding: false,
             gliding: false,
+            combo: 0,
             downhill: 0.0,
             wall: None,
             wall_coyote: 0.0,
@@ -233,9 +236,16 @@ impl Player {
         self.star > 0.0 || self.is_dashing() || self.is_pounding() || self.gliding
     }
 
+    /// Un ennemi renverse en glissant : 1 piece, puis 2, puis 3...
+    pub fn strike(&mut self) -> u32 {
+        self.combo += 1;
+        self.combo
+    }
+
     /// Il se laisse glisser dans la pente.
     fn glide(&mut self, velocity: &mut Vec2) {
         self.gliding = true;
+        self.combo = 0;
         self.dash = 0.0;
         velocity.x = self.downhill * GLIDE_START.max(velocity.x * self.downhill);
     }
@@ -1175,6 +1185,18 @@ mod tests {
             }
         }
         assert!(count > 0);
+    }
+
+    #[test]
+    fn strikes_pay_more_and_more() {
+        let mut player = Player {
+            downhill: 1.0,
+            ..default()
+        };
+        for _ in 0..2 {
+            player.glide(&mut Vec2::default());
+            assert_eq!([(); 3].map(|()| player.strike()), [1, 2, 3]);
+        }
     }
 
     #[test]

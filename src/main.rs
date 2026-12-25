@@ -185,7 +185,7 @@ fn main() {
                     animate_hero,
                     pet_movement,
                     dash_trail,
-                    move_debris,
+                    (move_debris, particles::move_gains),
                     animate_springs,
                     (animate, sway),
                 )

@@ -604,7 +604,7 @@ fn check_end(
         feats.write(Feat::Finish {
             coins: game.level_coins(),
             unhurt: game.unhurt,
-            complete: total.is_some_and(|total| game.level_coins() >= total),
+            complete: total.is_some_and(|total| game.found_coins() >= total),
         });
         time.record = false;
         if !game.developer {

@@ -31,6 +31,8 @@ pub enum Sfx {
     Smash,
     Boing,
     Coin,
+    /// Celui de la piece, plus aigu a chaque ennemi renverse en glissant.
+    Combo(u32),
     Stomp,
     Hurt,
     Portal,
@@ -89,6 +91,17 @@ impl Sfx {
         (Self::Slide, "slide"),
         (Self::Win, "win"),
     ];
+
+    /// Le bruit a jouer, et sa vitesse : plus vite, il est plus aigu.
+    fn pitched(self) -> (Self, f32) {
+        /// La gamme majeure, en demi-tons. Il reste sur la derniere note.
+        const SCALE: [f32; 8] = [0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 12.0];
+        let Self::Combo(rank) = self else {
+            return (self, 1.0);
+        };
+        let note = (rank.max(1) as usize - 1).min(SCALE.len() - 1);
+        (Self::Coin, (SCALE[note] / 12.0).exp2())
+    }
 }
 
 #[derive(Resource)]
@@ -212,10 +225,12 @@ pub fn volume(settings: &Settings, level: u8) -> Volume {
 }
 
 /// Joue un son une seule fois, puis supprime son entite.
-fn play(commands: &mut Commands, sound: &Handle<AudioSource>, settings: &Settings) {
+fn play(commands: &mut Commands, sound: &Handle<AudioSource>, speed: f32, settings: &Settings) {
     commands.spawn((
         AudioPlayer::new(sound.clone()),
-        PlaybackSettings::DESPAWN.with_volume(volume(settings, settings.sfx)),
+        PlaybackSettings::DESPAWN
+            .with_volume(volume(settings, settings.sfx))
+            .with_speed(speed),
     ));
 }
 
@@ -226,8 +241,9 @@ fn play_sfx(
     mut requests: MessageReader<Sfx>,
 ) {
     for sfx in requests.read() {
-        if let Some(sound) = sounds.sfx.get(sfx) {
-            play(&mut commands, sound, &settings);
+        let (sfx, speed) = sfx.pitched();
+        if let Some(sound) = sounds.sfx.get(&sfx) {
+            play(&mut commands, sound, speed, &settings);
         }
     }
 }
@@ -240,12 +256,12 @@ fn play_clicks(
     mut actions: MessageReader<Action>,
 ) {
     if actions.read().count() > 0 {
-        play(&mut commands, &sounds.click, &settings);
+        play(&mut commands, &sounds.click, 1.0, &settings);
     }
 }
 
 fn play_lose(mut commands: Commands, sounds: Res<Sounds>, settings: Res<Settings>) {
-    play(&mut commands, &sounds.lose, &settings);
+    play(&mut commands, &sounds.lose, 1.0, &settings);
 }
 
 /// La musique tourne a l'accueil, en jeu, dans l'histoire et dans les reglages. Elle se tait
@@ -277,6 +293,7 @@ fn update_music(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
 
     /// Un nouveau niveau sans musique : l'ajouter dans generate_music.py.
     #[test]
@@ -284,6 +301,29 @@ mod tests {
         for (number, name) in Levels::load().names() {
             assert!(level_song(number).is_some(), "{number}. {name}");
         }
+    }
+
+    /// Le combo : la note monte a chaque ennemi, d'une octave au plus.
+    #[test]
+    fn the_combo_climbs_the_scale() {
+        let mut world = World::new();
+        world.init_resource::<Messages<Sfx>>();
+        world.init_resource::<Settings>();
+        world.insert_resource(Sounds {
+            sfx: [(Sfx::Coin, Handle::default())].into(),
+            click: Handle::default(),
+            lose: Handle::default(),
+        });
+        for rank in 1..=10 {
+            world.write_message(Sfx::Combo(rank));
+        }
+        world.run_system_once(play_sfx).unwrap();
+        let mut played = world.query::<&PlaybackSettings>();
+        let mut speeds: Vec<_> = played.iter(&world).map(|sound| sound.speed).collect();
+        speeds.sort_by(f32::total_cmp);
+        assert_eq!(speeds.len(), 10);
+        assert!(speeds[..8].windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!((speeds[0], speeds[7], speeds[9]), (1.0, 2.0, 2.0));
     }
 
     /// Un son qui manque ne se remarquerait qu'en jouant.

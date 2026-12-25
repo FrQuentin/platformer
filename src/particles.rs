@@ -9,6 +9,7 @@ use crate::{
     level::{LevelEntity, Theme},
     physics::step,
     smash::{Debris, spawn},
+    ui::LARGE,
 };
 
 /// Les cases de particles.png (8x8 pixels), dans l'ordre de generate_worlds.py :
@@ -136,6 +137,58 @@ fn shards(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
             sprite,
             debris,
         );
+    }
+}
+
+/// Un gain qui monte au-dessus du heros, en secondes.
+#[derive(Component)]
+pub struct Gain(f32);
+
+const GAIN_LIFE: f32 = 0.9;
+
+/// "+2" : plus le gain est gros, plus il se voit, et plus il part de haut pour
+/// ne pas cacher le precedent.
+pub fn float_gain(commands: &mut Commands, hero: Vec2, coins: u32) {
+    let rank = coins.min(4) as f32;
+    let place = hero + Vec2::Y * (6.0 + 30.0 * rank);
+    // Une grande police reduite : nette malgre le zoom de la camera.
+    let scale = Vec2::splat(0.5 + 0.08 * rank);
+    let text = |color| {
+        (
+            Text2d::new(format!("+{coins}")),
+            TextFont {
+                font_size: FontSize::Px(LARGE),
+                ..default()
+            },
+            TextColor(color),
+        )
+    };
+    commands.spawn((
+        LevelEntity,
+        Gain(0.0),
+        text(Color::srgb_u8(255, 214, 64)),
+        Transform::from_translation(place.extend(5.0)).with_scale(scale.extend(1.0)),
+        // `Text2dShadow` passerait devant les chiffres.
+        children![(
+            text(Color::srgb_u8(40, 24, 48)),
+            Transform::from_xyz(4.0, -4.0, -0.1),
+        )],
+    ));
+}
+
+pub fn move_gains(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut gains: Query<(Entity, &mut Gain, &mut Transform)>,
+) {
+    let dt = step(&time);
+    for (entity, mut gain, mut transform) in &mut gains {
+        gain.0 += dt;
+        // Il ralentit en montant.
+        transform.translation.y += 90.0 * (1.0 - gain.0 / GAIN_LIFE).max(0.0) * dt;
+        if gain.0 >= GAIN_LIFE {
+            commands.entity(entity).despawn();
+        }
     }
 }
 

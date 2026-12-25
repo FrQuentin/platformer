@@ -11,7 +11,7 @@ use crate::{
     item::{Emerging, GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, Level, spawn_level},
     medal::Taken,
-    particles::{ice_shards, leaves, sparkle},
+    particles::{float_gain, ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
@@ -41,6 +41,8 @@ pub struct Game {
     pub coins: u32,
     /// Pieces en arrivant dans ce niveau, rendues si on le recommence.
     start_coins: u32,
+    /// Celles gagnees en glissant : en plus de toutes celles du niveau.
+    bonus: u32,
     pub lives: u32,
     /// Celle du debut de ce niveau.
     pub difficulty: Difficulty,
@@ -70,6 +72,7 @@ impl Game {
             level,
             coins,
             start_coins: coins,
+            bonus: 0,
             lives: Difficulty::default().lives(),
             difficulty: Difficulty::default(),
             medals: Taken::default(),
@@ -114,7 +117,17 @@ impl Game {
         };
     }
 
-    /// Pieces ramassees dans le niveau en cours.
+    fn add_bonus(&mut self, coins: u32) {
+        self.coins += coins;
+        self.bonus += coins;
+    }
+
+    /// Les pieces du niveau trouvees, sans celles gagnees en glissant.
+    pub fn found_coins(&self) -> u32 {
+        self.level_coins() - self.bonus
+    }
+
+    /// Pieces gagnees dans le niveau en cours.
     pub fn level_coins(&self) -> u32 {
         self.coins - self.start_coins
     }
@@ -246,9 +259,16 @@ pub fn interactions(
                 squash(&mut commands, entity, look, &mut sprite);
                 feats.write(Feat::Enemy);
                 feats.write_batch(enemy.is_rover().then_some(Feat::Rover));
-                feats.write_batch(player.gliding.then_some(Feat::Strike));
+                if player.gliding {
+                    let coins = player.strike();
+                    game.add_bonus(coins);
+                    float_gain(&mut commands, position, coins);
+                    feats.write(Feat::Strike);
+                    sfx.write(Sfx::Combo(coins));
+                }
             }
-            if stomp {
+            // En glissant, il file droit sur le suivant.
+            if stomp && !player.gliding {
                 velocity.0.y = STOMP_BOUNCE;
             }
             sfx.write(Sfx::Stomp);
@@ -393,6 +413,17 @@ mod tests {
         game.restart_level(Difficulty::Easy);
         assert_eq!((game.level, game.lives, game.coins), (3, 5, 40));
         assert_eq!(game.difficulty, Difficulty::Easy);
+    }
+
+    /// Le combo ne remplace pas une piece oubliee dans le niveau.
+    #[test]
+    fn slide_coins_are_a_bonus() {
+        let mut game = Game::at_level(1, 40);
+        game.coins += 5;
+        game.add_bonus(3);
+        assert_eq!((game.level_coins(), game.found_coins()), (8, 5));
+        game.restart_level(Difficulty::Easy);
+        assert_eq!((game.coins, game.found_coins()), (40, 0));
     }
 
     /// Passer par la carte ne coupe pas la partie en cours.
