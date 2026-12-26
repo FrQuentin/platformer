@@ -112,7 +112,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq34567890&=";
+const SOLID: &str = "#B?TIS<>()Qq34567890&:=";
 /// Les deux bouts de chaque porte.
 pub const DOORS: [(char, char); 2] = [('[', ']'), ('{', '}')];
 /// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
@@ -123,7 +123,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}";
+const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -156,11 +156,11 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{
 /// Bonus : o piece, $ gemme, U grosse piece (trois par niveau), h coeur, s etoile, W ailes, b bulle,
 /// * flamme (une charge de dash), c point de passage
 ///
-/// Pouvoirs : r feu de renard, n ronde de flammes, t eclair
+/// Pouvoirs : r feu de renard, n ronde de flammes, t eclair, + pleine lune (le loup)
 ///
 /// Blocs surprise, pareils a "?" mais avec un bonus dedans : 3 etoile, 4 ailes,
 /// 5 bulle, 6 feu de renard, 7 ronde de flammes, 8 eclair, 9 coeur, 0 flamme,
-/// & gemme, = un bonus au hasard, different a chaque partie
+/// & gemme, : pleine lune, = un bonus au hasard, different a chaque partie
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
 /// [ et ] une porte et son autre bout, { et } une deuxieme : a ouvrir avec une

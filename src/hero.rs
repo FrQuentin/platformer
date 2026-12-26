@@ -10,8 +10,9 @@ use crate::{
     game::{Game, Status},
     level::{Level, LevelEntity},
     physics::{GRAVITY, TILE, Velocity, step},
-    player::{INVINCIBLE_TIME, POUND_SPIN, Player, START_DASHES},
+    player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES},
     times::LevelTime,
+    wolf,
 };
 
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
@@ -111,6 +112,11 @@ pub struct Acting {
     lean: f32,
     /// Etire en hauteur (positif) ou ecrase (negatif).
     stretch: f32,
+    /// Loup sous un plafond bas ; sa taille, 1 quand il a la place ; et de
+    /// combien son image recule devant un mur.
+    low: bool,
+    shrink: f32,
+    back: f32,
 }
 
 impl Acting {
@@ -264,6 +270,7 @@ pub fn respawn(
 pub fn animate_hero(
     time: Res<Time>,
     level: Res<Level>,
+    art: Res<Art>,
     hero: Single<
         (
             &Player,
@@ -276,7 +283,7 @@ pub fn animate_hero(
         ),
         Without<Effect>,
     >,
-    effect: Single<(&mut Sprite, &mut Visibility), With<Effect>>,
+    effect: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Effect>>,
 ) {
     let (player, velocity, mut acting, mut animation, mut sprite, mut transform, mut anchor) =
         hero.into_inner();
@@ -296,7 +303,15 @@ pub fn animate_hero(
     acting.velocity = velocity;
 
     let mut shown = None;
-    let (first, frames, fps) = if let Some(death) = player.death {
+    let position = transform.translation.truncate();
+    let is_wolf = player.looks_wolf();
+    let (first, frames, fps) = if let Some(morph) = player.morph {
+        if morph.grows {
+            (pose::WIN, 4, 7.0)
+        } else {
+            (pose::HURT, 2, 10.0)
+        }
+    } else if let Some(death) = player.death {
         if death.burning {
             shown = Some(effect::FIRE);
             (pose::BURN, 4, 14.0)
@@ -348,10 +363,60 @@ pub fn animate_hero(
         }
         resting(acting.idle)
     };
-    let image = acting.play(first, frames, fps, dt);
+    let free = if is_wolf && player.death.is_none() && player.finale.is_none() {
+        wolf::headroom(&level, position)
+    } else {
+        f32::INFINITY
+    };
+    // En sautant sous un bloc, il ne s'abaisse pas : il le cogne.
+    acting.low = free < wolf::TALL && (player.grounded || acting.low) && player.morph.is_none();
+    let creeping = acting.low && player.grounded && !player.gliding;
+    let (first, frames, fps) = match (creeping, still) {
+        (false, _) => (first, frames, fps),
+        (true, true) => wolf::CROUCH,
+        (true, false) => wolf::CREEP,
+    };
+    let bite = player.bite.filter(|_| is_wolf && player.finale.is_none());
+    let image = match bite {
+        // Il gobe : la gueule suit son propre temps (voir wolf.rs).
+        Some(bite) if player.pound.is_none() && player.death.is_none() => {
+            let body = if creeping {
+                wolf::Stance::Flat
+            } else if still {
+                wolf::Stance::Standing
+            } else {
+                wolf::Stance::Running
+            };
+            bite.image(body)
+        }
+        _ => acting.play(first, frames, fps, dt),
+    };
     (animation.first, animation.frames, animation.fps) = (image, 1, 1.0);
     // Il s'etire et s'ecrase, les pieds toujours au meme endroit.
-    let size = acting.shape() * SIZE.as_vec2() * 2.0;
+    let (sheet, cell) = if is_wolf {
+        (&art.wolf, wolf::SIZE)
+    } else {
+        (&art.hero, SIZE)
+    };
+    if sprite.image != sheet.image {
+        sprite.image = sheet.image.clone();
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.layout = sheet.layout.clone();
+        }
+    }
+    let wanted = if acting.low {
+        let tall = if creeping { wolf::FLAT } else { wolf::TALL };
+        (free / tall).clamp(0.45, 1.0)
+    } else {
+        1.0
+    };
+    // Une valeur nulle : sa toute premiere image.
+    acting.shrink = if acting.shrink == 0.0 || !is_wolf {
+        wanted
+    } else {
+        acting.shrink + (wanted - acting.shrink) * (1.0 - (-24.0 * dt).exp())
+    };
+    let size = acting.shape() * cell.as_vec2() * 2.0 * acting.shrink;
     sprite.custom_size = Some(size);
     anchor.0.y = FEET / size.y - 0.5;
 
@@ -363,6 +428,25 @@ pub fn animate_hero(
         sprite.flip_x = velocity.x < 0.0;
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
+    // Le museau du loup n'entre pas dans les murs : son image recule.
+    let too_far = match player.finale.map(|finale| finale.stage) {
+        _ if !is_wolf => 0.0,
+        Some(Stage::Slide) => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
+        Some(_) => 0.0,
+        None if player.sliding => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
+        None => {
+            let gap = wolf::wall_ahead(&level, position, side, player.rampage);
+            (wolf::MUZZLE * acting.shrink - gap).max(0.0)
+        }
+    };
+    acting.back = if too_far > acting.back || !is_wolf {
+        too_far
+    } else {
+        acting.back + (too_far - acting.back) * (1.0 - (-14.0 * dt).exp())
+    };
+    // Son corps est dessine un pixel derriere le milieu de l'image.
+    let ahead = if is_wolf { 2.0 } else { 0.0 } - acting.back;
+    anchor.0.x = -side * ahead / size.x;
     // Assis, il est couche contre la pente ; debout, il se penche un peu.
     let steep = if player.gliding { 0.7 } else { 0.25 };
     let lean = -player.downhill * steep;
@@ -373,7 +457,7 @@ pub fn animate_hero(
         None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
             -side * (0.45 - velocity.y / 900.0)
         }
-        None if player.is_dashing() => -side * 0.3,
+        None if player.is_dashing() => -side * if is_wolf { 0.08 } else { 0.3 },
         // Un tour complet avant de foncer vers le bas.
         None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
             -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
@@ -383,12 +467,21 @@ pub fn animate_hero(
     transform.rotation = Quat::from_rotation_z(tilt);
     sprite.color = tint(player, time.elapsed_secs());
 
-    let (mut image, mut visibility) = effect.into_inner();
+    let (mut image, mut place, mut visibility) = effect.into_inner();
     let Some((first, frames, fps)) = shown else {
         visibility.set_if_neq(Visibility::Hidden);
         return;
     };
     visibility.set_if_neq(Visibility::Inherited);
+    // Les flammes couvrent tout le loup ; le reste est pres de sa tete.
+    let (x, scale) = match (is_wolf, first == effect::FIRE.0) {
+        (false, _) => (0.0, 1.0),
+        (true, true) => (0.0, 2.0),
+        (true, false) => (side * 26.0, 1.5),
+    };
+    place.translation.x = x;
+    place.translation.y = EFFECT_SIZE.y as f32 * scale - FEET;
+    place.scale = Vec3::splat(scale);
     image.flip_x = sprite.flip_x;
     if let Some(atlas) = &mut image.texture_atlas {
         atlas.index = first + (time.elapsed_secs() * fps) as usize % frames;
@@ -457,7 +550,7 @@ fn tint(player: &Player, time: f32) -> Color {
         Color::WHITE
     };
     // Clignote tant qu'il est invincible.
-    let faded = player.invincible % 0.2 > 0.1;
+    let faded = player.morph.is_none() && player.invincible % 0.2 > 0.1;
     color.with_alpha(if faded { 0.3 } else { 1.0 })
 }
 
@@ -497,6 +590,10 @@ mod tests {
         };
         assert_eq!(width("hero.png"), pose::COUNT * SIZE.x as usize);
         assert_eq!(width("outfits.png"), pose::COUNT * 34);
+        for row in 0..=40 {
+            let wide = (wolf::SIZE.x as usize + 2) * wolf::POSES;
+            assert_eq!(width(&format!("wolf/{row}.png")), wide, "{row}");
+        }
         assert_eq!(width("effects.png"), effect::COUNT * 18);
         assert_eq!(width("pets.png"), crate::pet::FRAMES * 18);
     }

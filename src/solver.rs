@@ -94,9 +94,9 @@ impl State {
             enemy.act(hero, level, DT);
         }
 
-        // L'etoile et les ailes changeraient la suite : on les evite. Les
+        // L'etoile, les ailes et la lune changeraient la suite : on les evite. Les
         // pouvoirs, eux, ne font qu'enlever des ennemis.
-        let avoided = |item: &Item| matches!(item, Item::Star | Item::Wings);
+        let avoided = |item: &Item| matches!(item, Item::Star | Item::Wings | Item::Moon);
         let mut dead = self.player.crushed
             || hero.y < BOTTOM
             || level.items.iter().any(|(item, place)| {

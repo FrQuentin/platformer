@@ -3,7 +3,9 @@
 - assets/drifters.png : le fantome et la meduse ;
 - assets/coin.png et assets/medal.png : la piece et la grosse piece, qui
   tournent d'un demi-tour en huit images ;
-- assets/power.png : la boule de feu de renard, quatre images de 16x16.
+- assets/power.png : la boule de feu de renard, quatre images de 16x16 ;
+- assets/moon.png : la pleine lune derriere le loup qui hurle, 72x72 ;
+- assets/wolf_bubble.png : sa bulle, huit images de 72x72.
 Dans les deux premieres, une ligne par dessin et huit images de 24x24 : voir
 `bonus` et `drifter` dans src/art.rs. Apres un changement, relancer aussi
 generate_previews.py, generate_story.py et generate_achievements.py."""
@@ -158,13 +160,14 @@ def wing_pair(i, orb):
     return img
 
 # --- Les bulles : un reflet en fait le tour ---
-def sphere(i, r, squash=0.0):
-    img, _ = new()
+def sphere(i, r, squash=0.0, size=N):
+    img, _ = new(size)
+    middle = (size - 1) / 2
     rx, ry = r + squash * wave(i), r - squash * wave(i)
     shine = 2 * math.pi * i / FRAMES
-    for y in range(N):
-        for x in range(N):
-            dx, dy = (x - MID) / rx, (y - MID) / ry
+    for y in range(size):
+        for x in range(size):
+            dx, dy = (x - middle) / rx, (y - middle) / ry
             far = math.hypot(dx, dy)
             if far > 1.02:
                 continue
@@ -179,7 +182,7 @@ def sphere(i, r, squash=0.0):
                 color = rgb("8cdcff", 60)
             img.putpixel((x, y), color)
     k = round(r * 0.55)
-    x, y = round(MID - k), round(MID - k)
+    x, y = round(middle - k), round(middle - k)
     dots(img, [(x, y), (x + 1, y - 1), (x - 1, y + 1), (x, y + 1), (x + 1, y)], WHITE)
     return img
 
@@ -290,6 +293,46 @@ def thunder(i):
         dots(img, [(side - (brow > 0), 7 + (brow < 0)), (side + (brow < 0), 8), (side + 1 + (brow < 0), 8 - (brow < 0))], INK)
     dots(img, [(11, 12), (12, 12), (10, 13), (13, 13)], INK)
     return img
+
+# --- La pleine lune, qui change Kitsu en loup ---
+CRATERS = [(-0.42, -0.30, 0.24), (0.34, -0.48, 0.15), (0.40, 0.22, 0.27), (-0.18, 0.44, 0.18), (-0.62, 0.22, 0.12), (0.02, -0.04, 0.10)]
+def disc(size, r, drift=0.0):
+    """Une lune ; `drift` : ses crateres ont tourne d'autant."""
+    img, _ = new(size)
+    middle = (size - 1) / 2
+    for y in range(size):
+        for x in range(size):
+            u, v = (x - middle) / r, (y - middle) / r
+            if u * u + v * v > 1:
+                continue
+            shade = math.hypot(u + 0.35, v + 0.35)
+            color = rgb("fff6cf") if shade < 0.62 else rgb("f7e3a0") if shade < 1.12 else rgb("dcb978")
+            for cx, cy, cr in CRATERS:
+                far = math.hypot(u - cx - drift, v - cy) / cr
+                if far < 1:  # le fond est sombre, le bord d'en bas eclaire
+                    color = rgb("fffbe6") if far > 0.68 and u - cx - drift + v - cy > 0.55 * cr else mix(color, (190, 150, 110), 0.55)
+            img.putpixel((x, y), color)
+    return img
+
+HOWLER = ["....w......", "...ww......", "..www......", ".wwwww.....", "...wwww....", "...wwwww...", "...wwwwww.w", "...ww.wwwww", "...ww.wwww."]
+def moon(i):
+    glow, _ = new()
+    r = 10.6 + 0.7 * wave(i)
+    for y in range(N):
+        for x in range(N):
+            far = math.hypot(x - MID, y - MID)
+            if far <= r + 1:
+                glow.putpixel((x, y), rgb("b9c8ff", 120 if far <= r else 60))
+    img = outlined(disc(N, 8.6, 0.05 * wave(i)))
+    # Un petit loup qui hurle, en ombre.
+    for j, row in enumerate(HOWLER):
+        for k, c in enumerate(row):
+            if c != ".":
+                dots(img, [(7 + k, 9 + j)], rgb("5a4678"))
+    glow.alpha_composite(img)
+    twinkle(glow, 3, 5, i - 1)
+    twinkle(glow, 20, 17, i - 4)
+    return glow
 
 # --- Le fantome ---
 def ghost(i):
@@ -455,7 +498,7 @@ if __name__ == "__main__":
     every = lambda draw: [draw(i) for i in range(FRAMES)]
     sheet("bonus", [every(draw) for draw in (
         heart, star, lambda i: wing_pair(i, True), shield, gem, blue_flame, fox, ring, thunder,
-        lambda i: sphere(i, 11.4, 0.5), lambda i: wing_pair(i, False))])
+        lambda i: sphere(i, 11.4, 0.5), lambda i: wing_pair(i, False), moon)])
     sheet("drifters", [every(ghost), every(jelly)])
     # Sans marge : voir `grid` dans src/art.rs.
     strip = Image.new("RGBA", (16 * FRAMES, 16))
@@ -465,4 +508,6 @@ if __name__ == "__main__":
     face = {"o": rgb("eb7823"), "l": rgb("ffb978"), "k": INK, "w": rgb("fff8e8")}
     sheet("medal", [[coin(i, 24, 10.4, 4, FACE, face) for i in range(FRAMES)]])
     sheet("power", [[fire_ball(k) for k in range(4)]])
+    sheet("wolf_bubble", [every(lambda i: sphere(i, 34, 0.9, 72))])
+    disc(72, 35.5).save("assets/moon.png")
     print("Bonus, fantome et meduse generes dans assets/")

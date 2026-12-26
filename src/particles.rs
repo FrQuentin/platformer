@@ -224,6 +224,7 @@ pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
         Item::Gem => Color::srgb_u8(70, 220, 180),
         Item::Heart => Color::srgb_u8(240, 70, 90),
         Item::Flame | Item::Bubble => Color::srgb_u8(110, 200, 255),
+        Item::Moon => Color::srgb_u8(185, 200, 255),
         Item::Wings | Item::Checkpoint => Color::WHITE,
     };
     for i in 0..8 {

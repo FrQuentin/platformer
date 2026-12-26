@@ -53,6 +53,12 @@ pub enum Sfx {
     Power,
     Fire,
     Thunder,
+    /// Il devient loup, puis perd sa forme (voir wolf.rs).
+    Howl,
+    Shrink,
+    /// Il ferme la gueule, puis il avale.
+    Bite,
+    Gulp,
     /// Le rover vise, puis tire.
     Beep,
     Laser,
@@ -74,7 +80,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 34] = [
+    const ALL: [(Self, &str); 38] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -97,6 +103,10 @@ impl Sfx {
         (Self::Power, "power"),
         (Self::Fire, "fire"),
         (Self::Thunder, "thunder"),
+        (Self::Howl, "howl"),
+        (Self::Shrink, "shrink"),
+        (Self::Bite, "bite"),
+        (Self::Gulp, "gulp"),
         (Self::Beep, "beep"),
         (Self::Laser, "laser"),
         (Self::Checkpoint, "checkpoint"),

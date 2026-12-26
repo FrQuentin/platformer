@@ -53,6 +53,8 @@ const FLYING: [usize; 3] = [5, 6, 7];
 const GAP: f32 = 42.0;
 /// La meme, derriere les neuf queues : elles ne doivent pas se melanger.
 const TAILS_GAP: f32 = 54.0;
+/// Derriere le loup.
+const WOLF_GAP: f32 = 84.0;
 /// Il ne saute pas quand le heros saute sur place, mais suit au-dela.
 const TOO_HIGH: f32 = 5.0 * TILE;
 /// Vitesse, et ce qui s'y ajoute par unite de retard.
@@ -368,7 +370,13 @@ pub fn pet_movement(
     let (hero, player) = hero.into_inner();
     let place = hero.translation.truncate();
     let now = time.seconds();
-    let gap = if wardrobe.has_tails() { TAILS_GAP } else { GAP };
+    let gap = if player.wolf {
+        WOLF_GAP
+    } else if wardrobe.has_tails() {
+        TAILS_GAP
+    } else {
+        GAP
+    };
     let Ok((mut pet, mut transform, mut sprite)) = pets.single_mut() else {
         if let Some(kind) = wardrobe.pet() {
             commands.spawn((

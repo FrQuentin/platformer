@@ -178,6 +178,11 @@ const TABS: [Tab; 8] = [
                 "Bloc surprise : l'éclair",
                 "Lucky block: the lightning",
             ),
+            (
+                ':',
+                "Bloc surprise : la pleine lune",
+                "Lucky block: the full moon",
+            ),
         ],
     ),
     (
@@ -199,6 +204,7 @@ const TABS: [Tab; 8] = [
             ('r', "Feu de renard", "Fox fire"),
             ('n', "Ronde de flammes", "Ring of flames"),
             ('t', "Éclair", "Lightning"),
+            ('+', "Pleine lune : le loup", "Full moon: the wolf"),
         ],
     ),
     (
@@ -2582,7 +2588,8 @@ mod tests {
         icons.sort();
         icons.dedup(); // "Non" et la lune servent deux fois
         let count = crate::ui::EDITOR_ICONS;
-        assert_eq!(TALL + 1, count as usize);
+        assert_eq!(TALL + 1, crate::options::JAWS);
+        assert_eq!(crate::options::JAWS + 1, count as usize);
         // Les suivantes sont celles des reglages : voir le test de options.rs.
         let last = crate::options::KEYBOARD;
         assert_eq!(icons, (0..last).collect::<Vec<_>>());

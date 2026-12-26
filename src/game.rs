@@ -22,6 +22,7 @@ use crate::{
     settings::Settings,
     sound::Sfx,
     times::LevelTime,
+    wolf::body,
 };
 
 pub const STOMP_BOUNCE: f32 = 420.0;
@@ -127,7 +128,7 @@ impl Game {
         !self.debugged && self.level != CUSTOM
     }
 
-    fn add_bonus(&mut self, coins: u32) {
+    pub fn add_bonus(&mut self, coins: u32) {
         self.coins += coins;
         self.bonus += coins;
     }
@@ -201,10 +202,11 @@ pub fn interactions(
         return;
     }
     let position = transform.translation.truncate();
+    let (center, size) = body(&player, &level, position);
 
     for (entity, place, item, banner) in &mut items {
         let place = place.translation.truncate();
-        if !overlaps(position, PLAYER_SIZE, place, item.size()) {
+        if !overlaps(center, size, place, item.size()) {
             continue;
         }
         if *item == Item::Checkpoint {
@@ -223,6 +225,7 @@ pub fn interactions(
         if *item == Item::Flame && player.dashes == MAX_DASHES {
             continue; // elle attend qu'il en ait besoin
         }
+        let again = *item == Item::Moon && player.wolf;
         match item {
             Item::Coin => game.coins += 1,
             Item::Gem => game.coins += GEM_VALUE,
@@ -236,11 +239,14 @@ pub fn interactions(
             Item::Fox => player.shots = SHOTS,
             Item::Ring => player.ring = RING_TIME,
             Item::Thunder => player.thunder = true,
+            // Deja loup : elle vaut une gemme.
+            Item::Moon if again => game.add_bonus(GEM_VALUE),
+            Item::Moon => player.become_wolf(),
             Item::Checkpoint => {}
         }
         commands.entity(entity).despawn();
         sparkle(&mut commands, place, *item);
-        sfx.write(item.sound());
+        sfx.write(if again { Sfx::Gem } else { item.sound() });
     }
 
     // Rien ne protege d'une chute ni de la lave...
@@ -250,8 +256,9 @@ pub fn interactions(
     let mut hurt = false;
     let mut burning = false;
 
+    let big = body(&player, &level, position);
     for (entity, mut enemy, look, mut sprite) in &mut enemies {
-        let Some(contact) = enemy.contact(position, velocity.0) else {
+        let Some(contact) = enemy.meet(position, big, velocity.0) else {
             continue;
         };
         let charging = player.is_charging();
@@ -318,7 +325,11 @@ pub fn interactions(
     };
     let burns = spit_burns(level.theme);
     for plant in &mut level.plants {
-        if touches(plant.area()) {
+        // Le loup lance la croque avant qu'elle ne le touche.
+        let bitten = plant.area();
+        if charging && bitten.is_some_and(|(center, size)| overlaps(big.0, big.1, center, size))
+            || touches(bitten)
+        {
             if charging {
                 leaves(&mut commands, plant.defeat());
                 feats.write(Feat::Enemy);
@@ -367,6 +378,11 @@ pub fn interactions(
             player.bubble = false;
             player.invincible = INVINCIBLE_TIME;
             sfx.write(Sfx::Pop);
+        } else if player.wolf {
+            // Il redevient renard, sans perdre de vie.
+            player.become_fox();
+            player.invincible = INVINCIBLE_TIME;
+            sfx.write(Sfx::Shrink);
         } else {
             dead = true;
         }
@@ -375,6 +391,7 @@ pub fn interactions(
     // Rien ne protege non plus du bord de l'ecran.
     dead |= player.crushed;
     if dead || fell {
+        player.morph = None;
         game.lives -= 1;
         game.unhurt = false;
         feats.write(Feat::Death { fell });
@@ -399,7 +416,7 @@ pub fn interactions(
         game.status = Status::Finale;
         // Plus rien ne le gene pendant la scene.
         (player.dash, player.pound, player.sliding) = (0.0, None, false);
-        player.invincible = 0.0;
+        (player.rampage, player.invincible) = (false, 0.0);
         player.finale = Some(Finale::new(position));
     }
 }

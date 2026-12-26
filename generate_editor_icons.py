@@ -828,6 +828,18 @@ bbbbrrbbbb
 .bbbrrbbb.
 .bbbrrbbb.
 .bbbrrbbb.""",
+    # Le loup gobe un monstre : une gueule pleine de crocs.
+    "eat": """
+.ssssssss.
+ssssssssss
+swwsrrswws
+swwrrrrwws
+srwrrrrwrs
+srrrrrrrrs
+srwrrrrwrs
+swwrrrrwws
+ssssssssss
+.ssssssss.""",
     # La hauteur d'un niveau : une tour, et une fleche qui monte.
     "height": """
 .r....ssss
@@ -853,7 +865,7 @@ ORDER = ["leave", "settings", "undo", "redo", "judge", "begin", "test", "brush",
          "keyboard", "pad", "speaker", "language", "skull", "fullscreen", "vsync", "fps", "music",
          "bell", "left", "right", "jump", "pound", "fire", "door", "pause",
          "easy", "medium", "hard", "hats", "coats", "boots", "scarves", "furs", "pets", "legend",
-         "coin", "gift", "height"]
+         "coin", "gift", "height", "eat"]
 
 def color(name):
     return tuple(int(COLORS[name][i:i + 2], 16) for i in (0, 2, 4)) + (255,)

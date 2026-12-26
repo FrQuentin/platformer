@@ -36,7 +36,7 @@ TRAP = {"M": 0, "A": 4, "D": 4, "a": 5, "d": 5}
 BLOCK = {"?": 0, "=": 1, "I": 2, "<": 3, ">": 3}
 PLATFORM = {"m": 0, "w": 4, "1": 8, "2": 12, "~": 16}
 # Une ligne de bonus.png, ou de drifters.png.
-BONUS = {"h": 0, "s": 1, "W": 2, "b": 3, "$": 4, "*": 5, "r": 6, "n": 7, "t": 8}
+BONUS = {"h": 0, "s": 1, "W": 2, "b": 3, "$": 4, "*": 5, "r": 6, "n": 7, "t": 8, "+": 11}
 DRIFTERS = {"G": 0, "J": 1}
 # foes.png : une ligne par monde, quinze images par ennemi (voir generate_foes.py).
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
@@ -88,7 +88,7 @@ def preview(number):
             return soil(theme, 16 + 2 * ("|" in (c, above)) + (c == "#"), x, y)
         if c == "#":
             # Ses bords a l'air libre : voir `ground_edges` dans src/level.rs.
-            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&=/|"
+            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=/|"
             top = above not in "#Lf" and y > 0
             return soil(theme, top + 2 * (not solid(x - 1, y)) + 4 * (not solid(x + 1, y)) + 8 * (not solid(x, y + 1)), x, y)
         if c == "T":
@@ -99,7 +99,7 @@ def preview(number):
             return liquid(0, x, y - next(k for k in range(y, -2, -1) if at(x, k - 1) not in "Lf"))
         if c in "^v":
             return cell("spikes", 0, 4 * FOE_ROWS.index(theme) + 2 * (c == "v") + x % 2)
-        if c in "34567890&":  # un bloc surprise
+        if c in "34567890&:":  # un bloc surprise
             c = "?"
         simple = {"S": SPRING, "o": COIN[0]}
         if c == "B":

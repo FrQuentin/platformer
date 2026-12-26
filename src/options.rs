@@ -165,6 +165,8 @@ const POUND: usize = 59;
 const FIRE: usize = 60;
 const DOOR: usize = 61;
 const PAUSE: usize = 62;
+/// La derniere de l'image.
+pub const JAWS: usize = 76;
 
 impl Field {
     /// Regle avec une barre, de 0 a 100 %.
@@ -458,6 +460,7 @@ impl Target {
             Self::Key(GameKey::Pound) | Self::Pad(PadKey::Pound) => POUND,
             Self::Key(GameKey::Throw) | Self::Pad(PadKey::Throw) => FIRE,
             Self::Key(GameKey::Enter) | Self::Pad(PadKey::Enter) => DOOR,
+            Self::Key(GameKey::Eat) | Self::Pad(PadKey::Eat) => JAWS,
             Self::Pad(PadKey::Pause) => PAUSE,
         }
     }
@@ -477,6 +480,7 @@ impl Target {
             Self::Key(GameKey::Enter) | Self::Pad(PadKey::Enter) => {
                 tr("Prendre une porte", "Use a door")
             }
+            Self::Key(GameKey::Eat) | Self::Pad(PadKey::Eat) => tr("Gober (loup)", "Gobble (wolf)"),
             Self::Pad(PadKey::Pause) => "Pause",
         }
     }
@@ -574,7 +578,7 @@ const WIDTH: f32 = 1152.0;
 /// La hauteur d'un onglet.
 const TAB: f32 = 44.0;
 const ROW: Vec2 = Vec2::new(700.0, 42.0);
-/// Huit lignes : le panneau garde sa taille d'un onglet a l'autre.
+/// Huit lignes (neuf se serrent un peu) : le panneau garde sa taille d'un onglet a l'autre.
 const BODY: f32 = 8.0 * ROW.y + 7.0 * GAP;
 const GAP: f32 = 4.0;
 /// La place des valeurs, a droite des lignes.
@@ -1205,14 +1209,14 @@ mod tests {
         // Aucun dessin ne manque, ni ne reste sans servir.
         let end = crate::difficulty::FACES;
         assert!((KEYBOARD..end).all(|icon| used.contains(&icon)));
-        assert!(used.iter().all(|&icon| icon < end));
+        assert!(used.iter().all(|&icon| icon < end || icon == JAWS));
     }
 
     #[test]
     fn pages_fit_and_have_no_double() {
         let mut seen: Vec<Field> = Vec::new();
         for page in Page::ALL {
-            assert!(page.fields().len() + page.targets().len() <= 8, "{page:?}");
+            assert!(page.fields().len() + page.targets().len() <= 9, "{page:?}");
             for &field in page.fields() {
                 assert!(!seen.contains(&field), "{field:?}");
                 seen.push(field);

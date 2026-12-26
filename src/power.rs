@@ -5,7 +5,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 
 use crate::{
     achievements::Feat,
-    art::{Art, LOOP, bonus, power},
+    art::{Animated, Art, LOOP, bonus, power},
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
@@ -13,7 +13,7 @@ use crate::{
     hazard::{Hazard, Trap},
     hud::Hud,
     level::{BOTTOM, Level, LevelEntity},
-    particles::{ice_shards, jelly_bits, leaves, violet_bits},
+    particles::{float_gain, ice_shards, jelly_bits, leaves, violet_bits},
     physics::{TILE, overlaps, step},
     player::Player,
     settings::{GameKey, Settings},
@@ -21,6 +21,7 @@ use crate::{
     sound::Sfx,
     times::LevelTime,
     ui::{MEDIUM, UiArt, framed, label},
+    wolf::Swallowed,
 };
 
 /// Le feu lance : il rebondit sur le sol, et s'eteint contre un mur.
@@ -43,6 +44,8 @@ pub const RING_TIME: f32 = 12.0;
 const RING_END: f32 = 2.5;
 const RING_FLAMES: usize = 3;
 const RING_REACH: f32 = 50.0;
+/// Autour du loup, elle tourne plus loin et plus haut.
+const WOLF_RING: (f32, f32) = (76.0, 22.0);
 const RING_TURN: f32 = 5.5;
 const RING_SIZE: Vec2 = Vec2::splat(26.0);
 
@@ -147,6 +150,76 @@ fn touched(zones: &[Zone], (center, size): Zone) -> Option<usize> {
 }
 
 impl Prey<'_, '_> {
+    /// Les monstres de cette zone que voit le loup : ils quittent le niveau,
+    /// et leur image file dans sa gueule. Donne leur nombre.
+    pub fn swallow(&mut self, art: &Art, zone: Zone, sees: impl Fn(&Level, Vec2) -> bool) -> u32 {
+        let mut count = 0;
+        for (entity, enemy, _, mut sprite) in &mut self.enemies {
+            let caught = touched(&[zone], (enemy.position, enemy.size())).is_some();
+            if !caught || !sees(&self.level, enemy.position) {
+                continue;
+            }
+            sprite.color = Color::WHITE;
+            self.commands
+                .entity(entity)
+                .remove::<(Enemy, Animated)>()
+                .despawn_related::<Children>()
+                .insert(Swallowed::new(enemy.position));
+            let rover = enemy.is_rover().then_some(Feat::Rover);
+            self.feats.write_batch(rover);
+            count += 1;
+        }
+        let theme = self.level.theme;
+        for index in 0..self.level.plants.len() {
+            let area = self.level.plants[index].area();
+            let Some((center, _)) = area.filter(|area| touched(&[zone], *area).is_some()) else {
+                continue;
+            };
+            if !sees(&self.level, center) {
+                continue;
+            }
+            let plant = &mut self.level.plants[index];
+            let sprite = plant.sprite(art, theme);
+            let place = plant.defeat();
+            leaves(&mut self.commands, place);
+            self.commands.spawn((
+                LevelEntity,
+                sprite,
+                Transform::from_translation(center.extend(3.1)),
+                Swallowed::new(center),
+            ));
+            count += 1;
+        }
+        let now = self.time.seconds();
+        for (entity, hazard) in &self.hazards {
+            if !matches!(hazard.trap, Trap::Jelly | Trap::Ghost) {
+                continue;
+            }
+            let area = hazard
+                .area(now)
+                .filter(|area| touched(&[zone], *area).is_some());
+            let Some((center, _)) = area.filter(|(center, _)| sees(&self.level, *center)) else {
+                continue;
+            };
+            let (home, trap) = (hazard.home, hazard.trap);
+            self.level
+                .hazards
+                .retain(|other| other.home != home || other.trap != trap);
+            self.commands
+                .entity(entity)
+                .remove::<(Hazard, Animated)>()
+                .insert(Swallowed::new(center));
+            count += 1;
+        }
+        self.feats.write_batch((0..count).map(|_| Feat::Enemy));
+        count
+    }
+
+    /// Les pieces gagnees, au-dessus du heros.
+    pub fn show_gain(&mut self, place: Vec2, coins: u32) {
+        float_gain(&mut self.commands, place, coins);
+    }
+
     /// Bat tout ce que touchent ces zones. Donne, pour chaque victime, la zone
     /// et l'endroit.
     fn strike(&mut self, zones: &[Zone]) -> Vec<(usize, Vec2)> {
@@ -243,9 +316,10 @@ pub fn spawn_glows(player: &mut ChildSpawnerCommands, art: &Art) {
 }
 
 /// La place d'une flamme de la ronde, par rapport au heros.
-fn ring_place(index: usize, time: f32) -> Vec2 {
+fn ring_place(index: usize, time: f32, wolf: bool) -> Vec2 {
+    let (reach, height) = if wolf { WOLF_RING } else { (RING_REACH, 0.0) };
     let part = index as f32 / RING_FLAMES as f32 * std::f32::consts::TAU;
-    Vec2::from_angle(part - time * RING_TURN) * RING_REACH
+    Vec2::from_angle(part - time * RING_TURN) * reach + Vec2::Y * height
 }
 
 fn fire_image(time: f32) -> usize {
@@ -308,7 +382,8 @@ pub fn use_powers(
         } else {
             1.0
         };
-        let start = place + Vec2::new(side * 12.0, 2.0);
+        let height = if player.wolf { 12.0 } else { 2.0 };
+        let start = place + Vec2::new(side * 12.0, height);
         prey.commands.spawn((
             LevelEntity,
             FoxFire::new(side),
@@ -354,7 +429,7 @@ pub fn use_powers(
         thrown.push(entity);
     }
     if player.ring > 0.0 {
-        let flames = (0..RING_FLAMES).map(|index| place + ring_place(index, clock));
+        let flames = (0..RING_FLAMES).map(|index| place + ring_place(index, clock, player.wolf));
         zones.extend(flames.map(|flame| (flame, RING_SIZE)));
     }
     let storm = std::mem::take(&mut player.thunder).then_some(zones.len());
@@ -414,12 +489,20 @@ pub fn update_glows(
             Glow::Tail => {
                 let side = if player.facing_left { 1.0 } else { -1.0 };
                 let sway = (clock * 5.0).sin() * 2.0;
-                (player.shots > 0, Vec2::new(side * 19.0, 9.0 + sway))
+                let tip = if player.looks_wolf() {
+                    Vec2::new(side * 50.0, 26.0 + sway)
+                } else {
+                    Vec2::new(side * 19.0, 9.0 + sway)
+                };
+                (player.shots > 0, tip)
             }
             Glow::Ring(index) => {
                 // Elle clignote avant de s'eteindre.
                 let lit = player.ring > RING_END || player.ring % 0.24 > 0.1;
-                (player.ring > 0.0 && lit, ring_place(*index, clock))
+                (
+                    player.ring > 0.0 && lit,
+                    ring_place(*index, clock, player.wolf),
+                )
             }
         };
         let shown = shown && player.death.is_none();

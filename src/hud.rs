@@ -540,6 +540,7 @@ pub fn update_help_tag(
     player: Single<(&Player, &Transform)>,
     mut left: Local<f32>,
     mut learned: Local<bool>,
+    mut fed: Local<bool>,
     mut tag: Single<&mut Node, With<HelpTag>>,
     mut key: Single<&mut Text, With<HelpKey>>,
     mut text: Single<&mut Text, (With<HelpText>, Without<HelpKey>)>,
@@ -548,13 +549,15 @@ pub fn update_help_tag(
     let (player, place) = player.into_inner();
     let door = level.door_at(place.translation.truncate()).is_some();
     *learned |= player.gliding;
+    *fed |= player.bite.is_some();
+    let hungry = player.wolf && player.morph.is_none() && !*fed;
     // Elle reste un instant, pour avoir le temps de la lire.
     *left = if player.downhill != 0.0 {
         2.0
     } else {
         *left - step(&time)
     };
-    let display = if door || (*left > 0.0 && !*learned) {
+    let display = if door || hungry || (*left > 0.0 && !*learned) {
         Display::Flex
     } else {
         Display::None
@@ -565,6 +568,9 @@ pub fn update_help_tag(
     let (name, button, help) = if door {
         let help = tr("Prendre la porte", "Use the door");
         (GameKey::Enter, settings.pad.enter, help)
+    } else if hungry {
+        let help = tr("Gober un monstre !", "Gobble up a monster!");
+        (GameKey::Eat, settings.pad.eat, help)
     } else {
         let help = tr(
             "Glisser dans la pente, et renverser les ennemis !",

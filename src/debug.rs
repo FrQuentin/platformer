@@ -71,6 +71,7 @@ enum Row {
     Fox,
     Ring,
     Thunder,
+    Wolf,
     Start,
     GoTo,
     Restart,
@@ -101,7 +102,7 @@ impl Tab {
         use Row::*;
         match self {
             Self::Hero => &[
-                Invincible, Fly, Dashes, Hearts, Wings, Bubble, Star, Fox, Ring, Thunder,
+                Invincible, Fly, Dashes, Hearts, Wings, Bubble, Star, Fox, Ring, Thunder, Wolf,
             ],
             Self::Level => &[
                 Start, GoTo, Restart, KillFoes, FreezeFoes, BeatBoss, OpenMap,
@@ -129,6 +130,7 @@ impl Row {
             Self::Fox => tr("Donner le feu de renard", "Give the fox fire"),
             Self::Ring => tr("Donner la ronde de flammes", "Give the flame ring"),
             Self::Thunder => tr("Lancer l'orage", "Call the storm"),
+            Self::Wolf => tr("Loup", "Wolf"),
             Self::Start => tr("Lancer", "Start"),
             Self::GoTo => tr("Aller à", "Go to"),
             Self::Restart => tr("Recommencer le niveau", "Restart the level"),
@@ -157,6 +159,7 @@ impl Row {
                 | Fox
                 | Ring
                 | Thunder
+                | Wolf
                 | GoTo
                 | Restart
                 | KillFoes
@@ -296,6 +299,7 @@ impl Debug {
             Row::Dashes => switch(self.dashes),
             Row::Wings => switch(player.wings),
             Row::Bubble => switch(player.bubble),
+            Row::Wolf => switch(player.wolf),
             Row::FreezeFoes => switch(self.freeze_foes),
             Row::OpenMap => switch(self.open_map),
             Row::Hitboxes => switch(self.hitboxes),
@@ -587,6 +591,8 @@ fn apply_order(
         Row::Fox => player.shots = SHOTS,
         Row::Ring => player.ring = RING_TIME,
         Row::Thunder => player.thunder = true,
+        Row::Wolf if player.wolf => player.become_fox(),
+        Row::Wolf => player.become_wolf(),
         Row::KillFoes => {
             for (entity, look, mut sprite) in &mut foes {
                 squash(&mut commands, entity, look, &mut sprite);

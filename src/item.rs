@@ -36,6 +36,8 @@ pub enum Item {
     Ring,
     /// Foudroie tous les ennemis a l'ecran.
     Thunder,
+    /// La pleine lune : il devient loup, jusqu'au prochain coup.
+    Moon,
     /// On repart d'ici apres une mort.
     Checkpoint,
 }
@@ -45,7 +47,7 @@ pub const STAR_TIME: f32 = 8.0;
 
 /// Les blocs surprise : leur symbole, et celui du bonus qui en sort. En jeu, ils
 /// ressemblent tous au bloc "?", qui donne une piece.
-const GIFTS: [(char, char); 9] = [
+const GIFTS: [(char, char); 10] = [
     ('3', 's'),
     ('4', 'W'),
     ('5', 'b'),
@@ -55,6 +57,7 @@ const GIFTS: [(char, char); 9] = [
     ('9', 'h'),
     ('0', '*'),
     ('&', '$'),
+    (':', '+'),
 ];
 
 /// Le symbole du bonus que cache ce bloc.
@@ -97,6 +100,7 @@ impl Item {
             'r' => Self::Fox,
             'n' => Self::Ring,
             't' => Self::Thunder,
+            '+' => Self::Moon,
             'c' => Self::Checkpoint,
             _ => return None,
         })
@@ -120,6 +124,7 @@ impl Item {
             Self::Flame => Sfx::Flame,
             Self::Fox | Self::Ring => Sfx::Power,
             Self::Thunder => Sfx::Thunder,
+            Self::Moon => Sfx::Howl,
             Self::Checkpoint => Sfx::Checkpoint,
         }
     }
@@ -189,6 +194,7 @@ impl Item {
             Item::Fox => art.bonus.looped(bonus::FOX),
             Item::Ring => art.bonus.looped(bonus::RING),
             Item::Thunder => art.bonus.looped(bonus::THUNDER),
+            Item::Moon => art.bonus.looped(bonus::MOON),
             Item::Checkpoint => checkpoint::sprite(art, theme),
         }
     }
@@ -221,6 +227,7 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         Item::Fox => Animated::looped(bonus::FOX, 10.0),
         Item::Ring => Animated::looped(bonus::RING, 11.0),
         Item::Thunder => Animated::looped(bonus::THUNDER, 9.0),
+        Item::Moon => Animated::looped(bonus::MOON, 8.0),
         // Il a sa propre animation (voir checkpoint.rs).
         Item::Checkpoint => return entity.id(),
     };
@@ -231,39 +238,66 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
 #[derive(Component)]
 pub enum Aura {
     Bubble,
+    /// Celle du loup : elle a sa propre image.
+    WolfBubble,
     Wings,
 }
 
 pub fn spawn_auras(player: &mut ChildSpawnerCommands, art: &Art) {
-    for (aura, row, fps, position) in [
+    let big = Sprite {
+        custom_size: Some(Vec2::splat(144.0)),
+        ..art.wolf_bubble.sprite(0)
+    };
+    for (aura, sprite, animation, position) in [
         (
             Aura::Wings,
-            bonus::WORN_WINGS,
-            12.0,
+            art.bonus.looped(bonus::WORN_WINGS),
+            Animated::looped(bonus::WORN_WINGS, 12.0),
             Vec3::new(0.0, 9.0, -0.5),
         ),
         (
             Aura::Bubble,
-            bonus::WORN_BUBBLE,
-            8.0,
+            art.bonus.looped(bonus::WORN_BUBBLE),
+            Animated::looped(bonus::WORN_BUBBLE, 8.0),
             Vec3::new(0.0, 0.0, 0.5),
+        ),
+        (
+            Aura::WolfBubble,
+            big,
+            Animated::looped(0, 8.0),
+            Vec3::new(0.0, 26.0, 0.5),
         ),
     ] {
         player.spawn((
             aura,
-            art.bonus.looped(row),
-            Animated::looped(row, fps),
+            sprite,
+            animation,
             Transform::from_translation(position),
             Visibility::Hidden,
         ));
     }
 }
 
-pub fn update_auras(player: Single<&Player>, mut auras: Query<(&Aura, &mut Visibility)>) {
-    for (aura, mut visibility) in &mut auras {
+pub fn update_auras(
+    player: Single<&Player>,
+    mut auras: Query<(&Aura, &mut Transform, &mut Visibility)>,
+) {
+    let wolf = player.looks_wolf();
+    for (aura, mut transform, mut visibility) in &mut auras {
         let worn = match aura {
-            Aura::Bubble => player.bubble,
-            Aura::Wings => player.wings,
+            Aura::Bubble => player.bubble && !wolf,
+            Aura::WolfBubble => player.bubble && wolf,
+            Aura::Wings => {
+                // Sur le dos du loup, derriere son cou.
+                let side = if player.facing_left { 1.0 } else { -1.0 };
+                let place = if wolf {
+                    (side * 20.0, 42.0)
+                } else {
+                    (0.0, 9.0)
+                };
+                (transform.translation.x, transform.translation.y) = place;
+                player.wings
+            }
         };
         visibility.set_if_neq(if worn {
             Visibility::Inherited

@@ -22,6 +22,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🗺️ **15 mondes sur une carte** où Kitsu marche d'un niveau à l'autre : lave, pyramides, bois hanté, lune, bonbons, abysses, ville néon…
 - 🦊 **Des mouvements qui s'enchaînent** : glissade dans les pentes, saut contre les murs, dash à recharger avec des flammes bleues, et briques à casser d'un coup de tête ou d'une attaque vers le bas.
 - 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran.
+- 🌕 **Une pleine lune** qui change Kitsu en loup géant : il renverse les ennemis, casse les briques en courant, gobe les monstres, et encaisse un coup sans perdre de vie.
 - 👑 **5 boss**, chacun avec sa façon d'être battu.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
@@ -58,6 +59,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 | Attaque vers le bas (en l'air) | `S` ou `↓` | ◯ | B |
 | Lancer le feu (avec le pouvoir) | `F` | R1 | RB |
 | Prendre une porte | `Z` | △ | Y |
+| Gober un monstre (en loup) | `C` | L1 | LB |
 | Recommencer le niveau | `R` | | |
 | Pause | `Échap` | Options | Menu |
 

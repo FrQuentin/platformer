@@ -315,5 +315,6 @@ for row, (frames, image) in enumerate(articles):
         side = (WIDE - frame.width) // 2
         outfits.paste(frame, ((WIDE + 2) * i + 1 + side, (H + 2) * row + 1))
     icons.paste(image, (18 * row + 1, 1))
-outfits.save("assets/outfits.png")
-icons.save("assets/outfit_icons.png")
+if __name__ == "__main__":  # generate_wolf_outfits.py ne prend que les couleurs
+    outfits.save("assets/outfits.png")
+    icons.save("assets/outfit_icons.png")

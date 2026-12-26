@@ -298,6 +298,26 @@ def thunder(duration=1.0):
 
 save("thunder", thunder())
 save("power", bells([67, 71, 74, 79, 83], 0.07, 0.5, 0.3))
+def howl(duration=1.15):
+    """Le hurlement du loup : il monte, tient en tremblant, puis retombe."""
+    n, phase, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        rise = min(1.0, t / 0.28)
+        fall = max(0.0, (t - 0.72) / (duration - 0.72))
+        pitch = 250 + 270 * rise ** 0.6 - 190 * fall ** 1.4
+        pitch *= 1 + 0.018 * rise * math.sin(2 * math.pi * 5.5 * t)
+        phase += pitch / RATE
+        v = sum(force * math.sin(2 * math.pi * k * phase) for k, force in ((1, 1), (2, 0.42), (3, 0.2), (4, 0.08)))
+        out.append(0.3 * v * min(1.0, t / 0.05) * min(1.0, (n - i) / (RATE * 0.3)))
+    # Le souffle de la transformation, dessous.
+    return mix(out, tone(120, 420, 0.4, "triangle", 0.25))
+
+save("howl", howl())
+save("shrink", tone(760, 420, 0.1, "square", 0.16) + tone(620, 300, 0.1, "square", 0.16) + tone(460, 170, 0.2, "square", 0.16))
+# Il gobe un monstre : les machoires claquent, puis ca descend.
+save("bite", mix(tone(1, 1, 0.05, "noise", 0.22), tone(520, 170, 0.09, "square", 0.18)))
+save("gulp", tone(420, 150, 0.09, "triangle", 0.5) + [0.0] * 1300 + tone(140, 330, 0.12, "triangle", 0.5))
 save("fire", mix(tone(1, 1, 0.16, "noise", 0.12), tone(380, 950, 0.16, "triangle", 0.32)))
 save("medal", mix(bells([76, 83, 88, 95], 0.09, 0.8, 0.3), notes([64, 71, 76], 0.09, shape="triangle", volume=0.2)))
 

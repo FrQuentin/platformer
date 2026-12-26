@@ -32,10 +32,12 @@ pub enum GameKey {
     Throw,
     /// Prendre une porte.
     Enter,
+    /// Gober un monstre, en loup.
+    Eat,
 }
 
 impl GameKey {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Left,
         Self::Right,
         Self::Jump,
@@ -43,6 +45,7 @@ impl GameKey {
         Self::Pound,
         Self::Throw,
         Self::Enter,
+        Self::Eat,
     ];
 }
 
@@ -83,11 +86,12 @@ pub enum PadKey {
     Pound,
     Throw,
     Enter,
+    Eat,
     Pause,
 }
 
 impl PadKey {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Left,
         Self::Right,
         Self::Jump,
@@ -95,6 +99,7 @@ impl PadKey {
         Self::Pound,
         Self::Throw,
         Self::Enter,
+        Self::Eat,
         Self::Pause,
     ];
 }
@@ -117,6 +122,7 @@ pub struct PadBindings {
     pub pound: GamepadButton,
     pub throw: GamepadButton,
     pub enter: GamepadButton,
+    pub eat: GamepadButton,
     pub pause: GamepadButton,
 }
 
@@ -134,6 +140,8 @@ impl Default for PadBindings {
             throw: GamepadButton::RightTrigger,
             // Triangle ou Y.
             enter: GamepadButton::North,
+            // L1 ou LB.
+            eat: GamepadButton::LeftTrigger,
             pause: GamepadButton::Start,
         }
     }
@@ -149,6 +157,7 @@ impl PadBindings {
             PadKey::Pound => &mut self.pound,
             PadKey::Throw => &mut self.throw,
             PadKey::Enter => &mut self.enter,
+            PadKey::Eat => &mut self.eat,
             PadKey::Pause => &mut self.pause,
         }
     }
@@ -226,6 +235,7 @@ pub struct Settings {
     pound: Binding,
     throw: Binding,
     enter: Binding,
+    eat: Binding,
     pub pad: PadBindings,
 }
 
@@ -279,6 +289,7 @@ impl Default for Settings {
             throw: binding(KeyCode::KeyF, "F"),
             // Vers le haut : Z en AZERTY.
             enter: binding(KeyCode::KeyW, "W"),
+            eat: binding(KeyCode::KeyC, "C"),
             pad: PadBindings::default(),
         }
     }
@@ -294,6 +305,7 @@ impl Settings {
             GameKey::Pound => &self.pound,
             GameKey::Throw => &self.throw,
             GameKey::Enter => &self.enter,
+            GameKey::Eat => &self.eat,
         }
     }
 
@@ -306,6 +318,7 @@ impl Settings {
             GameKey::Pound => &mut self.pound,
             GameKey::Throw => &mut self.throw,
             GameKey::Enter => &mut self.enter,
+            GameKey::Eat => &mut self.eat,
         }
     }
 
@@ -323,7 +336,9 @@ impl Settings {
             GameKey::Right => KeyCode::ArrowRight,
             GameKey::Jump => KeyCode::ArrowUp,
             // Pas de fleche pour eux : celle du haut fait sauter.
-            GameKey::Dash | GameKey::Throw | GameKey::Enter => return [chosen; 2],
+            GameKey::Dash | GameKey::Throw | GameKey::Enter | GameKey::Eat => {
+                return [chosen; 2];
+            }
             GameKey::Pound => KeyCode::ArrowDown,
         };
         let taken = GameKey::ALL
@@ -343,7 +358,7 @@ impl Settings {
         *self.binding_mut(key) = new;
     }
 
-    /// Un fichier d'avant le dash, l'attaque vers le bas, le feu ou les portes a pu donner
+    /// Un fichier d'avant le dash, l'attaque vers le bas, le feu, les portes ou la gueule du loup a pu donner
     /// leur touche a une autre action : ils en prennent alors une libre.
     fn free_new_keys(&mut self) {
         use GamepadButton::*;
@@ -356,6 +371,7 @@ impl Settings {
                 &[&old[..], &[GameKey::Dash, GameKey::Pound]].concat(),
             ),
             (GameKey::Enter, &GameKey::ALL[..6]),
+            (GameKey::Eat, &GameKey::ALL[..7]),
         ] {
             let code = |key: &GameKey| self.binding(*key).code;
             if !others.iter().any(|other| code(other) == code(&key)) {
@@ -367,6 +383,7 @@ impl Settings {
                 (KeyCode::KeyV, "V"), // R recommence le niveau
                 (KeyCode::KeyC, "C"),
                 (KeyCode::KeyX, "X"),
+                (KeyCode::KeyG, "G"),
             ]
             .into_iter()
             .find(|(free, _)| GameKey::ALL.iter().all(|key| code(key) != *free));
@@ -389,14 +406,29 @@ impl Settings {
                 PadKey::Enter,
                 &[&old[..], &[PadKey::Dash, PadKey::Pound, PadKey::Throw]].concat(),
             ),
+            (
+                PadKey::Eat,
+                &PadKey::ALL
+                    .into_iter()
+                    .filter(|key| *key != PadKey::Eat)
+                    .collect::<Vec<_>>(),
+            ),
         ] {
             let pad = &mut self.pad;
             if !others.iter().any(|other| pad.get(*other) == pad.get(key)) {
                 continue;
             }
-            let free = [West, East, RightTrigger, LeftTrigger, North, RightTrigger2]
-                .into_iter()
-                .find(|free| PadKey::ALL.iter().all(|key| pad.get(*key) != *free));
+            let free = [
+                West,
+                East,
+                RightTrigger,
+                LeftTrigger,
+                North,
+                RightTrigger2,
+                LeftTrigger2,
+            ]
+            .into_iter()
+            .find(|free| PadKey::ALL.iter().all(|key| pad.get(*key) != *free));
             if let Some(button) = free {
                 *pad.get_mut(key) = button;
             }
@@ -802,7 +834,8 @@ mod tests {
         assert_eq!(settings.jump.code, KeyCode::KeyE);
         // F et R1 servent deja a lancer le feu.
         assert_eq!(settings.dash.code, KeyCode::KeyV);
-        assert_eq!(settings.pad.dash, GamepadButton::LeftTrigger);
+        // R1 lance le feu, L1 fait gober le loup.
+        assert_eq!(settings.pad.dash, GamepadButton::RightTrigger2);
         // L'attaque vers le bas garde les siennes : elles etaient libres.
         assert_eq!(settings.pound.code, KeyCode::KeyS);
         assert_eq!(settings.pad.pound, GamepadButton::East);
@@ -824,7 +857,17 @@ mod tests {
         assert_eq!(settings.jump.code, KeyCode::KeyW);
         assert_eq!(settings.enter.code, KeyCode::KeyV);
         assert_eq!(settings.pad.jump, GamepadButton::North);
-        assert_eq!(settings.pad.enter, GamepadButton::LeftTrigger);
+        assert_eq!(settings.pad.enter, GamepadButton::RightTrigger2);
+
+        // C et L1 servaient deja avant que le loup ne gobe les monstres.
+        let old = r#"{"dash":{"code":"KeyC","name":"C"}}"#;
+        let mut settings: Settings = serde_json::from_str(old).unwrap();
+        settings.pad.dash = GamepadButton::LeftTrigger;
+        settings.free_new_keys();
+        assert_eq!(settings.dash.code, KeyCode::KeyC);
+        assert_eq!(settings.eat.code, KeyCode::KeyE);
+        assert_eq!(settings.pad.dash, GamepadButton::LeftTrigger);
+        assert_eq!(settings.pad.eat, GamepadButton::West);
     }
 
     /// Un fichier d'avant les portes sait deja si le clavier est en AZERTY.

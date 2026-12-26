@@ -1314,7 +1314,12 @@ mod tests {
 
     /// Joue le combat en imaginant a chaque instant plusieurs suites au
     /// hasard, et en gardant la meilleure. Donne sa duree.
-    fn duel(number: usize, dashes: bool, difficulty: Difficulty) -> Result<f32, String> {
+    fn duel(
+        number: usize,
+        dashes: bool,
+        wolf: bool,
+        difficulty: Difficulty,
+    ) -> Result<f32, String> {
         let mut level = Level::new(Levels::load().get(number).unwrap());
         level.platforms.clear();
         level.guarded = true;
@@ -1324,6 +1329,7 @@ mod tests {
         let boss = boss.clone();
         let mut player = Player::default();
         player.wall_jumps = false;
+        player.wolf = wolf;
         let mut now = Duel {
             position: Vec2::new(boss.left + 1.5 * TILE, boss.floor + PLAYER_SIZE.y / 2.0),
             boss,
@@ -1398,6 +1404,16 @@ mod tests {
 
     #[test]
     fn every_boss_can_be_beaten() {
+        beat_them_all(false);
+    }
+
+    /// Le loup saute plus haut, mais n'a rien de plus contre eux.
+    #[test]
+    fn a_wolf_can_beat_every_boss() {
+        beat_them_all(true);
+    }
+
+    fn beat_them_all(wolf: bool) {
         let results: Vec<_> = std::thread::scope(|scope| {
             // Kuro, une deuxieme fois sans le dash : on ne doit pas rester
             // bloque si on n'y pense pas.
@@ -1414,7 +1430,7 @@ mod tests {
                 .flat_map(|difficulty| all.map(|(number, dashes)| (number, dashes, difficulty)));
             let fights: Vec<_> = fights
                 .map(|fight @ (number, dashes, difficulty)| {
-                    scope.spawn(move || (fight, duel(number, dashes, difficulty)))
+                    scope.spawn(move || (fight, duel(number, dashes, wolf, difficulty)))
                 })
                 .collect();
             fights
@@ -1427,6 +1443,30 @@ mod tests {
             results.iter().all(|(_, result)| result.is_ok()),
             "{results:?}"
         );
+    }
+
+    /// Lance a pleine vitesse, il renverse les ennemis, mais pas un boss.
+    #[test]
+    fn a_running_wolf_is_not_a_blow() {
+        for kind in [
+            Kind::Scarab,
+            Kind::Queen,
+            Kind::Jelly,
+            Kind::Kuro,
+            Kind::Captain,
+        ] {
+            let mut wolf = Player::default();
+            (wolf.wolf, wolf.rampage) = (true, true);
+            assert!(wolf.is_charging());
+            let mut boss = Boss::new(kind, 0.0, 800.0, 64.0, 400.0);
+            let hp = boss.hp;
+            for (state, hurts) in [(Mood::Attack, true), (Mood::Stunned, false)] {
+                boss.state = state;
+                let mut velocity = Vec2::X * 260.0;
+                let hurt = boss.strike(boss.position, &mut velocity, &mut wolf);
+                assert_eq!((hurt, boss.hp), (hurts, hp), "{kind:?}");
+            }
+        }
     }
 
     /// Les dessins ont une ligne par boss : relancer generate_bosses.py.

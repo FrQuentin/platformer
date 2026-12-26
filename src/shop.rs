@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeSet, fs};
 
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite::Anchor};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -380,31 +380,65 @@ fn add_clothes(hero: On<Add<Dressed>>, mut commands: Commands, art: Res<OutfitAr
     });
 }
 
-/// Les vetements suivent l'image, le sens et la couleur du heros.
+/// Les vetements suivent l'image, le sens et la couleur du heros. Le loup a les
+/// siens, une bande par article dans assets/wolf/ : seules celles qu'il porte
+/// sont chargees, des qu'il les met.
+#[allow(clippy::type_complexity)]
 fn update_clothes(
     wardrobe: Res<Wardrobe>,
-    heroes: Query<(&Sprite, Option<&Acting>), (With<Dressed>, Without<Cloth>)>,
+    art: Res<OutfitArt>,
+    wolf_art: Option<Res<Art>>,
+    assets: Res<AssetServer>,
+    mut giant: Local<[Option<(usize, Handle<Image>)>; PETS]>,
+    heroes: Query<
+        (&Sprite, &Anchor, Option<&Acting>, Option<&Player>),
+        (With<Dressed>, Without<Cloth>),
+    >,
     mut clothes: Query<(
         &Cloth,
         &ChildOf,
         &mut Sprite,
+        &mut Anchor,
         &mut Transform,
         &mut Visibility,
     )>,
 ) {
-    for (&Cloth(slot), parent, mut sprite, mut transform, mut visibility) in &mut clothes {
-        let (Some(article), Ok((hero, acting))) = (wardrobe.row(slot), heroes.get(parent.parent()))
+    for (&Cloth(slot), parent, mut sprite, mut anchor, mut transform, mut visibility) in
+        &mut clothes
+    {
+        let (Some(article), Ok((hero, hero_anchor, acting, player))) =
+            (wardrobe.row(slot), heroes.get(parent.parent()))
         else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         visibility.set_if_neq(Visibility::Inherited);
         let frame = hero.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = article * FRAMES + frame;
-        }
         sprite.flip_x = hero.flip_x;
         sprite.color = hero.color;
+        if player.is_some() && giant[slot].as_ref().is_none_or(|worn| worn.0 != article) {
+            giant[slot] = Some((article, assets.load(format!("wolf/{article}.png"))));
+        }
+        if player.is_some_and(Player::looks_wolf)
+            && let (Some((_, image)), Some(wolf)) = (&giant[slot], &wolf_art)
+        {
+            let atlas = TextureAtlas {
+                layout: wolf.wolf.layout.clone(),
+                index: frame,
+            };
+            (sprite.image, sprite.texture_atlas) = (image.clone(), Some(atlas));
+            // Des calques de la meme taille que lui.
+            sprite.custom_size = hero.custom_size;
+            *anchor = *hero_anchor;
+            transform.translation.y = 0.0;
+            continue;
+        }
+        let atlas = TextureAtlas {
+            layout: art.layout.clone(),
+            index: article * FRAMES + frame,
+        };
+        (sprite.image, sprite.texture_atlas) = (art.clothes.clone(), Some(atlas));
+        *anchor = Anchor::CENTER;
         // Ils s'etirent avec lui, sans quitter ses pieds.
         let size = CLOTH.as_vec2() * 2.0 * acting.map_or(Vec2::ONE, Acting::shape);
         sprite.custom_size = Some(size);

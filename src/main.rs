@@ -60,6 +60,7 @@ mod times;
 mod title;
 mod transition;
 mod ui;
+mod wolf;
 mod workshop;
 
 use bevy::prelude::*;
@@ -116,6 +117,7 @@ use crate::{
     title::TitlePlugin,
     transition::TransitionPlugin,
     ui::FontPlugin,
+    wolf::{bite, is_morphing, play_morph, swallow},
     workshop::WorkshopPlugin,
 };
 
@@ -208,19 +210,19 @@ fn main() {
                         mine_movement,
                     ),
                     (platform_movement, cloud_movement, whale_movement),
-                    (raise_gifts, interactions, use_powers).chain(),
+                    (raise_gifts, bite, swallow, interactions, use_powers).chain(),
                     enemy_look,
                     (play_death, play_finale),
-                    (update_auras, update_glows),
                     remove_dying,
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing))
-                    // Le menu de debug fige le jeu.
-                    .run_if(time_flows),
+                    // Le menu de debug fige le jeu, et le loup aussi.
+                    .run_if(time_flows)
+                    .run_if(not(is_morphing)),
                 // Il fete sa victoire pendant le fondu.
                 (
-                    animate_hero,
+                    (play_morph, animate_hero, update_auras, update_glows).chain(),
                     pet_movement,
                     dash_trail,
                     ((adjust_debris, move_debris).chain(), particles::move_gains),

@@ -24,6 +24,7 @@ use crate::{
     smash::{Bump, Knocked, raise_dust, shatter},
     sound::Sfx,
     times::LevelTime,
+    wolf::{self, Bite, Morph, spawn_moon},
 };
 
 pub const RUN_SPEED: f32 = 260.0;
@@ -167,6 +168,13 @@ pub struct Player {
     pub ring: f32,
     /// Il vient de prendre l'eclair.
     pub thunder: bool,
+    /// La pleine lune l'a change en loup (voir wolf.rs).
+    pub wolf: bool,
+    pub morph: Option<Morph>,
+    /// Loup lance a pleine vitesse : il renverse ennemis et briques.
+    pub rampage: bool,
+    /// Il est en train de gober un monstre.
+    pub bite: Option<Bite>,
     /// Il vient d'etre touche (voir hero.rs).
     pub death: Option<Death>,
     /// Il a touche le drapeau (voir finish.rs).
@@ -209,6 +217,10 @@ impl Default for Player {
             shots: 0,
             ring: 0.0,
             thunder: false,
+            wolf: false,
+            morph: None,
+            rampage: false,
+            bite: None,
             death: None,
             finale: None,
         }
@@ -245,7 +257,8 @@ impl Player {
 
     /// Il assomme tout ce qu'il touche.
     pub fn is_charging(&self) -> bool {
-        self.star > 0.0 || self.is_dashing() || self.is_pounding() || self.gliding
+        let runs_over = self.gliding || self.rampage;
+        self.star > 0.0 || self.is_dashing() || self.is_pounding() || runs_over
     }
 
     /// Un ennemi renverse en glissant : 1 piece, puis 2, puis 3...
@@ -287,6 +300,7 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: 
             spawn_auras(player, art);
             spawn_glows(player, art);
             spawn_effect(player, art);
+            spawn_moon(player, art);
         });
 }
 
@@ -454,7 +468,7 @@ pub fn advance(
         input.jump_pressed && !moved.jumped && !pounding && player.wings && player.air_jump;
     if player.jump_buffer > 0.0 && (water || on_ground || in_air) {
         velocity.y = if !water {
-            JUMP_SPEED
+            JUMP_SPEED * if player.wolf { wolf::LEAP } else { 1.0 }
         } else if !level.water && position.y > SEA_LEVEL - SURFACE {
             SURFACE_JUMP
         } else {
@@ -569,7 +583,16 @@ pub fn advance(
     let old_feet = position.y - feet;
     let hits = move_and_collide(position, &mut motion, PLAYER_SIZE, level, dt);
     velocity.y = motion.y;
-    if hits.wall {
+    player.rampage = player.wolf && !pounding && velocity.x.abs() > wolf::RAMPAGE * speed;
+    let mut cleared = false;
+    if player.rampage {
+        // Les briques cedent sans le ralentir.
+        let (bricks, clear) = wolf::bricks_ahead(level, *position, velocity.x.signum());
+        cleared = clear && !bricks.is_empty();
+        moved.smashed = bricks;
+    }
+    if hits.wall && !cleared {
+        player.rampage = false;
         player.gliding = false;
         velocity.x = 0.0;
         player.dash = 0.0;
@@ -737,6 +760,7 @@ pub fn player_movement(
 
     let mut position = transform.translation.truncate();
     let (was_grounded, fall) = (player.grounded, -velocity.0.y);
+    let pounding = player.is_pounding();
     let was_on_cloud = on_cloud(&player, &level);
     let mut touched = std::mem::take(&mut level.touched);
     let moved = advance(
@@ -848,9 +872,8 @@ pub fn player_movement(
             sfx.write(Sfx::Smash);
             feats.write(Feat::Brick);
             knocked.write(Knocked(cell));
-            // Un coup de tete secoue moins que l'attaque vers le bas.
-            let head = moved.ceiling == Some(cell);
-            shake.0 = shake.0.max(if head { 0.4 } else { 1.0 } * SHAKE_TIME);
+            // L'attaque vers le bas secoue plus qu'un coup de tete ou que le loup.
+            shake.0 = shake.0.max(if pounding { 1.0 } else { 0.4 } * SHAKE_TIME);
         }
     }
     // Un bloc "?" s'ouvre d'un coup de tete, ou frappe par dessus.

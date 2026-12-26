@@ -210,6 +210,16 @@ impl Plant {
         place
     }
 
+    /// Son image quand le loup l'arrache.
+    pub fn sprite(&self, art: &Art, theme: Theme) -> Sprite {
+        Sprite {
+            custom_size: Some(SIZE),
+            ..art
+                .plant
+                .sprite(FRAMES * theme.row() + 2 * self.species as usize)
+        }
+    }
+
     fn mouth_open(&self) -> bool {
         let habits = self.species.habits();
         let out = self.clock - habits.rest;

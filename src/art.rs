@@ -9,7 +9,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, shop,
+    plant, shop, wolf,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -46,6 +46,12 @@ impl Sheet {
 pub struct Art {
     /// Voir `pose` dans hero.rs.
     pub hero: Sheet,
+    /// Lui en loup : une planche de meme ordre (voir wolf.rs).
+    pub wolf: Sheet,
+    /// La bulle autour de lui.
+    pub wolf_bubble: Sheet,
+    /// La grande lune derriere le loup qui hurle.
+    pub moon: Handle<Image>,
     /// Flammes, bulles... autour du heros.
     pub effects: Sheet,
     /// La gelee de l'ecran titre.
@@ -286,7 +292,9 @@ pub mod bonus {
     /// Sur le heros.
     pub const WORN_BUBBLE: usize = 9;
     pub const WORN_WINGS: usize = 10;
-    pub const ROWS: usize = 11;
+    /// La pleine lune, a ramasser.
+    pub const MOON: usize = 11;
+    pub const ROWS: usize = 12;
 }
 
 /// Les lignes de drifters.png.
@@ -541,6 +549,8 @@ pub fn load_art(
         power::FIRE + power::FIRE_FRAMES,
     );
     let bolt = strip("bolt.png", UVec2::new(24, 96), power::BOLT_FRAMES);
+    let wolf_bubble = strip("wolf_bubble.png", UVec2::splat(72), LOOP);
+    let wolf = strip("wolf.png", wolf::SIZE, wolf::POSES);
     let medal = strip("medal.png", UVec2::splat(24), MEDAL_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
@@ -566,6 +576,9 @@ pub fn load_art(
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero,
+        wolf,
+        wolf_bubble,
+        moon: assets.load("moon.png"),
         effects,
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", COIN_FRAMES as u32),
@@ -708,6 +721,12 @@ mod tests {
             ),
             ("blocks", 18 * LOOP, 18 * block::ROWS),
             ("platforms", 18 * LOOP, 18 * platform::ROWS),
+            (
+                "wolf",
+                (wolf::SIZE.x as usize + 2) * wolf::POSES,
+                wolf::SIZE.y as usize + 2,
+            ),
+            ("wolf_bubble", 74 * LOOP, 74),
             ("cloud", 18 * hazard::CLOUD_FRAMES, 26),
         ] {
             let png = std::fs::read(format!("assets/{name}.png")).unwrap();

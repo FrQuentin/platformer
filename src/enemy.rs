@@ -604,7 +604,13 @@ impl Enemy {
     }
 
     pub fn contact(&self, hero: Vec2, hero_velocity: Vec2) -> Option<Contact> {
-        if overlaps(hero, PLAYER_SIZE, self.position, self.size()) {
+        self.meet(hero, (hero, PLAYER_SIZE), hero_velocity)
+    }
+
+    /// La meme chose quand son corps est plus grand (voir wolf.rs). Les
+    /// graines, elles, visent toujours le renard.
+    pub fn meet(&self, hero: Vec2, body: (Vec2, Vec2), hero_velocity: Vec2) -> Option<Contact> {
+        if overlaps(body.0, body.1, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
             let ready = self.stun <= STUN - UNTOUCHED;
             // Des piques, ou des bois en avant.
