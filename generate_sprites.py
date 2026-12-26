@@ -211,13 +211,14 @@ def flag(phase):
 sheet("flag", [flag(0), flag(2)])
 print("Sprites generes dans assets/")
 
-# --- Pentes : herbe, sable et neige. A lancer apres generate_worlds.py, dont
-# elles reprennent les sols ---
-def world_slopes(index):
-    grounds = Image.open("assets/grounds.png").convert("RGBA")
-    top, inside = (grounds.crop((18 * i + 1, 1, 18 * i + 17, 17)) for i in (2 * index, 2 * index + 1))
+# --- Pentes, une par monde, dans l'ordre de l'enum Theme (level.rs). A lancer
+# apres generate_worlds.py, dont elles reprennent les sols ---
+def world_slopes(name, index):
+    grounds = Image.open(f"assets/{name}.png").convert("RGBA")
+    top, inside = (grounds.crop((18 * i + 1, 1, 18 * i + 17, 17)) for i in (index, index + 1))
     light, middle = top.getpixel((0, 0)), top.getpixel((0, 3))
     return [slope(inside, light, middle, middle, below) for below in (False, True)]
 
 meadow = [slope(dirt(False), PAL["l"], PAL["g"], PAL["G"], below) for below in (False, True)]
-padded_sheet("slopes", meadow + world_slopes(0) + world_slopes(1))
+cave = world_slopes("tiles", 10)
+padded_sheet("slopes", sum([world_slopes("grounds", 2 * i) for i in range(12)], meadow + cave))

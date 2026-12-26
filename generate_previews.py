@@ -65,7 +65,7 @@ def preview(number):
     def picture(x, y, c):
         above = at(x, y - 1)
         if c in "/|" or (c == "#" and above in "/|"):
-            row = ["meadow", "desert", "ice"].index(theme)
+            row = FOE_ROWS.index(theme)
             left = 36 * row + (1 if c in "/|" else 19)
             hill = load("slopes").crop((left, 1, left + 16, 17))
             return hill.transpose(Image.FLIP_LEFT_RIGHT) if "|" in (c, above) else hill

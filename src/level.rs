@@ -21,7 +21,7 @@ use crate::{
         PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, cloud_image,
     },
     icicle::{self, Icicle, spawn_icicles},
-    item::{GEM_VALUE, Item, spawn_item},
+    item::{GEM_VALUE, Item, is_lucky, spawn_item},
     lang::tr,
     medal::{Medals, PER_LEVEL},
     mine::{self, Mine, spawn_mines},
@@ -89,7 +89,7 @@ impl Theme {
         matches!(self, Self::Island | Self::Pirate)
     }
 
-    /// Sa ligne dans pipes.png et plant.png.
+    /// Sa ligne dans pipes.png et plant.png, et sa place dans slopes.png.
     pub fn row(self) -> usize {
         let mut themes = Self::DIMENSIONS.iter();
         match self {
@@ -97,13 +97,6 @@ impl Theme {
             Self::Cave => 1,
             _ => 2 + themes.position(|(theme, _)| *theme == self).unwrap_or(0),
         }
-    }
-
-    /// Ses deux cases dans slopes.png, pour les mondes qui ont des pentes.
-    pub fn slopes(self) -> Option<usize> {
-        let themes = [Self::Meadow, Self::Desert, Self::Ice];
-        let position = themes.iter().position(|&theme| theme == self);
-        position.map(|row| 2 * row)
     }
 
     /// La case de sa surface dans grounds.png (l'interieur est juste apres).
@@ -116,7 +109,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq34567890&";
+const SOLID: &str = "#B?TIS<>()Qq34567890&=";
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
@@ -157,7 +150,7 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 ///
 /// Blocs surprise, pareils a "?" mais avec un bonus dedans : 3 etoile, 4 ailes,
 /// 5 bulle, 6 feu de renard, 7 ronde de flammes, 8 eclair, 9 coeur, 0 flamme,
-/// & gemme
+/// & gemme, = un bonus au hasard, different a chaque partie
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
 /// ! decor du theme (palmier, mat, champignon qui brille, ou lanterne dans la cale)
@@ -193,13 +186,13 @@ pub struct LevelFile {
     gravity: f32,
     /// On nage au lieu de sauter.
     #[serde(default)]
-    water: bool,
+    pub water: bool,
     /// L'ecran avance tout seul, a cette vitesse (voir scroll.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    scroll: Option<f32>,
+    pub scroll: Option<f32>,
     /// Le boss qui garde la sortie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    boss: Option<boss::Kind>,
+    pub boss: Option<boss::Kind>,
     pub tiles: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub under: Vec<String>,
@@ -209,7 +202,7 @@ pub struct LevelFile {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub towers: Vec<Tower>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    dark: Option<usize>,
+    pub dark: Option<usize>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -332,13 +325,10 @@ impl LevelFile {
     /// Le reste du jeu suppose que ces regles sont respectees.
     pub fn check(&self) -> Result<(), String> {
         self.check_shape()?;
-        let floating = |&(cell, c): &(IVec2, char)| {
-            SLOPES.contains(c) && (self.theme.slopes().is_none() || self.at(cell - IVec2::Y) != '#')
-        };
+        let floating =
+            |&(cell, c): &(IVec2, char)| SLOPES.contains(c) && self.at(cell - IVec2::Y) != '#';
         if let Some((cell, _)) = self.cells().find(floating) {
-            return Err(format!(
-                "pente {cell} : il faut du sol dessous, et un monde qui en a"
-            ));
+            return Err(format!("pente {cell} : il faut du sol dessous"));
         }
         for (symbol, name) in [('P', "depart P"), ('F', "drapeau F")] {
             let count = self.count(&[symbol]);
@@ -566,6 +556,8 @@ pub struct Level {
     pub items: Vec<(Item, Vec2)>,
     /// Les bonus caches dans des blocs "?", par la case du bloc.
     pub gifts: HashMap<IVec2, Item>,
+    /// Les blocs mysteres, dont le bonus n'est pas encore tire.
+    mysteries: Vec<IVec2>,
     pub boss: Option<Boss>,
     /// Ferme les grilles tant que le boss n'est pas battu. Faux pour le
     /// solveur, qui verifie seulement le reste du niveau.
@@ -632,6 +624,7 @@ impl Level {
             items: Vec::new(),
             pace: 1.0,
             gifts: HashMap::default(),
+            mysteries: Vec::new(),
             boss: None,
             guarded: false,
             blocks: HashMap::default(),
@@ -641,8 +634,13 @@ impl Level {
             if SOLID.contains(symbol) {
                 let index = level.index(cell);
                 level.grid[index] = symbol;
-                if let Some(item) = Item::inside(symbol) {
+                if is_lucky(symbol) {
                     level.grid[index] = '?';
+                }
+                if symbol == '=' {
+                    level.mysteries.push(cell);
+                }
+                if let Some(item) = Item::inside(symbol) {
                     level.gifts.insert(cell, item);
                 }
             }
@@ -663,6 +661,13 @@ impl Level {
         let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
         level.scroll = file.scroll.map(scroll);
         level
+    }
+
+    /// Tire au sort le bonus des blocs mysteres.
+    pub fn draw_mysteries(&mut self) {
+        for cell in std::mem::take(&mut self.mysteries) {
+            self.gifts.insert(cell, Item::random());
+        }
     }
 
     /// Commence ailleurs qu'au depart.
@@ -999,6 +1004,7 @@ pub fn spawn_level(
     let mut level = Level::new(file);
     level.guarded = true;
     level.adapt(game.difficulty);
+    level.draw_mysteries();
     if let Some(cell) = levels.custom_start.filter(|_| game.level == CUSTOM) {
         level.begin_at(cell);
     }
@@ -1270,7 +1276,7 @@ fn animated(first: usize, fps: f32) -> Animated {
 fn slope_sprite(art: &Art, theme: Theme, part: usize, symbol: char) -> Sprite {
     Sprite {
         flip_x: symbol == '|',
-        ..art.slopes.sprite(theme.slopes().unwrap_or(0) + part)
+        ..art.slopes.sprite(2 * theme.row() + part)
     }
 }
 
@@ -1284,11 +1290,10 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
     }
     let desert = theme == Theme::Desert;
     match symbol {
-        _ if Item::inside(symbol).is_some() => art.tiles.sprite(3),
+        _ if is_lucky(symbol) => lucky_sprite(art, symbol),
         '#' => ground_sprite(art, theme, false),
         'B' if theme.has_sea() => art.objects.sprite(object::CRATE),
         'B' => art.tiles.sprite(2),
-        '?' => art.tiles.sprite(3),
         'T' => art.pipes.sprite(4 * theme.row()),
         'I' => art.objects.sprite(object::ICE),
         'S' => Sprite {
@@ -1367,10 +1372,20 @@ fn scenery(theme: Theme, sprite: Sprite) -> Sprite {
     }
 }
 
+/// Un bloc surprise, violet s'il contient n'importe quoi.
+fn lucky_sprite(art: &Art, symbol: char) -> Sprite {
+    let sheet = if symbol == '=' {
+        &art.mystery
+    } else {
+        &art.tiles
+    };
+    sheet.sprite(3)
+}
+
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let above = file.at(cell + IVec2::Y);
     let index = match symbol {
-        _ if Item::inside(symbol).is_some() => 3,
+        _ if is_lucky(symbol) => return lucky_sprite(art, symbol),
         // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
         // rebord clair au plafond des grottes.
         '#' => {
@@ -1395,7 +1410,6 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
             sprite.flip_x = symbol == 'q';
             return sprite;
         }
-        '?' => 3,
         'I' => return art.objects.sprite(object::ICE),
         'S' => {
             let mut sprite = art.springs.sprite(0);

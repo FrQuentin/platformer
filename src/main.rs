@@ -6,6 +6,7 @@
 
 mod achievements;
 mod ambience;
+mod areas;
 mod art;
 mod background;
 mod boss;

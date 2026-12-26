@@ -73,8 +73,11 @@ niveau du jeu. Il s'enregistre tout seul.
 | Tester, puis revenir | `Tab` |
 | Tester à partir de la souris | `Maj` + `Tab` |
 
-L'onglet **Surprises** pose des blocs `?` avec un bonus dedans. **Réglages**
-change le nom, le monde et la longueur.
+L'onglet **Surprises** pose des blocs `?` avec un bonus dedans. Le bloc
+violet en donne un au hasard, différent à chaque partie. L'onglet **Zones** pose
+les boss, les portails et les tours. **Réglages**
+change le nom, le monde et la longueur, fait avancer l'écran tout seul ou ajoute
+une zone sombre.
 
 Ces niveaux ne rapportent ni pièces ni succès.
 

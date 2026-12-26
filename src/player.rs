@@ -852,7 +852,7 @@ pub fn player_movement(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Levels;
+    use crate::level::{LevelFile, Levels, Theme};
 
     /// On traverse un nuage par en dessous, on s'y pose, on s'y enfonce, puis
     /// on tombe ; en sautant a temps, on repart.
@@ -1207,6 +1207,32 @@ mod tests {
             }
         }
         assert!(count > 0);
+    }
+
+    /// Dans tous les mondes, meme ceux dont les niveaux n'ont pas de pentes : le
+    /// joueur peut en poser dans l'editeur.
+    #[test]
+    fn he_slides_in_every_world() {
+        let themes = Theme::DIMENSIONS.map(|(theme, _)| theme);
+        for theme in [Theme::Meadow, Theme::Cave].into_iter().chain(themes) {
+            let mut file = LevelFile::blank("Essai".into());
+            file.set_theme(theme);
+            for x in 36..=41 {
+                for y in 2..=3 {
+                    let symbol = match x + y {
+                        ..43 => '#',
+                        43 => '|',
+                        _ => '.',
+                    };
+                    file.paint(IVec2::new(x, y), symbol).unwrap();
+                }
+            }
+            assert_eq!(file.problem(), None, "{theme:?}");
+            let path = cross(&Level::new(&file), 40.1, 0.0, true, 1.0 / 60.0);
+            let slides = path.iter().any(|(_, player)| player.gliding);
+            // Sous l'eau, il nage.
+            assert_eq!(slides, theme != Theme::Ocean, "{theme:?}");
+        }
     }
 
     #[test]

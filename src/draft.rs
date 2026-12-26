@@ -10,6 +10,7 @@ use std::{
 use bevy::prelude::*;
 
 use crate::{
+    areas::is_area,
     lang::tr,
     level::{DEPTH, HEIGHT, LevelFile},
     medal::PER_LEVEL,
@@ -21,7 +22,7 @@ const FOLDER: &str = "levels";
 /// La longueur d'un niveau tout neuf.
 const LENGTH: usize = 120;
 
-/// Ceux-la vont ensemble : l'editeur ne sait pas encore les poser.
+/// Les portails et les boss : un seul de chaque.
 const LOCKED: &str = "AaDdZ()";
 
 /// Les longueurs possibles.
@@ -73,7 +74,7 @@ impl LevelFile {
     }
 
     /// Ecrit un symbole, sans rien verifier.
-    fn write(&mut self, cell: IVec2, symbol: char) {
+    pub fn write(&mut self, cell: IVec2, symbol: char) {
         if !self.contains(cell) {
             return;
         }
@@ -102,15 +103,35 @@ impl LevelFile {
     /// Pose un symbole, ou efface avec '.'. Vrai si le niveau a change ;
     /// sinon, peut-etre la raison.
     pub fn paint(&mut self, cell: IVec2, symbol: char) -> Result<bool, &'static str> {
+        if is_area(symbol) {
+            return self.place_area(symbol, cell);
+        }
         let old = self.at(cell);
         if !self.contains(cell) || old == symbol {
             return Ok(false);
         }
-        if LOCKED.contains(old) {
-            return Err(tr(
-                "Les portails et les boss ne se modifient pas encore",
-                "Portals and bosses can't be edited yet",
-            ));
+        if "()Z".contains(old) {
+            if symbol == '.' {
+                self.remove_boss();
+                return Ok(true);
+            }
+            return Err(tr("Efface d'abord le boss", "Erase the boss first"));
+        }
+        if let Some(dark) = self.dark {
+            let side = cell.x.cmp(&(dark as i32));
+            if side.is_eq() && (0..HEIGHT as i32).contains(&cell.y) {
+                return Err(tr(
+                    "Ce mur ferme la zone sombre",
+                    "This wall closes the dark area",
+                ));
+            }
+            if (side.is_lt() && "aD".contains(symbol)) || (side.is_ge() && "AdPF".contains(symbol))
+            {
+                return Err(tr(
+                    "Celui-là va de l'autre côté du mur",
+                    "That one goes on the other side of the wall",
+                ));
+            }
         }
         match old {
             'P' => {
@@ -133,8 +154,9 @@ impl LevelFile {
                 "Three big coins at most",
             ));
         }
-        // Un seul depart et un seul drapeau : ils se deplacent.
-        if matches!(symbol, 'P' | 'F') {
+        // Un seul depart, un seul drapeau, une seule porte de chaque sorte : ils
+        // se deplacent.
+        if Self::is_unique(symbol) {
             let old: Vec<_> = self.cells().filter(|(_, c)| *c == symbol).collect();
             for (cell, _) in old {
                 self.write(cell, '.');
@@ -178,8 +200,22 @@ impl LevelFile {
         Ok(region)
     }
 
-    /// Allonge ou raccourcit le niveau, par la droite. Vrai si ca change.
+    /// Allonge ou raccourcit le niveau, par la droite. Vrai si ca change. La zone
+    /// sombre reste telle quelle, au bout.
     pub fn resize(&mut self, change: i32) -> Result<bool, &'static str> {
+        let mut level = self.clone();
+        let tail = level.split_dark();
+        let changed = level.stretch(change)?;
+        if let Some(tail) = tail {
+            level.join_dark(tail);
+        }
+        if changed {
+            *self = level;
+        }
+        Ok(changed)
+    }
+
+    fn stretch(&mut self, change: i32) -> Result<bool, &'static str> {
         let old = self.width();
         let width = (old + change).clamp(SHORTEST.min(old), LONGEST.max(old));
         if width == old {
@@ -198,14 +234,26 @@ impl LevelFile {
         let start = start.filter(|start| start.x >= width);
         let start = start.map(|start| (start, 0));
         let edge = flag.map_or(width, |(_, x)| x.min(width));
-        let fixed = |(cell, c): (IVec2, char)| LOCKED.contains(c) && cell.x >= edge;
-        if width < old && self.cells().any(fixed) {
+        if width < old
+            && self
+                .cells()
+                .any(|(cell, c)| "()Z".contains(c) && cell.x >= edge)
+        {
             return Err(tr(
-                "Impossible : un portail ou un boss est dans la partie coupée",
-                "Can't cut there: a portal or a boss is in the way",
+                "Impossible : le boss est dans la partie coupée",
+                "Can't cut there: the boss is in the way",
             ));
         }
-        for (cell, _) in start.iter().chain(&flag) {
+        // Les portails de la partie coupee reculent avec le drapeau.
+        let mut moved: Vec<(char, IVec2, i32)> = Vec::new();
+        moved.extend(flag.map(|(cell, x)| ('F', cell, x)));
+        moved.extend(start.map(|(cell, x)| ('P', cell, x)));
+        if width < old {
+            let portals = self.cells().filter(|(_, c)| "AaDd".contains(*c));
+            let portals = portals.filter(|(cell, _)| cell.x >= edge);
+            moved.extend(portals.map(|(cell, c)| (c, cell, (cell.x + width - old).max(1))));
+        }
+        for (_, cell, _) in &moved {
             self.write(*cell, '.');
         }
         let width = width as usize;
@@ -222,26 +270,28 @@ impl LevelFile {
             }
         }
         self.fill_under();
-        for (symbol, moved) in [('P', start), ('F', flag)] {
-            if let Some((cell, x)) = moved {
-                let place = self.landing(IVec2::new(x, cell.y));
-                self.write(place, symbol);
-            }
+        for (symbol, cell, x) in moved {
+            let place = self.landing(IVec2::new(x, cell.y));
+            self.write(place, symbol);
         }
         self.fill_under();
         Ok(true)
     }
 
     /// Une case libre de cette colonne, posee sur quelque chose si possible, au
-    /// plus pres de celle-ci.
-    fn landing(&self, wanted: IVec2) -> IVec2 {
-        let column = (0..HEIGHT as i32).map(|y| IVec2::new(wanted.x, y));
-        let free = column.filter(|&cell| self.at(cell) == '.');
-        free.min_by_key(|&cell| {
-            let floating = cell.y == 0 || self.at(cell - IVec2::Y) != '#';
-            (floating, (cell.y - wanted.y).abs())
-        })
-        .unwrap_or(wanted.with_y(HEIGHT as i32 - 1))
+    /// plus pres de celle-ci. Si elle est pleine, dans la plus proche.
+    pub fn landing(&self, wanted: IVec2) -> IVec2 {
+        let mut columns: Vec<_> = (0..self.width()).collect();
+        columns.sort_by_key(|x| (x - wanted.x).abs());
+        let best = |x: i32| {
+            let column = (0..HEIGHT as i32).map(|y| IVec2::new(x, y));
+            let free = column.filter(|&cell| self.at(cell) == '.');
+            free.min_by_key(|&cell| {
+                let floating = cell.y == 0 || self.at(cell - IVec2::Y) != '#';
+                (floating, (cell.y - wanted.y).abs())
+            })
+        };
+        columns.into_iter().find_map(best).unwrap_or(wanted)
     }
 
     /// Ce qui empeche de jouer ce niveau.
@@ -271,15 +321,6 @@ impl LevelFile {
         }
         let slopes = self.cells().filter(|(_, c)| matches!(c, '/' | '|'));
         for (cell, _) in slopes {
-            if self.theme.slopes().is_none() {
-                return Some(
-                    tr(
-                        "Il n'y a pas de pentes dans ce monde",
-                        "This world has no slopes",
-                    )
-                    .into(),
-                );
-            }
             if self.at(cell - IVec2::Y) != '#' {
                 let column = cell.x + 1;
                 return Some(tr(
@@ -287,6 +328,9 @@ impl LevelFile {
                     format!("Column {column}: a slope needs ground below it"),
                 ));
             }
+        }
+        if let Some(problem) = self.area_problem() {
+            return Some(problem.into());
         }
         // Le reste ne peut venir que d'un fichier ecrit a la main.
         self.check().err()

@@ -14,14 +14,16 @@ use bevy::{
 };
 
 use crate::{
+    areas::{self, CAPTAIN, JELLY, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
     art::{Art, object},
     background::scroll_background,
+    boss::BossArt,
     camera::camera_follow,
     clip::{Area, Clip},
     draft,
     game::Game,
     hazard::{self, cloud_movement, gun_movement, whale_movement},
-    item::{content, wrapped},
+    item::{content, is_lucky, wrapped},
     lang::tr,
     level::{
         CUSTOM, DEPTH, HEIGHT, Level, LevelEntity, LevelFile, Levels, Theme, center, spawn_level,
@@ -42,7 +44,7 @@ type Tab = (&'static str, &'static str, &'static [Tool]);
 
 const ERASER: char = '.';
 
-const TABS: [Tab; 7] = [
+const TABS: [Tab; 8] = [
     (
         "Sol",
         "Ground",
@@ -145,6 +147,11 @@ const TABS: [Tab; 7] = [
         "Lucky blocks",
         &[
             ('?', "Bloc surprise : une pièce", "Lucky block: a coin"),
+            (
+                '=',
+                "Bloc mystère : un bonus au hasard",
+                "Mystery block: a random item",
+            ),
             ('&', "Bloc surprise : une gemme", "Lucky block: a gem"),
             ('9', "Bloc surprise : un cœur", "Lucky block: a heart"),
             (
@@ -203,6 +210,51 @@ const TABS: [Tab; 7] = [
             ('!', "Décor", "Scenery"),
         ],
     ),
+    (
+        "Zones",
+        "Areas",
+        &[
+            (
+                SCARAB,
+                "Boss : le scarabée et son arène",
+                "Boss: the scarab and its arena",
+            ),
+            (
+                QUEEN,
+                "Boss : la reine et son arène",
+                "Boss: the queen and her arena",
+            ),
+            (
+                JELLY,
+                "Boss : la gelée et son arène",
+                "Boss: the jelly and its arena",
+            ),
+            (KURO, "Boss : Kuro et son arène", "Boss: Kuro and the arena"),
+            (
+                CAPTAIN,
+                "Boss : le capitaine et son arène",
+                "Boss: the captain and the arena",
+            ),
+            (
+                'A',
+                "Portail 1 : entrée (ou porte vers le noir)",
+                "Portal 1: entrance (or door to the dark)",
+            ),
+            ('a', "Portail 1 : sortie", "Portal 1: exit"),
+            (
+                'D',
+                "Portail 2 : entrée (ou porte du fond)",
+                "Portal 2: entrance (or door out of the dark)",
+            ),
+            ('d', "Portail 2 : sortie", "Portal 2: exit"),
+            (
+                TOWER,
+                "Tour à grimper : clique encore pour l'agrandir",
+                "Tower to climb: click again to make it taller",
+            ),
+            (RAZE, "Enlever une tour", "Remove a tower"),
+        ],
+    ),
 ];
 
 /// Tout ce qu'on peut poser, la gomme comprise.
@@ -213,9 +265,11 @@ pub fn symbols() -> Vec<char> {
 }
 
 /// Certains outils n'existent que dans certains mondes.
-fn exists(symbol: char, theme: Theme) -> bool {
+fn exists(symbol: char, level: &LevelFile) -> bool {
+    let theme = level.theme;
     match symbol {
-        '/' | '|' => theme.slopes().is_some(),
+        // Dans le noir, ce sont des lumieres.
+        '!' if level.dark.is_some() => true,
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
         _ => true,
     }
@@ -245,6 +299,21 @@ const WORLDS: [(Theme, &str, &str); 14] = [
     (Theme::Castle, "Château", "Castle"),
     (Theme::Island, "Île", "Island"),
     (Theme::Pirate, "Pirates", "Pirates"),
+];
+
+/// Les vitesses de l'ecran qui avance tout seul. La normale est celle du bateau.
+const SPEEDS: [(Option<f32>, &str, &str); 4] = [
+    (None, "Non", "No"),
+    (Some(60.0), "Lentement", "Slowly"),
+    (Some(85.0), "Normalement", "Normally"),
+    (Some(115.0), "Vite", "Fast"),
+];
+
+const DARKS: [(Option<usize>, &str, &str); 4] = [
+    (None, "Non", "No"),
+    (Some(40), "Courte", "Short"),
+    (Some(70), "Moyenne", "Medium"),
+    (Some(100), "Longue", "Long"),
 ];
 
 /// Ce que fait la souris avec l'outil choisi.
@@ -294,6 +363,10 @@ enum Order {
     Sheet,
     World(Theme),
     Resize(i32),
+    /// L'ecran avance a cette vitesse.
+    Scroll(Option<f32>),
+    /// La zone sombre, et sa longueur.
+    Dark(Option<usize>),
     /// Echap : referme ce qui est ouvert, ou s'en va.
     Escape,
     Leave,
@@ -434,7 +507,10 @@ impl Desk {
                 self.changed();
             }
             Ok(false) => {}
-            Err(reason) => self.say(reason),
+            Err(reason) => {
+                *level = before;
+                self.say(reason);
+            }
         }
     }
 
@@ -473,8 +549,7 @@ impl Desk {
         let cells: Vec<_> = cells
             .map(|cell| {
                 let old = level.at(cell);
-                let block = old == '?' || content(old).is_some();
-                let inside = wrapped(symbol).filter(|_| block);
+                let inside = wrapped(symbol).filter(|_| is_lucky(old));
                 (cell, inside.unwrap_or(symbol))
             })
             .collect();
@@ -746,7 +821,7 @@ struct Trigger(Order);
 
 /// Les outils de l'onglet ouvert.
 #[derive(Component)]
-struct Palette(Option<(Option<usize>, Theme)>);
+struct Palette(Option<(Option<usize>, Theme, bool)>);
 
 #[derive(Component)]
 struct Status;
@@ -926,8 +1001,42 @@ fn send(order: Order) -> impl Fn(On<PointerClick>, MessageWriter<Order>) {
     }
 }
 
+fn portal_number(symbol: char) -> Option<&'static str> {
+    match symbol {
+        'A' | 'a' => Some("1"),
+        'D' | 'd' => Some("2"),
+        _ => None,
+    }
+}
+
 /// L'image d'un outil dans son bouton.
-fn add_icon(button: &mut ChildSpawnerCommands, art: &Art, theme: Theme, symbol: char) {
+fn add_icon(
+    button: &mut ChildSpawnerCommands,
+    (art, boss_art): (&Art, &BossArt),
+    theme: Theme,
+    symbol: char,
+) {
+    if matches!(symbol, TOWER | RAZE) {
+        // Deux murs.
+        for left in [5.0, ICON - 12.0] {
+            button.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(left),
+                    width: Val::Px(7.0),
+                    height: Val::Px(ICON - 8.0),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb(0.72, 0.66, 0.82)),
+            ));
+        }
+        let (sign, color) = match symbol {
+            TOWER => ("+", Color::srgb(0.6, 1.0, 0.5)),
+            _ => ("-", Color::srgb(1.0, 0.45, 0.4)),
+        };
+        button.spawn(label(sign, BIG, color));
+        return;
+    }
     if symbol == ERASER {
         button.spawn(label("X", BIG, Color::srgb(1.0, 0.45, 0.4)));
         return;
@@ -936,6 +1045,9 @@ fn add_icon(button: &mut ChildSpawnerCommands, art: &Art, theme: Theme, symbol: 
     let block = content(symbol).map(|_| symbol_sprite(art, theme, symbol));
     let mut sprite = symbol_sprite(art, theme, content(symbol).unwrap_or(symbol));
     let mut rect = None;
+    if let Some(kind) = areas::boss(symbol) {
+        sprite = boss_art.portrait(kind);
+    }
     match symbol {
         // Le canon des mini images : il tient dans une case.
         'Q' | 'q' => {
@@ -986,6 +1098,18 @@ fn add_icon(button: &mut ChildSpawnerCommands, art: &Art, theme: Theme, symbol: 
             ..default()
         },
     ));
+    // Le numero du portail.
+    if let Some(number) = portal_number(symbol) {
+        button.spawn((
+            label(number, SMALL, Color::WHITE),
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(3.0),
+                bottom: Val::Px(0.0),
+                ..default()
+            },
+        ));
+    }
     // Ces deux plateformes ont la meme image : un trait montre leur trajet.
     let path = match symbol {
         'm' => Vec2::new(ICON - 8.0, 3.0),
@@ -1006,22 +1130,22 @@ fn add_icon(button: &mut ChildSpawnerCommands, art: &Art, theme: Theme, symbol: 
 fn fill_palette(
     mut commands: Commands,
     art: Res<Art>,
+    boss_art: Res<BossArt>,
     levels: Res<Levels>,
     desk: Res<Desk>,
     palette: Single<(Entity, &mut Palette)>,
 ) {
     let (entity, mut palette) = palette.into_inner();
-    let theme = levels
-        .custom
-        .as_ref()
-        .map(|level| level.theme)
-        .unwrap_or_default();
+    let Some(level) = &levels.custom else {
+        return;
+    };
+    let (theme, dark) = (level.theme, level.dark.is_some());
     // Avec la selection, des boutons a la place des outils.
     let tab = (desk.mode != Mode::Select).then_some(desk.tab);
-    if palette.0 == Some((tab, theme)) {
+    if palette.0 == Some((tab, theme, dark)) {
         return;
     }
-    palette.0 = Some((tab, theme));
+    palette.0 = Some((tab, theme, dark));
     if tab.is_none() {
         let command = if cfg!(target_os = "macos") {
             "Cmd"
@@ -1042,7 +1166,7 @@ fn fill_palette(
     }
     let (_, _, tools) = TABS[desk.tab];
     let symbols = tools.iter().map(|tool| tool.0);
-    let symbols = symbols.filter(|&symbol| exists(symbol, theme));
+    let symbols = symbols.filter(|&symbol| exists(symbol, level));
     commands
         .entity(entity)
         .despawn_children()
@@ -1054,7 +1178,7 @@ fn fill_palette(
                     ..default()
                 };
                 row.spawn(small_button(Order::Pick(symbol), node))
-                    .with_children(|button| add_icon(button, &art, theme, symbol))
+                    .with_children(|button| add_icon(button, (&art, &boss_art), theme, symbol))
                     .observe(send(Order::Pick(symbol)))
                     .observe(move |_: On<PointerOver>, mut hinted: ResMut<Hinted>| {
                         hinted.0 = Some(symbol);
@@ -1073,7 +1197,10 @@ fn light_buttons(
     levels: Res<Levels>,
     mut buttons: Query<(&Trigger, &mut BackgroundColor)>,
 ) {
-    let theme = levels.custom.as_ref().map(|level| level.theme);
+    let level = levels.custom.as_ref();
+    let theme = level.map(|level| level.theme);
+    let scroll = level.and_then(|level| level.scroll);
+    let dark = level.and_then(LevelFile::dark_length);
     for (Trigger(order), mut color) in &mut buttons {
         let chosen = match order {
             Order::Tab(tab) => *tab == desk.tab && desk.mode != Mode::Select,
@@ -1083,6 +1210,8 @@ fn light_buttons(
             Order::Begin => desk.aim == Some(Aim::Begin),
             Order::Sheet => desk.name.is_some(),
             Order::World(world) => Some(*world) == theme,
+            Order::Scroll(speed) => *speed == scroll,
+            Order::Dark(length) => *length == dark,
             _ => false,
         };
         // Rien a faire avec : le bouton s'eteint.
@@ -1291,17 +1420,38 @@ fn apply_orders(
                     level.set_theme(theme);
                     Ok(changed)
                 });
-                if theme.slopes().is_none() && level.count(&['/', '|']) > 0 {
-                    desk.say(tr(
-                        "Il n'y a pas de pentes dans ce monde : efface-les",
-                        "This world has no slopes: erase them",
-                    ));
-                }
                 continue;
             }
             Order::Resize(change) => {
                 desk.edit(level, |level| level.resize(change));
                 desk.selection = None;
+                continue;
+            }
+            Order::Scroll(speed) => {
+                desk.edit(level, |level| {
+                    let old = std::mem::replace(&mut level.scroll, speed);
+                    Ok(old != speed)
+                });
+                // Une tour l'interdit : autant le dire tout de suite.
+                if let Some(problem) = level.area_problem().filter(|_| speed.is_some()) {
+                    desk.say(problem);
+                }
+                continue;
+            }
+            Order::Dark(length) if length == level.dark_length() => continue,
+            Order::Dark(None) => {
+                desk.edit(level, LevelFile::remove_dark);
+                continue;
+            }
+            Order::Dark(Some(length)) => {
+                let had = level.dark.is_some();
+                desk.edit(level, |level| level.add_dark(length));
+                if !had && level.dark.is_some() {
+                    desk.say(tr(
+                        "Ajoutée après la fin ! Ses portes sont avant le drapeau",
+                        "Added after the end! Its doors are before the flag",
+                    ));
+                }
                 continue;
             }
             Order::Escape if desk.step_out(level) => continue,
@@ -1463,6 +1613,10 @@ fn draw(
             }
             // Le clic droit oublie la selection.
             None if erases && desk.mode == Mode::Select => desk.selection = None,
+            None if !erases && desk.mode != Mode::Select && is_area(desk.symbol()) => {
+                let tool = desk.symbol();
+                desk.edit(level, |level| level.paint(cell, tool));
+            }
             None => {
                 let symbol = if erases { ERASER } else { desk.symbol() };
                 desk.stroke = Some(Stroke {
@@ -1496,7 +1650,10 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
     // Ce que le jeu cache, mais qu'il faut voir ici.
     for (cell, symbol) in level.cells() {
         let (sprite, place) = match symbol {
-            'x' | 'y' | 'z' | '(' | ')' => {
+            'x' | 'y' | 'z' | '(' | ')' | 'A' | 'a' | 'D' | 'd' => {
+                if is_shown(level, symbol) {
+                    continue;
+                }
                 let sprite = symbol_sprite(&art, level.theme, symbol);
                 let place = place(symbol, cell, &sprite);
                 (sprite, place)
@@ -1514,6 +1671,17 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
         let place = Transform::from_translation(place.extend(1.2));
         commands.spawn((LevelEntity, sprite, place));
     }
+}
+
+/// Le jeu montre-t-il deja ce portail ? Pas sans son autre bout, ni la sortie
+/// d'une porte vers l'exterieur.
+fn is_shown(level: &LevelFile, symbol: char) -> bool {
+    let pair = match symbol {
+        'A' | 'a' => ['A', 'a'],
+        'D' | 'd' => ['D', 'd'],
+        _ => return false,
+    };
+    level.count(&pair) == 2 && (symbol != 'd' || level.dark.is_none())
 }
 
 /// Le milieu d'une image posee dans cette case : les grandes depassent vers le
@@ -1591,6 +1759,13 @@ fn show_grid(
         }
     }
 
+    // Ou mene chaque portail.
+    for &(entrance, exit) in &built.portals {
+        gizmos
+            .arrow_2d(entrance, exit, Color::srgb(0.6, 1.0, 1.0))
+            .with_tip_length(12.0);
+    }
+
     let yellow = Color::srgb(1.0, 0.85, 0.25);
     let mut frame = |area: Area, color: Color| {
         let (min, max) = (area.min.as_vec2() * TILE, (area.max + 1).as_vec2() * TILE);
@@ -1601,6 +1776,9 @@ fn show_grid(
     };
     if let Some(area) = desk.selection {
         frame(area, yellow);
+    }
+    for tower in &level.towers {
+        frame(tower.area(), Color::srgba(1.0, 1.0, 1.0, 0.7));
     }
     let (mut sprite, mut transform, mut visibility) = ghost.into_inner();
     visibility.set_if_neq(Visibility::Hidden);
@@ -1623,6 +1801,14 @@ fn show_grid(
         None if erasing => ERASER,
         None => desk.symbol(),
     };
+    if is_area(symbol) && desk.mode != Mode::Select {
+        // Rouge : la case ou ca ne tient pas.
+        match level.footprint(symbol, cell) {
+            Some(area) => frame(area, yellow),
+            None => frame(Area::new(cell, cell), Color::srgb(1.0, 0.3, 0.3)),
+        }
+        return;
+    }
     let start = stroke.map_or(cell, |stroke| stroke.start);
     if let Some(stroke) = stroke.filter(|s| matches!(s.mode, Mode::Rectangle | Mode::Select)) {
         frame(Area::new(start, stroke.last), yellow);
@@ -1700,8 +1886,18 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
                     text_button(row, tr(french, english), Order::World(theme));
                 }
             });
-            sheet.spawn(title(tr("Longueur", "Length")));
+            // Le nom du reglage, puis ses boutons.
+            let named = |row: &mut ChildSpawnerCommands, text| {
+                row.spawn((
+                    title(text),
+                    Node {
+                        width: Val::Px(170.0),
+                        ..default()
+                    },
+                ));
+            };
             sheet.spawn(row()).with_children(|row| {
+                named(row, tr("Longueur", "Length"));
                 text_button(row, "- 50", Order::Resize(-50));
                 text_button(row, "- 10", Order::Resize(-10));
                 row.spawn((
@@ -1714,6 +1910,18 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
                 ));
                 text_button(row, "+ 10", Order::Resize(10));
                 text_button(row, "+ 50", Order::Resize(50));
+            });
+            sheet.spawn(row()).with_children(|row| {
+                named(row, tr("L'écran avance", "Moving screen"));
+                for (speed, french, english) in SPEEDS {
+                    text_button(row, tr(french, english), Order::Scroll(speed));
+                }
+            });
+            sheet.spawn(row()).with_children(|row| {
+                named(row, tr("Zone sombre", "Dark area"));
+                for (length, french, english) in DARKS {
+                    text_button(row, tr(french, english), Order::Dark(length));
+                }
             });
             sheet
                 .spawn(Node {

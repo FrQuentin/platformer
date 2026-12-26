@@ -720,6 +720,15 @@ impl FromWorld for BossArt {
 }
 
 impl BossArt {
+    /// Son portrait, pour l'editeur.
+    pub fn portrait(&self, kind: Kind) -> Sprite {
+        let atlas = TextureAtlas {
+            layout: self.boss_layout.clone(),
+            index: kind as usize * POSES + pose::MOVE,
+        };
+        Sprite::from_atlas_image(self.bosses.clone(), atlas)
+    }
+
     fn small(&self, index: usize) -> Sprite {
         let atlas = TextureAtlas {
             layout: self.shot_layout.clone(),

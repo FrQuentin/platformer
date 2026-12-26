@@ -44,6 +44,8 @@ pub struct Art {
     /// Une grosse piece qui tourne.
     pub medal: Sheet,
     pub tiles: Sheet,
+    /// Les memes cases, en violet : les blocs mysteres.
+    pub mystery: Sheet,
     pub flag: Sheet,
     pub fireball: Sheet,
     /// Les ennemis de tous les mondes (voir `foe`).
@@ -329,7 +331,8 @@ pub fn load_art(
         )),
     };
     let tiles = grid("tiles.png", 16, 1);
-    let slopes = grid("slopes.png", 6, 1);
+    let mystery = grid("mystery.png", 16, 1);
+    let slopes = grid("slopes.png", 28, 1);
     let grounds = grid("grounds.png", 24, 1);
     let objects = grid("objects.png", 42, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
@@ -339,6 +342,7 @@ pub fn load_art(
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", 4),
         tiles,
+        mystery,
         flag: sheet("flag.png", 2),
         fireball: sheet("fireball.png", 2),
         foes,

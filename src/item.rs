@@ -1,5 +1,7 @@
 //! Ce que le heros ramasse : pieces, bonus et points de passage.
 
+use std::hash::{BuildHasher, RandomState};
+
 use bevy::prelude::*;
 
 use crate::{
@@ -66,7 +68,20 @@ pub fn wrapped(item: char) -> Option<char> {
     gifts.find(|gift| gift.1 == item).map(|gift| gift.0)
 }
 
+/// Ce bloc s'ouvre-t-il d'un coup de tete ?
+pub fn is_lucky(block: char) -> bool {
+    matches!(block, '?' | '=') || content(block).is_some()
+}
+
 impl Item {
+    /// Un des bonus des blocs surprise, au hasard.
+    pub fn random() -> Self {
+        // Chaque `RandomState` a sa propre graine.
+        let number = RandomState::new().hash_one(0) as usize;
+        let (_, symbol) = GIFTS[number % GIFTS.len()];
+        Self::from_symbol(symbol).unwrap_or(Self::Coin)
+    }
+
     pub fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
             'o' => Self::Coin,
@@ -229,5 +244,19 @@ pub fn update_auras(player: Single<&Player>, mut auras: Query<(&Aura, &mut Visib
         } else {
             Visibility::Hidden
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mystery_blocks_give_any_bonus() {
+        let drawn: Vec<_> = (0..2000).map(|_| Item::random()).collect();
+        for (block, _) in GIFTS {
+            let item = Item::inside(block).unwrap();
+            assert!(drawn.contains(&item), "{block}");
+        }
     }
 }
