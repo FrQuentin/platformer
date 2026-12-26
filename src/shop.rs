@@ -9,12 +9,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     art::Art,
+    difficulty::{Difficulty, FACES},
+    editor::{self, icon_image},
     gamepad::{ShownWithPad, icon_index, pad_icon},
     hero::{Acting, FEET, pose},
     lang::tr,
     level::Levels,
     medal::{self, Medals},
-    menu::{Action, AppState, Hovered, Selection, add_button, spawn_screen},
+    menu::{Action, AppState, BUTTON, Hovered, Selection, add_back, spawn_screen},
     pet,
     physics::TILE,
     player::Player,
@@ -60,6 +62,10 @@ const SLOTS: [(&str, &str); 7] = [
     ("Animaux", "Pets"),
     ("Légende", "Legend"),
 ];
+/// Leurs icones dans editor_icons.png, dans le meme ordre.
+const TAB_ICONS: usize = FACES + Difficulty::ALL.len();
+const COIN: usize = TAB_ICONS + SLOTS.len();
+const GIFT: usize = COIN + 1;
 /// Les emplacements d'avant sont des vetements.
 const PETS: usize = 5;
 /// Une tenue d'un seul tenant, offerte avec toutes les grosses pieces.
@@ -303,7 +309,7 @@ struct Preview(Option<usize>);
 #[derive(Resource, Default)]
 pub struct Tab(pub usize);
 
-/// Le bouton d'un onglet.
+/// Le bouton d'un onglet, et son icone.
 #[derive(Component)]
 struct TabButton(usize);
 
@@ -316,6 +322,9 @@ struct Cell(usize);
 struct Icon(usize);
 #[derive(Component)]
 struct PriceTag(usize);
+/// L'icone a gauche du prix.
+#[derive(Component)]
+struct PriceIcon(usize);
 
 #[derive(Component)]
 struct Wallet;
@@ -608,7 +617,7 @@ pub fn navigate(index: usize, tab: usize, right: i32, down: i32, turn: i32) -> (
 }
 
 const CELL: Vec2 = Vec2::new(132.0, 112.0);
-const TAB: Vec2 = Vec2::new(136.0, 48.0);
+const TAB: Vec2 = Vec2::new(144.0, 48.0);
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
 /// L'apercu agrandit le renard 8 fois.
@@ -623,7 +632,7 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, outfits: Res<OutfitArt>, a
         |panel| {
             panel
                 .spawn(Node {
-                    column_gap: Val::Px(6.0),
+                    column_gap: Val::Px(4.0),
                     align_items: AlignItems::Center,
                     ..default()
                 })
@@ -698,7 +707,7 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, outfits: Res<OutfitArt>, a
                     });
                 });
             panel.spawn((ArticleInfo, label(" ", MEDIUM, Color::WHITE)));
-            add_button(panel, &ui, BACK, tr("Retour", "Back"), Action::Home);
+            add_back(panel, &ui, BACK, BUTTON);
         },
     );
 }
@@ -706,7 +715,19 @@ fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, outfits: Res<OutfitArt>, a
 fn add_tab(tabs: &mut ChildSpawnerCommands, ui: &UiArt, slot: usize, name: &str) {
     let action = Action::ShopTab(slot);
     tabs.spawn((TabButton(slot), button(ui, TABS + slot, action, TAB)))
-        .with_child((label(name, MEDIUM, INK), Pickable::IGNORE))
+        .with_children(|tab| {
+            tab.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(4.0),
+                ..default()
+            })
+            .insert(Pickable::IGNORE)
+            .with_children(|row| {
+                let icon = icon_image(ui, TAB_ICONS + slot, 24.0);
+                row.spawn((TabButton(slot), icon, Pickable::IGNORE));
+                row.spawn((label(name, MEDIUM, INK), Pickable::IGNORE));
+            });
+        })
         .observe(
             move |_: On<PointerClick>,
                   mut hovered: MessageWriter<Hovered>,
@@ -739,7 +760,22 @@ fn add_cell(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, index:
                     },
                     Pickable::IGNORE,
                 ),
-                (PriceTag(index), label("", SMALL, INK), Pickable::IGNORE),
+                (
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(4.0),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    children![
+                        (
+                            PriceIcon(index),
+                            icon_image(ui, COIN, 24.0),
+                            Pickable::IGNORE,
+                        ),
+                        (PriceTag(index), label("", SMALL, INK), Pickable::IGNORE),
+                    ],
+                ),
             ],
         )])
         .observe(
@@ -956,12 +992,27 @@ fn article_info(wardrobe: &Wardrobe, medals: usize, index: Option<usize>) -> Str
     }
 }
 
+/// Porte, achete, offert, ou encore a payer.
+fn price_icon(wardrobe: &Wardrobe, medals: usize, index: usize) -> usize {
+    if wardrobe.wears(index) {
+        editor::CHECK
+    } else if wardrobe.owns(index) {
+        editor::BAG
+    } else if index == COSTUME && medals >= medal::ALL {
+        GIFT
+    } else {
+        COIN
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn update_texts(
     wardrobe: Res<Wardrobe>,
     medals: Res<Medals>,
     selection: Res<Selection>,
     tab: Res<Tab>,
     mut tags: Query<(&PriceTag, &mut Text, &mut TextColor)>,
+    mut icons: Query<(&PriceIcon, &mut ImageNode)>,
     mut wallet: Single<&mut Text, (With<Wallet>, Without<PriceTag>)>,
     mut info: Single<&mut Text, (With<ArticleInfo>, Without<PriceTag>, Without<Wallet>)>,
 ) {
@@ -995,6 +1046,17 @@ fn update_texts(
         };
         text.set_if_neq(Text(wanted));
         color.set_if_neq(TextColor(tint));
+    }
+    for (&PriceIcon(column), mut image) in &mut icons {
+        if column >= cells(tab.0) {
+            continue;
+        }
+        let wanted = price_icon(&wardrobe, medals.total(), tab.0 * COLUMNS + column);
+        if image.texture_atlas.as_ref().map(|atlas| atlas.index) != Some(wanted)
+            && let Some(atlas) = &mut image.texture_atlas
+        {
+            atlas.index = wanted;
+        }
     }
     wallet.set_if_neq(Text(wardrobe.coins.to_string()));
     info.set_if_neq(Text(article_info(
@@ -1176,6 +1238,21 @@ mod tests {
         assert_eq!(navigate(0, COSTUMES, 1, 0, 0), (0, COSTUMES));
         assert_eq!(navigate(0, COSTUMES, 0, 1, 0), (BACK, COSTUMES));
         assert_eq!(navigate(BACK, COSTUMES, 0, -1, 0), (0, COSTUMES));
+    }
+
+    #[test]
+    fn icons_follow_the_wardrobe() {
+        // Les dernieres de l'image.
+        assert_eq!(GIFT + 1, crate::ui::EDITOR_ICONS as usize);
+        let mut wardrobe = Wardrobe::default();
+        wardrobe.earn(1000);
+        assert_eq!(price_icon(&wardrobe, 0, 0), COIN);
+        assert!(wardrobe.choose(0));
+        assert_eq!(price_icon(&wardrobe, 0, 0), editor::CHECK);
+        assert!(wardrobe.choose(0));
+        assert_eq!(price_icon(&wardrobe, 0, 0), editor::BAG);
+        assert_eq!(price_icon(&wardrobe, 0, COSTUME), COIN);
+        assert_eq!(price_icon(&wardrobe, medal::ALL, COSTUME), GIFT);
     }
 
     #[test]

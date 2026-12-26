@@ -10,6 +10,7 @@ use crate::{
     achievements::Feat,
     difficulty::Difficulty,
     display::screen_size,
+    editor::{self, icon_image},
     game::{Game, Status},
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
     hud::spawn_time,
@@ -211,32 +212,33 @@ pub fn spawn_screen(
 }
 
 /// Ajoute un bouton, cliquable et survolable a la souris.
-pub fn add_button(
-    panel: &mut ChildSpawnerCommands,
+pub fn add_button<'a>(
+    panel: &'a mut ChildSpawnerCommands,
     art: &UiArt,
     index: usize,
     text: &str,
     action: Action,
-) {
-    add_sized_button(panel, art, index, text, action, Vec2::new(320.0, 52.0));
+) -> EntityCommands<'a> {
+    add_sized_button(panel, art, index, text, action, BUTTON)
 }
 
+pub const BUTTON: Vec2 = Vec2::new(320.0, 52.0);
 /// Plus bas que les autres : il y en a neuf a l'accueil.
-const HOME_BUTTON: Vec2 = Vec2::new(320.0, 42.0);
+const HOME_BUTTON: Vec2 = Vec2::new(380.0, 42.0);
 
-pub fn add_sized_button(
-    panel: &mut ChildSpawnerCommands,
+pub fn add_sized_button<'a>(
+    panel: &'a mut ChildSpawnerCommands,
     art: &UiArt,
     index: usize,
     text: &str,
     action: Action,
     size: Vec2,
-) {
-    panel
-        .spawn((
-            button(art, index, action, size),
-            children![label(text, BIG, Color::srgb(0.14, 0.10, 0.16))],
-        ))
+) -> EntityCommands<'a> {
+    let mut entity = panel.spawn((
+        button(art, index, action, size),
+        children![label(text, BIG, Color::srgb(0.14, 0.10, 0.16))],
+    ));
+    entity
         .observe(
             move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
                 hovered.write(Hovered(index));
@@ -247,6 +249,28 @@ pub fn add_sized_button(
                 actions.write(action);
             },
         );
+    entity
+}
+
+/// Le bouton qui ramene a l'accueil.
+pub fn add_back(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, size: Vec2) {
+    let text = tr("Retour", "Back");
+    let mut button = add_sized_button(panel, art, index, text, Action::Home, size);
+    add_image(&mut button, icon_image(art, editor::BACK, 24.0));
+}
+
+/// Une image dans un bouton : a gauche, pour qu'elles soient toutes alignees.
+pub fn add_image(button: &mut EntityCommands, image: impl Bundle) {
+    let place = Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(16.0),
+        ..default()
+    };
+    button.with_children(|button| {
+        button.spawn(place).with_children(|place| {
+            place.spawn(image);
+        });
+    });
 }
 
 /// Taille du titre de l'accueil : 32 x 12 pixels, agrandis 12 fois.
@@ -318,24 +342,42 @@ fn spawn_main_menu(
                     tr("Continuer (niveau", "Continue (level"),
                     save.level
                 );
-                buttons.push((text, Action::Continue));
-                buttons.push((tr("Nouvelle partie", "New game").into(), Action::NewGame));
+                buttons.push((text, Action::Continue, editor::PLAY));
+                let new = tr("Nouvelle partie", "New game");
+                buttons.push((new.into(), Action::NewGame, editor::NEW));
             } else {
-                buttons.push((tr("Jouer", "Play").into(), Action::NewGame));
+                buttons.push((tr("Jouer", "Play").into(), Action::NewGame, editor::PLAY));
             }
-            buttons.push((tr("Niveaux", "Levels").into(), Action::OpenLevels));
-            let editor = tr("Éditeur de niveaux", "Level editor");
-            buttons.push((editor.into(), Action::OpenEditor));
-            buttons.push((tr("Boutique", "Shop").into(), Action::OpenShop));
-            buttons.push((
-                tr("Succès", "Achievements").into(),
-                Action::OpenAchievements,
-            ));
-            buttons.push((tr("Statistiques", "Statistics").into(), Action::OpenStats));
-            buttons.push((tr("Réglages", "Settings").into(), Action::OpenSettings));
-            buttons.push((tr("Quitter", "Quit").into(), Action::Quit));
-            for (index, (text, action)) in buttons.iter().enumerate() {
-                add_sized_button(screen, &art, index, text, *action, HOME_BUTTON);
+            buttons.extend(
+                [
+                    ("Niveaux", "Levels", Action::OpenLevels, editor::PLANET),
+                    (
+                        "Éditeur de niveaux",
+                        "Level editor",
+                        Action::OpenEditor,
+                        editor::BRUSH,
+                    ),
+                    ("Boutique", "Shop", Action::OpenShop, editor::BAG),
+                    (
+                        "Succès",
+                        "Achievements",
+                        Action::OpenAchievements,
+                        editor::TROPHY,
+                    ),
+                    (
+                        "Statistiques",
+                        "Statistics",
+                        Action::OpenStats,
+                        editor::CHART,
+                    ),
+                    ("Réglages", "Settings", Action::OpenSettings, editor::GEAR),
+                    ("Quitter", "Quit", Action::Quit, editor::EXIT),
+                ]
+                .map(|(french, english, action, icon)| (tr(french, english).into(), action, icon)),
+            );
+            for (index, (text, action, icon)) in buttons.iter().enumerate() {
+                let mut button = add_sized_button(screen, &art, index, text, *action, HOME_BUTTON);
+                add_image(&mut button, icon_image(&art, *icon, 24.0));
             }
             add_best_times(screen, &art, &levels, &best);
             spawn_pad_bar(screen, &art, false, Color::srgba_u8(35, 25, 40, 215));
@@ -457,18 +499,37 @@ pub fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
     ));
 }
 
+/// Un bouton d'un menu de la partie : son texte, son action et son icone.
+type Choice = (&'static str, Action, usize);
+
+fn add_choices(panel: &mut ChildSpawnerCommands, art: &UiArt, choices: &[Choice]) {
+    for (index, &(text, action, icon)) in choices.iter().enumerate() {
+        let size = Vec2::new(360.0, 52.0);
+        let mut button = add_sized_button(panel, art, index, text, action, size);
+        add_image(&mut button, icon_image(art, icon, 24.0));
+    }
+}
+
+fn home_button() -> Choice {
+    (
+        tr("Menu principal", "Main menu"),
+        Action::Home,
+        editor::HOUSE,
+    )
+}
+
 /// Le bouton qui quitte la partie : un niveau du joueur ramene d'ou il a ete
 /// lance.
-fn exit_button(game: &Game, workshop: &Workshop) -> (&'static str, Action) {
+fn exit_button(game: &Game, workshop: &Workshop) -> Choice {
     if game.level != CUSTOM {
-        return (tr("Menu principal", "Main menu"), Action::Home);
+        return home_button();
     }
     let text = if workshop.is_testing() {
         tr("Retour à l'éditeur", "Back to editor")
     } else {
         tr("Mes niveaux", "My levels")
     };
-    (text, Action::Shelf(Shelf::Leave))
+    (text, Action::Shelf(Shelf::Leave), editor::BRUSH)
 }
 
 fn spawn_pause_menu(
@@ -477,29 +538,28 @@ fn spawn_pause_menu(
     game: Res<Game>,
     workshop: Res<Workshop>,
 ) {
-    let (exit, leave) = exit_button(&game, &workshop);
+    let exit = exit_button(&game, &workshop);
     spawn_screen(
         &mut commands,
         &art,
         AppState::Paused,
         &art.title_pause,
         |panel| {
-            add_button(panel, &art, 0, tr("Reprendre", "Resume"), Action::Resume);
-            add_button(
-                panel,
-                &art,
-                1,
-                tr("Recommencer", "Restart"),
-                Action::Restart,
-            );
-            add_button(
-                panel,
-                &art,
-                2,
-                tr("Réglages", "Settings"),
-                Action::OpenSettings,
-            );
-            add_button(panel, &art, 3, exit, leave);
+            let choices = [
+                (tr("Reprendre", "Resume"), Action::Resume, editor::PLAY),
+                (
+                    tr("Recommencer", "Restart"),
+                    Action::Restart,
+                    editor::RESTART,
+                ),
+                (
+                    tr("Réglages", "Settings"),
+                    Action::OpenSettings,
+                    editor::GEAR,
+                ),
+                exit,
+            ];
+            add_choices(panel, &art, &choices);
         },
     );
 }
@@ -561,14 +621,9 @@ fn spawn_won_menu(
                 game.difficulty.name()
             );
             panel.spawn(label(&summary, MEDIUM, Color::WHITE));
-            add_button(panel, &art, 0, tr("Rejouer", "Play again"), Action::NewGame);
-            add_button(
-                panel,
-                &art,
-                1,
-                tr("Menu principal", "Main menu"),
-                Action::Home,
-            );
+            let again = tr("Rejouer", "Play again");
+            let choices = [(again, Action::NewGame, editor::RESTART), home_button()];
+            add_choices(panel, &art, &choices);
         },
     );
 }
@@ -579,21 +634,19 @@ fn spawn_lost_menu(
     game: Res<Game>,
     workshop: Res<Workshop>,
 ) {
-    let (exit, leave) = exit_button(&game, &workshop);
+    let exit = exit_button(&game, &workshop);
     spawn_screen(
         &mut commands,
         &art,
         AppState::Lost,
         art.title_lost.image(),
         |panel| {
-            add_button(
+            let retry = tr("Réessayer", "Try again");
+            add_choices(
                 panel,
                 &art,
-                0,
-                tr("Réessayer", "Try again"),
-                Action::Restart,
+                &[(retry, Action::Restart, editor::RESTART), exit],
             );
-            add_button(panel, &art, 1, exit, leave);
         },
     );
 }

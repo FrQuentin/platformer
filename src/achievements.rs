@@ -16,7 +16,7 @@ use crate::{
     lang::tr,
     level::{Level, Levels},
     medal::{self, Medals},
-    menu::{Action, AppState, add_button, add_scrollbar, spawn_screen},
+    menu::{AppState, BUTTON, add_back, add_scrollbar, spawn_screen},
     player::Player,
     save::write_json,
     settings::data_path,
@@ -770,7 +770,7 @@ fn spawn_achievements(
                 });
             let total = format!("{done} / {COUNT}");
             panel.spawn(label(&total, MEDIUM, GOLD));
-            add_button(panel, &art, 0, tr("Retour", "Back"), Action::Home);
+            add_back(panel, &art, 0, BUTTON);
         },
     );
 }

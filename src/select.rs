@@ -16,7 +16,7 @@ use crate::{
     lang::tr,
     level::{CUSTOM, Levels},
     medal::{Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
-    menu::{Action, AppState, Hovered, Selection, add_sized_button},
+    menu::{Action, AppState, Hovered, Selection, add_back},
     pet,
     save::Save,
     settings::Settings,
@@ -556,8 +556,7 @@ fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt) {
             ..default()
         })
         .with_children(|corner| {
-            let size = Vec2::new(170.0, 46.0);
-            add_sized_button(corner, art, 0, tr("Retour", "Back"), Action::Home, size);
+            add_back(corner, art, 0, Vec2::new(200.0, 46.0));
         })
         // La souris repartie, Entree sert de nouveau a jouer.
         .observe(|_: On<PointerOut>, mut hovered: MessageWriter<Hovered>| {

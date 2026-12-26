@@ -50,7 +50,13 @@ pub struct UiArt {
     /// Boutons de manette (voir gamepad.rs).
     pub pad_buttons: Handle<Image>,
     pub pad_layout: Handle<TextureAtlasLayout>,
+    /// Boutons de l'editeur (voir `icon` dans editor.rs).
+    pub editor_icons: Handle<Image>,
+    pub editor_layout: Handle<TextureAtlasLayout>,
 }
+
+/// Le nombre d'icones dans editor_icons.png.
+pub const EDITOR_ICONS: u32 = 75;
 
 // FromWorld : les images doivent etre pretes avant le premier menu,
 // qui s'affiche avant les systemes Startup.
@@ -97,6 +103,15 @@ impl FromWorld for UiArt {
                 2,
                 None,
                 None,
+            )),
+            editor_icons: assets.load("ui/editor_icons.png"),
+            editor_layout: assets.add(TextureAtlasLayout::from_grid(
+                UVec2::splat(12),
+                EDITOR_ICONS,
+                1,
+                // Un pixel transparent autour de chacune.
+                Some(UVec2::splat(2)),
+                Some(UVec2::ONE),
             )),
         }
     }

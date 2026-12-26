@@ -12,7 +12,7 @@ use crate::{
     lang::{Language, tr},
     level::Levels,
     medal::{self, Medals},
-    menu::{Action, AppState, add_button, spawn_screen},
+    menu::{AppState, BUTTON, add_back, spawn_screen},
     physics::{TILE, step},
     player::Player,
     save::write_json,
@@ -350,7 +350,7 @@ fn spawn_stats(
                     });
                 }
             });
-        add_button(panel, &art, 0, tr("Retour", "Back"), Action::Home);
+        add_back(panel, &art, 0, BUTTON);
     });
 }
 

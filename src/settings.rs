@@ -19,9 +19,10 @@ use serde::{Deserialize, Serialize};
 use crate::{
     difficulty::Difficulty,
     display::next_resolution,
+    editor::{self, icon_image},
     gamepad::{Hint, Pad, PadIcon, icon_index, pad_icon},
     lang::{Language, tr},
-    menu::{Action, AppState, Hovered, Selection, spawn_screen},
+    menu::{Action, AppState, Hovered, Selection, add_image, spawn_screen},
     sound::Sfx,
     ui::{MEDIUM, MenuButton, UiArt, button, framed, label},
 };
@@ -811,8 +812,58 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) ->
     }
 }
 
-const ROW: Vec2 = Vec2::new(360.0, 44.0);
-const TIGHT_ROW: Vec2 = Vec2::new(360.0, 40.0);
+const ROW: Vec2 = Vec2::new(460.0, 44.0);
+const TIGHT_ROW: Vec2 = Vec2::new(460.0, 40.0);
+
+// Les places de leurs icones dans editor_icons.png, apres celles des menus.
+pub const KEYBOARD: usize = 46;
+const GAMEPAD: usize = 47;
+const SPEAKER: usize = 48;
+const BUBBLE: usize = 49;
+const SKULL: usize = 50;
+const CORNERS: usize = 51;
+const VSYNC: usize = 52;
+const GAUGE: usize = 53;
+const NOTE: usize = 54;
+const BELL: usize = 55;
+const LEFT: usize = 56;
+const RIGHT: usize = 57;
+const JUMP: usize = 58;
+const POUND: usize = 59;
+const FIRE: usize = 60;
+const DOOR: usize = 61;
+const PAUSE: usize = 62;
+
+impl Field {
+    fn icon(self) -> usize {
+        match self {
+            Self::Difficulty => SKULL,
+            Self::Language => BUBBLE,
+            Self::Fullscreen => CORNERS,
+            Self::Resolution => editor::RULER,
+            Self::Vsync => VSYNC,
+            Self::Fps => GAUGE,
+            Self::General => SPEAKER,
+            Self::Music => NOTE,
+            Self::Sfx => BELL,
+        }
+    }
+}
+
+impl Target {
+    fn icon(self) -> usize {
+        match self {
+            Self::Key(GameKey::Left) | Self::Pad(PadKey::Left) => LEFT,
+            Self::Key(GameKey::Right) | Self::Pad(PadKey::Right) => RIGHT,
+            Self::Key(GameKey::Jump) | Self::Pad(PadKey::Jump) => JUMP,
+            Self::Key(GameKey::Dash) | Self::Pad(PadKey::Dash) => editor::FAST,
+            Self::Key(GameKey::Pound) | Self::Pad(PadKey::Pound) => POUND,
+            Self::Key(GameKey::Throw) | Self::Pad(PadKey::Throw) => FIRE,
+            Self::Key(GameKey::Enter) | Self::Pad(PadKey::Enter) => DOOR,
+            Self::Pad(PadKey::Pause) => PAUSE,
+        }
+    }
+}
 
 /// Les pages accessibles depuis la premiere, dans l'ordre des boutons.
 const PAGES: [Page; 4] = [Page::Display, Page::Sound, Page::Keyboard, Page::Gamepad];
@@ -825,6 +876,16 @@ impl Page {
             Page::Sound => tr("Son", "Sound"),
             Page::Keyboard => tr("Clavier", "Keyboard"),
             Page::Gamepad => tr("Manette", "Controller"),
+        }
+    }
+
+    fn icon(self) -> usize {
+        match self {
+            Page::Home => editor::GEAR,
+            Page::Display => editor::SCREEN,
+            Page::Sound => SPEAKER,
+            Page::Keyboard => KEYBOARD,
+            Page::Gamepad => GAMEPAD,
         }
     }
 }
@@ -972,7 +1033,14 @@ fn text_row(
     text: &str,
     action: Action,
 ) {
-    add_row(panel, art, index, action, ROW).insert(children![label(text, MEDIUM, INK)]);
+    let icon = match action {
+        Action::OpenPage(page) => page.icon(),
+        Action::ResetSettings => editor::RESTART,
+        _ => editor::BACK,
+    };
+    let mut row = add_row(panel, art, index, action, ROW);
+    row.insert(children![label(text, MEDIUM, INK)]);
+    add_image(&mut row, icon_image(art, icon, 24.0));
 }
 
 /// Les commandes, plus serrees que les autres lignes pour tenir a l'ecran.
@@ -990,7 +1058,9 @@ fn rebind_rows<const N: usize>(
         })
         .with_children(|rows| {
             for (index, target) in targets.into_iter().enumerate() {
-                add_row(rows, art, index, Action::Rebind(target), TIGHT_ROW).with_children(|row| {
+                let mut row = add_row(rows, art, index, Action::Rebind(target), TIGHT_ROW);
+                add_image(&mut row, icon_image(art, target.icon(), 24.0));
+                row.with_children(|row| {
                     row.spawn((label("", MEDIUM, INK), Caption::Rebind(target)));
                     if let Target::Pad(key) = target {
                         row.spawn((BoundIcon(key), pad_icon(art, None)));
@@ -1066,7 +1136,16 @@ fn volume_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field
             ..default()
         })
         .with_children(|column| {
-            column.spawn((label("", MEDIUM, INK), Caption::Field(field)));
+            column
+                .spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|title| {
+                    title.spawn(icon_image(art, field.icon(), 24.0));
+                    title.spawn((label("", MEDIUM, INK), Caption::Field(field)));
+                });
             column
                 .spawn(volume_slider(field))
                 .observe(slide_volume)
@@ -1234,8 +1313,9 @@ fn field_row(panel: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field:
         })
         .with_children(|row| {
             side_button(row, art, "-", Action::Adjust(field, -1));
-            add_row(row, art, index, Action::Adjust(field, 1), ROW)
-                .insert(children![(label("", MEDIUM, INK), Caption::Field(field))]);
+            let mut middle = add_row(row, art, index, Action::Adjust(field, 1), ROW);
+            middle.insert(children![(label("", MEDIUM, INK), Caption::Field(field))]);
+            add_image(&mut middle, icon_image(art, field.icon(), 24.0));
             side_button(row, art, "+", Action::Adjust(field, 1));
         });
 }
@@ -1301,6 +1381,31 @@ mod tests {
     use bevy::{ecs::system::RunSystemOnce, input::ButtonState};
 
     use super::*;
+
+    #[test]
+    fn every_row_has_its_own_icon() {
+        use Field::*;
+        let pages = [
+            PAGES.map(Page::icon).to_vec(),
+            [Difficulty, Language, Fullscreen, Resolution, Vsync, Fps]
+                .map(Field::icon)
+                .to_vec(),
+            VOLUMES.map(Field::icon).to_vec(),
+            GameKey::ALL.map(|key| Target::Key(key).icon()).to_vec(),
+            PadKey::ALL.map(|key| Target::Pad(key).icon()).to_vec(),
+        ];
+        // Aucun dessin ne manque, ni ne reste sans servir.
+        let used = pages.concat();
+        let end = crate::difficulty::FACES;
+        assert!((KEYBOARD..end).all(|icon| used.contains(&icon)));
+        assert!(used.iter().all(|&icon| icon < end));
+        for mut icons in pages {
+            let count = icons.len();
+            icons.sort();
+            icons.dedup();
+            assert_eq!(icons.len(), count);
+        }
+    }
 
     #[test]
     fn key_names_follow_the_keyboard() {

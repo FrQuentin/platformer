@@ -35,7 +35,7 @@ use crate::{
     plant,
     settings::Settings,
     solver::{Search, Skill, Verdict},
-    ui::{BIG, MEDIUM, SMALL, label},
+    ui::{BIG, MEDIUM, SMALL, UiArt, label},
     workshop::{Workshop, save_error},
 };
 
@@ -389,7 +389,7 @@ enum Order {
 
 /// L'outil sous la souris, dont on montre le nom.
 #[derive(Resource, Default)]
-struct Hinted(Option<char>);
+struct Hinted(Option<&'static str>);
 
 /// Ce qu'on voit du niveau.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -875,6 +875,8 @@ const BAR: Color = Color::srgb(0.14, 0.10, 0.20);
 const PLAIN: Color = Color::srgb(0.27, 0.21, 0.38);
 const CHOSEN: Color = Color::srgb(0.92, 0.49, 0.14);
 const ICON: f32 = 44.0;
+/// Le bord des boutons des deux barres, ou la place manque.
+const TIGHT: f32 = 6.0;
 
 fn enter(
     mut commands: Commands,
@@ -883,6 +885,7 @@ fn enter(
     mut desk: ResMut<Desk>,
     mut hinted: ResMut<Hinted>,
     mut workshop: ResMut<Workshop>,
+    art: Res<UiArt>,
 ) {
     *game = Game::at_level(CUSTOM, 0);
     desk.stale = true;
@@ -918,7 +921,7 @@ fn enter(
             },
         ))
         .with_children(|bar| {
-            text_button(bar, tr("Mes niveaux", "My levels"), Order::Leave);
+            icon_button(bar, &art, tr("Mes niveaux", "My levels"), Order::Leave);
             bar.spawn((
                 Field::Title,
                 label("", MEDIUM, Color::WHITE),
@@ -930,12 +933,23 @@ fn enter(
                     ..default()
                 },
             ));
-            text_button(bar, tr("Réglages", "Settings"), Order::Sheet);
-            text_button(bar, tr("Annuler", "Undo"), Order::Undo);
-            text_button(bar, tr("Rétablir", "Redo"), Order::Redo);
-            text_button(bar, tr("Faisable ?", "Beatable?"), Order::Judge);
-            text_button(bar, tr("Tester d'ici", "Test from here"), Order::Begin);
-            text_button(bar, tr("Tester (Tab)", "Test (Tab)"), Order::Test);
+            icon_button(bar, &art, tr("Réglages", "Settings"), Order::Sheet);
+            for (name, order) in [
+                (tr("Annuler", "Undo"), Order::Undo),
+                (tr("Rétablir", "Redo"), Order::Redo),
+            ] {
+                icon_button(bar, &art, "", order)
+                    .observe(show_name(name))
+                    .observe(hide_name(name));
+            }
+            icon_button(bar, &art, tr("Faisable ?", "Beatable?"), Order::Judge);
+            icon_button(
+                bar,
+                &art,
+                tr("Tester d'ici", "Test from here"),
+                Order::Begin,
+            );
+            icon_button(bar, &art, tr("Tester (Tab)", "Test (Tab)"), Order::Test);
         });
     commands
         .spawn((
@@ -948,12 +962,12 @@ fn enter(
         ))
         .with_children(|bar| {
             bar.spawn(Node {
-                column_gap: Val::Px(6.0),
+                column_gap: Val::Px(4.0),
                 ..default()
             })
             .with_children(|row| {
                 for (index, (french, english, _)) in TABS.iter().enumerate() {
-                    text_button(row, tr(french, english), Order::Tab(index));
+                    icon_button(row, &art, tr(french, english), Order::Tab(index));
                 }
                 // A droite : comment dessiner.
                 row.spawn(Node {
@@ -961,7 +975,10 @@ fn enter(
                     ..default()
                 });
                 for (mode, french, english) in MODES {
-                    text_button(row, tr(french, english), Order::Mode(mode));
+                    let name = tr(french, english);
+                    icon_button(row, &art, name, Order::Mode(mode))
+                        .observe(show_name(name))
+                        .observe(hide_name(name));
                 }
             });
             bar.spawn((
@@ -995,6 +1012,146 @@ fn enter(
         Transform::from_xyz(0.0, 0.0, 6.0),
         Visibility::Hidden,
     ));
+}
+
+/// Le nom d'un bouton, en bas, quand la souris passe dessus.
+fn show_name(name: &'static str) -> impl Fn(On<PointerOver>, ResMut<Hinted>) {
+    move |_, mut hinted| hinted.0 = Some(name)
+}
+
+fn hide_name(name: &'static str) -> impl Fn(On<PointerOut>, ResMut<Hinted>) {
+    move |_, mut hinted| {
+        if hinted.0 == Some(name) {
+            hinted.0 = None;
+        }
+    }
+}
+
+/// Les icones des reglages.
+pub const PENCIL: usize = 24;
+pub const PLANET: usize = 25;
+pub const RULER: usize = 26;
+pub const SCREEN: usize = 27;
+const MOON: usize = 28;
+pub const CHECK: usize = 29;
+
+/// Celles qui servent aussi a "Mes niveaux", a l'accueil et en pause.
+pub const GEAR: usize = 1;
+pub const BRUSH: usize = 7;
+pub const PLAY: usize = 6;
+pub const COPY: usize = 11;
+pub const BIN: usize = 14;
+pub const NEXT: usize = 32;
+pub const FAST: usize = 33;
+pub const NEW: usize = 36;
+pub const IMPORT: usize = 37;
+pub const SHARE: usize = 38;
+pub const BACK: usize = 39;
+pub const BAG: usize = 40;
+pub const TROPHY: usize = 41;
+pub const CHART: usize = 42;
+pub const EXIT: usize = 43;
+pub const RESTART: usize = 44;
+pub const HOUSE: usize = 45;
+// La suite est dans settings.rs.
+
+/// La place de son icone dans editor_icons.png (generate_editor_icons.py).
+fn icon(order: Order) -> Option<usize> {
+    Some(match order {
+        Order::Leave => 0,
+        Order::Sheet => GEAR,
+        Order::Undo => 2,
+        Order::Redo => 3,
+        Order::Judge => 4,
+        Order::Begin => 5,
+        Order::Test => PLAY,
+        Order::Mode(Mode::Brush) => BRUSH,
+        Order::Mode(Mode::Rectangle) => 8,
+        Order::Mode(Mode::Fill) => 9,
+        Order::Mode(Mode::Select) => 10,
+        Order::Copy => COPY,
+        Order::Cut => 12,
+        Order::Paste => 13,
+        Order::Clear => BIN,
+        Order::Pick(ERASER) => 15,
+        Order::Tab(tab) => 16 + tab,
+        Order::Scroll(speed) => 30 + SPEEDS.iter().position(|choice| choice.0 == speed)?,
+        Order::Dark(length) => {
+            let choice = DARKS.iter().position(|choice| choice.0 == length)?;
+            [30, MOON, 34, 35][choice]
+        }
+        _ => return None,
+    })
+}
+
+pub fn icon_image(art: &UiArt, index: usize, size: f32) -> impl Bundle + use<> {
+    let atlas = TextureAtlas {
+        layout: art.editor_layout.clone(),
+        index,
+    };
+    (
+        ImageNode::from_atlas_image(art.editor_icons.clone(), atlas),
+        Node {
+            width: Val::Px(size),
+            height: Val::Px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+    )
+}
+
+/// Un monde : un morceau de son sol.
+pub fn ground_image(art: &Art, theme: Theme, size: f32) -> impl Bundle + use<> {
+    let ground = symbol_sprite(art, theme, '#');
+    (
+        ImageNode {
+            image: ground.image,
+            texture_atlas: ground.texture_atlas,
+            ..default()
+        },
+        Node {
+            width: Val::Px(size),
+            height: Val::Px(size),
+            flex_shrink: 0.0,
+            ..default()
+        },
+    )
+}
+
+/// Un bouton avec son icone ; sans texte, elle suffit.
+fn icon_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    art: &UiArt,
+    text: &str,
+    order: Order,
+) -> EntityCommands<'a> {
+    let image = icon(order).map(|index| icon_image(art, index, 24.0));
+    image_button(parent, image, text, order)
+}
+
+fn image_button<'a>(
+    parent: &'a mut ChildSpawnerCommands,
+    image: Option<impl Bundle>,
+    text: &str,
+    order: Order,
+) -> EntityCommands<'a> {
+    let node = Node {
+        height: Val::Px(36.0),
+        padding: UiRect::horizontal(Val::Px(TIGHT)),
+        column_gap: Val::Px(5.0),
+        ..default()
+    };
+    let mut button = parent.spawn(small_button(order, node));
+    button.with_children(|button| {
+        if let Some(image) = image {
+            button.spawn(image);
+        }
+        if !text.is_empty() {
+            button.spawn(label(text, MEDIUM, Color::WHITE));
+        }
+    });
+    button.observe(send(order));
+    button
 }
 
 fn small_button(order: Order, node: Node) -> impl Bundle {
@@ -1041,7 +1198,7 @@ fn portal_number(symbol: char) -> Option<&'static str> {
 /// L'image d'un outil dans son bouton.
 fn add_icon(
     button: &mut ChildSpawnerCommands,
-    (art, boss_art): (&Art, &BossArt),
+    (art, boss_art, ui): (&Art, &BossArt, &UiArt),
     theme: Theme,
     symbol: char,
 ) {
@@ -1066,8 +1223,8 @@ fn add_icon(
         button.spawn(label(sign, BIG, color));
         return;
     }
-    if symbol == ERASER {
-        button.spawn(label("X", BIG, Color::srgb(1.0, 0.45, 0.4)));
+    if let Some(index) = icon(Order::Pick(symbol)) {
+        button.spawn(icon_image(ui, index, 36.0));
         return;
     }
     // Un bloc surprise montre ce qu'il cache.
@@ -1160,6 +1317,7 @@ fn fill_palette(
     mut commands: Commands,
     art: Res<Art>,
     boss_art: Res<BossArt>,
+    ui: Res<UiArt>,
     levels: Res<Levels>,
     desk: Res<Desk>,
     palette: Single<(Entity, &mut Palette)>,
@@ -1186,10 +1344,15 @@ fn fill_palette(
             let copy = format!("{} ({command} + C)", tr("Copier", "Copy"));
             let cut = format!("{} ({command} + X)", tr("Couper", "Cut"));
             let paste = format!("{} ({command} + V)", tr("Coller", "Paste"));
-            text_button(row, &copy, Order::Copy);
-            text_button(row, &cut, Order::Cut);
-            text_button(row, &paste, Order::Paste);
-            text_button(row, tr("Vider (Suppr)", "Clear (Delete)"), Order::Clear);
+            icon_button(row, &ui, &copy, Order::Copy);
+            icon_button(row, &ui, &cut, Order::Cut);
+            icon_button(row, &ui, &paste, Order::Paste);
+            icon_button(
+                row,
+                &ui,
+                tr("Vider (Suppr)", "Clear (Delete)"),
+                Order::Clear,
+            );
         });
         return;
     }
@@ -1207,16 +1370,10 @@ fn fill_palette(
                     ..default()
                 };
                 row.spawn(small_button(Order::Pick(symbol), node))
-                    .with_children(|button| add_icon(button, (&art, &boss_art), theme, symbol))
+                    .with_children(|button| add_icon(button, (&art, &boss_art, &ui), theme, symbol))
                     .observe(send(Order::Pick(symbol)))
-                    .observe(move |_: On<PointerOver>, mut hinted: ResMut<Hinted>| {
-                        hinted.0 = Some(symbol);
-                    })
-                    .observe(move |_: On<PointerOut>, mut hinted: ResMut<Hinted>| {
-                        if hinted.0 == Some(symbol) {
-                            hinted.0 = None;
-                        }
-                    });
+                    .observe(show_name(tool_name(symbol)))
+                    .observe(hide_name(tool_name(symbol)));
             }
         });
 }
@@ -1224,13 +1381,15 @@ fn fill_palette(
 fn light_buttons(
     desk: Res<Desk>,
     levels: Res<Levels>,
-    mut buttons: Query<(&Trigger, &mut BackgroundColor)>,
+    mut buttons: Query<(&Trigger, &mut BackgroundColor, Option<&Children>)>,
+    mut icons: Query<&mut ImageNode>,
+    mut names: Query<&mut Node, With<Text>>,
 ) {
     let level = levels.custom.as_ref();
     let theme = level.map(|level| level.theme);
     let scroll = level.and_then(|level| level.scroll);
     let dark = level.and_then(LevelFile::dark_length);
-    for (Trigger(order), mut color) in &mut buttons {
+    for (Trigger(order), mut color, children) in &mut buttons {
         let chosen = match order {
             Order::Tab(tab) => *tab == desk.tab && desk.mode != Mode::Select,
             Order::Pick(symbol) => *symbol == desk.symbol(),
@@ -1258,6 +1417,24 @@ fn light_buttons(
             _ => PLAIN,
         };
         color.set_if_neq(BackgroundColor(wanted));
+        if icon(*order).is_none() {
+            continue;
+        }
+        let shade = Color::WHITE.with_alpha(if empty { 0.35 } else { 1.0 });
+        for &child in children.into_iter().flatten() {
+            // Seul l'outil choisi ecrit son nom : la ligne est pleine.
+            if let (Order::Mode(_), Ok(mut name)) = (order, names.get_mut(child)) {
+                let display = if chosen { Display::Flex } else { Display::None };
+                if name.display != display {
+                    name.display = display;
+                }
+            }
+            if let Ok(mut image) = icons.get_mut(child)
+                && image.color != shade
+            {
+                image.color = shade;
+            }
+        }
     }
 }
 
@@ -1318,7 +1495,7 @@ fn write_status(
     }
     let (mut text, mut color) = status.into_inner();
     let (wanted, shade) = match (&desk.message, hinted.0) {
-        (_, Some(symbol)) => (tool_name(symbol), Color::WHITE),
+        (_, Some(name)) => (name, Color::WHITE),
         (Some((message, _)), None) => (message.as_str(), Color::srgb(1.0, 0.80, 0.16)),
         (None, None) => (desk.hint(), Color::WHITE),
     };
@@ -1955,7 +2132,13 @@ fn show_grid(
 }
 
 /// Ouvre ou ferme les reglages du niveau.
-fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, With<Sheet>>) {
+fn show_sheet(
+    mut commands: Commands,
+    art: Res<Art>,
+    ui: Res<UiArt>,
+    desk: Res<Desk>,
+    sheets: Query<Entity, With<Sheet>>,
+) {
     if desk.name.is_none() {
         for sheet in &sheets {
             commands.entity(sheet).despawn();
@@ -1983,8 +2166,8 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
                 position_type: PositionType::Absolute,
                 top: Val::Px(TOP_BAR + 24.0),
                 left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-360.0)),
-                width: Val::Px(720.0),
+                margin: UiRect::left(Val::Px(-450.0)),
+                width: Val::Px(900.0),
                 padding: UiRect::all(Val::Px(20.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(10.0),
@@ -1993,10 +2176,26 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
             },
         ))
         .with_children(|sheet| {
-            sheet.spawn(title(tr(
-                "Nom (écris-le au clavier)",
-                "Name (just type it)",
-            )));
+            // Un titre seul sur sa ligne.
+            let heading = |row: &mut ChildSpawnerCommands, image, text| {
+                row.spawn(icon_image(&ui, image, 24.0));
+                row.spawn(title(text));
+            };
+            // Le nom du reglage, puis ses boutons.
+            let named = |row: &mut ChildSpawnerCommands, image, text| {
+                row.spawn(icon_image(&ui, image, 24.0));
+                row.spawn((
+                    title(text),
+                    Node {
+                        width: Val::Px(160.0),
+                        ..default()
+                    },
+                ));
+            };
+            sheet.spawn(row()).with_children(|row| {
+                let text = tr("Nom (écris-le au clavier)", "Name (just type it)");
+                heading(row, PENCIL, text);
+            });
             sheet.spawn((
                 Node {
                     height: Val::Px(40.0),
@@ -2007,24 +2206,17 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
                 BackgroundColor(Color::srgb(0.07, 0.05, 0.11)),
                 children![(Field::Name, label("", MEDIUM, Color::WHITE))],
             ));
-            sheet.spawn(title(tr("Monde", "World")));
+            sheet
+                .spawn(row())
+                .with_children(|row| heading(row, PLANET, tr("Monde", "World")));
             sheet.spawn(row()).with_children(|row| {
                 for (theme, french, english) in WORLDS {
-                    text_button(row, tr(french, english), Order::World(theme));
+                    let image = ground_image(&art, theme, 24.0);
+                    image_button(row, Some(image), tr(french, english), Order::World(theme));
                 }
             });
-            // Le nom du reglage, puis ses boutons.
-            let named = |row: &mut ChildSpawnerCommands, text| {
-                row.spawn((
-                    title(text),
-                    Node {
-                        width: Val::Px(170.0),
-                        ..default()
-                    },
-                ));
-            };
             sheet.spawn(row()).with_children(|row| {
-                named(row, tr("Longueur", "Length"));
+                named(row, RULER, tr("Longueur", "Length"));
                 text_button(row, "- 50", Order::Resize(-50));
                 text_button(row, "- 10", Order::Resize(-10));
                 row.spawn((
@@ -2039,15 +2231,15 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
                 text_button(row, "+ 50", Order::Resize(50));
             });
             sheet.spawn(row()).with_children(|row| {
-                named(row, tr("L'écran avance", "Moving screen"));
+                named(row, SCREEN, tr("L'écran avance", "Moving screen"));
                 for (speed, french, english) in SPEEDS {
-                    text_button(row, tr(french, english), Order::Scroll(speed));
+                    icon_button(row, &ui, tr(french, english), Order::Scroll(speed));
                 }
             });
             sheet.spawn(row()).with_children(|row| {
-                named(row, tr("Zone sombre", "Dark area"));
+                named(row, MOON, tr("Zone sombre", "Dark area"));
                 for (length, french, english) in DARKS {
-                    text_button(row, tr(french, english), Order::Dark(length));
+                    icon_button(row, &ui, tr(french, english), Order::Dark(length));
                 }
             });
             sheet
@@ -2055,7 +2247,10 @@ fn show_sheet(mut commands: Commands, desk: Res<Desk>, sheets: Query<Entity, Wit
                     justify_content: JustifyContent::End,
                     ..default()
                 })
-                .with_children(|row| text_button(row, "OK", Order::Sheet));
+                .with_children(|row| {
+                    let image = icon_image(&ui, CHECK, 24.0);
+                    image_button(row, Some(image), "OK", Order::Sheet);
+                });
         });
 }
 
@@ -2313,6 +2508,44 @@ mod tests {
         view.center = Vec2::splat(1e9);
         view.keep(frame, &level);
         assert!(view.center.x < level.width() as f32 * TILE);
+    }
+
+    #[test]
+    fn every_icon_is_in_the_image() {
+        use Order::*;
+        let modes = MODES.map(|(mode, _, _)| Mode(mode));
+        let others = [
+            Leave,
+            Sheet,
+            Undo,
+            Redo,
+            Judge,
+            Begin,
+            Test,
+            Copy,
+            Cut,
+            Paste,
+            Clear,
+            Pick(ERASER),
+        ];
+        let tabs = (0..TABS.len()).map(Tab);
+        let all = others.into_iter().chain(modes).chain(tabs);
+        let speeds = SPEEDS.map(|choice| Scroll(choice.0));
+        let darks = DARKS.map(|choice| Dark(choice.0));
+        let mut icons: Vec<_> = all.chain(speeds).chain(darks).filter_map(icon).collect();
+        icons.extend([PENCIL, PLANET, RULER, SCREEN, MOON, CHECK]);
+        icons.extend([
+            NEW, IMPORT, SHARE, BACK, BAG, TROPHY, CHART, EXIT, RESTART, HOUSE,
+        ]);
+        icons.sort();
+        icons.dedup(); // "Non" et la lune servent deux fois
+        let count = crate::ui::EDITOR_ICONS;
+        // Les suivantes sont celles des reglages : voir le test de settings.rs.
+        let last = crate::settings::KEYBOARD;
+        assert_eq!(icons, (0..last).collect::<Vec<_>>());
+        // La largeur est ecrite dans l'entete du PNG.
+        let png = std::fs::read("assets/ui/editor_icons.png").unwrap();
+        assert_eq!(png[16..20], (14 * count).to_be_bytes());
     }
 
     #[test]

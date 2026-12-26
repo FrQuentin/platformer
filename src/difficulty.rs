@@ -4,11 +4,15 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    editor::icon_image,
     lang::tr,
-    menu::{Action, AppState, Selection, add_button, spawn_screen},
+    menu::{Action, AppState, BUTTON, Selection, add_back, add_button, add_image, spawn_screen},
     settings::Settings,
     ui::{MEDIUM, UiArt, label},
 };
+
+/// La place du premier de leurs trois visages dans editor_icons.png.
+pub const FACES: usize = 63;
 
 /// Le choix du joueur est dans les reglages ; il compte des le debut du niveau
 /// suivant (voir `Game::on` et `Level::adapt`).
@@ -121,7 +125,8 @@ fn spawn_choice(mut commands: Commands, art: Res<UiArt>, settings: Res<Settings>
     spawn_screen(&mut commands, &art, state, title, |panel| {
         for (index, difficulty) in Difficulty::ALL.into_iter().enumerate() {
             let action = Action::Begin(difficulty);
-            add_button(panel, &art, index, difficulty.name(), action);
+            let mut button = add_button(panel, &art, index, difficulty.name(), action);
+            add_image(&mut button, icon_image(&art, FACES + index, 24.0));
         }
         panel
             .spawn(Node {
@@ -138,8 +143,7 @@ fn spawn_choice(mut commands: Commands, art: Res<UiArt>, settings: Res<Settings>
                     TextLayout::justify(Justify::Center),
                 ));
             });
-        let back = tr("Retour", "Back");
-        add_button(panel, &art, Difficulty::ALL.len(), back, Action::Home);
+        add_back(panel, &art, Difficulty::ALL.len(), BUTTON);
         let note = tr(
             "Tu peux en changer à tout moment dans les réglages.",
             "You can change it at any time in the settings.",

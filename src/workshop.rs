@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 use bevy::{prelude::*, window::FileDragAndDrop};
 
 use crate::{
+    art::Art,
     draft::{self, Entry},
-    editor::Desk,
+    editor::{self, Desk, ground_image, icon_image},
     game::Game,
     lang::tr,
-    level::{CUSTOM, LevelFile, Levels, spawn_level},
-    menu::{Action, AppState, add_sized_button, spawn_screen},
+    level::{CUSTOM, LevelFile, Levels, Theme, spawn_level},
+    menu::{Action, AppState, add_image, add_sized_button, spawn_screen},
     settings::Settings,
     share,
     ui::{MEDIUM, UiArt, label},
@@ -19,8 +20,8 @@ use crate::{
 /// Les niveaux par page.
 const PAGE: usize = 4;
 const ROW: Vec2 = Vec2::new(600.0, 44.0);
-/// Les noms plus longs sont coupes.
-const LONGEST: usize = 34;
+/// La place d'un nom, entre l'icone et le bord : les plus longs sont coupes.
+const LONGEST: usize = 480;
 
 /// Un bouton de ces ecrans. Les nombres sont la place dans la liste.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -195,11 +196,20 @@ fn read_files(mut workshop: ResMut<Workshop>) {
 }
 
 fn shorten(name: &str) -> String {
-    if name.chars().count() <= LONGEST {
-        return name.into();
+    let mut left = LONGEST;
+    let fits = |c: &char| {
+        // Ces lettres sont bien plus larges que les autres.
+        let width = if "WMwm".contains(*c) { 22 } else { 15 };
+        let room = left >= width;
+        left = left.saturating_sub(width);
+        room
+    };
+    let short: String = name.chars().take_while(fits).collect();
+    if short.len() == name.len() {
+        short
+    } else {
+        format!("{}...", short.trim_end())
     }
-    let start: String = name.chars().take(LONGEST - 1).collect();
-    format!("{}...", start.trim_end())
 }
 
 /// Les places d'une page, et la page suivante s'il y en a plusieurs.
@@ -292,9 +302,40 @@ fn content(workshop: &Workshop, levels: &Levels) -> (Vec<String>, Vec<(String, S
     (lines, buttons)
 }
 
+/// L'image a gauche d'un bouton.
+#[derive(PartialEq, Debug)]
+enum Picture {
+    /// Sa place dans editor_icons.png.
+    Icon(usize),
+    World(Theme),
+}
+
+fn picture(shelf: Shelf, workshop: &Workshop, levels: &Levels) -> Picture {
+    // De la liste a la liste : la page suivante.
+    let turning = std::mem::discriminant(&shelf) == std::mem::discriminant(&workshop.page);
+    let world =
+        |level: Option<&LevelFile>| Picture::World(level.map_or(Theme::Meadow, |l| l.theme));
+    Picture::Icon(match shelf {
+        Shelf::List(_) | Shelf::Originals(_) | Shelf::Received(_) if turning => editor::NEXT,
+        Shelf::New => editor::NEW,
+        Shelf::Received(_) | Shelf::Import(_) => editor::IMPORT,
+        Shelf::Copy(number) => return world(levels.get(number)),
+        // Le garder, plutot que le supprimer.
+        Shelf::Open(_) if matches!(workshop.page, Shelf::AskDelete(_)) => editor::CHECK,
+        Shelf::Open(i) => return world(workshop.entries.get(i).map(|entry| &entry.level)),
+        Shelf::Edit(_) => editor::PENCIL,
+        Shelf::Play(_) => editor::PLAY,
+        Shelf::Originals(_) | Shelf::Duplicate(_) => editor::COPY,
+        Shelf::Share(_) => editor::SHARE,
+        Shelf::AskDelete(_) | Shelf::Delete(_) => editor::BIN,
+        Shelf::List(_) | Shelf::Back | Shelf::Leave => editor::BACK,
+    })
+}
+
 fn spawn_page(
     mut commands: Commands,
     art: Res<UiArt>,
+    world_art: Res<Art>,
     levels: Res<Levels>,
     mut workshop: ResMut<Workshop>,
 ) {
@@ -316,7 +357,14 @@ fn spawn_page(
             })
             .with_children(|list| {
                 for (index, (text, shelf)) in buttons.iter().enumerate() {
-                    add_sized_button(list, &art, index, text, Action::Shelf(*shelf), ROW);
+                    let action = Action::Shelf(*shelf);
+                    let mut button = add_sized_button(list, &art, index, text, action, ROW);
+                    match picture(*shelf, &workshop, &levels) {
+                        Picture::Icon(icon) => add_image(&mut button, icon_image(&art, icon, 24.0)),
+                        Picture::World(theme) => {
+                            add_image(&mut button, ground_image(&world_art, theme, 24.0));
+                        }
+                    }
                 }
             });
     });
@@ -462,6 +510,35 @@ mod tests {
     fn long_names_are_cut() {
         assert_eq!(shorten("Été"), "Été");
         assert!(shorten(&"é".repeat(80)).chars().count() < 40);
+        assert!(shorten(&"W".repeat(30)).chars().count() < 26);
+        let usual = "Le grand château des nuages";
+        assert_eq!(shorten(usual), usual);
+    }
+
+    #[test]
+    fn buttons_show_what_they_do() {
+        let levels = Levels::load();
+        let mut workshop = Workshop::default();
+        let mut level = LevelFile::blank("Essai".into());
+        level.set_theme(Theme::Ice);
+        workshop.entries.push(Entry {
+            file: "level_1.json".into(),
+            level,
+        });
+        let seen = |workshop: &Workshop, shelf| picture(shelf, workshop, &levels);
+        // Le meme bouton ouvre la page des originaux, puis la tourne.
+        let copy = Shelf::Originals(0);
+        assert_eq!(seen(&workshop, copy), Picture::Icon(editor::COPY));
+        assert_eq!(seen(&workshop, Shelf::Open(0)), Picture::World(Theme::Ice));
+        workshop.page = Shelf::Originals(1);
+        assert_eq!(seen(&workshop, copy), Picture::Icon(editor::NEXT));
+        let pirate = seen(&workshop, Shelf::Copy(15));
+        assert_eq!(pirate, Picture::World(Theme::Pirate));
+        workshop.page = Shelf::AskDelete(0);
+        assert_eq!(
+            seen(&workshop, Shelf::Open(0)),
+            Picture::Icon(editor::CHECK)
+        );
     }
 
     /// Chaque page a un bouton pour en sortir.
