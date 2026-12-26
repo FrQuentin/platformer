@@ -16,7 +16,7 @@ use crate::{
     lang::tr,
     level::Levels,
     medal::{self, Medals},
-    menu::{Action, AppState, BUTTON, Hovered, Selection, add_back, spawn_screen},
+    menu::{Action, AppState, BUTTON, Hovered, Selection, add_back},
     pet,
     physics::TILE,
     player::Player,
@@ -25,6 +25,8 @@ use crate::{
     sound::Sfx,
     ui::{MEDIUM, SMALL, UiArt, button, label},
 };
+
+mod stall;
 
 const FILE: &str = "shop.json";
 
@@ -200,6 +202,13 @@ impl Wardrobe {
         self.worn(slot)
     }
 
+    /// Nombre d'articles achetes dans cet onglet.
+    fn owned_in(&self, slot: usize) -> usize {
+        (0..cells(slot))
+            .filter(|column| self.owns(slot * COLUMNS + column))
+            .count()
+    }
+
     /// Nombre de vetements portes en meme temps.
     pub fn outfit(&self) -> usize {
         (0..PETS).filter(|&slot| self.worn(slot).is_some()).count()
@@ -301,37 +310,9 @@ pub struct Dressed;
 #[derive(Component)]
 struct Cloth(usize);
 
-/// Un calque de l'apercu. `None` : le renard lui-meme.
-#[derive(Component)]
-struct Preview(Option<usize>);
-
 /// L'onglet ouvert : un emplacement.
 #[derive(Resource, Default)]
 pub struct Tab(pub usize);
-
-/// Le bouton d'un onglet, et son icone.
-#[derive(Component)]
-struct TabButton(usize);
-
-/// Une case ; celles en trop sont cachees.
-#[derive(Component)]
-struct Cell(usize);
-
-/// L'image et le prix d'une case ; ils changent avec l'onglet.
-#[derive(Component)]
-struct Icon(usize);
-#[derive(Component)]
-struct PriceTag(usize);
-/// L'icone a gauche du prix.
-#[derive(Component)]
-struct PriceIcon(usize);
-
-#[derive(Component)]
-struct Wallet;
-
-/// Le nom de l'article choisi, et ce qu'on peut en faire.
-#[derive(Component)]
-struct ArticleInfo;
 
 pub struct ShopPlugin;
 
@@ -341,11 +322,12 @@ impl Plugin for ShopPlugin {
             .init_resource::<OutfitArt>()
             .init_resource::<Tab>()
             .add_observer(add_clothes)
-            .add_systems(OnEnter(AppState::Shop), spawn_shop)
+            .add_message::<Deal>()
+            .add_plugins(stall::StallPlugin)
             .add_systems(
                 Update,
-                (choose_article, update_page, update_texts, update_preview)
-                    .chain()
+                choose_article
+                    .before(stall::Shown)
                     .run_if(in_state(AppState::Shop)),
             )
             // Apres les animations du heros, qui ont lieu pendant Update.
@@ -650,180 +632,8 @@ pub fn navigate(index: usize, tab: usize, right: i32, down: i32, turn: i32) -> (
     (index, tab)
 }
 
-const CELL: Vec2 = Vec2::new(132.0, 112.0);
-const TAB: Vec2 = Vec2::new(144.0, 48.0);
-const INK: Color = Color::srgb(0.14, 0.10, 0.16);
-const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
 /// L'apercu agrandit le renard 8 fois.
 const ZOOM: f32 = 8.0;
-
-fn spawn_shop(mut commands: Commands, ui: Res<UiArt>, outfits: Res<OutfitArt>, art: Res<Art>) {
-    spawn_screen(
-        &mut commands,
-        &ui,
-        AppState::Shop,
-        ui.title_shop.image(),
-        |panel| {
-            panel
-                .spawn(Node {
-                    column_gap: Val::Px(4.0),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|tabs| {
-                    tabs.spawn((
-                        ShownWithPad(true),
-                        Node::default(),
-                        children![pad_icon(&ui, icon_index(GamepadButton::LeftTrigger))],
-                    ));
-                    for (slot, (french, english)) in SLOTS.into_iter().enumerate() {
-                        add_tab(tabs, &ui, slot, tr(french, english));
-                    }
-                    tabs.spawn((
-                        ShownWithPad(true),
-                        Node::default(),
-                        children![pad_icon(&ui, icon_index(GamepadButton::RightTrigger))],
-                    ));
-                });
-            panel
-                .spawn(Node {
-                    column_gap: Val::Px(32.0),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|row| {
-                    row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        row_gap: Val::Px(8.0),
-                        // La meme place, meme avec un seul article.
-                        width: Val::Px(ROW as f32 * (CELL.x + 8.0) - 8.0),
-                        height: Val::Px((COLUMNS / ROW) as f32 * (CELL.y + 8.0) - 8.0),
-                        ..default()
-                    })
-                    .with_children(|grid| {
-                        for line in 0..COLUMNS / ROW {
-                            grid.spawn(Node {
-                                column_gap: Val::Px(8.0),
-                                ..default()
-                            })
-                            .with_children(|cells| {
-                                for column in 0..ROW {
-                                    add_cell(cells, &ui, &outfits, line * ROW + column);
-                                }
-                            });
-                        }
-                    });
-                    row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(16.0),
-                        ..default()
-                    })
-                    .with_children(|side| {
-                        add_preview(side, &outfits, &art);
-                        side.spawn(Node {
-                            column_gap: Val::Px(8.0),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|purse| {
-                            purse.spawn((
-                                ImageNode::new(ui.coin.clone()),
-                                Node {
-                                    height: Val::Px(28.0),
-                                    ..default()
-                                },
-                            ));
-                            purse.spawn((Wallet, label("", MEDIUM, GOLD)));
-                        });
-                    });
-                });
-            panel.spawn((ArticleInfo, label(" ", MEDIUM, Color::WHITE)));
-            add_back(panel, &ui, BACK, BUTTON);
-        },
-    );
-}
-
-fn add_tab(tabs: &mut ChildSpawnerCommands, ui: &UiArt, slot: usize, name: &str) {
-    let action = Action::ShopTab(slot);
-    tabs.spawn((TabButton(slot), button(ui, TABS + slot, action, TAB)))
-        .with_children(|tab| {
-            tab.spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(4.0),
-                ..default()
-            })
-            .insert(Pickable::IGNORE)
-            .with_children(|row| {
-                let icon = icon_image(ui, TAB_ICONS + slot, 24.0);
-                row.spawn((TabButton(slot), icon, Pickable::IGNORE));
-                row.spawn((label(name, MEDIUM, INK), Pickable::IGNORE));
-            });
-        })
-        .observe(
-            move |_: On<PointerClick>,
-                  mut hovered: MessageWriter<Hovered>,
-                  mut actions: MessageWriter<Action>| {
-                hovered.write(Hovered(TABS + slot));
-                actions.write(action);
-            },
-        );
-}
-
-fn add_cell(line: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, index: usize) {
-    let action = Action::Article(index);
-    line.spawn((Cell(index), button(ui, index, action, CELL)))
-        .insert(children![(
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(4.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-            children![
-                (
-                    Icon(index),
-                    ImageNode::new(art.icons.clone()),
-                    Node {
-                        width: Val::Px(64.0),
-                        height: Val::Px(64.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ),
-                (
-                    Node {
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(4.0),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                    children![
-                        (
-                            PriceIcon(index),
-                            icon_image(ui, COIN, 24.0),
-                            Pickable::IGNORE,
-                        ),
-                        (PriceTag(index), label("", SMALL, INK), Pickable::IGNORE),
-                    ],
-                ),
-            ],
-        )])
-        .observe(
-            move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
-                hovered.write(Hovered(index));
-            },
-        )
-        .observe(
-            move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
-                actions.write(action);
-            },
-        );
-}
-
 /// Largeur de l'apercu : le compagnon, puis le renard.
 const STAGE: f32 = 244.0;
 /// Avec les neuf queues, chacun s'ecarte : le compagnon, puis le renard.
@@ -849,105 +659,14 @@ fn preview_left(layer: Option<usize>, apart: bool) -> f32 {
     middle - width / 2.0 + if apart { shift } else { 0.0 }
 }
 
-fn add_preview(parent: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art) {
-    let size = CLOTH.as_vec2() * ZOOM;
-    let hero = HERO * ZOOM;
-    parent
-        .spawn(Node {
-            width: Val::Px(STAGE),
-            height: Val::Px(size.y),
-            ..default()
-        })
-        .with_children(|stack| {
-            // Du fond vers l'avant : renard, pelage, manteau, bottes, echarpe,
-            // chapeau, compagnon.
-            for layer in [
-                None,
-                Some(4),
-                Some(1),
-                Some(2),
-                Some(3),
-                Some(0),
-                Some(PETS),
-            ] {
-                let (image, layout, width, height) = match layer {
-                    None => {
-                        let width = hero::SIZE.x as f32 * ZOOM;
-                        (&outfits.hero, &outfits.hero_layout, width, hero)
-                    }
-                    Some(PETS) => (&art.pets.image, &art.pets.layout, hero, hero),
-                    Some(_) => (&outfits.clothes, &outfits.layout, size.x, size.y),
-                };
-                let atlas = TextureAtlas {
-                    layout: layout.clone(),
-                    index: 0,
-                };
-                stack.spawn((
-                    Preview(layer),
-                    ImageNode::from_atlas_image(image.clone(), atlas),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        bottom: Val::Px(0.0),
-                        left: Val::Px(preview_left(layer, false)),
-                        width: Val::Px(width),
-                        height: Val::Px(height),
-                        ..default()
-                    },
-                ));
-            }
-        });
-}
-
-/// Les images de l'onglet ouvert ; les autres onglets sont assombris.
-fn update_page(
-    tab: Res<Tab>,
-    outfits: Res<OutfitArt>,
-    art: Res<Art>,
-    mut icons: Query<(&Icon, &mut ImageNode)>,
-    mut tabs: Query<(&TabButton, &mut ImageNode), Without<Icon>>,
-    mut places: Query<(&Cell, &mut Node)>,
-) {
-    for (&Cell(column), mut node) in &mut places {
-        let display = if column < cells(tab.0) {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
-    }
-    for (&Icon(column), mut image) in &mut icons {
-        // Une marge d'un pixel entoure chaque image.
-        let (sheet, corner) = if tab.0 == PETS {
-            {
-                let x = pet::PORTRAIT as f32 * 18.0 + 1.0;
-                (&art.pets.image, Vec2::new(x, column as f32 * 18.0 + 1.0))
-            }
-        } else {
-            let index = if tab.0 == COSTUMES {
-                COSTUME_ROW
-            } else {
-                tab.0 * COLUMNS + column
-            };
-            (&outfits.icons, Vec2::new(index as f32 * 18.0 + 1.0, 1.0))
-        };
-        let rect = Some(Rect::from_corners(corner, corner + 16.0));
-        if image.rect != rect || image.image != *sheet {
-            image.rect = rect;
-            image.image = sheet.clone();
-        }
-    }
-    for (&TabButton(slot), mut image) in &mut tabs {
-        let color = if slot == tab.0 {
-            Color::WHITE
-        } else {
-            Color::srgb(0.62, 0.58, 0.66)
-        };
-        if image.color != color {
-            image.color = color;
-        }
-    }
+/// Ce qui vient de se passer : l'echoppe le montre.
+#[derive(Message, Clone, Copy, PartialEq)]
+enum Deal {
+    Bought,
+    /// Mis ou enleve.
+    Changed,
+    /// Il manque des pieces.
+    Refused,
 }
 
 fn choose_article(
@@ -955,6 +674,7 @@ fn choose_article(
     mut wardrobe: ResMut<Wardrobe>,
     medals: Res<Medals>,
     mut tab: ResMut<Tab>,
+    mut deals: MessageWriter<Deal>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     for action in actions.read() {
@@ -968,13 +688,19 @@ fn choose_article(
         };
         let new = !wardrobe.owns(index);
         if index == COSTUME && new && medals.total() < medal::ALL {
+            deals.write(Deal::Refused);
             continue;
         }
         if wardrobe.choose(index) {
             wardrobe.store();
             if new {
                 sfx.write(Sfx::Coin);
+                deals.write(Deal::Bought);
+            } else {
+                deals.write(Deal::Changed);
             }
+        } else {
+            deals.write(Deal::Refused);
         }
     }
 }
@@ -982,55 +708,6 @@ fn choose_article(
 /// L'article de la case choisie, s'il y en a une.
 fn chosen(selection: &Selection, tab: &Tab) -> Option<usize> {
     (selection.index < cells(tab.0)).then(|| tab.0 * COLUMNS + selection.index)
-}
-
-fn article_info(wardrobe: &Wardrobe, medals: usize, index: Option<usize>) -> String {
-    let Some(index) = index else {
-        return " ".into(); // garde la hauteur de la ligne
-    };
-    let Article { names, price, .. } = &ARTICLES[index];
-    let name = tr(names.0, names.1);
-    let pet = index / COLUMNS == PETS;
-    if wardrobe.wears(index) && pet {
-        format!(
-            "{name}{}",
-            tr(" : valide pour le laisser", ": confirm to leave it home")
-        )
-    } else if wardrobe.owns(index) && pet {
-        format!(
-            "{name}{}",
-            tr(" : valide pour l'emmener", ": confirm to take it along")
-        )
-    } else if wardrobe.wears(index) {
-        format!(
-            "{name}{}",
-            tr(" : valide pour l'enlever", ": confirm to take it off")
-        )
-    } else if wardrobe.owns(index) {
-        format!(
-            "{name}{}",
-            tr(" : valide pour le mettre", ": confirm to wear it")
-        )
-    } else if index == COSTUME && medals < medal::ALL {
-        let all = medal::ALL;
-        tr(
-            format!("{name} : trouve les {all} grosses pièces des niveaux"),
-            format!("{name}: find all {all} big coins in the levels"),
-        )
-    } else if index == COSTUME {
-        format!("{name}{}", tr(" : elle est à toi !", ": it's yours!"))
-    } else if wardrobe.coins >= *price {
-        format!(
-            "{name}{}",
-            tr(" : valide pour acheter", ": confirm to buy it")
-        )
-    } else {
-        let missing = price - wardrobe.coins;
-        tr(
-            format!("{name} : il manque {missing} pièces"),
-            format!("{name}: {missing} more coins needed"),
-        )
-    }
 }
 
 /// Porte, achete, offert, ou encore a payer.
@@ -1046,67 +723,6 @@ fn price_icon(wardrobe: &Wardrobe, medals: usize, index: usize) -> usize {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn update_texts(
-    wardrobe: Res<Wardrobe>,
-    medals: Res<Medals>,
-    selection: Res<Selection>,
-    tab: Res<Tab>,
-    mut tags: Query<(&PriceTag, &mut Text, &mut TextColor)>,
-    mut icons: Query<(&PriceIcon, &mut ImageNode)>,
-    mut wallet: Single<&mut Text, (With<Wallet>, Without<PriceTag>)>,
-    mut info: Single<&mut Text, (With<ArticleInfo>, Without<PriceTag>, Without<Wallet>)>,
-) {
-    for (&PriceTag(column), mut text, mut color) in &mut tags {
-        if column >= cells(tab.0) {
-            continue;
-        }
-        let index = tab.0 * COLUMNS + column;
-        let price = ARTICLES[index].price;
-        let (wanted, tint) = if wardrobe.wears(index) {
-            let text = if tab.0 == PETS {
-                tr("Avec toi", "With you")
-            } else {
-                tr("Équipé", "Worn")
-            };
-            (text.into(), Color::srgb(0.05, 0.42, 0.20))
-        } else if wardrobe.owns(index) {
-            (tr("À toi", "Owned").into(), Color::srgb(0.10, 0.30, 0.60))
-        } else if index == COSTUME && medals.total() < medal::ALL {
-            let text = format!("{} / {}", medals.total(), medal::ALL);
-            (text, Color::srgb(0.75, 0.12, 0.12))
-        } else if index == COSTUME {
-            (
-                tr("Cadeau !", "Gift!").into(),
-                Color::srgb(0.05, 0.42, 0.20),
-            )
-        } else if wardrobe.coins >= price {
-            (price.to_string(), INK)
-        } else {
-            (price.to_string(), Color::srgb(0.75, 0.12, 0.12))
-        };
-        text.set_if_neq(Text(wanted));
-        color.set_if_neq(TextColor(tint));
-    }
-    for (&PriceIcon(column), mut image) in &mut icons {
-        if column >= cells(tab.0) {
-            continue;
-        }
-        let wanted = price_icon(&wardrobe, medals.total(), tab.0 * COLUMNS + column);
-        if image.texture_atlas.as_ref().map(|atlas| atlas.index) != Some(wanted)
-            && let Some(atlas) = &mut image.texture_atlas
-        {
-            atlas.index = wanted;
-        }
-    }
-    wallet.set_if_neq(Text(wardrobe.coins.to_string()));
-    info.set_if_neq(Text(article_info(
-        &wardrobe,
-        medals.total(),
-        chosen(&selection, &tab),
-    )));
-}
-
 /// Comme `Wardrobe::row`, avec l'article a l'essai.
 fn tried_row(wardrobe: &Wardrobe, tried: Option<usize>, slot: usize) -> Option<usize> {
     match tried.map(|index| (index, index / COLUMNS)) {
@@ -1116,46 +732,6 @@ fn tried_row(wardrobe: &Wardrobe, tried: Option<usize>, slot: usize) -> Option<u
         // Un vetement a l'essai enleve la tenue d'un seul tenant.
         Some((_, at)) if REPLACED.contains(&at) => wardrobe.worn(slot),
         _ => wardrobe.row(slot),
-    }
-}
-
-/// Le renard court, avec sa tenue et l'article choisi a l'essai.
-fn update_preview(
-    time: Res<Time>,
-    wardrobe: Res<Wardrobe>,
-    selection: Res<Selection>,
-    tab: Res<Tab>,
-    mut layers: Query<(&Preview, &mut ImageNode, &mut Node, &mut Visibility)>,
-) {
-    let clock = time.elapsed_secs();
-    let frame = pose::RUN + (clock * 16.0) as usize % pose::RUN_FRAMES;
-    let tried = chosen(&selection, &tab);
-    let row = |slot| tried_row(&wardrobe, tried, slot);
-    let apart = row(PETS).is_some() && row(COATS).is_some_and(has_tails);
-    for (&Preview(layer), mut image, mut node, mut visibility) in &mut layers {
-        let row = match layer {
-            None => Some(0),
-            Some(slot) => row(slot),
-        };
-        let left = Val::Px(preview_left(layer, apart));
-        if node.left != left {
-            node.left = left;
-        }
-        visibility.set_if_neq(if row.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-        if let (Some(row), Some(atlas)) = (row, &mut image.texture_atlas) {
-            atlas.index = if layer == Some(PETS) {
-                let kind = row - PETS * COLUMNS;
-                // Les images du jeu sont deux fois plus grandes que les pixels.
-                node.bottom = Val::Px(pet::height(kind, clock) * ZOOM / 2.0);
-                pet::walk(kind, clock)
-            } else {
-                row * FRAMES + frame
-            };
-        }
     }
 }
 

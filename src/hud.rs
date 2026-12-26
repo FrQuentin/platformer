@@ -354,15 +354,6 @@ pub fn update_progress(
     }
 }
 
-/// Ecrit un temps avec les chiffres en pixel art.
-pub fn spawn_time(parent: &mut ChildSpawnerCommands, art: &UiArt, tenths: u32) {
-    parent.spawn(Node::default()).with_children(|row| {
-        for c in format_time(tenths).chars() {
-            row.spawn(glyph(art, c));
-        }
-    });
-}
-
 fn glyph(art: &UiArt, c: char) -> impl Bundle + use<> {
     let rect = glyph_rect(c);
     (

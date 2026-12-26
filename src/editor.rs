@@ -1069,8 +1069,6 @@ pub const IMPORT: usize = 37;
 pub const SHARE: usize = 38;
 pub const BACK: usize = 39;
 pub const BAG: usize = 40;
-pub const TROPHY: usize = 41;
-pub const CHART: usize = 42;
 pub const EXIT: usize = 43;
 pub const RESTART: usize = 44;
 pub const HOUSE: usize = 45;
@@ -2595,9 +2593,9 @@ mod tests {
         let darks = DARKS.map(|choice| Dark(choice.0));
         let mut icons: Vec<_> = all.chain(speeds).chain(darks).filter_map(icon).collect();
         icons.extend([PENCIL, PLANET, RULER, SCREEN, MOON, CHECK]);
-        icons.extend([
-            NEW, IMPORT, SHARE, BACK, BAG, TROPHY, CHART, EXIT, RESTART, HOUSE,
-        ]);
+        icons.extend([NEW, IMPORT, SHARE, BACK, BAG, EXIT, RESTART, HOUSE]);
+        // La coupe et les barres : l'accueil a maintenant ses propres images.
+        icons.extend([41, 42]);
         icons.sort();
         icons.dedup(); // "Non" et la lune servent deux fois
         let count = crate::ui::EDITOR_ICONS;

@@ -12,14 +12,16 @@ use crate::{
     lang::{Language, tr},
     level::Levels,
     medal::{self, Medals},
-    menu::{AppState, BUTTON, add_back, spawn_screen},
+    menu::AppState,
     physics::{TILE, step},
     player::Player,
     save::write_json,
     settings::data_path,
     times::BestTimes,
-    ui::{SMALL, UiArt, label},
 };
+
+mod journal;
+pub use journal::{Leaf, turn_pages};
 
 const FILE: &str = "stats.json";
 
@@ -94,7 +96,7 @@ pub struct StatsPlugin;
 impl Plugin for StatsPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Stats::load())
-            .add_systems(OnEnter(AppState::Stats), spawn_stats)
+            .add_plugins(journal::JournalPlugin)
             .add_systems(OnExit(AppState::Playing), store_stats)
             .add_systems(
                 Update,
@@ -185,14 +187,14 @@ struct Section {
     rows: Vec<(&'static str, String)>,
 }
 
-/// Les cadres de la page, colonne par colonne.
+/// Les parties du carnet, dans l'ordre de `journal::PICTURES`.
 fn sections(
     stats: &Stats,
     progress: &Progress,
     best: &BestTimes,
     medals: &Medals,
     levels: &Levels,
-) -> [Vec<Section>; 2] {
+) -> Vec<Section> {
     let count = levels.names().count();
     let finished = levels.names().filter(|(level, _)| best.is_finished(*level));
     let world = |level: Option<usize>| {
@@ -201,7 +203,7 @@ fn sections(
     };
     let (unlocked, achievements) = progress.unlocked();
     let bosses = progress.bosses.iter().sum::<u32>() + progress.captain + progress.kraken;
-    let left = vec![
+    vec![
         Section {
             title: tr("Aventure", "Adventure"),
             rows: vec![
@@ -253,8 +255,6 @@ fn sections(
                 ),
             ],
         },
-    ];
-    let right = vec![
         Section {
             title: tr("Combats", "Fights"),
             rows: vec![
@@ -309,77 +309,7 @@ fn sections(
                 ),
             ],
         },
-    ];
-    [left, right]
-}
-
-const COLUMN: f32 = 420.0;
-const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
-
-#[allow(clippy::too_many_arguments)]
-fn spawn_stats(
-    mut commands: Commands,
-    art: Res<UiArt>,
-    stats: Res<Stats>,
-    progress: Res<Progress>,
-    best: Res<BestTimes>,
-    medals: Res<Medals>,
-    levels: Res<Levels>,
-) {
-    let columns = sections(&stats, &progress, &best, &medals, &levels);
-    let title = art.title_stats.image();
-    spawn_screen(&mut commands, &art, AppState::Stats, title, |panel| {
-        panel
-            .spawn(Node {
-                column_gap: Val::Px(16.0),
-                ..default()
-            })
-            .with_children(|row| {
-                for column in &columns {
-                    row.spawn(Node {
-                        width: Val::Px(COLUMN),
-                        flex_direction: FlexDirection::Column,
-                        justify_content: JustifyContent::SpaceBetween,
-                        row_gap: Val::Px(8.0),
-                        ..default()
-                    })
-                    .with_children(|column_node| {
-                        for section in column {
-                            add_section(column_node, section);
-                        }
-                    });
-                }
-            });
-        add_back(panel, &art, 0, BUTTON);
-    });
-}
-
-fn add_section(column: &mut ChildSpawnerCommands, section: &Section) {
-    column
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
-                border: UiRect::all(Val::Px(2.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
-            BorderColor::all(Color::srgb(0.30, 0.24, 0.40)),
-        ))
-        .with_children(|card| {
-            card.spawn(label(section.title, SMALL, GOLD));
-            for (name, value) in &section.rows {
-                card.spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    ..default()
-                })
-                .with_children(|row| {
-                    let gray = Color::srgb(0.80, 0.76, 0.88);
-                    row.spawn(label(name, SMALL, gray));
-                    row.spawn(label(value, SMALL, Color::WHITE));
-                });
-            }
-        });
+    ]
 }
 
 #[cfg(test)]
@@ -431,14 +361,14 @@ mod tests {
     /// La page se remplit, meme pour un nouveau joueur.
     #[test]
     fn every_line_has_a_value() {
-        let columns = sections(
+        let sections = sections(
             &Stats::default(),
             &Progress::default(),
             &BestTimes::default(),
             &Medals::default(),
             &Levels::load(),
         );
-        let rows = columns.iter().flatten().flat_map(|section| &section.rows);
+        let rows = sections.iter().flat_map(|section| &section.rows);
         assert!(rows.clone().all(|(_, value)| !value.is_empty()));
         assert_eq!(rows.count(), 26);
     }

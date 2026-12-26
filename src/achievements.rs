@@ -6,17 +6,16 @@ use std::{
     fs,
 };
 
-use bevy::{prelude::*, ui_widgets::ScrollArea};
+use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     boss::Kind,
     game::Game,
-    gamepad::Pad,
     lang::tr,
     level::{Level, Levels},
     medal::{self, Medals},
-    menu::{AppState, BUTTON, add_back, add_scrollbar, spawn_screen},
+    menu::AppState,
     player::Player,
     save::write_json,
     settings::data_path,
@@ -25,6 +24,9 @@ use crate::{
     times::BestTimes,
     ui::{MEDIUM, SMALL, UiArt, framed, label},
 };
+
+mod hall;
+pub use hall::step;
 
 const FILE: &str = "achievements.json";
 
@@ -524,14 +526,10 @@ impl Plugin for AchievementsPlugin {
             .insert_resource(Progress::load())
             .init_resource::<Announced>()
             .add_message::<Feat>()
-            .add_systems(OnEnter(AppState::Achievements), spawn_achievements)
+            .add_plugins(hall::HallPlugin)
             .add_systems(OnExit(AppState::Playing), store_progress)
             // Quitter en pleine partie ne perd rien.
             .add_systems(Last, store_progress.run_if(on_message::<AppExit>))
-            .add_systems(
-                Update,
-                scroll_achievements.run_if(in_state(AppState::Achievements)),
-            )
             .add_systems(
                 Update,
                 (
@@ -714,161 +712,6 @@ fn announce(
 fn toast_top(left: f32) -> f32 {
     let shown = (left.min(TOAST_TIME - left) / TOAST_SLIDE).clamp(0.0, 1.0);
     -100.0 + 112.0 * shown
-}
-
-const CARD: Vec2 = Vec2::new(680.0, 60.0);
-const CARD_GAP: f32 = 6.0;
-/// Hauteur visible de la liste : six succes.
-const LIST_HEIGHT: f32 = 6.0 * (CARD.y + CARD_GAP) - CARD_GAP;
-/// Vitesse au clavier et a la croix de la manette, en pixels par seconde.
-const SCROLL_SPEED: f32 = 640.0;
-
-/// La liste qui defile.
-#[derive(Component)]
-struct AchievementList;
-
-/// Haut et bas font defiler la liste : l'ecran n'a qu'un bouton. La molette, la
-/// barre et le stick droit marchent comme dans les autres listes.
-fn scroll_achievements(
-    time: Res<Time<Real>>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pad: Res<Pad>,
-    list: Single<(&mut ScrollPosition, &ComputedNode), With<AchievementList>>,
-) {
-    let held = |pair: [KeyCode; 2]| i32::from(keys.any_pressed(pair));
-    // KeyW = Z en AZERTY.
-    let down = held([KeyCode::ArrowDown, KeyCode::KeyS]) - held([KeyCode::ArrowUp, KeyCode::KeyW]);
-    let down = (down + pad.held.y).signum();
-    if down == 0 {
-        return;
-    }
-    let (mut position, node) = list.into_inner();
-    let hidden = (node.content_size().y - node.size().y) * node.inverse_scale_factor();
-    let step = down as f32 * SCROLL_SPEED * time.delta_secs().min(0.1);
-    position.y = (position.y + step).clamp(0.0, hidden.max(0.0));
-}
-
-fn spawn_achievements(
-    mut commands: Commands,
-    art: Res<UiArt>,
-    icons: Res<Icons>,
-    progress: Res<Progress>,
-    best: Res<BestTimes>,
-    wardrobe: Res<Wardrobe>,
-    medals: Res<Medals>,
-    levels: Res<Levels>,
-) {
-    let facts = Facts {
-        progress: &progress,
-        best: &best,
-        levels: levels.names().count(),
-        outfit: wardrobe.outfit(),
-        pets: wardrobe.pets(),
-        medals: medals.total(),
-    };
-    let (done, _) = progress.unlocked();
-    spawn_screen(
-        &mut commands,
-        &art,
-        AppState::Achievements,
-        art.title_achievements.image(),
-        |panel| {
-            panel
-                .spawn(Node {
-                    column_gap: Val::Px(14.0),
-                    ..default()
-                })
-                .with_children(|row| {
-                    let list = row
-                        .spawn((
-                            AchievementList,
-                            ScrollArea,
-                            ScrollPosition::default(),
-                            Node {
-                                flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(CARD_GAP),
-                                max_height: Val::Px(LIST_HEIGHT),
-                                overflow: Overflow::scroll_y(),
-                                ..default()
-                            },
-                        ))
-                        .with_children(|list| {
-                            for index in 0..COUNT {
-                                add_card(list, &icons, index, &facts);
-                            }
-                        })
-                        .id();
-                    add_scrollbar(row, list);
-                });
-            let total = format!("{done} / {COUNT}");
-            panel.spawn(label(&total, MEDIUM, GOLD));
-            add_back(panel, &art, 0, BUTTON);
-        },
-    );
-}
-
-fn add_card(list: &mut ChildSpawnerCommands, icons: &Icons, index: usize, facts: &Facts) {
-    let achievement = &ACHIEVEMENTS[index];
-    let done = facts.progress.has(achievement);
-    let (name_color, text_color, border) = if done {
-        (GOLD, Color::WHITE, Color::srgb(0.92, 0.49, 0.14))
-    } else {
-        let gray = Color::srgb(0.62, 0.57, 0.72);
-        (gray, gray, Color::srgb(0.30, 0.24, 0.40))
-    };
-    list.spawn((
-        Node {
-            width: Val::Px(CARD.x),
-            height: Val::Px(CARD.y),
-            // Sinon les cartes s'ecrasent au lieu de defiler.
-            flex_shrink: 0.0,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(14.0),
-            padding: UiRect::new(Val::Px(8.0), Val::Px(14.0), Val::ZERO, Val::ZERO),
-            border: UiRect::all(Val::Px(2.0)),
-            ..default()
-        },
-        BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
-        BorderColor::all(border),
-    ))
-    .with_children(|card| {
-        let mut image = icon(icons, index);
-        if !done {
-            image.color = Color::srgb(0.28, 0.25, 0.36);
-        }
-        card.spawn((
-            image,
-            Node {
-                width: Val::Px(ICON),
-                height: Val::Px(ICON),
-                flex_shrink: 0.0,
-                ..default()
-            },
-        ));
-        card.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            flex_grow: 1.0,
-            ..default()
-        })
-        .with_children(|texts| {
-            texts
-                .spawn(Node {
-                    justify_content: JustifyContent::SpaceBetween,
-                    ..default()
-                })
-                .with_children(|top| {
-                    let (french, english) = achievement.names;
-                    top.spawn(label(tr(french, english), MEDIUM, name_color));
-                    if !done && achievement.goal > 1 {
-                        let value = (achievement.value)(facts).min(achievement.goal);
-                        let count = format!("{value}/{}", achievement.goal);
-                        top.spawn(label(&count, MEDIUM, GOLD));
-                    }
-                });
-            let (french, english) = achievement.texts;
-            texts.spawn(label(tr(french, english), SMALL, text_color));
-        });
-    });
 }
 
 #[cfg(test)]

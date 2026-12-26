@@ -9,10 +9,8 @@ use bevy::{
     prelude::*,
 };
 
-use crate::{menu::AppState, physics::step, sound::Sfx, ui::label};
+use crate::{menu::AppState, physics::step, sound::Sfx};
 
-/// Le nom du studio, sous le logo et dans le generique (voir story.rs).
-pub const STUDIO: &str = "Vulpes Rufa";
 const ORANGE: Color = Color::srgb_u8(235, 125, 35);
 const CREAM: Color = Color::srgb_u8(255, 245, 225);
 
@@ -37,7 +35,7 @@ const BAR: Vec2 = Vec2::new(520.0, 26.0);
 struct Loading(Vec<UntypedHandle>);
 
 #[derive(Component, Default)]
-struct Splash {
+pub struct Splash {
     elapsed: f32,
     /// Ce que montre la barre, de 0 a 1.
     shown: f32,
@@ -157,7 +155,6 @@ fn spawn_splash(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
                     ..default()
                 },
             ),
-            label(STUDIO, 64.0, CREAM),
             bar,
         ],
     ));

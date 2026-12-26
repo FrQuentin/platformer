@@ -56,21 +56,31 @@ def ground(cover):
     cover.paste(edge, (0, GROUND, WIDTH, GROUND + 3))
 
 
+def logo():
+    """Les lettres et la queue de l'accueil, placees comme dans src/home.rs."""
+    letters, tail = load("ui/logo.png"), load("ui/logo_tail.png")
+    image = Image.new("RGBA", (190, 50))
+    # Un pixel transparent entoure chaque image de ces planches.
+    image.alpha_composite(tail.crop((1, 1, 37, 41)), (130, 5))
+    for i in range(5):
+        image.alpha_composite(letters.crop((32 * i + 1, 1, 32 * i + 31, 47)), (27 * i, 0))
+    return image.crop(image.getbbox())
+
+
 def main():
     cover = background()
     ground(cover)
-    title = load("ui/title_main.png")
-    title = title.crop(title.getbbox())
-    title = grow(title, max(1, 230 // title.width))
-    cover.alpha_composite(title, ((WIDTH - title.width) // 2, 14))
     stand(cover, grow(load("hero.png").crop((2 * 24, 0, 3 * 24, 16)), 5), 74)
     stand(cover, grow(cut("bosses.png", 0, 3, 50), 2), 238)
     flame = load("ui/flame_full.png")
     flame = grow(flame.crop(flame.getbbox()), 2)
     cover.alpha_composite(flame, (150 - flame.width // 2, 150))
+    cover = grow(cover, SCALE)
+    title = grow(logo(), 7)
+    cover.alpha_composite(title, ((cover.width - title.width) // 2, 20))
     folder = Path("docs/itch")
     folder.mkdir(parents=True, exist_ok=True)
-    grow(cover, SCALE).convert("RGB").save(folder / "cover.png", optimize=True)
+    cover.convert("RGB").save(folder / "cover.png", optimize=True)
 
 
 main()

@@ -31,6 +31,7 @@ mod graphics;
 mod haptics;
 mod hazard;
 mod hero;
+mod home;
 mod hud;
 mod icicle;
 mod item;
@@ -94,6 +95,7 @@ use crate::{
         platform_movement, press_movement, whale_movement,
     },
     hero::{animate_hero, dash_trail, play_death},
+    home::HomePlugin,
     hud::{
         choose_hud, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer, update_dashes,
         update_help_tag, update_hud, update_progress, update_timer,
@@ -192,7 +194,7 @@ fn main() {
             (SplashPlugin, TitlePlugin),
             (
                 TransitionPlugin,
-                (DefeatPlugin, PausePlugin, ScenePlugin),
+                (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),
                 StoryPlugin,
                 DifficultyPlugin,
             ),

@@ -104,7 +104,7 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                     frames: 2,
                     fps: 8.0,
                 },
-                Transform::from_xyz(150.0, 76.0, 2.0),
+                Transform::from_xyz(195.0, 76.0, 2.0),
             ));
         });
 }

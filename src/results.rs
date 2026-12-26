@@ -91,7 +91,7 @@ pub struct Exit(Vec2);
 const LEAN: f32 = -0.12;
 
 /// 0 puis 1, en depassant un peu avant de se poser.
-fn overshoot(t: f32) -> f32 {
+pub fn overshoot(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0) - 1.0;
     1.0 + 2.9 * t * t * t + 1.9 * t * t
 }

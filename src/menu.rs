@@ -2,19 +2,19 @@
 
 use bevy::{
     prelude::*,
-    ui_widgets::{ControlOrientation, ScrollArea, Scrollbar, ScrollbarThumb},
+    ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb},
     window::Monitor,
 };
 
 use crate::{
-    achievements::Feat,
+    achievements::{self, Feat},
     difficulty::Difficulty,
     display::screen_size,
     editor::{self, icon_image},
     game::{Game, Status},
-    gamepad::{Pad, ShownWithPad, spawn_pad_bar},
+    gamepad::{Pad, spawn_pad_bar},
     graphics::Choice as _,
-    hud::spawn_time,
+    home,
     lang::tr,
     level::{CUSTOM, LevelFile, Levels, spawn_level},
     medal::{self, Medals, PER_LEVEL},
@@ -23,10 +23,10 @@ use crate::{
     select::Journey,
     settings::{Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
+    stats,
     story::{self, Chapter, Story},
     times::{BestTimes, LevelTime, format_time},
-    title::Floating,
-    ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
+    ui::{BIG, MEDIUM, MenuButton, UiArt, button, framed, label},
     workshop::{Shelf, Workshop},
 };
 
@@ -83,6 +83,10 @@ pub enum Action {
     Shelf(Shelf),
     /// Achete, met ou enleve l'article de cette case (voir shop.rs).
     Article(usize),
+    /// Passe a la page suivante du carnet (voir stats.rs).
+    NextLeaf,
+    /// Regarde de pres le succes choisi (voir achievements.rs).
+    Trophy,
     /// Ouvre un onglet de la boutique.
     ShopTab(usize),
     /// Ferme la pause.
@@ -135,7 +139,6 @@ impl Plugin for MenuPlugin {
             .add_message::<Action>()
             .add_message::<Hovered>()
             .init_resource::<ReturnTo>()
-            .add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
             .add_systems(OnEnter(AppState::Won), spawn_won_menu)
             .add_systems(
                 Update,
@@ -230,9 +233,8 @@ pub fn add_button<'a>(
 }
 
 pub const BUTTON: Vec2 = Vec2::new(320.0, 52.0);
-/// Plus bas que les autres : il y en a neuf a l'accueil.
-const HOME_BUTTON: Vec2 = Vec2::new(380.0, 42.0);
 
+/// Le meme bouton, a une autre taille.
 pub fn add_sized_button<'a>(
     panel: &'a mut ChildSpawnerCommands,
     art: &UiArt,
@@ -241,10 +243,20 @@ pub fn add_sized_button<'a>(
     action: Action,
     size: Vec2,
 ) -> EntityCommands<'a> {
-    let mut entity = panel.spawn((
-        button(art, index, action, size),
-        children![label(text, BIG, Color::srgb(0.14, 0.10, 0.16))],
-    ));
+    let mut entity = add_bare_button(panel, art, index, action, size);
+    entity.with_child(label(text, BIG, Color::srgb(0.14, 0.10, 0.16)));
+    entity
+}
+
+/// Un bouton vide, cliquable et survolable : a remplir.
+pub fn add_bare_button<'a>(
+    panel: &'a mut ChildSpawnerCommands,
+    art: &UiArt,
+    index: usize,
+    action: Action,
+    size: Vec2,
+) -> EntityCommands<'a> {
+    let mut entity = panel.spawn(button(art, index, action, size));
     entity
         .observe(
             move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
@@ -278,216 +290,6 @@ pub fn add_image(button: &mut EntityCommands, image: impl Bundle) {
             place.spawn(image);
         });
     });
-}
-
-/// Taille du titre de l'accueil : 32 x 12 pixels, agrandis 12 fois.
-const TITLE_SIZE: Vec2 = Vec2::new(384.0, 144.0);
-
-/// Le sous-titre, accroche sous le titre pour flotter avec lui.
-fn subtitle(worlds: usize) -> impl Bundle {
-    let text = tr(
-        format!("et les {worlds} mondes"),
-        format!("and the {worlds} Worlds"),
-    );
-    (
-        Node {
-            position_type: PositionType::Absolute,
-            top: Val::Percent(100.0),
-            padding: UiRect::axes(Val::Px(12.0), Val::Px(2.0)),
-            ..default()
-        },
-        // La couleur du contour du titre : lisible meme devant un nuage.
-        BackgroundColor(Color::srgb_u8(35, 25, 40)),
-        children![label(&text, MEDIUM, Color::srgb_u8(255, 245, 170))],
-    )
-}
-
-/// L'accueil : pas de panneau, le titre et les boutons sont poses sur le decor.
-fn spawn_main_menu(
-    mut commands: Commands,
-    art: Res<UiArt>,
-    levels: Res<Levels>,
-    best: Res<BestTimes>,
-) {
-    let save = Save::load(&levels);
-    commands.insert_resource(Selection::at(0));
-    commands
-        .spawn((
-            DespawnOnExit(AppState::MainMenu),
-            GlobalZIndex(1),
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: Val::Px(8.0),
-                // La place du sol, en bas.
-                padding: UiRect::bottom(Val::Percent(8.0)),
-                ..default()
-            },
-        ))
-        .with_children(|screen| {
-            screen.spawn((
-                Floating,
-                ImageNode::new(art.title_main.clone()),
-                Node {
-                    width: Val::Px(TITLE_SIZE.x),
-                    // Une image qui a des enfants n'a plus de hauteur automatique.
-                    height: Val::Px(TITLE_SIZE.y),
-                    flex_shrink: 0.0,
-                    margin: UiRect::bottom(Val::Px(36.0)),
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                children![subtitle(levels.names().count())],
-            ));
-            let mut buttons = Vec::new();
-            if let Some(save) = save {
-                let text = format!(
-                    "{} {})",
-                    tr("Continuer (niveau", "Continue (level"),
-                    save.level
-                );
-                buttons.push((text, Action::Continue, editor::PLAY));
-                let new = tr("Nouvelle partie", "New game");
-                buttons.push((new.into(), Action::NewGame, editor::NEW));
-            } else {
-                buttons.push((tr("Jouer", "Play").into(), Action::NewGame, editor::PLAY));
-            }
-            buttons.extend(
-                [
-                    ("Niveaux", "Levels", Action::OpenLevels, editor::PLANET),
-                    (
-                        "Éditeur de niveaux",
-                        "Level editor",
-                        Action::OpenEditor,
-                        editor::BRUSH,
-                    ),
-                    ("Boutique", "Shop", Action::OpenShop, editor::BAG),
-                    (
-                        "Succès",
-                        "Achievements",
-                        Action::OpenAchievements,
-                        editor::TROPHY,
-                    ),
-                    (
-                        "Statistiques",
-                        "Statistics",
-                        Action::OpenStats,
-                        editor::CHART,
-                    ),
-                    ("Réglages", "Settings", Action::OpenSettings, editor::GEAR),
-                    ("Quitter", "Quit", Action::Quit, editor::EXIT),
-                ]
-                .map(|(french, english, action, icon)| (tr(french, english).into(), action, icon)),
-            );
-            for (index, (text, action, icon)) in buttons.iter().enumerate() {
-                let mut button = add_sized_button(screen, &art, index, text, *action, HOME_BUTTON);
-                add_image(&mut button, icon_image(&art, *icon, 24.0));
-            }
-            add_best_times(screen, &art, &levels, &best);
-            spawn_pad_bar(screen, &art, false, Color::srgba_u8(35, 25, 40, 215));
-            let hint = tr(
-                "Flèches puis Entrée, ou souris",
-                "Arrows then Enter, or mouse",
-            );
-            screen.spawn((
-                label(hint, MEDIUM, Color::WHITE),
-                ShownWithPad(false),
-                Node {
-                    position_type: PositionType::Absolute,
-                    bottom: Val::Px(24.0),
-                    ..default()
-                },
-            ));
-        });
-}
-
-/// Le tableau des meilleurs temps, a droite des boutons.
-fn add_best_times(
-    screen: &mut ChildSpawnerCommands,
-    art: &UiArt,
-    levels: &Levels,
-    best: &BestTimes,
-) {
-    screen
-        .spawn((
-            framed(art.panel.clone()),
-            Node {
-                position_type: PositionType::Absolute,
-                right: Val::Px(32.0),
-                top: Val::Px(262.0),
-                ..default()
-            },
-        ))
-        .with_children(|frame| {
-            frame
-                .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
-                    padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
-                    ..default()
-                })
-                .with_children(|panel| {
-                    panel.spawn(label(
-                        tr("Meilleurs temps", "Best times"),
-                        MEDIUM,
-                        Color::srgb(1.0, 0.80, 0.16),
-                    ));
-                    panel
-                        .spawn(Node {
-                            column_gap: Val::Px(14.0),
-                            ..default()
-                        })
-                        .with_children(|row| {
-                            // Molette et barre deplacent cette liste.
-                            let list = row
-                                .spawn((
-                                    ScrollArea,
-                                    ScrollPosition::default(),
-                                    Node {
-                                        flex_direction: FlexDirection::Column,
-                                        row_gap: Val::Px(4.0),
-                                        max_height: Val::Px(TIMES_HEIGHT),
-                                        overflow: Overflow::scroll_y(),
-                                        ..default()
-                                    },
-                                ))
-                                .with_children(|list| add_time_rows(list, art, levels, best))
-                                .id();
-                            add_scrollbar(row, list);
-                        });
-                });
-        });
-}
-
-/// Hauteur visible de la liste : 8 niveaux.
-const TIMES_HEIGHT: f32 = 8.0 * 25.0 - 4.0;
-
-fn add_time_rows(list: &mut ChildSpawnerCommands, art: &UiArt, levels: &Levels, best: &BestTimes) {
-    for (number, name) in levels.names() {
-        list.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(24.0),
-            height: Val::Px(21.0),
-            // Sinon les lignes s'ecrasent au lieu de defiler.
-            flex_shrink: 0.0,
-            ..default()
-        })
-        .with_children(|row| {
-            let text = format!("{number}. {name}");
-            row.spawn(label(&text, SMALL, Color::WHITE));
-            match best.get(number) {
-                Some(tenths) => spawn_time(row, art, tenths),
-                None => {
-                    let gray = Color::srgb(0.6, 0.55, 0.7);
-                    row.spawn(label("-:--.-", SMALL, gray));
-                }
-            }
-        });
-    }
 }
 
 /// Une barre verticale, a faire glisser a la souris.
@@ -717,6 +519,7 @@ fn menu_navigation(
     buttons: Query<&MenuButton>,
     tab: Res<shop::Tab>,
     page: Res<Page>,
+    mut leaf: ResMut<stats::Leaf>,
     mut hovered: MessageReader<Hovered>,
     mut selection: ResMut<Selection>,
     mut actions: MessageWriter<Action>,
@@ -762,6 +565,12 @@ fn menu_navigation(
         if open != tab.0 {
             actions.write(Action::ShopTab(open));
         }
+    } else if *state.get() == AppState::Stats {
+        selection.index = stats::turn_pages(selection.index, &mut leaf, right, down, turn);
+    } else if *state.get() == AppState::Achievements {
+        selection.index = achievements::step(selection.index, right, down);
+    } else if *state.get() == AppState::MainMenu {
+        selection.index = home::step(selection.index, count, right, down);
     } else if down != 0 {
         selection.index = (selection.index + count).saturating_add_signed(down as isize) % count;
     }
@@ -880,7 +689,11 @@ fn apply_action(
         }
         Action::Resume => next.set(AppState::Playing),
         // Voir shop.rs et workshop.rs.
-        Action::Article(_) | Action::ShopTab(_) | Action::Shelf(_) => {}
+        Action::Article(_)
+        | Action::Trophy
+        | Action::NextLeaf
+        | Action::ShopTab(_)
+        | Action::Shelf(_) => {}
         Action::OpenEditor => next.set(AppState::MyLevels),
         Action::OpenAchievements => next.set(AppState::Achievements),
         Action::OpenStats => next.set(AppState::Stats),
