@@ -8,12 +8,12 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    art::{Animated, Art, Swaying, light, object},
+    art::{Animated, Art, FLAG_FRAMES, FLAG_SIZE, Swaying, light, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     dark::{door_sprite, glint, spawn_door, spawn_light},
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
-    finish::{FLAG_TOP, Flag, POLE},
+    finish::{FLAG_TOP, Flag, POLE, POLE_SIZE},
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
     hazard::{
@@ -1237,7 +1237,7 @@ pub fn spawn_level(
         };
         spawn_enemy(&mut commands, &art, enemy, theme);
     }
-    spawn_flag(&mut commands, &art, level.flag);
+    spawn_flag(&mut commands, &art, file.theme, level.flag);
     let bubble = game.difficulty.gives_bubble();
     spawn_player(&mut commands, &art, level.spawn, bubble);
     spawn_weather(&mut commands, &art, file.theme);
@@ -1634,19 +1634,40 @@ fn spawn_cloud(commands: &mut Commands, art: &Art, theme: Theme, index: usize, c
     }
 }
 
-/// Le mat, pose sur le sol.
-fn spawn_flag(commands: &mut Commands, art: &Art, base: Vec2) {
-    let pole = base + Vec2::Y * (POLE - TILE) / 2.0;
+/// Le mat, pose sur le sol, et le drapeau de ce monde.
+fn spawn_flag(commands: &mut Commands, art: &Art, theme: Theme, base: Vec2) {
+    let first = theme.row() * FLAG_FRAMES;
+    let middle = base + Vec2::Y * (POLE - TILE) / 2.0;
+    let size = FLAG_SIZE.as_vec2() * 2.0;
+    let pole = Sprite {
+        custom_size: Some(POLE_SIZE),
+        ..Sprite::from_image(art.flag_pole.clone())
+    };
+    let flag = Sprite {
+        custom_size: Some(size),
+        ..art.finish_flag.sprite(first)
+    };
     commands.spawn((
         LevelEntity,
-        Sprite::from_color(Color::WHITE, Vec2::new(6.0, POLE)),
-        Transform::from_translation(pole.extend(1.0)),
-        children![(
-            Flag,
-            art.flag.sprite(0),
-            animated(0, 4.0),
-            Transform::from_xyz(19.0, FLAG_TOP, 0.0),
-        )],
+        Visibility::default(),
+        Transform::from_translation(middle.extend(1.0)),
+        children![
+            // La boule doree depasse en haut.
+            (
+                pole,
+                Transform::from_xyz(0.0, (POLE_SIZE.y - POLE) / 2.0, 0.0),
+            ),
+            (
+                Flag,
+                flag,
+                Animated {
+                    first,
+                    frames: FLAG_FRAMES,
+                    fps: 9.0,
+                },
+                Transform::from_xyz(4.0 + size.x / 2.0, FLAG_TOP, 0.1),
+            ),
+        ],
     ));
 }
 
@@ -1667,6 +1688,17 @@ mod tests {
         let levels = Levels::load(); // panique si un fichier est invalide
         let files = fs::read_dir("assets/levels").unwrap().count();
         assert_eq!(levels.files.len(), files, "numero manquant ?");
+    }
+
+    /// Un nouveau monde : lui dessiner un embleme dans generate_sprites.py.
+    #[test]
+    fn every_world_has_its_flag() {
+        let png = fs::read("assets/finish_flag.png").unwrap();
+        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+        let cell = FLAG_SIZE + 2;
+        let rows = Theme::DIMENSIONS.len() as u32 + 2;
+        assert_eq!(side(16), cell.x * FLAG_FRAMES as u32);
+        assert_eq!(side(20), cell.y * rows);
     }
 
     #[test]

@@ -92,8 +92,8 @@ ICONS = [
     cell("fireball", 0),
     cell("coin", 0),
     cell("outfit_icons", 4 * 18 + 1, y=1),  # couronne
-    cell("pets", 1, y=1),                # chien
-    cell("pets", 1, y=7 * 18 + 1),       # dragon
+    cell("pets", 6 * 18 + 1, y=1),                # chien
+    cell("pets", 6 * 18 + 1, y=7 * 18 + 1),       # dragon
     geyser(),
     mine(),
     cell("power", 1, y=1),               # feu de renard

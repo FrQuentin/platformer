@@ -882,7 +882,10 @@ fn update_page(
     for (&Icon(column), mut image) in &mut icons {
         // Une marge d'un pixel entoure chaque image.
         let (sheet, corner) = if tab.0 == PETS {
-            (&art.pets.image, Vec2::new(1.0, column as f32 * 18.0 + 1.0))
+            {
+                let x = pet::PORTRAIT as f32 * 18.0 + 1.0;
+                (&art.pets.image, Vec2::new(x, column as f32 * 18.0 + 1.0))
+            }
         } else {
             let index = if tab.0 == COSTUMES {
                 COSTUME_ROW

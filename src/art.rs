@@ -46,7 +46,10 @@ pub struct Art {
     pub tiles: Sheet,
     /// Les memes cases, en violet : les blocs mysteres.
     pub mystery: Sheet,
+    /// Le petit, pour l'editeur, et le grand, au bout du niveau.
     pub flag: Sheet,
+    pub finish_flag: Sheet,
+    pub flag_pole: Handle<Image>,
     pub fireball: Sheet,
     /// Les ennemis de tous les mondes (voir `foe`).
     pub foes: Sheet,
@@ -200,6 +203,10 @@ pub mod light {
 /// `Theme::row`.
 pub const DOOR_IMAGES: usize = 28;
 
+/// Le grand drapeau : une image, en pixels, et leur nombre.
+pub const FLAG_SIZE: UVec2 = UVec2::new(28, 22);
+pub const FLAG_FRAMES: usize = 8;
+
 pub fn load_art(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -248,6 +255,17 @@ pub fn load_art(
             UVec2::new(24, 16),
             geyser::COLUMNS as u32,
             2,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
+    let finish_flag = Sheet {
+        image: assets.load("finish_flag.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            FLAG_SIZE,
+            FLAG_FRAMES as u32,
+            // Un embleme par monde.
+            Theme::DIMENSIONS.len() as u32 + 2,
             Some(UVec2::splat(2)),
             Some(UVec2::splat(1)),
         )),
@@ -341,6 +359,8 @@ pub fn load_art(
         tiles,
         mystery,
         flag: sheet("flag.png", 2),
+        finish_flag,
+        flag_pole: assets.load("flag_pole.png"),
         fireball: sheet("fireball.png", 2),
         foes,
         slopes,

@@ -16,11 +16,13 @@ use crate::{
 /// Le mat fait 6 tuiles, a partir du sol.
 pub const POLE: f32 = 6.0 * TILE;
 /// Le drapeau, par rapport au milieu du mat : en haut, puis en bas.
-pub const FLAG_TOP: f32 = POLE / 2.0 - TILE / 2.0;
+pub const FLAG_TOP: f32 = POLE / 2.0 - 24.0;
+/// L'image du mat, avec sa boule doree.
+pub const POLE_SIZE: Vec2 = Vec2::new(32.0, 208.0);
 
 /// Il s'agrippe un peu a gauche du mat, et retombe a droite du drapeau.
 const HOLD: f32 = -12.0;
-const LANDING: f32 = 56.0;
+const LANDING: f32 = 74.0;
 /// Hauteurs ou il peut s'agripper, au-dessus du sol. Meme arrive a pied, il
 /// saute assez haut pour glisser.
 const LOWEST: f32 = 3.5 * TILE;

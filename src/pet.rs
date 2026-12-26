@@ -18,20 +18,32 @@ use crate::{
 };
 
 /// Images par compagnon dans pets.png (voir generate_pets.py).
-pub const FRAMES: usize = 13;
+pub const FRAMES: usize = 24;
+/// Celle qui le represente dans la boutique : debout.
+pub const PORTRAIT: usize = image::STAND;
 /// La premiere image de chaque animation.
 mod image {
-    pub const WALK: usize = 0; // 4 images
-    pub const STAND: usize = 4; // 2 images
-    pub const BLINK: usize = 6;
-    pub const SIT: usize = 7; // 2 images
-    pub const SLEEP: usize = 9; // 2 images
-    pub const JUMP: usize = 11;
-    pub const FALL: usize = 12;
+    pub const WALK: usize = 0; // 6 images
+    pub const STAND: usize = 6; // 4 images
+    pub const BLINK: usize = 10;
+    pub const SIT: usize = 11; // 2 images
+    pub const TRICK: usize = 13; // 4 images
+    pub const SLEEP: usize = 17; // 4 images
+    pub const JUMP: usize = 21;
+    pub const FALL: usize = 22;
+    pub const LAND: usize = 23;
 }
 /// Sans bouger, il s'assoit puis s'endort, un peu apres le heros.
 const SIT_AFTER: f32 = 3.0;
 const SLEEP_AFTER: f32 = 9.0;
+/// Entre les deux, il fait son tour a lui : une pause, puis le tour, chacun de
+/// cette duree. Le chien halete, la chouette tourne la tete, le dragon crache...
+const TRICK_TIME: f32 = 1.5;
+/// Combien de fois de suite, par compagnon.
+const TRICK_TURNS: [f32; 8] = [3.0, 2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0];
+/// Il flechit les pattes en touchant le sol, s'il est reste assez en l'air.
+const LANDING: f32 = 0.1;
+const REAL_JUMP: f32 = 0.15;
 /// Vitesse a laquelle ceux qui volent se posent et redecollent.
 const LIFT_SPEED: f32 = 40.0;
 /// Ceux qui volent : la chouette, le fantome et le dragon.
@@ -105,6 +117,9 @@ pub struct Pet {
     still: f32,
     /// Monte-t-il ?
     rising: bool,
+    /// Temps passe en l'air, et temps depuis qu'il a touche le sol.
+    air: f32,
+    landed: f32,
     /// Part de sa hauteur de vol : 0 quand il s'est pose pour dormir.
     lift: f32,
 }
@@ -124,6 +139,8 @@ impl Pet {
             left: false,
             still: 1.0,
             rising: false,
+            air: 0.0,
+            landed: LANDING,
             lift: 1.0,
         };
         pet.appear(hero, level, time);
@@ -273,10 +290,10 @@ impl Pet {
     }
 }
 
-/// L'image de la marche, ou du vol : quatre pas, ou quatre battements d'ailes.
+/// L'image de la marche, ou du vol : six pas, ou un battement d'ailes.
 pub fn walk(kind: usize, clock: f32) -> usize {
-    let fps = if FLYING.contains(&kind) { 10.0 } else { 14.0 };
-    kind * FRAMES + image::WALK + (clock * fps) as usize % 4
+    let fps = if FLYING.contains(&kind) { 14.0 } else { 18.0 };
+    kind * FRAMES + image::WALK + (clock * fps) as usize % 6
 }
 
 /// L'image d'un compagnon arrete, sur la carte des niveaux.
@@ -290,25 +307,38 @@ enum Mood {
     Moving,
     /// En l'air : monte-t-il ?
     Jumping(bool),
+    /// Il vient de toucher le sol.
+    Landing,
     /// Au sol, sans bouger depuis ce temps.
     Resting(f32),
 }
 
+/// Ou en est son tour (de 0 a 3), s'il en fait un apres ce temps sans bouger.
+fn trick(kind: usize, still: f32) -> Option<usize> {
+    if !(SIT_AFTER..SLEEP_AFTER).contains(&still) {
+        return None;
+    }
+    let part = (still - SIT_AFTER) / TRICK_TIME % 2.0 - 1.0;
+    (part >= 0.0).then(|| (part * TRICK_TURNS[kind] * 4.0) as usize % 4)
+}
+
 /// L'image a montrer. `low` : il est pose, et peut dormir.
 fn frame(kind: usize, clock: f32, mood: Mood, low: bool) -> usize {
-    let two = |first: usize, fps: f32| first + (clock * fps) as usize % 2;
+    let cycle = |first: usize, count: usize, fps: f32| first + (clock * fps) as usize % count;
     let flies = FLYING.contains(&kind);
     let blinks = clock % 2.9 < 0.15;
     let image = match mood {
-        Mood::Resting(still) if still > SLEEP_AFTER && low => two(image::SLEEP, 1.2),
+        Mood::Resting(still) if still > SLEEP_AFTER && low => cycle(image::SLEEP, 4, 2.0),
+        Mood::Resting(still) if let Some(step) = trick(kind, still) => image::TRICK + step,
         Mood::Resting(_) if flies && blinks => image::BLINK,
         Mood::Resting(still) if !flies => match still {
             ..SIT_AFTER if blinks => image::BLINK,
-            ..SIT_AFTER => two(image::STAND, 5.0),
-            _ => two(image::SIT, 3.0),
+            ..SIT_AFTER => cycle(image::STAND, 4, 5.0),
+            _ => cycle(image::SIT, 2, 3.0),
         },
         Mood::Jumping(true) if !flies => image::JUMP,
         Mood::Jumping(false) if !flies => image::FALL,
+        Mood::Landing if !flies => image::LAND,
         _ => return walk(kind, clock),
     };
     kind * FRAMES + image
@@ -364,8 +394,19 @@ pub fn pet_movement(
     let dt = step(&clock);
     let clock = clock.elapsed_secs();
     let at = pet.place.at;
-    let mut mood = if pet.place.holds(&level, now) {
-        if pet.still < 0.1 {
+    let holds = pet.place.holds(&level, now);
+    if !holds && !level.swims(at) {
+        pet.air += dt;
+    } else {
+        pet.landed += dt;
+        if std::mem::take(&mut pet.air) > REAL_JUMP && holds {
+            pet.landed = 0.0;
+        }
+    }
+    let mut mood = if holds {
+        if pet.landed < LANDING {
+            Mood::Landing
+        } else if pet.still < 0.1 {
             Mood::Moving
         } else {
             Mood::Resting(pet.still)
@@ -440,11 +481,12 @@ mod tests {
     fn it_sits_then_sleeps() {
         let image = |kind, still, low| frame(kind, 1.0, Mood::Resting(still), low) - kind * FRAMES;
         assert_eq!(image(0, 1.0, true), image::STAND + 1);
+        assert_eq!(image(0, SIT_AFTER + 1.6, true), image::TRICK);
         assert_eq!(image(0, SIT_AFTER + 1.0, true), image::SIT + 1);
-        assert_eq!(image(0, SLEEP_AFTER + 1.0, true), image::SLEEP + 1);
+        assert_eq!(image(0, SLEEP_AFTER + 1.0, true), image::SLEEP + 2);
         // Un fantome se pose avant de dormir.
         assert!(image(6, SLEEP_AFTER + 1.0, false) < image::STAND);
-        assert_eq!(image(6, SLEEP_AFTER + 1.0, true), image::SLEEP + 1);
+        assert_eq!(image(6, SLEEP_AFTER + 1.0, true), image::SLEEP + 2);
     }
 
     /// Le premier niveau, dont le depart est plat.
