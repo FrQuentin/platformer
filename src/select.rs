@@ -662,7 +662,7 @@ fn show_travelers(
     doll.image = if journey.moving() {
         pose::RUN + (clock * 18.0) as usize % pose::RUN_FRAMES
     } else {
-        pose::IDLE + (clock * 3.0) as usize % 4
+        pose::IDLE + (clock * 4.5) as usize % pose::IDLE_FRAMES
     };
 
     let (mut node, mut image, mut visibility) = pet.into_inner();

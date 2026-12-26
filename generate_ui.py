@@ -337,8 +337,8 @@ save(sheet, "pad_buttons", 2)
 print("Interfaces generees dans assets/ui/")
 
 # --- La barre d'avancement : la tete de Kitsu, le drapeau et le boss ---
-from generate_hero import HEAD, draw
-save(draw(0).crop((1, 1, 15, 1 + len(HEAD))), "progress_hero", 3)
+from generate_hero import HEAD, SPARE, draw
+save(draw(0).crop((SPARE + 1, 1, SPARE + 15, 1 + len(HEAD))), "progress_hero", 3)
 icon("progress_flag", [
     "KKKKKKKK..",
     "KWKRRRRKK.",

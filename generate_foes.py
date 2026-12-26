@@ -1,23 +1,112 @@
-"""Genere assets/foes.png et rover.png (pip install pillow) : les ennemis de chaque monde.
-Ils regardent a gauche. Une ligne par monde, dans l'ordre de `Theme`
-(src/level.rs) ; sur chaque ligne, un ennemi par comportement, dans l'ordre de
-`Kind` (src/enemy.rs), en six images : voir `frames`. La derniere ligne
-contient le reste : la graine, et le pingouin qui glisse."""
+"""Genere assets/foes.png, slime.png et rover.png (pip install pillow) : les
+ennemis de chaque monde. Ils regardent a gauche. Une ligne par monde, dans
+l'ordre de `Theme` (src/level.rs) ; sur chaque ligne, un ennemi par
+comportement, dans l'ordre de `Kind` (src/enemy.rs), en quinze images : voir
+`frames`. La derniere ligne contient le reste : la graine, et le pingouin qui
+glisse. Apres un changement, relancer aussi generate_previews.py et
+generate_achievements.py."""
 from PIL import Image, ImageDraw, ImageOps
 
 def rgb(text):
     return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
 
-PAL = {".": (0, 0, 0, 0), "k": rgb("231928"), "w": rgb("fff8e8")}
+def mix(color, other, part):
+    return tuple(round(a + (b - a) * part) for a, b in zip(color[:3], other)) + (255,)
 
-def art(rows, colors):
-    """Image 16x16, posee sur le bas."""
-    assert all(len(r) == 16 for r in rows), [r for r in rows if len(r) != 16]
-    img = Image.new("RGBA", (16, 16))
+INK = rgb("231928")
+# Lettres communes : encre, blanc, truffe, joue.
+PAL = {"k": INK, "w": rgb("fff8e8"), "n": rgb("37283c"), "u": rgb("ff96a0")}
+
+def animal(rows, colors):
+    """14 pixels de large, pose sur le bas. Le contour est ajoute autour ; le
+    haut de chaque volume prend la lumiere, le bas et le dos sont a l'ombre."""
+    assert all(len(r) == 14 for r in rows), [r for r in rows if len(r) != 14]
+    assert len(rows) <= 15, len(rows)
+    colors = {**PAL, **colors}
+    grid = ["." * 16] * (15 - len(rows)) + ["." + row + "." for row in rows] + ["." * 16]
+    at = lambda x, y: grid[y][x] if 0 <= x < 16 and 0 <= y < 16 else "."
+    out = Image.new("RGBA", (16, 16))
+    for y in range(16):
+        for x in range(16):
+            c = at(x, y)
+            near = [at(x, y - 1), at(x, y + 1), at(x - 1, y), at(x + 1, y)]
+            if c == ".":
+                if any(n != "." for n in near):
+                    out.putpixel((x, y), INK)
+                continue
+            color = colors[c]
+            # Ni l'encre, ni le blanc d'un oeil.
+            if c not in "kn" and not (c == "w" and "k" in near):
+                if near[0] == ".":
+                    color = mix(color, (255, 245, 200), 0.32)
+                elif near[1] == "." or near[3] == ".":
+                    color = mix(color, (70, 30, 85), 0.24)
+            out.putpixel((x, y), color)
+    return out
+
+def shut(rows):
+    """Les yeux fermes : l'oeil prend la couleur d'a cote, il reste un trait."""
+    out = [list(row) for row in rows]
     for y, row in enumerate(rows):
         for x, c in enumerate(row):
-            img.putpixel((x, y + 16 - len(rows)), {**PAL, **colors}[c])
+            if c != "k":
+                continue
+            below = y + 1 < len(rows) and rows[y + 1][x] == "k"
+            near = [n for n in (row[x + 1:x + 3] + row[max(x - 2, 0):x][::-1]) if n not in "kw."]
+            if (below or not (y and rows[y - 1][x] == "k")) and near:
+                out[y][x] = near[0]
+                for side in (x - 1, x + 1):  # et le reflet
+                    if 0 <= side < 14 and row[side] == "w":
+                        out[y][side] = near[0]
+    return ["".join(row) for row in out]
+
+def body_lines(img):
+    """La hauteur du dessin, et les lignes du corps, de la plus banale a celle
+    qui se remarque le plus."""
+    box = img.getbbox()
+    lines = [[img.getpixel((x, y)) for x in range(16)] for y in range(16)]
+    height = box[3] - box[1]
+    body = range(box[1] + height * 2 // 5, box[3] - 3)
+    return box, sorted(body, key=lambda y: sum(a != b for a, b in zip(lines[y], lines[y + 1])))
+
+def crouch(img, count=1):
+    """Il se tasse : on retire les lignes qui se remarquent le moins."""
+    for _ in range(count):
+        gone = body_lines(img)[1][0]
+        out = Image.new("RGBA", (16, 16))
+        out.paste(img.crop((0, 0, 16, gone)), (0, 1))
+        out.paste(img.crop((0, gone + 1, 16, 16)), (0, gone + 1))
+        img = out
     return img
+
+def rise(img):
+    """Il se redresse : une ligne du corps en double, s'il y a la place."""
+    box, lines = body_lines(img)
+    if box[1] == 0:
+        return img
+    out = Image.new("RGBA", (16, 16))
+    out.paste(img.crop((0, 1, 16, lines[0] + 1)), (0, 0))
+    out.paste(img.crop((0, lines[0], 16, 16)), (0, lines[0]))
+    return out
+
+def move(img, x, y):
+    """Le deplace, sans le couper."""
+    box = img.getbbox()
+    x, y = max(-box[0], min(16 - box[2], x)), max(-box[1], min(16 - box[3], y))
+    out = Image.new("RGBA", (16, 16))
+    out.paste(img, (x, y))
+    return out
+
+def nod(img, x):
+    """La tete et le haut du corps penchent d'un pixel."""
+    box = img.getbbox()
+    if box[0] + x < 0 or box[2] + x > 16:
+        return img
+    middle = (box[1] + box[3]) // 2
+    out = img.copy()
+    out.paste((0, 0, 0, 0), (0, 0, 16, middle))
+    out.paste(img.crop((0, 0, 16, middle)), (x, 0))
+    return out
 
 def flat(img):
     """L'ennemi ecrase : aplati contre le sol."""
@@ -27,136 +116,113 @@ def flat(img):
     out.paste(small, (0, 11))
     return out
 
-def crouch(img, count=1):
-    """Il se tasse : on retire les lignes qui se remarquent le moins."""
-    for _ in range(count):
-        box = img.getbbox()
-        lines = [[img.getpixel((x, y)) for x in range(16)] for y in range(16)]
-        height = box[3] - box[1]
-        body = range(box[1] + height * 2 // 5, box[3] - 3)
-        def change(y):
-            return sum(a != b for a, b in zip(lines[y], lines[y + 1]))
-        gone = min(body, key=change)
-        out = Image.new("RGBA", (16, 16))
-        out.paste(img.crop((0, 0, 16, gone)), (0, 1))
-        out.paste(img.crop((0, gone + 1, 16, 16)), (0, gone + 1))
-        img = out
-    return img
+# Meme ordre que `foe` dans src/art.rs.
+COUNT = 15
 
-def frames(a, b, squashed):
-    """Quatre images qui s'enchainent (le corps se tasse entre deux pas), la
-    prise d'elan ou le contrecoup, puis l'ennemi ecrase."""
-    return [a, crouch(a), b, crouch(b), crouch(a, 2), squashed]
+def frames(a, b, asleep, flies=False):
+    """a et b : ses deux pas, ou ses ailes en haut et en bas. Dans l'ordre :
+    bouger x6, se reposer x4, monter, retomber, prendre son elan x2, ecrase."""
+    if flies:
+        # Il monte quand ses ailes descendent.
+        cycle = [a, move(a, 0, 1), move(b, 0, 1), b, move(b, 0, -1), move(a, 0, -1)]
+    else:
+        cycle = [a, crouch(a), nod(rise(b), -1), b, crouch(b), nod(rise(a), -1)]
+    low = crouch(a, 2)
+    return cycle + [a, crouch(a), crouch(asleep), a, rise(b), crouch(b),
+                    nod(low, 1), move(low, 1, 0), flat(asleep)]
 
-def foe(colors, first, second):
-    a, b = art(first, colors), art(second, colors)
-    return frames(a, b, flat(a))
+def beast(first, second, flies=False, **colors):
+    colors = {key: rgb(value) if isinstance(value, str) else value for key, value in colors.items()}
+    return frames(animal(first, colors), animal(second, colors), animal(shut(first), colors), flies)
 
-def tint(colors, changes):
-    """Les memes couleurs, sauf celles qu'on change."""
-    return {**colors, **{key: rgb(value) for key, value in changes.items()}}
+def family(default, first, second, extra=lambda c: {}, flies=False, change=lambda images: images):
+    """Un ennemi present dans plusieurs mondes, a leurs couleurs."""
+    def make(**colors):
+        colors = {key: rgb(value) for key, value in {**default, **colors}.items()}
+        return change(beast(first, second, flies, **{**extra(colors), **colors}))
+    return make
 
-SPINES = ["......k.k.k.....", "....kkbkbkbkk...", "...kbBbBbBbBbk..", "..kbBbBbBbBbBbk.",
-          "..kffbBbBbBbBbk.", ".kffffbBbBbBbBk.", ".kfwkffbBbBbBbk.", "kkfkkffbBbBbBbk.",
-          "kkffffffbBbBbk..", ".kkffffffffffk.."]
-HEDGEHOG_COLORS = {"b": rgb("a0683c"), "B": rgb("5e3a28"), "f": rgb("f0c898")}
-hedgehog = lambda **colors: foe(tint(HEDGEHOG_COLORS, colors),
-               SPINES + ["..kk.kk..kk.kk.."], SPINES + ["...kk.kkkk.kk..."])
+SLIME = [".....gggg.....", "...gggggggg...", "..glgggggggg..", ".gllgggggggGg.", ".gkwgggkwggGg.",
+         ".gkkgggkkgggG.", "gukkgggkkuggGG", "ggggkkkggggGGG", "ggggggggggGGGG", ".gggggggGGGGG."]
+SLIME_WIDE = ["....ggggg.....", "..ggggggggg...", ".glgggggggggg.", "gllggggggggGgg", "gkwgggkwgggGgg",
+              "gkkgggkkggggGG", "ukkgggkkugggGG", "gggkkkgggggGGG", ".ggggggggGGGG."]
+slime = beast(SLIME, SLIME_WIDE, g="5fc850", G="3c9b4b", l="e6ffc8", u="8ce66e")
 
-FROG_COLORS = {"g": rgb("4688e6"), "G": rgb("2c5ab4"), "y": rgb("ffe08c")}
-frog = lambda **colors: foe(tint(FROG_COLORS, colors), [
-    "..kkk....kkk....", ".kwwwk..kwwwk...", ".kkwwkkkkkwwk...", ".kgggggggggggk..",
-    "kgggggggggggggk.", "kgkkkkkkkkkgggk.", "kggyyyyyyyggggk.", ".kgyyyyyyyggkGk.",
-    ".kkgyyyyyggkGGk.", "kggkggggggkGGGk.", "kkkkkkkkkkkkkkk.",
+HEDGEHOG = ["......b..b....", "...b..bb.bb.b.", "...bbBbbBbbBb.", "..bBbbBbbBbbbb", "..bbbBbbBbbBb.",
+            ".ffbBbbBbbBbbb", ".ffffbBbbBbbb.", ".fkfffbbBbbBbb", "ffkfffbBbbBbb.", "nfuuffffbbbbb.",
+            ".fffffffffbb.."]
+hedgehog = family(dict(b="a0683c", B="5e3a28", f="f0c898"),
+                  HEDGEHOG + ["..dd.dd..dd.dd"], HEDGEHOG + ["...dddd.dddd.."],
+                  lambda c: {"d": mix(c["f"], (90, 40, 60), 0.45), "u": mix(c["f"], (255, 90, 110), 0.4)})
+
+frog = family(dict(g="4688e6", G="2c5ab4", y="ffe08c"), [
+    "..gg....gg....", ".gwwg..gwwg...", ".wkkwggwkkwg..", ".wkkwggwkkwgg.", ".gggggggggggg.",
+    "ggggggggggggg.", "GnnnnnnnnnnGg.", "gyyyyyyyyygggg", ".yyyyyyyygGGgg", ".yyyyyyygGggGg",
+    "..yyyyyygGgggg", ".ggg.gg.ggggg.",
 ], [
-    "..kkk....kkk....", ".kwwwk..kwwwk...", ".kkwwkkkkkwwk...", ".kgggggggggggk..",
-    "kgkkkkkkkkkgggk.", "kggyyyyyyygggk..", ".kgyyyyyyygggk..", "..kgyyyyygggk...",
-    ".kgk.kkkkkkGk...", ".kgk......kGGk..", "kggk.......kGGk.", "kkk.........kkk.",
+    "..gg....gg....", ".gwwg..gwwg...", ".wkkwggwkkwg..", ".wkkwggwkkwg..", "ggggggggggggg.",
+    "GnnnnnnnnnGgg.", ".yyyyyyyygggg.", "..yyyyyygggGg.", ".gg.yyyy.ggGgg", ".gg.......ggGg",
+    "gg.........gg.", "...........ggg",
 ])
 
-STEM = ["....kkkgkk......", ".kk...kgk..kk...", "kGgkkkkgkkkgGk..", ".kGggggggggGk...", "..kkkkkkkkkk...."]
-PLANT_COLORS = {"r": rgb("e03c5a"), "R": rgb("a8243c"), "g": rgb("5fc850"), "G": rgb("2d873c"), "y": rgb("ffcd28")}
-def recoil(images):
-    """La plante recule la bouche encore ouverte."""
-    images[4] = crouch(images[2], 2)
+STEM = [".....gg.......", ".g...gg...g...", ".ggg.gg.ggg...", "..gGgggggG....", "...gggggg....."]
+def spitter(images):
+    """La plante ne marche pas : elle se balance, gonfle la bouche ouverte, puis
+    recule quand la graine part (a la place du saut)."""
+    calm, wide = images[0], images[3]
+    images[:6] = [calm, nod(calm, -1), calm, calm, nod(calm, 1), calm]
+    images[6:10] = [calm, nod(calm, -1), crouch(calm), nod(calm, 1)]
+    images[10:14] = [nod(crouch(wide, 2), 1), nod(crouch(wide), 1), wide, nod(rise(wide), 1)]
     return images
 
-plant = lambda **colors: recoil(foe(tint(PLANT_COLORS, colors), [
-    "....kkkkk.......", "..kkrrrrrkk.....", ".krrwrrrwrrk....", "krrrrrrrrrrrk...",
-    "kkkkkkkrrwrrk...", "krrrrrrrrrrRk...", ".kRrwrrrrrRk....", "..kkRRRRRkk.....",
+plant = family(dict(r="e03c5a", R="a8243c", g="5fc850", G="2d873c", y="ffcd28"), [
+    "....rrrr......", "..rrrrwrrr....", ".rrwrrrrrrr...", ".rrrrrrrwrrr..", "llllllrrrrrr..",
+    "nnnnnnlrrwrr..", "lllllllrrrrR..", ".rrwrrrrrrR...", "..rrrrrrRR....",
 ] + STEM, [
-    "..kkkkkkk.......", ".krrwrrrrkk.....", "krrrrrrwrrrk....", "kkwkwkrrrrrrk...",
-    ".kyyyykrrwrrk...", ".kyyyykrrrrRk...", "kkwkwkrrrrRk....", "kRrrrrrRRRkk....",
-    ".kkkkkkgkk......",
-] + STEM[1:]))
+    "....rrrr......", "..rrrrwrrr....", "lllrrrrrrrr...", "lwnwlrrrwrrr..", "nnnnnlrrrrrr..",
+    "nnyynlrrrwrr..", "nyyyylrrrrrR..", "nnnnnlrwrrrR..", "lwnwlrrrrrR...", "lllrrrrrRR....",
+] + STEM, lambda c: {"l": mix(c["r"], (255, 250, 235), 0.6)}, change=spitter)
 
-SHELL = ["k.......kkkk....", "kk....kkcccCkk..", ".kk..kchhccCcck.", ".kkkkkchcccCccck",
-         "..kddkkccccCccck", ".kdwkdkcccCcccck",
-         ".kdkkdkcccCcccCk", ".kddddkccCcccCCk", "..kkkkkkkkkkkkk."]
-BEETLE_COLORS = {"c": rgb("7a6ed2"), "C": rgb("4c409c"), "h": rgb("c8c0ff"), "d": rgb("5a5078")}
-beetle = lambda **colors: foe(tint(BEETLE_COLORS, colors),
-             SHELL + ["..k..k..k..k..k.", ".kk.kk.kk.kk.kk."], SHELL + ["...k..k..k..k...", "..kk.kk.kk.kk..."])
+BEETLE = [".........ccc..", "......ccccccc.", "H....cchhcCccc", "HH..cchhccCccc", ".HH.chccccCccc",
+          ".dHHcccccccCcc", "dddHcccccccCcc", "dkwdcccccccCcc", "dkkdcccccccCcC", ".dddCCCCCCCCC."]
+beetle = family(dict(c="7a6ed2", C="4c409c", h="c8c0ff", d="5a5078"),
+                BEETLE + ["..d..d...d..d.", ".dd.dd..dd.dd."], BEETLE + ["...d..d.d..d..", "..dd.dddd.dd.."],
+                lambda c: {"H": mix(c["h"], (255, 240, 200), 0.5)})
 
-BAT_COLORS = {"p": rgb("8c5ac8"), "P": rgb("5a3690"), "r": rgb("ff5a5a")}
-bat = lambda **colors: foe(tint(BAT_COLORS, colors), [
-    "kk...........kk.", "kPk..k...k..kPk.", "kPPk.kk.kk.kPPk.", "kPPPkkpkpkkPPPk.",
-    ".kPPkpppppkPPk..", ".kPPkrkprkkPPk..", "..kkkpppppkkk...", "....kpwpwpk.....",
-    ".....kpppk......", "......k.k.......",
+BEE = ["..yyyysyyssy..", ".yyyyyssyyssy.", ".ykwyyssyyssnn", ".ykkyyssyyssy.", ".yuuyYssYYss..",
+       "...YYYssYYs...", "....n..n......"]
+bee = family(dict(y="ffcd28", Y="d2911e", a="d2f0ff"),
+             ["......aaa.....", ".....aaaa.aaa.", ".....aaa.aaaa.", "..n...aaaaaa.."] + BEE,
+             ["......aaaaaaa.", "..n..aaaaaaaa."] + BEE, lambda c: {"s": rgb("46324f")}, True)
+
+bat = family(dict(p="8c5ac8", P="5a3690", r="ff5a5a"), [
+    "pp..........pp", "pPp........pPp", "pPPp.p..p.pPPp", "pPPPppppppPPPp", ".pPPprpprpPPp.",
+    ".pPPprpprpPPp.", "..pPppppppPp..", "....pwppwp....", ".....pppp.....", "......pp......",
 ], [
-    ".....k...k......", ".....kk.kk......", "....kkpkpkk.....", "..kkkpppppkkk...",
-    ".kPPkrkprkkPPk..", "kPPPkpppppkPPPk.", "kPPkkpwpwpkkPPk.", "kPk..kpppk..kPk.",
-    "kk....k.k....kk.",
-])
+    "....p....p....", "....pp..pp....", "...pppppppp...", ".pPPprpprpPPp.", "pPPPprpprpPPPp",
+    "pPPppppppppPPp", "pPp.pwppwp.pPp", "pP...pppp...Pp", "p.....pp.....p",
+], flies=True)
 
-FISH_COLORS = {"o": rgb("ff8c3c"), "O": rgb("d2602a")}
-fish = lambda **colors: foe(tint(FISH_COLORS, colors), [
-    "......kkkk......", "....kkoooOkk..kk", "..kkoowwoooOkkOk", ".kwwkowwoowoOOOk",
-    "kowkkowwoowoOOOk", "koooookwwowooOOk", ".kkooowwoowOkkOk", "..kkoowwoOkk..kk",
-    "....kkkkkk......",
+fish = family(dict(o="ff8c3c", O="d2602a"), [
+    ".....OOO......", "....ooooo.....", "..ooowwooo..OO", ".okwowwoowoOOo", "ookkoowwoowoo.",
+    "oooooowwoowoo.", ".Ooooowwowooo.", "..Ooowwooo.ooO", "....OOoO....OO", "......OO......",
 ], [
-    "......kkkk......", "....kkoooOkk.kk.", "..kkoowwoooOkOk.", ".kwwkowwoowoOOk.",
-    "kowkkowwoowoOOk.", "koooookwwowooOk.", ".kkooowwoowOkOk.", "..kkoowwoOkk.kk.",
-    "....kkkkkk......",
-])
+    "....OOO.......", "....ooooo.....", "..ooowwooo.OO.", ".okwowwoowoOo.", "ookkoowwoowoo.",
+    "oooooowwoowoo.", ".Ooooowwowooo.", "..Ooowwooo.oO.", "....OOoO...OO.", ".....OO.......",
+], flies=True)
 
-UFO = [".....kkkkk......", "...kkaaaaakk....", "..kaawgkgkaak...", "..kaagggggaak...",
-       ".kkkkkkkkkkkkk..", "kmmmmmmmmmmmmmk."]
-UFO_COLORS = {"a": rgb("a0e6ff"), "g": rgb("78d25a"), "m": rgb("b4bed2"), "M": rgb("6e7896"), "y": rgb("ffe650"), "r": rgb("ff5a78")}
-ufo = lambda **colors: foe(tint(UFO_COLORS, colors),
-          UFO + ["kMyMMrMMyMMrMMk.", ".kkMMMMMMMMMkk..", "...kkkkkkkkk...."],
-          UFO + ["kMrMMyMMrMMyMMk.", ".kkMMMMMMMMMkk..", "...kkkkkkkkk...."])
+UFO = [".....aaaa.....", "...awggggaa...", "..awgkggkgaa..", "..aagkggkgaa..", "..aaggggggaa..",
+       ".mmmmmmmmmmmm.", "mmmmmmmmmmmmmm"]
+ufo = family(dict(a="a0e6ff", g="78d25a", m="b4bed2", M="6e7896", y="ffe650", r="ff5a78"),
+             UFO + ["MyMMrMMyMMrMMy", ".MMMMMMMMMMMM.", "...MMMMMMMM..."],
+             UFO + ["MrMMyMMrMMyMMr", ".MMMMMMMMMMMM.", "...MMyyyyMM..."], flies=True)
 
-BEE = [".kkkkkkkkkkkk...", "kyyykyyykyyykk..", "kkwkkyyykyyykyk.", "kwkkkyyykyyykykk",
-       "kyyykyyykyyykyk.", ".kYYkYYYkYYYkk..", "..kkkkkkkkkkk..."]
-BEE_COLORS = {"y": rgb("ffcd28"), "Y": rgb("d2911e"), "a": rgb("d2f0ff")}
-bee = lambda **colors: foe(tint(BEE_COLORS, colors),
-          ["....kkk..kkk....", "...kaaakkaaak...", "...kaaaakaaak...", "....kaaakaak...."] + BEE,
-          ["................", "................", "..kkkkkkkkkkk...", "..kaaaakaaaak..."] + BEE)
-
-seed = art(["......kkkk......", ".....kggggk.....", "....kghgggGk....", "....kgggggGk....",
-            "....kggggGGk....", ".....kGGGGk.....", "......kkkk......"] + ["." * 16] * 4,
-           {"g": rgb("b4e650"), "h": rgb("f5ffc8"), "G": rgb("78aa28")})
+# La graine qu'elle crache.
+SEED = ["....gggg......", "...ghhggg.....", "...ghgggG.....", "...ggggGG.....", "....gGGG......"] + ["." * 14] * 4
+seed = animal(SEED, {"g": rgb("b4e650"), "h": rgb("f5ffc8"), "G": rgb("78aa28")})
 
 
-# --- Les animaux propres a un monde : le contour est ajoute tout seul ---
-def animal(rows, colors):
-    """14 pixels de large, contour en plus."""
-    assert all(len(r) == 14 for r in rows), [r for r in rows if len(r) != 14]
-    inside = art(["." + row + "." for row in rows] + ["." * 16], colors)
-    out = Image.new("RGBA", (16, 16))
-    for x in range(16):
-        for y in range(16):
-            near = [(x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
-            if any(0 <= i < 16 and 0 <= j < 16 and inside.getpixel((i, j))[3] for i, j in near):
-                out.putpixel((x, y), PAL["k"])
-    out.alpha_composite(inside)
-    return out
-
-def beast(first, second, **colors):
-    colors = {key: rgb(value) for key, value in colors.items()}
-    a, b = animal(first, colors), animal(second, colors)
-    return frames(a, b, flat(a))
-
+# --- Les animaux propres a un monde ---
 PENGUIN = ["....bbbbb.....", "...bbbbbbb....", "..bwwbbbbbb...", "..bwkwbbbbb...", ".yywwwbbbbb...",
            "yyywwbbbbbbb..", "..bwwwwbbbbb..", "..wwwwwwbBbbb.", "..wwwwwwbBBbb.", "..wwwwwwbBBb..",
            "..wwwwwwbbbb..", "...wwwwbbbb..."]
@@ -164,10 +230,13 @@ PENGUIN_COLORS = dict(b="34406e", B="5b6ca6", y="ffa62e")
 penguin = beast(PENGUIN + ["..yyy..yyy...."],
                 PENGUIN[:6] + ["..bwwwwbbbbbbb", "..wwwwwwbBBbbb", "..wwwwwwbBBb..", "..wwwwwwbbbb.."]
                 + PENGUIN[10:] + ["...yyyyyy....."], **PENGUIN_COLORS)
-penguin_slide = animal([
+penguin_slide = [animal(rows, {key: rgb(value) for key, value in PENGUIN_COLORS.items()}) for rows in ([
     "...bbbb...bb..", "..bbbbbbbbbb..", ".bwkwbbbBBBbb.", "yyywwbbbbBBbbb", ".yywwwbbbbbbyy",
     "..wwwwwwwwwbyy", "...wwwwwwww...",
-], {key: rgb(value) for key, value in PENGUIN_COLORS.items()})
+], [
+    "...bbbb.......", "..bbbbbbbbbb..", ".bwkwbbbbbBbb.", "yyywwbbbbBBBbb", ".yywwwbbbBBbyy",
+    "..wwwwwwwwwbyy", "...wwwwwwww...",
+])]
 
 SEAL = ["..gggg........", ".gggggg.......", ".gkggkg......g", ".ggkkggg....gg", ".wwwwgggggg.g.",
         ".gwwggggggggg.", "..ggggggggggg.", "..wwggggGGggg."]
@@ -209,7 +278,7 @@ owl = beast([
 ], [
     "...wwwwwww....", "..wwwwwwwww...", "..wyywwyyww...", ".wwykwwykwww..", "wwwwwoowwwwww.",
     "ww.wGwwGww.www", "w...wwGww...ww", "....oo.oo.....", "..............", "..............",
-], y="ffd23c", o="f08c32", G="a0aac8")
+], flies=True, y="ffd23c", o="f08c32", G="a0aac8")
 
 cat = lambda **colors: beast([
     ".c...c........", ".cc.cc........", ".ccccc........", ".yccyc.....cc.", ".ccccc......c.",
@@ -248,7 +317,7 @@ mouse = lambda **colors: beast(MOUSE + ["...dd....dd...", "...dd....dd..."],
 
 DRONE = ["..M........M..", "..mmmmmmmmmm..", ".mmmmmmmmmmmm.", ".mccmmmmmmmmm.", ".mccmmmMmMmmm.",
          "..mmmmmmmmmm..", "...MM....MM...", "..MM......MM.."]
-drone = lambda **colors: beast(["bbbbbb..bbbbbb"] + DRONE, [".bbb......bbb."] + DRONE, **colors)
+drone = lambda **colors: beast(["bbbbbb..bbbbbb"] + DRONE, [".bbb......bbb."] + DRONE, True, **colors)
 
 ALIEN = ["..a.....a.....", "...g...g......", "...ggggg......", "..ggggggg.....", ".ggwwwgggg....",
          ".gwkwwwggg....", ".gwkkwwggg....", ".ggwwwgggg....", ".ggggggggg....", "g.ggggggGgg...",
@@ -268,7 +337,7 @@ butterfly = beast([
 ], [
     "....k..k......", ".....kk.......", "..pp.bb.pp....", "..pppbbppp....", "..pyybbyyp....",
     "..pyybbyyp....", "..pppbbppp....", "...ccbbcc.....", "...ccbbcc.....", "....c..c......",
-], p="ff82d2", y="fff08c", c="8cc8ff", b="78466e")
+], flies=True, p="ff82d2", y="fff08c", c="8cc8ff", b="78466e")
 
 CRAB = ["rrr.w....w.rrr", "r.r.k....k.r.r", "rrr.r....r.rrr", ".rr.rrrrrr.rr.", "..rrrhrrhrrr..",
         "...rrrrrrrr...", "..rrrrrrrrrr..", ".r.rRRRRRRr.r."]
@@ -293,7 +362,7 @@ dragon = beast([
 ], [
     "..r.r.........", "..rrrr........", ".rkrrr........", "rrrrrrrrrrrr..", "rrr.rrppprrrr.",
     "....yyppppr.rr", ".....yppppp..r", ".....rrpp.pp..",
-], r="b43246", p="ff8c46", y="ffd282")
+], flies=True, r="b43246", p="ff8c46", y="ffd282")
 
 parrot = beast([
     "...rrr....bb..", "..rrrrr..bbb..", ".yrwkrr.bbby..", "yyrwwrrbbbyy..", "ykrrrrbbbyy...",
@@ -301,7 +370,7 @@ parrot = beast([
 ], [
     "...rrr........", "..rrrrr.......", ".yrwkrr.......", "yyrwwrrrrr....", "ykrrrryyyyrr..",
     "...rrrybbbyrg.", "...rrrbbbbbggg", "....rrrbbb.ggg", "......bb......", "..............",
-], r="eb3c46", b="3282e6", y="ffcd3c", g="46b45a")
+], flies=True, r="eb3c46", b="3282e6", y="ffcd3c", g="46b45a")
 
 gull = beast([
     "........ww....", ".......wwg....", ".www..wwgg....", "wwkww.wwg.....", "owwwwwwwgg....",
@@ -309,7 +378,7 @@ gull = beast([
 ], [
     "..............", ".www..........", "wwkww.........", "owwwwwwwwwwwk.", "o.wwwwwwgggkk.",
     "...wwwwwggg...", ".....wwwgg....", "......wgg.....", "......gg......", "..............",
-], g="a0b4d2", o="ffa02e")
+], flies=True, g="a0b4d2", o="ffa02e")
 
 SKELETON = [".rrrrrrr......", "rrrwrrrrrr....", ".wwwwwwww.r...", ".kkwkkwww.....", ".kkwkkwww.....",
             ".wwwwwwww.....", "..wkwkww......", "....ww........", "..wwwwwww.....", ".w.wwwww.w....",
@@ -319,9 +388,6 @@ skeleton = beast(SKELETON + ["...ww.ww......", "..www.www....."], SKELETON + [".
 pirate_rat = beast(["..rrrr........", ".rrrrrr......."] + RAT[2:] + ["...gg...ggg..p", "..pp...ppp.pp."],
                    ["..rrrr........", ".rrrrrr......."] + RAT[2:] + ["....gg.ggg..pp", "....pp..pp...."],
                    g="9b8c82", G="6e5f5a", p="f0969b", r="dc323c")
-
-slime = frames(*[ImageOps.mirror(Image.open("assets/slime.png").convert("RGBA").crop((i * 16, 0, i * 16 + 16, 16)))
-         for i in range(3)])
 
 # Marche, pique, saute, crache, charge, vole.
 WORLDS = {
@@ -360,13 +426,19 @@ WORLDS = {
     "pirate": [skeleton, hedgehog(b="78c8c8", B="286478", f="fff0c8"), cat(c="3c3c50", C="28283a", y="ffe646", p="ff8caa"),
                plant(r="a05ad2", R="6e3796"), pirate_rat, gull],
 }
-rows = [sum(world, []) for world in WORLDS.values()] + [[seed, penguin_slide]]
+rows = [sum(world, []) for world in WORLDS.values()] + [[seed] + penguin_slide]
 # Une marge transparente d'un pixel entoure chaque case.
-sheet = Image.new("RGBA", (18 * 36, 18 * len(rows)))
+assert all(len(row) == 6 * COUNT for row in rows[:-1])
+sheet = Image.new("RGBA", (18 * 6 * COUNT, 18 * len(rows)))
 for y, row in enumerate(rows):
     for x, frame in enumerate(row):
         sheet.paste(frame, (18 * x + 1, 18 * y + 1))
 sheet.save("assets/foes.png")
+# La gelee de l'ecran-titre, qui regarde a droite : deux pas, puis ecrasee.
+sheet = Image.new("RGBA", (48, 16))
+for i, image in enumerate((slime[0], slime[3], slime[-1])):
+    sheet.paste(ImageOps.mirror(image), (16 * i, 0))
+sheet.save("assets/slime.png")
 
 # rover.png : le rover perdu sur la lune. Ses images : voir `rover` dans
 # src/art.rs. Lui aussi regarde a gauche.

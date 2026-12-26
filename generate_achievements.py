@@ -1,7 +1,7 @@
 """Dessine les images des succes (pip install pillow) : assets/ui/achievements.png,
 une case de 48x48 par succes, avec les images du jeu. A lancer apres les autres."""
 from PIL import Image
-from generate_hero import FIRST
+from generate_hero import FIRST, WIDTH
 
 def load(name):
     return Image.open(f"assets/{name}.png").convert("RGBA")
@@ -50,8 +50,8 @@ def slide():
     img = Image.new("RGBA", (48, 48))
     hill = load("slopes").crop((1, 1, 17, 17)).transpose(Image.FLIP_LEFT_RIGHT)
     img.alpha_composite(hill.resize((48, 48), Image.NEAREST))
-    x = FIRST["assis"] * 16
-    fox = load("hero").crop((x, 0, x + 16, 16)).resize((32, 32), Image.NEAREST)
+    x = FIRST["assis"] * WIDTH + 2
+    fox = load("hero").crop((x, 0, x + 19, 16)).resize((38, 32), Image.NEAREST)
     fox = fox.rotate(-45, Image.NEAREST, expand=True)
     img.alpha_composite(fox.crop(fox.getbbox()), (12, 0))
     return img
@@ -86,7 +86,7 @@ ICONS = [
     small("ui/clock"),
     cell("slime", 0),
     cell("tiles", 2 * 18 + 1, y=1),      # brique
-    cell("hero", FIRST["mur"] * 16),               # contre un mur
+    cell("hero", FIRST["mur"] * WIDTH + 6),               # contre un mur
     cell("springs", 1, y=17),
     cell("tiles", 3 * 18 + 1, y=1),      # bloc "?"
     cell("fireball", 0),

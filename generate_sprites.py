@@ -42,23 +42,7 @@ def padded_sheet(name, frames):
 
 # Le heros est dessine par generate_hero.py.
 
-# --- Ennemi : une gelee verte ---
-sheet("slime", [
-    art([
-        "......GGGG......", "....GGggggGG....", "...GgllgggggG...", "..GglwgggggggG..",
-        "..GgggggggggggG.", ".GggwkgggwkggG..", ".GggkkgggkkgggG.", ".GgggggggggggggG",
-        "GggggGGGGggggggG", "GgggggggggggggGG", "GGggggggggggggG.", ".GGGGGGGGGGGGG..",
-    ]),
-    art([
-        ".....GGGGGG.....", "...GGllggggGG...", "..GglwggggggggG.", ".GggwkgggwkgggG.",
-        ".GggkkgggkkgggG.", "GggggggggggggggG", "GgggggGGGGgggggG", "GggggggggggggggG",
-        "GGggggggggggggGG", ".GGGGGGGGGGGGGG.",
-    ]),
-    art([
-        "....GGGGGGGG....", ".GGGllggggggGGG.", "GggkkkgggkkkgggG",
-        "GggggggggggggggG", "GGGGGGGGGGGGGGGG",
-    ]),
-])
+# Les ennemis sont dessines par generate_foes.py.
 
 # --- Piece qui tourne ---
 def coin(width):

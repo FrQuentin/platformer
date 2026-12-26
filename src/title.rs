@@ -7,7 +7,7 @@ use crate::{
     art::{Animated, Art, animate, load_art},
     background::{Stroll, scroll_background, show_theme},
     camera::{GameCamera, camera_follow},
-    hero::pose,
+    hero::{self, pose},
     hud::Hud,
     level::LevelEntity,
     menu::AppState,
@@ -77,7 +77,7 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
             // Le heros poursuit une gelee, de part et d'autre des boutons.
             scene.spawn((
                 Dressed,
-                art.hero.sprite(pose::RUN),
+                hero::sprite(&art, pose::RUN),
                 Anchor(Vec2::new(0.0, -1.0 / TILE)),
                 Animated {
                     first: pose::RUN,

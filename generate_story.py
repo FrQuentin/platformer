@@ -6,12 +6,14 @@ et les decors du jeu : a relancer s'ils changent.
 - assets/story/kuro.png : Kuro apaise qui marche, pour le generique."""
 import math, os, random
 from PIL import Image, ImageDraw
+from generate_bosses import FIRST as BOSS_FIRST
+from generate_hero import FIRST, WIDTH
 
 OUT = "assets/story"
 FRAMES = 8
 INK = (35, 25, 40, 255)
-# Les images de hero.png : voir src/hero.rs.
-IDLE, LOOK, RUN, FALL, HURT, WIN, SIT, SLEEP = 0, 5, 6, 17, 31, 33, 37, 40
+IDLE, LOOK, RUN, FALL, HURT, WIN, SIT, SLEEP = (
+    FIRST[name] for name in ("repos", "regard", "course", "chute", "touche", "victoire", "assis", "sieste"))
 SCARAB, QUEEN, JELLY, KURO, CAPTAIN = range(5)
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
@@ -26,7 +28,7 @@ def tile(sheet, i):
     return sheet.crop((i * 18 + 1, 1, i * 18 + 17, 17))
 
 def hero(i):
-    return HERO.crop((i * 16, 0, i * 16 + 16, 16))
+    return HERO.crop((i * WIDTH, 0, (i + 1) * WIDTH, 16))
 
 def boss(row, i):
     return BOSSES.crop((i * 50 + 1, row * 50 + 1, i * 50 + 49, row * 50 + 49))
@@ -202,7 +204,7 @@ def scene_night(t):
     flame(img, 62, top, 22, t)
     paste(img, hero(SLEEP + int(t * 2)), 28, 68)
     # Il avance a pas de loup, a moitie dans le noir.
-    paste(img, kuro(int(t * 4) % 4), 124 - 3 * math.sin(math.pi * t), 69)
+    paste(img, kuro(int(t * 8)), 124 - 3 * math.sin(math.pi * t), 69)
     return img
 
 def scene_theft(t):
@@ -226,7 +228,7 @@ def scene_theft(t):
         if go < 0.6:
             d.point([(round(px) + 1, round(py)), (round(px), round(py) + 1), (round(px) - 1, round(py)), (round(px), round(py) - 1)], BLUES[1] + (255,))
             d.point((round(px), round(py)), BLUES[3] + (255,))
-    paste(img, kuro(int(t * 8) % 4), x, y)
+    paste(img, kuro(int(t * 16) % 8), x, y)
     glow(img, x - 26, y - 22, 17, 60)
     flame(img, x - 26, y - 15, 17, t)
     return img
@@ -253,7 +255,7 @@ def scene_kneel(t):
     ground(img, GROUNDS, 2 * WORLDS.index("castle"), 68)
     d = ImageDraw.Draw(img)
     # A genoux : ses pattes sont repliees sous lui.
-    paste(img, kuro(10).crop((0, 0, 48, 42)), 104, 68)
+    paste(img, kuro(BOSS_FIRST["touche"]).crop((0, 0, 48, 42)), 104, 68)
     paste(img, hero(IDLE + int(t * 4) % 4), 48, 68)
     # Une larme.
     drop = (t * 2) % 1
@@ -264,8 +266,8 @@ def scene_captain(t):
     """Un souvenir : les couleurs ont passe."""
     img = layers("pirate_sky", ["pirate_far"], 160, 80, 60, 118)
     ground(img, GROUNDS, 2 * WORLDS.index("pirate"), 68)
-    paste(img, kuro(10), 128, 69)
-    paste(img, boss(CAPTAIN, int(t * 4) % 4), 66, 69)
+    paste(img, kuro(BOSS_FIRST["touche"]), 128, 69)
+    paste(img, boss(CAPTAIN, int(t * 8)), 66, 69)
     img = tint(img, (206, 164, 120), 0.32)
     glow(img, 34, 42, 18 + math.sin(2 * math.pi * t), 60)
     flame(img, 34, 53, 20, t)
@@ -328,7 +330,7 @@ def scene_paw(t):
     for width, color in ((7, INK), (5, (62, 54, 84, 255))):
         d.line((40, 30, 54, 34, x - 6, y - 7), color, width, "curve")
     d.ellipse((x - 9, y - 11, x - 2, y - 4), (62, 54, 84, 255), INK)
-    paste(img, flip(kuro(int(t * 2), True)), 34, 37)
+    paste(img, flip(kuro(int(t * 2) * 2, True)), 34, 37)
     sea(img, 56, t)
     return img
 
@@ -349,7 +351,7 @@ def scene_home(t):
     flame(img, 120, top, 40, t)
     sparks(img, 120, top - 10, 90, 80, t, 40)
     paste(img, hero(WIN + int(t * 4) % 4), 82, 104)
-    paste(img, kuro(int(t * 2), True), 166, 105)
+    paste(img, kuro(int(t * 2) * 2, True), 166, 105)
     return img
 
 def scene_together(t):
@@ -362,7 +364,7 @@ def scene_together(t):
     flame(img, 56, top, 22, t)
     sparks(img, 56, top - 8, 12, 24, t, 9)
     paste(img, hero(SIT + int(t * 2)), 28, 50)
-    paste(img, kuro(int(t * 2), True), 92, 51)
+    paste(img, kuro(int(t * 2) * 2, True), 92, 51)
     return img
 
 def scene_king(t):
@@ -418,7 +420,7 @@ if __name__ == "__main__":
         sheet.save(f"{OUT}/{name}.png", optimize=True)
     walk = Image.new("RGBA", (4 * 48, 48))
     for i in range(4):
-        walk.paste(flip(kuro(i, True)), (i * 48, 0))
+        walk.paste(flip(kuro(i * 2, True)), (i * 48, 0))
     walk.save(f"{OUT}/kuro.png", optimize=True)
     grounds().save(f"{OUT}/grounds.png", optimize=True)
     print(f"{len(SCENES)} scenes dessinees dans {OUT}/")

@@ -17,28 +17,41 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 49;
-    pub const IDLE: usize = 0; // 4 images
-    pub const BLINK: usize = 4;
-    pub const LOOK: usize = 5;
-    pub const RUN: usize = 6; // RUN_FRAMES images
+    pub const COUNT: usize = 62;
+    pub const IDLE: usize = 0; // IDLE_FRAMES images
+    pub const IDLE_FRAMES: usize = 6;
+    pub const BLINK: usize = 6;
+    pub const LOOK: usize = 7; // 2 images
+    pub const RUN: usize = 9; // RUN_FRAMES images
     pub const RUN_FRAMES: usize = 8;
-    pub const JUMP: usize = 14; // 2 images
-    pub const APEX: usize = 16;
-    pub const FALL: usize = 17; // 2 images
-    pub const LAND: usize = 19; // 2 images
-    pub const SKID: usize = 21; // 2 images
-    pub const SWIM: usize = 23; // 4 images
-    pub const BURN: usize = 27; // 4 images
-    pub const HURT: usize = 31; // 2 images
-    pub const WIN: usize = 33; // 4 images
-    pub const SIT: usize = 37; // 2 images
-    pub const YAWN: usize = 39;
-    pub const SLEEP: usize = 40; // 2 images
-    pub const WALL: usize = 42; // 2 images
-    pub const DASH: usize = 44; // 2 images
-    pub const CURL: usize = 46;
-    pub const DIVE: usize = 47; // 2 images
+    pub const JUMP: usize = 17; // 2 images
+    pub const APEX: usize = 19; // 2 images
+    pub const FALL: usize = 21; // 2 images
+    pub const LAND: usize = 23; // 2 images
+    pub const SKID: usize = 25; // 2 images
+    pub const SWIM: usize = 27; // 4 images
+    pub const BURN: usize = 31; // 4 images
+    pub const HURT: usize = 35; // 2 images
+    pub const WIN: usize = 37; // 4 images
+    pub const SIT: usize = 41; // 4 images
+    pub const YAWN: usize = 45; // 2 images
+    pub const SLEEP: usize = 47; // 4 images
+    pub const WALL: usize = 51; // 2 images
+    pub const DASH: usize = 53; // 2 images
+    pub const CURL: usize = 55;
+    pub const DIVE: usize = 56; // 2 images
+    pub const SCRATCH: usize = 58; // 4 images
+}
+
+/// Une image de hero.png : plus large que lui, pour sa queue.
+pub const SIZE: UVec2 = UVec2::new(24, 16);
+
+/// Le renard dans cette pose, a sa taille en jeu.
+pub fn sprite(art: &Art, pose: usize) -> Sprite {
+    Sprite {
+        custom_size: Some(SIZE.as_vec2() * 2.0),
+        ..art.hero.sprite(pose)
+    }
 }
 
 /// Les images de effects.png : (premiere, nombre, images par seconde).
@@ -50,7 +63,7 @@ mod effect {
     pub const SNORE: (usize, usize, f32) = (7, 2, 1.2);
 }
 
-/// Si on ne touche a rien, il s'assoit, baille, puis s'endort.
+/// Si on ne touche a rien, il s'assoit, se gratte, baille, puis s'endort.
 const SIT_AFTER: f32 = 4.5;
 const YAWN_AFTER: f32 = 7.0;
 const SLEEP_AFTER: f32 = 8.0;
@@ -138,8 +151,8 @@ impl Acting {
         }
         let step = self.played as usize;
         self.played += fps * dt;
-        // Ces deux-la ne tournent pas en boucle.
-        let once = first == pose::JUMP || first == pose::LAND;
+        // Celles-la ne tournent pas en boucle.
+        let once = [pose::JUMP, pose::LAND, pose::YAWN].contains(&first);
         first
             + if once {
                 step.min(frames - 1)
@@ -153,11 +166,12 @@ impl Acting {
 fn resting(idle: f32) -> (usize, usize, f32) {
     match idle {
         1.35..1.5 | 4.1..4.25 => (pose::BLINK, 1, 1.0),
-        2.7..3.5 => (pose::LOOK, 1, 1.0),
-        ..SIT_AFTER => (pose::IDLE, 4, 3.0),
-        ..YAWN_AFTER => (pose::SIT, 2, 2.5),
-        ..SLEEP_AFTER => (pose::YAWN, 1, 1.0),
-        _ => (pose::SLEEP, 2, 1.2),
+        2.7..3.5 => (pose::LOOK, 2, 4.0),
+        ..SIT_AFTER => (pose::IDLE, pose::IDLE_FRAMES, 4.5),
+        5.4..6.4 => (pose::SCRATCH, 4, 12.0),
+        ..YAWN_AFTER => (pose::SIT, 4, 4.0),
+        ..SLEEP_AFTER => (pose::YAWN, 2, 4.0),
+        _ => (pose::SLEEP, 4, 1.6),
     }
 }
 
@@ -293,7 +307,7 @@ pub fn animate_hero(
     } else if let Some(stage) = player.finale.map(|finale| finale.stage) {
         match stage {
             Stage::Leap => (pose::JUMP, 2, 14.0),
-            Stage::Hop => (pose::APEX, 1, 1.0),
+            Stage::Hop => (pose::APEX, 2, 8.0),
             Stage::Slide => (pose::WALL, 2, 8.0),
             Stage::Cheer | Stage::Done => (pose::WIN, 4, 8.0),
         }
@@ -308,7 +322,7 @@ pub fn animate_hero(
     } else if player.sliding {
         (pose::WALL, 2, 8.0)
     } else if player.gliding {
-        (pose::SIT, 2, 14.0)
+        (pose::SIT, 4, 14.0)
     } else if !player.grounded && level.swims(transform.translation.truncate()) {
         shown = Some(effect::BUBBLES);
         // Il brasse plus vite en remontant.
@@ -317,7 +331,7 @@ pub fn animate_hero(
         if velocity.y > APEX_SPEED {
             (pose::JUMP, 2, 10.0)
         } else if velocity.y > -APEX_SPEED {
-            (pose::APEX, 1, 1.0)
+            (pose::APEX, 2, 8.0)
         } else {
             (pose::FALL, 2, 10.0)
         }
@@ -337,7 +351,7 @@ pub fn animate_hero(
     let image = acting.play(first, frames, fps, dt);
     (animation.first, animation.frames, animation.fps) = (image, 1, 1.0);
     // Il s'etire et s'ecrase, les pieds toujours au meme endroit.
-    let size = acting.shape() * TILE;
+    let size = acting.shape() * SIZE.as_vec2() * 2.0;
     sprite.custom_size = Some(size);
     anchor.0.y = FEET / size.y - 0.5;
 
@@ -481,7 +495,7 @@ mod tests {
             // La largeur d'un PNG est ecrite aux octets 16 a 19.
             u32::from_be_bytes(bytes[16..20].try_into().unwrap()) as usize
         };
-        assert_eq!(width("hero.png"), pose::COUNT * 16);
+        assert_eq!(width("hero.png"), pose::COUNT * SIZE.x as usize);
         assert_eq!(width("outfits.png"), pose::COUNT * 34);
         assert_eq!(width("effects.png"), effect::COUNT * 18);
         assert_eq!(width("pets.png"), crate::pet::FRAMES * 18);

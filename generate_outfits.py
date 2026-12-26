@@ -6,10 +6,10 @@ generate_hero.py."""
 import colorsys
 import math
 from PIL import Image
-from generate_hero import COLORS, FIRST, POSES, layout
+from generate_hero import COLORS, FIRST, POSES, SPARE, WIDTH, layout, lit, tone
 
-W, H, TOP = 16, 24, 8  # TOP : place au-dessus de la tete pour les chapeaux
-SIDE = 8           # place de chaque cote du heros, pour les queues
+W, H, TOP = WIDTH, 24, 8  # TOP : place au-dessus de la tete pour les chapeaux
+SIDE = 4            # place de chaque cote du heros, pour les neuf queues
 WIDE = W + 2 * SIDE
 FRAMES = len(POSES)
 LAYOUTS = [layout(i) for i in range(FRAMES)]
@@ -53,7 +53,7 @@ HAT_BOTTOM = 5  # ligne du front, tete haute
 
 def each(letters):
     """Pour chaque pose, les pixels (x, y, lettre) des parties demandees."""
-    for rows, _ in LAYOUTS:
+    for rows, _, _ in LAYOUTS:
         yield [(x, y, c) for y, row in enumerate(rows) for x, c in enumerate(row) if c in letters]
 
 def put_rows(img, rows, colors, x0, y0):
@@ -65,11 +65,11 @@ def put_rows(img, rows, colors, x0, y0):
 
 def hat(rows, colors):
     frames = []
-    for _, (dx, dy, turned) in LAYOUTS:
+    for _, (dx, dy, turned), _ in LAYOUTS:
         img = Image.new("RGBA", (W, H))
         # Il suit la tete quand elle se retourne.
         shown = [row.ljust(16, ".")[::-1] for row in rows] if turned else rows
-        put_rows(img, shown, colors, dx - turned, TOP + HAT_BOTTOM + dy - len(rows) + 1)
+        put_rows(img, shown, colors, SPARE + dx - turned, TOP + HAT_BOTTOM + dy - len(rows) + 1)
         frames.append(img)
     return frames
 
@@ -87,7 +87,7 @@ COATS = [
 
 # La cape flotte plus ou moins haut selon la pose.
 CAPE_LIFT = {FIRST[name] + i: lift for name, lifts in {
-    "course": [1, 2, 2, 1, 1, 2, 2, 1], "saut": [1, 3], "sommet": [3], "chute": [4, 3],
+    "course": [1, 2, 2, 1, 1, 2, 2, 1], "saut": [1, 3], "sommet": [3, 3], "chute": [4, 3],
     "atterrissage": [0, 1], "derapage": [2, 1], "nage": [2, 3, 2, 1], "brule": [3, 2, 2, 3],
     "touche": [3, 2], "victoire": [0, 1, 1, 2], "dash": [2, 3], "boule": [2], "pique": [4, 3],
 }.items() for i, lift in enumerate(lifts)}
@@ -118,12 +118,13 @@ def fan(color, cx, cy, step):
 
 def tails(color):
     frames = []
-    for i, (rows, _) in enumerate(LAYOUTS):
+    for i, (rows, _, own) in enumerate(LAYOUTS):
         scarf = min(y for y, row in enumerate(rows) if "ttt" in row)
-        img = fan(color, SIDE + 5, TOP + scarf + 3, i)
+        img = fan(color, SIDE + SPARE + 5, TOP + scarf + 3, i)
         for y, row in enumerate(rows):
             for x, c in enumerate(row):
-                if c != ".":  # il est devant
+                # Il est devant, mais elles cachent sa queue de tous les jours.
+                if c != "." and (x, y) not in own:
                     img.putpixel((x + SIDE, y + TOP), (0, 0, 0, 0))
         frames.append(img)
     return frames
@@ -136,14 +137,15 @@ def coat(main, front, cape):
         img = Image.new("RGBA", (W, H))
         for x, y, part in pixels:
             color = {"v": front, "b": main, "B": shade(main, 0.75)}[part]
-            img.putpixel((x, y + TOP), color)
+            level = tone(LAYOUTS[i][0], x, y)
+            img.putpixel((x, y + TOP), lit(color, max(level, 0) if part == "B" else level))
         if cape:
             lift = CAPE_LIFT.get(i, 0)
             rows = ["...ccc", "..cccc", ".cccc.", "ccccC.", "cccC..", "CCC..."]
             if lift == 0:
                 rows = ["..kccc", ".kcccc", ".kccC.", ".kccC.", ".kcCC.", "..kkk."]
             scarf = min(y for y, row in enumerate(LAYOUTS[i][0]) if "ttt" in row)
-            put_rows(img, rows, {"c": cape, "C": shade(cape, 0.7)}, 0,
+            put_rows(img, rows, {"c": cape, "C": shade(cape, 0.7)}, SPARE,
                      TOP + scarf - max(lift - 1, 0))
         frames.append(img)
     return frames
@@ -164,7 +166,7 @@ def boots(color):
         img = Image.new("RGBA", (W, H))
         feet = {(x, y) for x, y, _ in pixels}
         for x, y in feet:
-            img.putpixel((x, y + TOP), boot(color, x)[(x, y + 1) not in feet])
+            img.putpixel((x, y + TOP), boot(color, x - SPARE)[(x, y + 1) not in feet])
         frames.append(img)
     return frames
 
@@ -181,10 +183,10 @@ SCARVES = [lambda x: rgb("dc323c"), lambda x: rgb("5fc850"), lambda x: rgb("ff8c
 
 def scarf(color):
     frames = []
-    for pixels in each("t"):
+    for i, pixels in enumerate(each("t")):
         img = Image.new("RGBA", (W, H))
         for x, y, _ in pixels:
-            img.putpixel((x, y + TOP), color(x))
+            img.putpixel((x, y + TOP), lit(color(x - SPARE), tone(LAYOUTS[i][0], x, y)))
         frames.append(img)
     return frames
 
@@ -202,25 +204,28 @@ FURS = [
 
 def fur(main, dark, light, line, eyes):
     frames = []
-    for i, (rows, _) in enumerate(LAYOUTS):
+    for rows, _, _ in LAYOUTS:
         img = Image.new("RGBA", (W, H))
         for y, row in enumerate(rows):
             for x, c in enumerate(row):
                 if c in ".t":
                     continue  # l'echarpe reste celle du heros
-                # Un oeil : un point noir au milieu du visage.
-                eye = c == "k" and y - POSES[i][2] in (5, 6) \
-                    and row[x - 1] in "ow" and row[x + 1] in "ow" and rows[y - 1][x] in "owk"
-                if eye:
+                if c == "e":
                     color = eyes
+                elif c in "gm":
+                    color = COLORS[c]
                 elif c in "kK":
                     color = line
                 elif c in "wv":
                     color = light
+                elif c == "p":  # la joue, un peu rose
+                    color = tuple((3 * a + b) // 4 for a, b in zip(light, COLORS["p"]))
                 elif main is None:
-                    color = shade(rainbow((x + y) * 0.6), 0.75 if c in "dD" else 1)
+                    color = shade(rainbow((x - SPARE + y) * 0.6), 0.75 if c in "dD" else 1)
                 else:
                     color = dark if c in "dD" else main
+                if c in "odwbBv":
+                    color = lit(color, tone(rows, x, y))
                 img.putpixel((x, y + TOP), color)
         frames.append(img)
     return frames
@@ -271,7 +276,7 @@ for colors in FURS:
     frames = fur(*colors)
     image = Image.new("RGBA", (16, 16))  # sa tete, avec l'echarpe
     put_rows(image, ["..tttttttttk...."], {"t": COLORS["t"]}, 0, 12)
-    image.alpha_composite(frames[0].crop((0, TOP, W, TOP + 9)), (0, 3))
+    image.alpha_composite(frames[0].crop((SPARE, TOP, SPARE + 16, TOP + 9)), (0, 3))
     articles.append((frames, image))
 
 # --- La tenue du roi des renards, d'un seul tenant : la recompense des 45

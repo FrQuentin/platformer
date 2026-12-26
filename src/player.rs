@@ -11,7 +11,7 @@ use crate::{
     gamepad::Pad,
     geyser::{FLIGHT, LIFT},
     hazard::{Kind, Spring},
-    hero::{Acting, Death, spawn_effect},
+    hero::{self, Acting, Death, spawn_effect},
     item::Item,
     item::spawn_auras,
     item::spawn_gift,
@@ -262,7 +262,7 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: 
             Dressed,
             Acting::default(),
             Velocity::default(),
-            art.hero.sprite(0),
+            hero::sprite(art, 0),
             Anchor(Vec2::new(0.0, -1.0 / TILE)),
             Animated {
                 first: 0,

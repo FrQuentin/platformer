@@ -653,6 +653,14 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         enemy.clone(),
         Look {
             first,
+            flat: first
+                + if is_rover {
+                    rover::WRECK
+                } else if enemy.kind.night_row().is_some() {
+                    night::FLAT
+                } else {
+                    foe::FLAT
+                },
             charge: enemy.kind.charge_image(theme),
         },
         body,
@@ -677,13 +685,15 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
 #[derive(Component)]
 pub struct Look {
     first: usize,
+    /// Ecrase.
+    flat: usize,
     charge: Option<usize>,
 }
 
 /// Remplace l'ennemi par son image ecrasee, bientot effacee.
 pub fn squash(commands: &mut Commands, entity: Entity, look: &Look, sprite: &mut Sprite) {
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = look.first + foe::FLAT;
+        atlas.index = look.flat;
     }
     sprite.color = Color::WHITE;
     commands
@@ -756,44 +766,52 @@ pub fn enemy_look(
 ) {
     for (enemy, look, mut sprite, mut animation) in &mut enemies {
         let still = |image: usize| (look.first + image, 1, 1.0);
-        // Au repos, il respire.
-        let breathe = |fps: f32| (look.first, 2, fps);
-        let walk = |fps: f32| (look.first, 4, fps);
+        // Au repos, il respire et cligne des yeux.
+        let breathe = |fps: f32| (look.first + foe::REST, 4, fps);
+        let ready = |fps: f32| (look.first + foe::READY, 2, fps);
+        let walk = |fps: f32| (look.first, foe::MOVES, fps);
+        // Les animaux de la nuit ont leurs propres images.
+        let prowl = |fps: f32| (look.first, 4, fps);
         let mut color = Color::WHITE;
         let (first, frames, fps) = match enemy.kind {
-            Kind::Walker | Kind::Spiky => walk(8.0),
-            Kind::Hopper if !enemy.grounded => still(if enemy.velocity.y > 0.0 { 2 } else { 3 }),
+            Kind::Walker | Kind::Spiky => walk(12.0),
+            Kind::Hopper if !enemy.grounded => still(if enemy.velocity.y > 0.0 {
+                foe::RISE
+            } else {
+                foe::FALL
+            }),
             // Il se tasse avant de sauter.
-            Kind::Hopper if enemy.clock > HOP_REST - 0.22 => still(foe::EFFORT),
-            Kind::Hopper => breathe(2.5),
-            Kind::Spitter if enemy.clock > SPIT_EVERY - SPIT_WARNING => (look.first + 2, 2, 10.0),
+            Kind::Hopper if enemy.clock > HOP_REST - 0.22 => ready(14.0),
+            Kind::Hopper => breathe(4.0),
+            Kind::Spitter if enemy.clock > SPIT_EVERY - SPIT_WARNING => ready(10.0),
             // Le contrecoup, quand la graine part.
-            Kind::Spitter if enemy.seed.is_some_and(|seed| seed.age < 0.2) => still(foe::EFFORT),
-            Kind::Spitter => breathe(2.0),
+            Kind::Spitter if enemy.seed.is_some_and(|seed| seed.age < 0.1) => still(foe::RISE),
+            Kind::Spitter if enemy.seed.is_some_and(|seed| seed.age < 0.2) => still(foe::FALL),
+            Kind::Spitter => breathe(3.0),
             Kind::Charger if enemy.clock > 0.0 && enemy.clock < CHARGE_END => {
                 color = Color::srgb(1.0, 0.45, 0.45);
                 match look.charge {
                     // Reconnaissable a sa pose : pas besoin de rouge.
                     Some(image) if enemy.is_charging() => {
                         color = Color::WHITE;
-                        (image, 1, 1.0)
+                        (image, 2, 10.0)
                     }
                     // Il gratte le sol, puis fonce.
-                    _ if enemy.is_charging() => walk(24.0),
-                    _ => (look.first + 3, 2, 14.0),
+                    _ if enemy.is_charging() => walk(36.0),
+                    _ => ready(14.0),
                 }
             }
             // Essouffle apres sa charge.
-            Kind::Charger if enemy.clock > 0.0 => breathe(7.0),
-            Kind::Charger => walk(8.0),
-            Kind::Flyer => walk(14.0),
+            Kind::Charger if enemy.clock > 0.0 => breathe(12.0),
+            Kind::Charger => walk(12.0),
+            Kind::Flyer => walk(20.0),
             Kind::Rover => enemy.rover_look(),
             Kind::Bat if enemy.clock <= 0.0 => still(night::REST),
             Kind::Bat if enemy.clock < BAT_WAKE => still(night::READY),
             Kind::Bat if enemy.clock < BAT_WAKE + BAT_DIVE / 2.0 => {
                 (look.first + night::ATTACK, 2, 12.0)
             }
-            Kind::Bat => walk(16.0),
+            Kind::Bat => prowl(16.0),
             Kind::Snake | Kind::Stag if enemy.clock > 0.0 => {
                 let rush = enemy.rush();
                 if enemy.clock < rush.start {
@@ -804,7 +822,7 @@ pub fn enemy_look(
                     (look.first + night::REST, 2, 3.0)
                 }
             }
-            Kind::Snake | Kind::Stag => walk(6.0),
+            Kind::Snake | Kind::Stag => prowl(6.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
         sprite.color = color;

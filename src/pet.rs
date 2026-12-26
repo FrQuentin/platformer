@@ -50,7 +50,7 @@ const LIFT_SPEED: f32 = 40.0;
 const FLYING: [usize; 3] = [5, 6, 7];
 
 /// Distance gardee derriere le heros.
-const GAP: f32 = 36.0;
+const GAP: f32 = 42.0;
 /// La meme, derriere les neuf queues : elles ne doivent pas se melanger.
 const TAILS_GAP: f32 = 54.0;
 /// Il ne saute pas quand le heros saute sur place, mais suit au-dela.

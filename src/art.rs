@@ -4,7 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     geyser, hazard,
-    hero::{effect_layout, pose},
+    hero::{self, effect_layout, pose},
     icicle,
     level::Theme,
     mine, pet,
@@ -155,20 +155,27 @@ pub mod power {
 pub mod foe {
     use crate::level::Theme;
 
-    /// Les images par ennemi : quatre pour bouger, l'elan (ou le contrecoup),
-    /// puis ecrase.
-    pub const FRAMES: usize = 6;
-    pub const EFFORT: usize = 4;
-    pub const FLAT: usize = 5;
+    /// Les images par ennemi, dans l'ordre de generate_foes.py : d'abord six
+    /// pour bouger.
+    pub const FRAMES: usize = 15;
+    pub const MOVES: usize = 6;
+    pub const REST: usize = 6; // quatre images
+    /// Il monte, puis retombe. Pour une plante : le contrecoup.
+    pub const RISE: usize = 10;
+    pub const FALL: usize = 11;
+    /// Il prend son elan ; une plante gonfle.
+    pub const READY: usize = 12; // deux images
+    pub const FLAT: usize = 14;
     pub const COLUMNS: usize = 6 * FRAMES;
     pub const ROWS: usize = Theme::Pirate as usize + 2;
     pub const SEED: usize = (ROWS - 1) * COLUMNS;
-    pub const PENGUIN_SLIDE: usize = SEED + 1;
+    pub const PENGUIN_SLIDE: usize = SEED + 1; // deux images
 }
 
 /// rover.png, dans l'ordre de generate_foes.py. L'epave est a la place
-/// `foe::FLAT`, comme pour les autres ennemis.
+/// `WRECK`.
 pub mod rover {
+    pub const WRECK: usize = 5;
     pub const FIRE: usize = 4;
     pub const AIM: usize = 6; // deux images
     /// Abime : il roule, vise, tire.
@@ -181,8 +188,9 @@ pub mod rover {
 }
 
 /// night.png : une ligne par animal, dans l'ordre de generate_night.py. Les
-/// quatre premieres images pour bouger ; ecrase est a la place `foe::FLAT`.
+/// quatre premieres images pour bouger ; ecrase est a la place `FLAT`.
 pub mod night {
+    pub const FLAT: usize = 5;
     pub const READY: usize = 4;
     pub const ATTACK: usize = 6; // deux images
     /// La chauve-souris dort, les autres soufflent.
@@ -270,6 +278,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let hero = Sheet {
+        image: assets.load("hero.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            hero::SIZE,
+            pose::COUNT as u32,
+            1,
+            None,
+            None,
+        )),
+    };
     let particles = Sheet {
         image: assets.load("particles.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -352,7 +370,7 @@ pub fn load_art(
     let objects = grid("objects.png", 42, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
-        hero: sheet("hero.png", pose::COUNT as u32),
+        hero,
         effects,
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", 4),

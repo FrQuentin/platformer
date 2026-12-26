@@ -1,154 +1,189 @@
 """Dessine le renard (pip install pillow) : assets/hero.png, une image de
-16x16 par pose, et assets/effects.png, ce qui l'entoure (flammes, bulles...).
+24x16 par pose, et assets/effects.png, ce qui l'entoure (flammes, bulles...).
 
-Une pose est une tete et un corps, ecrits avec des lettres qui disent aussi
-de quelle partie il s'agit : generate_outfits.py s'en sert pour habiller
-toutes les poses. L'ordre est celui de `pose` et `effect` dans src/hero.rs.
-Apres un changement, relancer aussi generate_outfits.py."""
+Une pose est une tete, un corps, une queue et un bout d'echarpe qui flotte,
+ecrits avec des lettres qui disent aussi de quelle partie il s'agit :
+generate_outfits.py s'en sert pour habiller toutes les poses. L'ordre est celui
+de `pose` et `effect` dans src/hero.rs. Apres un changement, relancer aussi
+generate_outfits.py, generate_ui.py, generate_achievements.py et
+generate_story.py."""
 import math
 from PIL import Image
 
-ORANGE, DARK = (235, 125, 35, 255), (180, 80, 30, 255)
+ORANGE, DARK = (240, 130, 40, 255), (180, 80, 30, 255)
 CREAM, INK, TEAL = (255, 248, 232, 255), (35, 25, 40, 255), (30, 165, 170, 255)
 COLORS = {
     ".": (0, 0, 0, 0), "k": INK, "o": ORANGE, "d": DARK, "w": CREAM,
+    "e": INK, "g": (255, 255, 255, 255),  # oeil et son reflet
+    "p": (255, 150, 120, 255),  # joue
+    "m": (225, 85, 95, 255),    # dans la bouche
     "t": TEAL,                  # echarpe
     "b": ORANGE, "B": ORANGE,   # corps, et le bas du corps
     "v": CREAM,                 # ventre
     "D": DARK, "K": INK,        # pieds
 }
+# La tete et le corps sont ecrits sur 16 colonnes ; il y en a SPARE de plus de
+# chaque cote, pour la queue.
+SPARE = 4
+WIDTH = 16 + 2 * SPARE
 
 EARS = ["....k.....k.....", "...kok...kok....", "...kodk.kodk....", "...koookoook....",
         "..koooooooook..."]
-MUZZLE = ["..kooowwwwwwwk..", "...kkwwwwwwkk..."]
-HEAD = EARS + ["..koooookoookk..", "..koooookooowwk."] + MUZZLE
-CLOSED = EARS + ["..kooooooooookk.", "..koooookkoowwk."] + MUZZLE
-SCARED = EARS + ["..koooowwwookk..", "..koooowkwoowwk.", "..kooowwkkkwwk..", "...kkwwwkkwkk..."]
-HIT = EARS + ["..koookoooookk..", "..kooookoooowwk.", "..koookwwwwwwk..", MUZZLE[1]]
-HAPPY = EARS + ["..koooookoookk..", "..kooookokoowwk.", "..kooowwwwkwwk..", "...kkwwwkkwkk..."]
-
-YAWN = EARS + ["..kooooooooookk.", "..koooookkoowwk.", "..kooowwwkkkwk..", "...kkwwwkkkk...."]
+# Couchees par le vent, et l'une des deux qui fremit.
+BACK = ["................", "..kk...kk.......", "..kook.kook.....", "...kodkokodk....",
+        "..koooooooook..."]
+TWITCH = ["..........k.....", "..kk.....kok....", "..kook..kodk....", "...kodkkoook....",
+          "..koooooooook..."]
+EYES, MUZZLE = ["..kooooogeookk..", "..koooooeeoowwk."], ["..kooppwwwwwwk..", "...kkwwwwwwkk..."]
+SHUT = ["..kooooooookkk..", "..kooooeeeoowwk."]
+HEAD, WINDY, ALERT = EARS + EYES + MUZZLE, BACK + EYES + MUZZLE, TWITCH + EYES + MUZZLE
+CLOSED = EARS + SHUT + MUZZLE
+DOZING = TWITCH + SHUT + MUZZLE
+SCARED = BACK + ["..kooooggeookk..", "..koooogeeoowwk.", "..kooppwkkkwwk..", "...kkwwwkmkkk..."]
+HIT = BACK + ["..koooeoeookkk..", "..kooooeooowwwk.", "..koooeoewwwwk..", "...kkwwwwkkkk..."]
+HAPPY = EARS + ["..koooooeookkk..", "..kooooeoeowwwk.", "..kooppwwwkwwk..", "...kkwwkmmkkk..."]
+YAWN = BACK + ["..kooooooookkk..", "..kooooeeeoowwk.", "..kooppwkkkkwk..", "...kkwwkmmmkk..."]
 # Oreilles couchees par la vitesse.
 SWEPT = ["................", "kkk.............", "kookkkkkkkk.....", ".kodooooooook...",
-         "..koooooooook...", "..koooooookkkk..", "..koooookooowwk."] + MUZZLE
+         "..koooooooook...", "..koooookkkkkk..", "..koooooeeoowwk."] + MUZZLE
 
-# La queue : 4 colonnes, 4 lignes sous l'echarpe.
-MID = [".okk", "owok", "wwkk", ".k.."]
-HIGH = ["wokk", "wwok", ".kkk", "...."]
-LOW = ["..kk", ".okk", "owok", "wwk."]
-FLY = ["wwkk", "owok", ".kkk", "...."]
+# Les queues : les colonnes -4 a 4, et la hauteur de leur premiere ligne par
+# rapport a l'echarpe. Leur contour est ajoute.
+MID = 0, [".ww......", ".wwo.....", ".woooo...", "..ooooooo", "....ooo.."]
+HIGH = -2, ["..ww.....", ".www.....", ".wwoo....", ".wooooo..", "..ooooooo", "....ooooo"]
+HIGHER = -3, ["...ww....", "..www....", "..wwo....", ".wwooo...", "..ooooo..", "..ooooooo", "....ooooo"]
+LOW = 1, [".....oo..", "..ooooooo", ".woooooo.", ".wwwoo..."]
+STREAM = 1, ["...oooo..", ".wwoooooo", ".wwwooooo", "....ooo.."]
+STREAM_UP = 0, [".ww......", ".wwwoo...", "..wooooo.", "...oooooo", "......ooo"]
+STREAM_DOWN = 1, ["......oo.", "...oooooo", ".wwooooo.", ".wwwoo..."]
+UP = -4, ["..w......", ".www.....", ".wwo.....", ".wwoo....", ".wooo....", "..oooo...", "..ooooooo", "....ooooo"]
+UP_CURL = -4, ["...ww....", "..www....", "..wwo....", ".wwoo....", "..ooo....", "..oooo...", "...oooooo", "....ooooo"]
+# Assis, elle est posee par terre.
+REST = 0, [".ww......", ".wwooo...", "..ooooooo"]
+FLAT = 1, ["...oooo..", ".wwoooooo"]
+RAISED = -2, ["..ww.....", ".www.....", ".wwoo....", "..oooo...", "...oooooo"]
 
-SCARF = "..tttttttttk...."
+# Le bout de l'echarpe, sur les memes colonnes, sans contour ajoute.
+HANG = 0, [".....t", "....tt"]
+SWAY = 0, ["....tt", "....t."]
+WAVE = [(0, ["...ttt", "..tt.."]), (-1, ["..tt..", "...ttt"]), (0, ["..tttt", "......"]), (0, ["...ttt", ".ttt.."])]
+RISE = [(-2, ["...t..", "...tt.", "....tt"]), (-2, ["....t.", "...tt.", "....tt"])]
+
+SCARF, LEAN = "..tttttttttk....", "...ttttttttk...."
 PAW_UP, PAWS_UP = "..tttttttttkbk..", "kbkttttttttkbk.."
-SIDE = ["bbvvvbk.....", "bbbvvbk....."]         # patte le long du corps
-FORWARD = ["bbvvvbbbk...", "bbbvvbkk...."]      # patte devant
+HIPS = "...kBBBBBBk....."
+SIDE = ["...kbbvvvbk.....", "...kbbbvvbk....."]      # patte le long du corps
+FORWARD = ["...kbbvvvbbbk...", "...kbbbvvbkk...."]   # devant
+BEHIND = ["..kbbbvvvvk.....", ".kbbkbvvvbk....."]    # derriere
 STAND = ["....KDK.KDK.....", "....KKK.KKK....."]
 
-def body(tail, legs=STAND, arms=SIDE, hips="BBBBBBk.....", scarf=SCARF):
-    """Le corps debout ; les pieds passent devant la queue."""
-    rows = [t + r for t, r in zip(tail, arms + [hips])]
-    first = "".join(b if b != "." else a for a, b in zip(tail[3].ljust(16, "."), legs[0]))
-    return [scarf] + rows + [first, legs[1]]
+def body(legs=STAND, arms=SIDE, hips=HIPS, scarf=SCARF):
+    return [scarf] + arms + [hips] + legs
 
-def pose(head, body, lower=0, shift=0, turned=False):
-    """`lower` : la tete rentre dans les epaules ; `shift` : elle recule ;
+def pose(head, body, tail, flap=HANG, lower=0, shift=0, turned=False):
+    """`lower` : la tete rentre dans les epaules ; `shift` : elle avance ;
     `turned` : elle regarde derriere lui."""
-    return head, body, lower, shift, turned
+    return head, body, tail, flap, lower, shift, turned
 
-def run(tail, legs, arms, lower):
-    return pose(HEAD, body(tail, legs, arms, "BBBBBBBk...."), lower)
+def run(tail, flap, legs, arms, lower, head=HEAD):
+    return pose(head, body(legs, arms, "...kBBBBBBBk....", LEAN), tail, WAVE[flap], lower, 1)
 
-SIT = ["wwkkBBBBBBBk....", ".kk.KKKKKKKKK..."]
-SITTING = [SCARF, "owkkbbbvvbk....."] + SIT
-WAGGING = [SCARF, "wokkbbbvvbk.....", "wwokBBBBBBBk....", ".kk.KKKKKKKKK..."]
-ARMS_UP = [".kbbbbvvvbbbk...", "owkkbbbvvbkk...."]
+SITTING = [SCARF, "...kbbbvvbk.....", "...kBBBBvBBk....", "...KKKKKKKKK...."]
+SCRATCH = [[SCARF, "...kbbbvvbkBk...", "...kBBBBBBBDk...", "...KKKKKKKKK...."],
+           ["..tttttttttkBk..", "...kbbbvvbkDk...", "...kBBBBBBBk....", "...KKKKKKKK....."]]
+ARMS_UP = [".kbbbbvvvbbbk...", "..kkbbbvvbkk...."]
+CROUCH = [SCARF, "...kbbbvvbbk....", "...kBBBBBBBk....", "..KKKK...KKKK..."]
 
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
+    # Il respire, sa queue se balance.
     ("repos", [
-        pose(HEAD, body(MID)), pose(HEAD, body(HIGH)),
-        pose(HEAD, body(MID), 1), pose(HEAD, body(LOW), 1)]),
-    ("clignement", [pose(CLOSED, body(MID))]),
-    ("regard", [pose(HEAD, body(HIGH), turned=True)]),
+        pose(HEAD, body(), MID), pose(HEAD, body(), HIGH, SWAY), pose(HEAD, body(), HIGHER, SWAY),
+        pose(HEAD, body(), HIGH, HANG, 1), pose(HEAD, body(), MID, HANG, 1), pose(HEAD, body(), LOW, SWAY, 1)]),
+    ("clignement", [pose(CLOSED, body(), MID)]),
+    ("regard", [pose(HEAD, body(), HIGH, turned=True), pose(ALERT, body(), HIGHER, SWAY, turned=True)]),
     ("course", [
-        run(FLY, ["...KDK....KDK...", "..KKK......KKK.."], FORWARD, 0),
-        run(MID, ["....KDK..KDK....", "...KKK....KKK..."], FORWARD, 1),
-        run(LOW, [".....KDKKDK.....", ".....KKKKKK....."], SIDE, 1),
-        run(MID, ["....KDKKDK......", "...KKK.KKK......"], SIDE, 0),
-        run(FLY, ["...KDK...KDK....", "..KKK.....KKK..."], SIDE, 0),
-        run(HIGH, ["....KDK.KDK.....", "...KKK...KKK...."], SIDE, 1),
-        run(MID, [".....KDDK.......", "......KKKK......"], FORWARD, 1),
-        run(HIGH, ["....KDDKDK......", "....KKKKKK......"], FORWARD, 0)]),
+        run(STREAM, 0, ["...KDK....KDK...", "..KKK......KKK.."], FORWARD, 0, WINDY),
+        run(STREAM_DOWN, 1, ["....KDK..KDK....", "...KKK....KKK..."], FORWARD, 1),
+        run(STREAM_DOWN, 2, [".....KDKKDK.....", ".....KKKKKK....."], SIDE, 1),
+        run(STREAM, 3, ["....KDKKDK......", "...KKK.KKK......"], BEHIND, 0),
+        run(STREAM_UP, 0, ["...KDK...KDK....", "..KKK.....KKK..."], BEHIND, 0, WINDY),
+        run(STREAM_UP, 1, ["....KDK.KDK.....", "...KKK...KKK...."], SIDE, 1),
+        run(STREAM, 2, [".....KDDK.......", "......KKKK......"], SIDE, 1),
+        run(STREAM_DOWN, 3, ["....KDDKDK......", "....KKKKKK......"], FORWARD, 0)]),
     ("saut", [
-        pose(HEAD, body(LOW, ["...KDK.KDK......", "..KKK.KKK......."], scarf=PAW_UP,
-                        arms=["bbvvvbbbk...", "bbbvvbkk...."])),
-        pose(HEAD, [SCARF, "owkkbbvvvbkbk...", "wwkobbvvvbkk....", ".kkkoooooooKDK..",
-                    "..KDKk....kKKK..", "..KKK..........."])]),
+        pose(WINDY, body(["...KDK.KDK......", "..KKK.KKK......."], ["...kbbvvvbbbk...", "...kbbbvvbkk...."],
+                         scarf=PAW_UP), LOW, HANG),
+        pose(HEAD, [SCARF, "...kbbvvvbkbk...", "...kbbvvvbkk....", "...kBBBBBBBKDK..",
+                    "..KDKk....kKKK..", "..KKK..........."], STREAM_DOWN, HANG)]),
     ("sommet", [
-        pose(HEAD, body(FLY, ["...KDKkkKDK.....", "...KKK..KKK....."], FORWARD))]),
+        pose(HEAD, body(["...KDKkkKDK.....", "...KKK..KKK....."], FORWARD), STREAM, WAVE[0]),
+        pose(HEAD, body(["...KDKkkKDK.....", "...KKK..KKK....."], FORWARD), STREAM_UP, WAVE[1])]),
     ("chute", [
-        pose(HEAD, ["wkttttttttkbk...", "wwkkbbvvvbbbk...", ".okkbbbvvbkk....", "..kkBBBBBBk.....",
-                    "..KDKk..kKDK....", "..KKK....KKK...."]),
-        pose(HEAD, ["wwtttttttttk....", "wokkbbvvvbbbbk..", ".okkbbbvvbkkk...", "..kkBBBBBBk.....",
-                    "...KDK.kKDK.....", "...KKK..KKK....."])]),
+        pose(WINDY, ["..tttttttttkbk..", ".kbbbbvvvbbbk...", "..kkbbbvvbkk....", "...kBBBBBBk.....",
+                     "..KDKk..kKDK....", "..KKK....KKK...."], UP, RISE[0]),
+        pose(ALERT, [PAWS_UP, ".kbbbbvvvbbbk...", "..kkbbbvvbkk....", "...kBBBBBBk.....",
+                     "...KDK.kKDK.....", "...KKK..KKK....."], UP_CURL, RISE[1])]),
     ("atterrissage", [
-        pose(HEAD, [SCARF, "owkkbbbvvbbk....", "wwkkBBBBBBBk....", "..KKKK...KKKK..."]),
-        pose(HEAD, body(LOW, ["...KDK..KDK.....", "...KKK..KKK....."]), 1)]),
+        pose(CLOSED, CROUCH, RAISED, RISE[0]),
+        pose(HEAD, body(["...KDK..KDK.....", "...KKK..KKK....."]), HIGH, SWAY, 1)]),
     ("derapage", [
-        pose(HEAD, [".tttttttttk.....", "okkbbvvvbk......", "owkbbbvvbkk.....", "wwkkBBBBBBBk....",
-                    ".k..KDKkkKDK....", "....KKKK.KKKK..."], 0, -1),
-        pose(HEAD, [".tttttttttkbk...", "wokbbvvvbbk.....", "wwkbbbvvbk......", ".kkkBBBBBBBk....",
-                    "....KDKkkKDK....", "....KKKK.KKKK..."], 0, -1)]),
+        pose(HEAD, [".tttttttttk.....", "..kbbvvvbk......", "...kbbbvvbkk....", "...kBBBBBBBk....",
+                    "....KDKkkKDK....", "....KKKK.KKKK..."], HIGH, HANG, 0, -1),
+        pose(ALERT, [".tttttttttkbk...", "..kbbvvvbbk.....", "...kbbbvvbk.....", "...kBBBBBBBk....",
+                     "....KDKkkKDK....", "....KKKK.KKKK..."], HIGHER, SWAY, 0, -1)]),
     ("nage", [
-        pose(HEAD, [SCARF, "owkkbbvvvbbbbk..", "wwkobbbvvbkkk...", ".kkkBBBBBBk.....",
-                    "..KDKk.KDK......", "..KKK..KKK......"]),
-        pose(HEAD, [SCARF, ".okkbbvvvbbk....", "owokbbbvvbbbk...", "wwkkBBBBBBkk....",
-                    ".k.KDK..KDK.....", "..KKK...KKK....."]),
-        pose(HEAD, [SCARF, ".okkbbvvvbk.....", "owokbbbvvbbk....", "wwkkBBBBBBbk....",
-                    ".k..KDKKDKk.....", "....KKKKKK......"]),
-        pose(HEAD, [SCARF, "owkkbbvvvbk.....", "wwkobbbvvbk.....", ".kkkBBBBBBk.....",
-                    "...KDK.kKDK.....", "...KKK..KKK....."])]),
+        pose(HEAD, [SCARF, "...kbbvvvbbbbk..", "...kbbbvvbkkk...", "...kBBBBBBk.....",
+                    "..KDKk.KDK......", "..KKK..KKK......"], STREAM_UP, WAVE[0]),
+        pose(HEAD, [SCARF, "...kbbvvvbbk....", "...kbbbvvbbbk...", "...kBBBBBBkk....",
+                    "...KDK..KDK.....", "..KKK...KKK....."], STREAM, WAVE[1]),
+        pose(HEAD, [SCARF, "...kbbvvvbk.....", "...kbbbvvbbk....", "...kBBBBBBbk....",
+                    "....KDKKDKk.....", "....KKKKKK......"], STREAM_DOWN, WAVE[2]),
+        pose(HEAD, [SCARF, "..kbbbvvvbk.....", "...kbbbvvbk.....", "...kBBBBBBk.....",
+                    "...KDK.kKDK.....", "...KKK..KKK....."], STREAM, WAVE[3])]),
     # Il brule, et agite les pattes.
     ("brule", [
-        pose(SCARED, body(HIGH, ["..KDK.....KDK...", "..KKK.....KKK..."], FORWARD, "BBBBBBBk....")),
-        pose(SCARED, ["kbkttttttttk....", ".kbbbbvvvbk.....", "owkkbbbvvbk.....", "wwkkBBBBBBk.....",
-                      ".k...KDKKDK.....", ".....KKKKKK....."], 1),
-        pose(SCARED, body(LOW, ["...KDK...KDK....", "..KKK.....KKK..."], scarf=PAW_UP)),
-        pose(SCARED, [PAWS_UP] + ARMS_UP + ["wwkkBBBBBBk.....",
-                      ".....KDDK.......", "......KKKK......"], 1)]),
+        pose(SCARED, body(["..KDK.....KDK...", "..KKK.....KKK..."], FORWARD), HIGHER, RISE[0]),
+        pose(SCARED, ["kbkttttttttk....", ".kbbbbvvvbk.....", "..kkbbbvvbk.....", "...kBBBBBBk.....",
+                      ".....KDKKDK.....", ".....KKKKKK....."], UP, RISE[1], 1),
+        pose(SCARED, body(["...KDK...KDK....", "..KKK.....KKK..."], scarf=PAW_UP), HIGHER, RISE[0]),
+        pose(SCARED, [PAWS_UP] + ARMS_UP + [HIPS, ".....KDDK.......", "......KKKK......"], UP_CURL, RISE[1], 1)]),
     ("touche", [
-        pose(HIT, [PAWS_UP] + ARMS_UP + ["wwkkBBBBBBk.....", ".kKDKk..kKDK....", "..KKK....KKK...."]),
-        pose(HIT, [SCARF, "wokkbbvvvbbbbk..", "wwokbbbvvbkkk...", ".kkkBBBBBBk.....",
-                   "...KDK.kKDK.....", "...KKK..KKK....."])]),
+        pose(HIT, [PAWS_UP] + ARMS_UP + [HIPS, "..KDKk..kKDK....", "..KKK....KKK...."], UP, RISE[0]),
+        pose(HIT, [SCARF, "...kbbvvvbbbbk..", "...kbbbvvbkkk...", HIPS,
+                   "...KDK.kKDK.....", "...KKK..KKK....."], HIGH, RISE[1])]),
     ("victoire", [
-        pose(HAPPY, [PAW_UP, ".okkbbvvvbbbk...", "owokbbbvvbkk....", "wwkkBBBBBBk.....",
-                     ".k..KDK.KDK.....", "....KKK.KKK....."]),
-        pose(HAPPY, [PAWS_UP] + ARMS_UP + ["wwkkBBBBBBk.....", "....KDK.KDK.....", "....KKK.KKK....."]),
-        pose(HAPPY, ["kbkttttttttk....", ".kbbbbvvvbk.....", "owkkbbbvvbk.....", "wwkkBBBBBBBk....",
-                     ".k.KDK...KDK....", "..KKK.....KKK..."], 1),
-        pose(HAPPY, [PAWS_UP, "wkbbbbvvvbbbk...", "wokkbbbvvbkk....", ".kkkBBBBBBk.....",
-                     "....KDK.KDK.....", "....KKK.KKK....."])]),
-    ("assis", [pose(HEAD, SITTING), pose(HEAD, WAGGING)]),
-    ("baille", [pose(YAWN, SITTING)]),
-    ("sieste", [pose(CLOSED, SITTING), pose(CLOSED, SITTING, 1)]),
+        pose(HAPPY, body(["....KDK.KDK.....", "....KKK.KKK....."], FORWARD, scarf=PAW_UP), LOW, HANG),
+        pose(HAPPY, [PAWS_UP] + ARMS_UP + [HIPS] + STAND, HIGH, SWAY),
+        pose(HAPPY, ["kbkttttttttk....", ".kbbbbvvvbk.....", "..kkbbbvvbk.....", "...kBBBBBBBk....",
+                     "...KDK...KDK....", "..KKK.....KKK..."], HIGHER, RISE[0], 1),
+        pose(HAPPY, [PAWS_UP] + ARMS_UP + [HIPS] + STAND, HIGH, SWAY)]),
+    ("assis", [pose(HEAD, SITTING, REST), pose(HEAD, SITTING, RAISED, SWAY),
+               pose(HEAD, SITTING, REST), pose(ALERT, SITTING, FLAT)]),
+    ("baille", [pose(CLOSED, SITTING, FLAT), pose(YAWN, SITTING, REST, SWAY)]),
+    ("sieste", [pose(CLOSED, SITTING, FLAT), pose(CLOSED, SITTING, FLAT, HANG, 1),
+                pose(CLOSED, SITTING, REST, HANG, 1), pose(DOZING, SITTING, FLAT)]),
     # Accroche a un mur, une patte et un pied dessus.
     ("mur", [
-        pose(HEAD, [PAW_UP, ".okkbbvvvbbbk...", "owokbbbvvbkk....", "wwkkBBBBBBBKDK..",
-                    ".k..KDK...KKK...", "....KKK........."]),
-        pose(HEAD, [PAW_UP, "wokkbbvvvbbbk...", "wwokbbbvvbkk....", ".kkkBBBBBBBKDK..",
-                    "...KDK....KKK...", "...KKK.........."])]),
+        pose(HEAD, [PAW_UP, "...kbbvvvbbbk...", "...kbbbvvbkk....", "...kBBBBBBBKDK..",
+                    "....KDK...KKK...", "....KKK........."], HIGHER, RISE[0]),
+        pose(HEAD, [PAW_UP, "...kbbvvvbbbk...", "...kbbbvvbkk....", "...kBBBBBBBKDK..",
+                    "...KDK....KKK...", "...KKK.........."], UP, RISE[1])]),
     ("dash", [
-        pose(SWEPT, [SCARF, "wwokbbvvvbbbk...", "owkkbbbvvbkk....", ".kkkBBBBBBk.....",
-                     ".KDKKDKkk.......", ".KKKKKK........."]),
-        pose(SWEPT, [SCARF, "owkkbbvvvbbbk...", "wwokbbbvvbkk....", ".kkkBBBBBBk.....",
-                     "KDKKDKkk........", "KKKKKK.........."])]),
+        pose(SWEPT, [SCARF, "...kbbvvvbbbk...", "...kbbbvvbkk....", "...kBBBBBBk.....",
+                     ".KDKKDKkk.......", ".KKKKKK........."], STREAM, WAVE[2]),
+        pose(SWEPT, [SCARF, "...kbbvvvbbbk...", "...kbbbvvbkk....", "...kBBBBBBk.....",
+                     "KDKKDKkk........", "KKKKKK.........."], STREAM_UP, WAVE[0])]),
     # L'attaque vers le bas : en boule, puis les pieds en avant.
-    ("boule", [pose(CLOSED, [SCARF, "owkkbbbvvbbk....", "wwkkBBBBBBBk....", "..KKKK...KKKK..."], 1)]),
+    ("boule", [pose(CLOSED, CROUCH, RAISED, SWAY, 1)]),
     ("pique", [
-        pose(HEAD, [PAWS_UP, "wkbbbbvvvbbbk...", "wokkbbbvvbkk....", ".kkkBBBBBBk.....",
-                    "....KDKKDK......", "....KKKKKK......"]),
-        pose(HEAD, [PAWS_UP, "okbbbbvvvbbbk...", "wwkkbbbvvbkk....", ".wkkBBBBBBk.....",
-                    "....KDKKDK......", "....KKKKKK......"])]),
+        pose(WINDY, [PAWS_UP, "..kbbbvvvbbbk...", "...kbbbvvbkk....", HIPS,
+                     "....KDKKDK......", "....KKKKKK......"], UP, RISE[0]),
+        pose(WINDY, [PAWS_UP, "..kbbbvvvbbbk...", "...kbbbvvbkk....", HIPS,
+                     "....KDKKDK......", "....KKKKKK......"], UP_CURL, RISE[1])]),
+    # Il se gratte sous le menton, tout content.
+    ("gratte", [pose(CLOSED, SCRATCH[0], FLAT), pose(DOZING, SCRATCH[1], REST, SWAY),
+                pose(CLOSED, SCRATCH[0], REST), pose(DOZING, SCRATCH[1], FLAT, SWAY)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -156,26 +191,60 @@ for _name, _images in ANIMATIONS:
     FIRST[_name] = sum(len(images) for name, images in ANIMATIONS[:len(FIRST)])
 
 def layout(index):
-    """Les 16 lignes de lettres d'une pose, puis le decalage (x, y) de sa tete
-    par rapport au repos, et si elle est retournee."""
-    head, body, lower, shift, turned = POSES[index]
+    """Les 16 lignes de WIDTH lettres d'une pose, puis le decalage (x, y) de sa
+    tete par rapport au repos, si elle est retournee, et les pixels de la queue."""
+    head, body, tail, flap, lower, shift, turned = POSES[index]
     if turned:
         head = [row[::-1][1:] + "." for row in head]
     for row in head + body:
         assert len(row) == 16, (index, row, len(row))
     top = 16 - len(body)
     y = top - len(head) + lower
-    rows = ["." * 16] * y + head[:top - y] + body
-    if shift:
-        moved = [(row + "." * 16)[-shift:16 - shift] for row in rows[:top]]
-        rows = moved + rows[top:]
-    return rows, (shift, y - 1, turned)
+    grid = [["."] * WIDTH for _ in range(16)]
+    def put(rows, x0, y0):
+        for j, row in enumerate(rows):
+            for i, c in enumerate(row):
+                if c != ".":
+                    assert 0 <= x0 + i < WIDTH and 0 <= y0 + j < 16, (index, x0 + i, y0 + j)
+                    grid[y0 + j][x0 + i] = c
+    put(tail[1], 0, top + tail[0])
+    full = {(i, j) for j in range(16) for i in range(WIDTH) if grid[j][i] != "."}
+    line = {(i + a, j + b) for i, j in full for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))} - full
+    line = {(i, j) for i, j in line if 0 <= i < WIDTH and 0 <= j < 16}
+    for i, j in line:
+        grid[j][i] = "k"
+    put(flap[1], 0, top + flap[0])
+    before = [row[:] for row in grid]
+    put(body, SPARE, top)
+    put(head[:top - y], SPARE + shift, y)
+    behind = {(i, j) for i, j in full | line if grid[j][i] == before[j][i] != "t"}
+    return ["".join(row) for row in grid], (shift, y - 1, turned), behind
+
+def tone(rows, x, y):
+    """1 : le haut d'un volume, en pleine lumiere ; -1 : son bas, son dos, ou
+    l'ombre de l'echarpe ; 0 entre les deux."""
+    at = lambda i, j: rows[j][i] if 0 <= i < len(rows[0]) and 0 <= j < len(rows) else "."
+    empty = ".kK"
+    if at(x, y - 1) in empty:
+        return 1
+    if at(x, y + 1) in empty or at(x - 1, y) in empty or (at(x, y - 1), at(x, y)) == ("t", "v"):
+        return -1
+    return 0
+
+def lit(color, level):
+    """La couleur, plus chaude au soleil et plus violette a l'ombre."""
+    if level == 0:
+        return color
+    other, part = ((255, 245, 190), 0.3) if level > 0 else ((80, 35, 85), 0.22)
+    return tuple(round(a + (b - a) * part) for a, b in zip(color[:3], other)) + (255,)
 
 def draw(index):
-    img = Image.new("RGBA", (16, 16))
-    for y, row in enumerate(layout(index)[0]):
+    img = Image.new("RGBA", (WIDTH, 16))
+    rows = layout(index)[0]
+    for y, row in enumerate(rows):
         for x, c in enumerate(row):
-            img.putpixel((x, y), COLORS[c])
+            soft = c in "odwtbBv"
+            img.putpixel((x, y), lit(COLORS[c], tone(rows, x, y)) if soft else COLORS[c])
     return img
 
 # --- Effets : cases de 16x24, calees comme les vetements (tete a y = 8) ---
@@ -232,9 +301,9 @@ EFFECTS = [
 ]
 
 if __name__ == "__main__":
-    hero = Image.new("RGBA", (16 * len(POSES), 16))
+    hero = Image.new("RGBA", (WIDTH * len(POSES), 16))
     for i in range(len(POSES)):
-        hero.paste(draw(i), (16 * i, 0))
+        hero.paste(draw(i), (WIDTH * i, 0))
     hero.save("assets/hero.png")
     # Marge transparente d'un pixel autour de chaque case.
     sheet = Image.new("RGBA", ((W + 2) * len(EFFECTS), H + 2))

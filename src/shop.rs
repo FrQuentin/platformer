@@ -12,7 +12,7 @@ use crate::{
     difficulty::{Difficulty, FACES},
     editor::{self, icon_image},
     gamepad::{ShownWithPad, icon_index, pad_icon},
-    hero::{Acting, FEET, pose},
+    hero::{self, Acting, FEET, pose},
     lang::tr,
     level::Levels,
     medal::{self, Medals},
@@ -262,7 +262,7 @@ const FRAMES: usize = pose::COUNT;
 /// Taille d'un vetement : le heros, plus la place d'un chapeau au-dessus et de
 /// neuf queues derriere.
 const CLOTH: UVec2 = UVec2::new(32, 24);
-/// Largeur du heros dans son image.
+/// Largeur du heros sans sa queue, et d'un compagnon.
 const HERO: f32 = 16.0;
 
 impl FromWorld for OutfitArt {
@@ -276,7 +276,7 @@ impl FromWorld for OutfitArt {
             Some(UVec2::splat(1)),
         ));
         let hero_layout = layouts.add(TextureAtlasLayout::from_grid(
-            UVec2::splat(16),
+            hero::SIZE,
             FRAMES as u32,
             1,
             None,
@@ -511,7 +511,7 @@ pub fn spawn_doll(parent: &mut ChildSpawnerCommands, art: &OutfitArt, zoom: f32)
     // Dans l'ordre de `depth`.
     for slot in [None, Some(FURS), Some(1), Some(2), Some(3), Some(HATS)] {
         let (image, layout, size) = match slot {
-            None => (&art.hero, &art.hero_layout, Vec2::splat(HERO)),
+            None => (&art.hero, &art.hero_layout, hero::SIZE.as_vec2()),
             Some(_) => (&art.clothes, &art.layout, CLOTH.as_vec2()),
         };
         let size = size * zoom;
@@ -808,7 +808,8 @@ fn preview_left(layer: Option<usize>, apart: bool) -> f32 {
         (STAGE - hero / 2.0, APART.1)
     };
     let width = match layer {
-        None | Some(PETS) => hero,
+        None => hero::SIZE.x as f32 * ZOOM,
+        Some(PETS) => hero,
         Some(_) => CLOTH.x as f32 * ZOOM,
     };
     middle - width / 2.0 + if apart { shift } else { 0.0 }
@@ -836,7 +837,10 @@ fn add_preview(parent: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art
                 Some(PETS),
             ] {
                 let (image, layout, width, height) = match layer {
-                    None => (&outfits.hero, &outfits.hero_layout, hero, hero),
+                    None => {
+                        let width = hero::SIZE.x as f32 * ZOOM;
+                        (&outfits.hero, &outfits.hero_layout, width, hero)
+                    }
                     Some(PETS) => (&art.pets.image, &art.pets.layout, hero, hero),
                     Some(_) => (&outfits.clothes, &outfits.layout, size.x, size.y),
                 };

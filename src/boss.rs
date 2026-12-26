@@ -667,16 +667,16 @@ fn size(kind: Kind) -> Vec2 {
 /// Taille d'une image de bosses.png, affichee deux fois plus grande.
 const IMAGE: u32 = 48;
 /// Les images par boss, une ligne chacun : voir `pose`.
-const POSES: usize = 12;
+const POSES: usize = 24;
 
 /// Meme ordre que POSES dans generate_bosses.py.
 mod pose {
-    pub const MOVE: usize = 0; // quatre images
-    pub const WARN: usize = 4; // deux images
-    pub const ATTACK: usize = 6; // deux images
-    pub const DAZED: usize = 8; // deux images
-    pub const OUCH: usize = 10;
-    pub const ROAR: usize = 11; // il crie, ou tire
+    pub const MOVE: usize = 0; // huit images
+    pub const WARN: usize = 8; // quatre images
+    pub const ATTACK: usize = 12; // quatre images : deux en montant, deux en retombant
+    pub const DAZED: usize = 16; // quatre images
+    pub const OUCH: usize = 20; // deux images
+    pub const ROAR: usize = 22; // deux images : il crie, ou tire
 }
 /// L'etoile et la grille dans boss_shots.png. Voir `Shot::image`.
 const STAR: usize = 4;
@@ -904,27 +904,25 @@ impl Boss {
         let style = self.style();
         let fires = self.fired.0 < 0.2;
         let airborne = self.velocity.y != 0.0;
+        let roar = pose::ROAR + step(10.0, 2);
+        let leap = pose::ATTACK + 2 * usize::from(self.velocity.y < 0.0) + step(8.0, 2);
         match self.state {
-            Mood::Asleep | Mood::Gone => pose::MOVE + step(1.2, 2),
+            Mood::Asleep | Mood::Gone => pose::MOVE + 2 * step(1.2, 2),
             // Il se ramasse, puis pousse un cri.
-            Mood::Intro if self.clock < 0.4 => pose::WARN + step(8.0, 2),
-            Mood::Intro => pose::ROAR,
-            Mood::Idle | Mood::Attack if fires => pose::ROAR,
-            Mood::Idle if style == Style::Fly => pose::MOVE + step(22.0, 4),
-            Mood::Idle if style == Style::Barrage && airborne => {
-                pose::ATTACK + usize::from(self.velocity.y < 0.0)
-            }
-            Mood::Idle => pose::MOVE + step(9.0, 4),
-            Mood::Warn => pose::WARN + step(12.0, 2),
+            Mood::Intro if self.clock < 0.4 => pose::WARN + step(12.0, 4),
+            Mood::Intro => roar,
+            Mood::Idle | Mood::Attack if fires => roar,
+            Mood::Idle if style == Style::Fly => pose::MOVE + step(44.0, 8),
+            Mood::Idle if style == Style::Barrage && airborne => leap,
+            Mood::Idle => pose::MOVE + step(18.0, 8),
+            Mood::Warn => pose::WARN + step(16.0, 4),
             // Entre deux boulets, la meche brule.
-            Mood::Attack if style == Style::Barrage => pose::WARN + step(12.0, 2),
-            Mood::Attack if style == Style::Leap => {
-                pose::ATTACK + usize::from(self.velocity.y < 0.0)
-            }
-            Mood::Attack => pose::ATTACK + step(16.0, 2),
-            Mood::Stunned => pose::DAZED + step(3.0, 2),
-            Mood::Hurt if self.clock < 0.6 => pose::OUCH,
-            Mood::Hurt => pose::DAZED,
+            Mood::Attack if style == Style::Barrage => pose::WARN + step(16.0, 4),
+            Mood::Attack if style == Style::Leap => leap,
+            Mood::Attack => pose::ATTACK + step(24.0, 4),
+            Mood::Stunned => pose::DAZED + step(6.0, 4),
+            Mood::Hurt if self.clock < 0.6 => pose::OUCH + usize::from(self.clock > 0.15),
+            Mood::Hurt => pose::DAZED + step(6.0, 4),
             Mood::Dying => [pose::OUCH, pose::DAZED][step(5.0, 2)],
         }
     }
