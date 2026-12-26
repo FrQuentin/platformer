@@ -1242,8 +1242,8 @@ mod tests {
 
     #[test]
     fn icons_follow_the_wardrobe() {
-        // Les dernieres de l'image.
-        assert_eq!(GIFT + 1, crate::ui::EDITOR_ICONS as usize);
+        // Apres elles, il y a celle de la hauteur.
+        assert_eq!(GIFT + 1, editor::TALL);
         let mut wardrobe = Wardrobe::default();
         wardrobe.earn(1000);
         assert_eq!(price_icon(&wardrobe, 0, 0), COIN);

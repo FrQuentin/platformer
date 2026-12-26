@@ -159,8 +159,8 @@ pub fn spawn_timer(mut commands: Commands, art: Res<UiArt>) {
 const TRACK: f32 = 310.0;
 const TRACK_HEIGHT: f32 = 12.0;
 const GOAL: f32 = 38.0;
-/// Le niveau 13 a 7 points de controle.
-const MARKS: usize = 8;
+/// Le niveau 13 a 9 points de controle.
+const MARKS: usize = 10;
 
 /// Ce qui bouge ou change sur la barre d'avancement.
 #[derive(Component, Clone, Copy, PartialEq)]

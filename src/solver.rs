@@ -477,6 +477,31 @@ impl Drop for Search {
     }
 }
 
+/// Une tour dessinee dans un niveau haut : il monte jusqu'au drapeau. Passer
+/// au pied ne suffit pas.
+#[test]
+fn a_flag_on_top_of_a_tower() {
+    let mut file = LevelFile::blank("Essai".into());
+    file.resize(-60).unwrap();
+    file.rise(30).unwrap();
+    for step in 0..10 {
+        let (x, y) = (20 + 5 * (step % 2), 4 + 3 * step);
+        for x in x..x + 4 {
+            file.paint(IVec2::new(x, y), '#').unwrap();
+        }
+    }
+    file.paint(IVec2::new(27, 32), 'F').unwrap();
+    assert_eq!(file.problem(), None);
+    let level = Level::new(&file);
+    assert!(!level.is_won(Vec2::new(40.0, 2.5) * TILE));
+    assert!(level.is_won(Vec2::new(28.0, 33.0) * TILE));
+    let verdict = judge(&file, &AtomicBool::new(false));
+    let Some(Verdict::Done(Skill::Basic, _, path)) = verdict else {
+        panic!("{verdict:?}");
+    };
+    assert!(path.last().unwrap().y > 30.0 * TILE);
+}
+
 #[test]
 fn player_levels_are_judged() {
     let judge = |edit: &dyn Fn(&mut LevelFile)| {

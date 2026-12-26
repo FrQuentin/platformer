@@ -80,6 +80,8 @@ impl LevelFile {
             .into_iter()
             .find(|area| (area.min.x..=area.max.x).contains(&cell.x));
         match tool {
+            // On y dessine ses tours soi-meme.
+            _ if self.is_tall() => None,
             RAZE => old,
             TOWER => {
                 let mut area = old.unwrap_or_else(|| {
@@ -104,6 +106,12 @@ impl LevelFile {
     }
 
     pub fn place_area(&mut self, tool: char, cell: IVec2) -> Outcome {
+        if self.is_tall() && matches!(tool, TOWER | RAZE) {
+            return Err(tr(
+                "Ce niveau est déjà haut : dessine ta tour où tu veux",
+                "This level is already tall: draw your tower anywhere",
+            ));
+        }
         let Some(area) = self.footprint(tool, cell) else {
             return match tool {
                 RAZE => Err(tr("Il n'y a pas de tour ici", "There is no tower here")),
@@ -117,6 +125,93 @@ impl LevelFile {
         }
     }
 
+    /// Un niveau haut : une seule tour, sans murs, au-dessus de tout le dehors.
+    pub fn is_tall(&self) -> bool {
+        let sky = self.towers.first();
+        sky.is_some_and(|sky| sky.x == 0 && sky.tiles[0].len() as i32 == self.outdoors())
+    }
+
+    /// Sa hauteur, tours comprises.
+    pub fn height(&self) -> i32 {
+        let towers = self.towers.iter().map(|tower| tower.tiles.len());
+        (HEIGHT + towers.max().unwrap_or(0)) as i32
+    }
+
+    /// Les colonnes de l'arene, grilles comprises.
+    pub fn arena(&self) -> Option<std::ops::RangeInclusive<i32>> {
+        let column = |gate| self.tiles.iter().find_map(|line| line.find(gate));
+        Some(column('(')? as i32..=column(')')? as i32)
+    }
+
+    /// Au-dessus de l'arene, un niveau haut est plein : on ne passe pas
+    /// par-dessus le boss.
+    fn fill_above_arena(&mut self, symbol: char) {
+        if let Some(arena) = self.arena().filter(|_| self.is_tall()) {
+            for x in arena {
+                for y in HEIGHT as i32..self.height() {
+                    self.write(IVec2::new(x, y), symbol);
+                }
+            }
+        }
+    }
+
+    pub fn is_arena_closed(&self) -> bool {
+        !self.is_tall()
+            || self.arena().is_some_and(|mut arena| {
+                arena.all(|x| {
+                    (HEIGHT as i32..self.height()).all(|y| self.at(IVec2::new(x, y)) == '#')
+                })
+            })
+    }
+
+    /// Monte ou descend le plafond de tout le niveau. Vrai si ca change. Les
+    /// tours deja la restent, dans un ciel ouvert.
+    pub fn rise(&mut self, change: i32) -> Outcome {
+        let tall = self.is_tall();
+        let old = self.height() as usize - HEIGHT;
+        let new = (old as i32 + change).clamp(0, TALLEST.max(old) as i32) as usize;
+        if (tall && new == old) || (!tall && change <= 0) {
+            return Ok(false);
+        }
+        let top = (HEIGHT + new) as i32;
+        if self
+            .cells()
+            .any(|(cell, c)| cell.y >= top && Self::is_unique(c))
+        {
+            return Err(tr(
+                "Le départ, le drapeau ou une porte est trop haut",
+                "The start, the flag or a door is too high",
+            ));
+        }
+        if !tall {
+            let width = self.outdoors() as usize;
+            let mut tiles = vec![".".repeat(width); old];
+            let (near, far): (Vec<_>, Vec<_>) =
+                self.towers.drain(..).partition(|tower| tower.x < width);
+            for tower in near {
+                let first = old - tower.tiles.len();
+                for (line, piece) in tiles[first..].iter_mut().zip(&tower.tiles) {
+                    let piece = &piece[..piece.len().min(width - tower.x)];
+                    line.replace_range(tower.x..tower.x + piece.len(), piece);
+                }
+            }
+            self.towers = vec![Tower { x: 0, tiles }];
+            self.towers.extend(far);
+        }
+        let sky = &mut self.towers[0].tiles;
+        if new < old {
+            sky.drain(..old - new);
+        } else {
+            let line = ".".repeat(self.outdoors() as usize);
+            self.towers[0].tiles.splice(0..0, vec![line; new - old]);
+        }
+        if new == 0 {
+            self.towers.remove(0);
+        }
+        self.fill_above_arena('#');
+        Ok(true)
+    }
+
     fn find(&self, symbol: char) -> Option<IVec2> {
         let mut cells = self.cells();
         cells.find(|(_, c)| *c == symbol).map(|(cell, _)| cell)
@@ -127,7 +222,7 @@ impl LevelFile {
             return Err(no_boss_in_water());
         }
         let columns = |other: Area| other.min.x <= area.max.x && area.min.x <= other.max.x;
-        if self.towers.iter().any(|tower| columns(tower.area())) {
+        if !self.is_tall() && self.towers.iter().any(|tower| columns(tower.area())) {
             return Err(tr(
                 "Pas de boss sous une tour",
                 "A boss can't be under a tower",
@@ -139,7 +234,10 @@ impl LevelFile {
             min: area.min - IVec2::Y,
             ..area
         };
-        if ground.cells().any(kept) {
+        let above = |(cell, c): (IVec2, char)| {
+            cell.y >= HEIGHT as i32 && columns(Area::new(cell, cell)) && Self::is_unique(c)
+        };
+        if ground.cells().any(kept) || self.cells().any(above) {
             return Err(tr(
                 "Le départ, le drapeau ou un portail est dans l'arène",
                 "The start, the flag or a portal is in the arena",
@@ -160,12 +258,14 @@ impl LevelFile {
         }
         self.write(area.min + IVec2::X * LAIR, 'Z');
         self.boss = Some(kind);
+        self.fill_above_arena('#');
         self.fill_under();
         Ok(true)
     }
 
     /// Lui et ses grilles. L'arene reste.
     pub fn remove_boss(&mut self) {
+        self.fill_above_arena('.');
         let parts: Vec<_> = self.cells().filter(|(_, c)| "()Z".contains(*c)).collect();
         for (cell, _) in parts {
             self.write(cell, '.');
@@ -423,8 +523,8 @@ impl LevelFile {
         }
         (self.scroll.is_some() && !self.towers.is_empty()).then(|| {
             tr(
-                "Pas de tour quand l'écran avance tout seul",
-                "No towers when the screen moves by itself",
+                "L'écran ne peut pas avancer seul avec une tour, ou dans un niveau haut",
+                "The screen can't move by itself with towers, or in a tall level",
             )
         })
     }
@@ -457,6 +557,92 @@ mod tests {
 
     fn blank() -> LevelFile {
         LevelFile::blank("Essai".into())
+    }
+
+    fn again(level: &LevelFile) -> LevelFile {
+        let text = serde_json::to_string(&crate::draft::stored(level)).unwrap();
+        LevelFile::read(&text).unwrap()
+    }
+
+    #[test]
+    fn a_level_grows_upwards_and_back() {
+        let mut level = blank();
+        assert_eq!(level.rise(-5), Ok(false));
+        assert_eq!(level.rise(5), Ok(true));
+        assert!(level.is_tall() && level.height() == 20);
+        assert_eq!(level.rise(500), Ok(true));
+        assert_eq!((level.height(), level.rise(5)), (75, Ok(false)));
+        // On dessine tout en haut, d'un bord a l'autre.
+        for x in [0, 60, level.width() - 1] {
+            assert_eq!(level.paint(IVec2::new(x, 74), '#'), Ok(true));
+        }
+        assert_eq!(level.paint(IVec2::new(60, 75), '#'), Ok(false));
+        assert!(level.paint(IVec2::new(60, 5), TOWER).is_err());
+        assert!(level.paint(IVec2::new(60, 5), RAZE).is_err());
+        level.resize(30).unwrap();
+        level.paint(IVec2::new(level.width() - 1, 70), 'B').unwrap();
+        level.add_dark(40).unwrap();
+        level.resize(-20).unwrap();
+        level.check().unwrap();
+        let level_again = again(&level);
+        assert!(level_again.is_tall() && level_again.height() == 75);
+        assert!(level_again.cells().eq(level.cells()));
+        // Au-dessus de la zone sombre, c'est ferme.
+        let built = Level::new(&level);
+        let dark = level.dark.unwrap() as i32;
+        assert!(built.is_solid(IVec2::new(dark, HEIGHT as i32)));
+        assert!(!built.is_solid(IVec2::new(dark - 2, HEIGHT as i32)));
+        // Le drapeau est en haut : on ne le coupe pas.
+        level.paint(IVec2::new(70, 40), 'F').unwrap();
+        assert!(level.rise(-60).is_err());
+        level.paint(IVec2::new(70, 5), 'F').unwrap();
+        assert_eq!(level.rise(-60), Ok(true));
+        assert!(level.towers.is_empty() && level.height() == HEIGHT as i32);
+    }
+
+    /// Une tour deja construite reste ou elle est.
+    #[test]
+    fn towers_stay_when_the_level_grows() {
+        let mut level = blank();
+        level.paint(IVec2::new(50, 5), TOWER).unwrap();
+        let cells: Vec<_> = level.cells().filter(|(_, c)| *c != '.').collect();
+        assert_eq!(level.rise(5), Ok(true));
+        assert_eq!(level.height(), 35);
+        assert!(level.is_tall());
+        let mut after: Vec<_> = level.cells().filter(|(_, c)| *c != '.').collect();
+        let key = |(cell, _): &(IVec2, char)| (cell.x, cell.y);
+        after.sort_by_key(key);
+        let mut before = cells;
+        before.sort_by_key(key);
+        assert_eq!(before, after);
+    }
+
+    /// On ne passe pas au-dessus d'un boss.
+    #[test]
+    fn a_boss_is_closed_above_in_a_tall_level() {
+        let mut level = blank();
+        level.rise(15).unwrap();
+        level.paint(IVec2::new(70, 5), SCARAB).unwrap();
+        level.check().unwrap();
+        let arena = level.arena().unwrap();
+        let above = IVec2::new(*arena.start(), 20);
+        assert_eq!(level.at(above), '#');
+        assert!(level.paint(above, '.').is_err());
+        level.rise(15).unwrap();
+        level.check().unwrap();
+        // Il demenage, et son toit avec lui.
+        level.paint(IVec2::new(40, 5), QUEEN).unwrap();
+        level.check().unwrap();
+        assert_eq!(level.at(IVec2::new(*arena.end(), 20)), '.');
+        level.remove_boss();
+        assert!(level.cells().all(|(cell, c)| cell.y < 15 || c == '.'));
+        // Le boss d'abord, la hauteur ensuite.
+        let mut level = blank();
+        level.paint(IVec2::new(70, 5), KURO).unwrap();
+        level.rise(5).unwrap();
+        level.check().unwrap();
+        level.write(IVec2::new(70, 17), '.');
+        assert!(level.check().is_err());
     }
 
     /// Sur un sol plein de trous, le boss a quand meme son arene.

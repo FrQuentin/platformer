@@ -828,6 +828,18 @@ bbbbrrbbbb
 .bbbrrbbb.
 .bbbrrbbb.
 .bbbrrbbb.""",
+    # La hauteur d'un niveau : une tour, et une fleche qui monte.
+    "height": """
+.r....ssss
+rrr...swss
+.r....ssws
+.r....ssss
+.r....swss
+.r....ssws
+.r....ssss
+.r...ssnns
+.r...ssnns
+.r...ssnns""",
 }
 ICONS["redo"] = "\n".join(line[::-1] for line in ICONS["undo"].split("\n"))
 ICONS["right"] = "\n".join(line[::-1] for line in ICONS["left"].split("\n"))
@@ -841,7 +853,7 @@ ORDER = ["leave", "settings", "undo", "redo", "judge", "begin", "test", "brush",
          "keyboard", "pad", "speaker", "language", "skull", "fullscreen", "vsync", "fps", "music",
          "bell", "left", "right", "jump", "pound", "fire", "door", "pause",
          "easy", "medium", "hard", "hats", "coats", "boots", "scarves", "furs", "pets", "legend",
-         "coin", "gift"]
+         "coin", "gift", "height"]
 
 def color(name):
     return tuple(int(COLORS[name][i:i + 2], 16) for i in (0, 2, 4)) + (255,)

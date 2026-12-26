@@ -378,6 +378,8 @@ enum Order {
     Sheet,
     World(Theme),
     Resize(i32),
+    /// Monte ou descend le plafond.
+    Rise(i32),
     /// L'ecran avance a cette vitesse.
     Scroll(Option<f32>),
     /// La zone sombre, et sa longueur.
@@ -765,7 +767,7 @@ impl View {
     /// Agrandit ou reduit, sans bouger ce qui est sous la souris.
     fn zoom(&mut self, frame: Frame, cursor: Vec2, factor: f32) {
         let before = self.world(frame, cursor);
-        self.height = (self.height * factor).clamp(8.0 * TILE, 60.0 * TILE);
+        self.height = (self.height * factor).clamp(8.0 * TILE, 120.0 * TILE);
         self.center += before - self.world(frame, cursor);
     }
 
@@ -785,8 +787,7 @@ impl View {
         // Un petit niveau reste cale a gauche.
         let max = (right - half.x).max(half.x - margin);
         self.center.x = self.center.x.clamp(half.x - margin, max);
-        let tower = level.towers.iter().map(|tower| tower.tiles.len()).max();
-        let top = (HEIGHT + tower.unwrap_or(0)) as f32 * TILE + margin;
+        let top = level.height() as f32 * TILE + margin;
         let floor = -DEPTH as f32 * TILE - margin;
         self.center.y = clamp(
             self.center.y,
@@ -861,6 +862,7 @@ enum Field {
     /// Le nom en train d'etre ecrit.
     Name,
     Length,
+    Height,
 }
 
 /// Les reglages du niveau.
@@ -1053,7 +1055,8 @@ pub const CHART: usize = 42;
 pub const EXIT: usize = 43;
 pub const RESTART: usize = 44;
 pub const HOUSE: usize = 45;
-// La suite est dans settings.rs.
+// La suite est dans settings.rs, difficulty.rs et shop.rs, puis celle-ci.
+pub const TALL: usize = 75;
 
 /// La place de son icone dans editor_icons.png (generate_editor_icons.py).
 fn icon(order: Order) -> Option<usize> {
@@ -1684,6 +1687,20 @@ fn apply_orders(
                 });
                 continue;
             }
+            Order::Rise(change) => {
+                let tall = level.is_tall();
+                desk.edit(level, |level| level.rise(change));
+                desk.selection = None;
+                if let Some(problem) = level.area_problem().filter(|_| level.scroll.is_some()) {
+                    desk.say(problem);
+                } else if !tall && level.is_tall() {
+                    desk.say(tr(
+                        "Le ciel est ouvert ! Flèches haut et bas pour s'y déplacer",
+                        "The sky is open! Up and down arrows to move there",
+                    ));
+                }
+                continue;
+            }
             Order::Resize(change) => {
                 desk.edit(level, |level| level.resize(change));
                 desk.selection = None;
@@ -1996,7 +2013,13 @@ fn show_grid(
     let size = window.size();
     let half = Vec2::new(size.x / size.y, 1.0) * view.height / 2.0;
     let low = Vec2::new(0.0, -DEPTH as f32 * TILE);
-    let high = Vec2::new(level.width() as f32, HEIGHT as f32) * TILE;
+    // Le ciel d'un niveau haut a aussi sa grille.
+    let top = if level.is_tall() {
+        level.height()
+    } else {
+        HEIGHT as i32
+    };
+    let high = Vec2::new(level.width() as f32, top as f32) * TILE;
     let from = (view.center - half).max(low);
     let to = (view.center + half).min(high);
     // Une grille blanche ne se voit pas dans les mondes clairs.
@@ -2081,7 +2104,7 @@ fn show_grid(
     if let Some(area) = desk.selection {
         frame(area, yellow);
     }
-    for tower in &level.towers {
+    for tower in level.towers.iter().filter(|_| !level.is_tall()) {
         frame(tower.area(), Color::srgba(1.0, 1.0, 1.0, 0.7));
     }
     let (mut sprite, mut transform, mut visibility) = ghost.into_inner();
@@ -2164,7 +2187,7 @@ fn show_sheet(
             BackgroundColor(BAR),
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(TOP_BAR + 24.0),
+                top: Val::Px(TOP_BAR + 12.0),
                 left: Val::Percent(50.0),
                 margin: UiRect::left(Val::Px(-450.0)),
                 width: Val::Px(900.0),
@@ -2217,18 +2240,11 @@ fn show_sheet(
             });
             sheet.spawn(row()).with_children(|row| {
                 named(row, RULER, tr("Longueur", "Length"));
-                text_button(row, "- 50", Order::Resize(-50));
-                text_button(row, "- 10", Order::Resize(-10));
-                row.spawn((
-                    Node {
-                        width: Val::Px(130.0),
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    },
-                    children![(Field::Length, label("", MEDIUM, Color::WHITE))],
-                ));
-                text_button(row, "+ 10", Order::Resize(10));
-                text_button(row, "+ 50", Order::Resize(50));
+                size_buttons(row, Field::Length, Order::Resize, [10, 50]);
+            });
+            sheet.spawn(row()).with_children(|row| {
+                named(row, TALL, tr("Hauteur", "Height"));
+                size_buttons(row, Field::Height, Order::Rise, [5, 15]);
             });
             sheet.spawn(row()).with_children(|row| {
                 named(row, SCREEN, tr("L'écran avance", "Moving screen"));
@@ -2254,6 +2270,29 @@ fn show_sheet(
         });
 }
 
+/// La taille du niveau, entre ses boutons - et +.
+fn size_buttons(
+    row: &mut ChildSpawnerCommands,
+    field: Field,
+    order: fn(i32) -> Order,
+    [little, much]: [i32; 2],
+) {
+    for step in [much, little] {
+        text_button(row, &format!("- {step}"), order(-step));
+    }
+    row.spawn((
+        Node {
+            width: Val::Px(130.0),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![(field, label("", MEDIUM, Color::WHITE))],
+    ));
+    for step in [little, much] {
+        text_button(row, &format!("+ {step}"), order(step));
+    }
+}
+
 fn write_fields(desk: Res<Desk>, levels: Res<Levels>, mut fields: Query<(&Field, &mut Text)>) {
     let Some(level) = &levels.custom else {
         return;
@@ -2263,6 +2302,7 @@ fn write_fields(desk: Res<Desk>, levels: Res<Levels>, mut fields: Query<(&Field,
             Field::Title => level.name().into(),
             Field::Name => format!("{}_", desk.name.as_deref().unwrap_or("")),
             Field::Length => format!("{} {}", level.width(), tr("cases", "tiles")),
+            Field::Height => format!("{} {}", level.height(), tr("cases", "tiles")),
         };
         if text.0 != wanted {
             text.0 = wanted;
@@ -2540,6 +2580,7 @@ mod tests {
         icons.sort();
         icons.dedup(); // "Non" et la lune servent deux fois
         let count = crate::ui::EDITOR_ICONS;
+        assert_eq!(TALL + 1, count as usize);
         // Les suivantes sont celles des reglages : voir le test de settings.rs.
         let last = crate::settings::KEYBOARD;
         assert_eq!(icons, (0..last).collect::<Vec<_>>());

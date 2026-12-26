@@ -199,7 +199,7 @@ mod tests {
                 towers += 1;
             }
         }
-        assert_eq!(towers, 5);
+        assert_eq!(towers, 9);
     }
 
     #[test]

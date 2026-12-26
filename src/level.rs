@@ -176,7 +176,8 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{
 /// ses salles en cassant des briques du sol. Sans lui, le sol est plein.
 ///
 /// `towers` : des morceaux de niveau a poser au-dessus de `tiles`, a partir de
-/// la colonne `x`, pour grimper. Ailleurs, le haut de l'ecran est ferme.
+/// la colonne `x`, pour grimper. Ailleurs, le haut de l'ecran est ferme. Une
+/// tour aussi large que le niveau (avant `dark`) en fait un niveau haut.
 ///
 /// `dark` : a partir de cette colonne, apres le drapeau, un endroit sans
 /// lumiere (voir dark.rs) : une foret, ou la cale du bateau. A et D sont alors
@@ -390,6 +391,9 @@ impl LevelFile {
         let arena = ['Z', '(', ')'].map(|symbol| self.count(&[symbol]) > 0);
         if arena != [self.boss.is_some(); 3] || self.count(&['Z']) > 1 {
             return Err("un boss a besoin de son nom, d'un seul Z, et de ( et )".into());
+        }
+        if self.boss.is_some() && !self.is_arena_closed() {
+            return Err("l'arene du boss doit etre fermee au-dessus".into());
         }
         if self
             .scroll
@@ -957,7 +961,13 @@ impl Level {
 
     /// Est-il au drapeau ?
     pub fn is_won(&self, position: Vec2) -> bool {
-        position.x >= self.flag.x && !self.is_dark(position.x)
+        let column = ((self.flag.x / TILE) as i32).clamp(0, self.width - 1);
+        // Dans un niveau haut, passer loin dessous ou dessus ne compte pas.
+        let high = self.ceilings[column as usize] > HEIGHT as i32;
+        let near = -1.5 * TILE..HEIGHT as f32 * TILE;
+        position.x >= self.flag.x
+            && !self.is_dark(position.x)
+            && (!high || near.contains(&(position.y - self.flag.y)))
     }
 
     /// Casse le bloc de glace que ce canon vient de tirer.

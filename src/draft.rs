@@ -117,6 +117,13 @@ impl LevelFile {
             }
             return Err(tr("Efface d'abord le boss", "Erase the boss first"));
         }
+        let above = cell.y >= HEIGHT as i32 && self.boss.is_some();
+        if above && self.arena().is_some_and(|arena| arena.contains(&cell.x)) {
+            return Err(tr(
+                "Ici, le plafond ferme l'arène du boss",
+                "Here, the ceiling closes the boss arena",
+            ));
+        }
         if let Some(dark) = self.dark {
             let side = cell.x.cmp(&(dark as i32));
             if side.is_eq() && (0..HEIGHT as i32).contains(&cell.y) {
@@ -268,6 +275,7 @@ impl LevelFile {
             self.write(*cell, '.');
         }
         let width = width as usize;
+        let tall = self.is_tall();
         for line in self.tiles.iter_mut().chain(&mut self.under) {
             // Le sol continue, le reste non.
             let more = if line.ends_with('#') { "#" } else { "." };
@@ -278,6 +286,9 @@ impl LevelFile {
         for tower in &mut self.towers {
             for line in &mut tower.tiles {
                 line.truncate(width - tower.x);
+                if tall {
+                    line.push_str(&".".repeat(width - line.len()));
+                }
             }
         }
         self.fill_under();
@@ -294,9 +305,12 @@ impl LevelFile {
     pub fn landing(&self, wanted: IVec2) -> IVec2 {
         let mut columns: Vec<_> = (0..self.width()).collect();
         columns.sort_by_key(|x| (x - wanted.x).abs());
+        // Ce qui etait en bas y reste.
+        let high = wanted.y >= HEIGHT as i32;
+        let top = if high { self.height() } else { HEIGHT as i32 };
         let best = |x: i32| {
-            let column = (0..HEIGHT as i32).map(|y| IVec2::new(x, y));
-            let free = column.filter(|&cell| self.at(cell) == '.');
+            let column = (0..top).map(|y| IVec2::new(x, y));
+            let free = column.filter(|&cell| self.contains(cell) && self.at(cell) == '.');
             free.min_by_key(|&cell| {
                 let floating = cell.y == 0 || self.at(cell - IVec2::Y) != '#';
                 (floating, (cell.y - wanted.y).abs())
