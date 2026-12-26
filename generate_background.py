@@ -59,6 +59,8 @@ class Layer:
             self.pixels[x, y] = color
 
     def rect(self, x, y, w, h, color):
+        # round() arrondit les demis au pair : il laisserait une colonne sur deux.
+        x, y = math.floor(x + 0.5), math.floor(y + 0.5)
         for i in range(round(w)):
             for j in range(round(h)):
                 self.put(x + i, y + j, color)

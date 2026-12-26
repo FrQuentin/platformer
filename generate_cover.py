@@ -37,10 +37,12 @@ def stand(cover, image, middle):
 
 def background():
     cover = load(f"background/{WORLD}_sky.png").resize((WIDTH, HEIGHT), Image.NEAREST)
-    cover.alpha_composite(load(f"background/{WORLD}_orb.png"), (WIDTH // 2 - 48, 76))
-    for layer in ("far", "mid", "glow", "near"):
+    # Le lointain est decale : son volcan se dresse a droite, pas sur Kitsu.
+    for layer, left in (("drift", 60), ("far", 130), ("mid", 60), ("glow", 60), ("near", 60)):
+        if layer == "far":  # l'astre passe devant les etoiles
+            cover.alpha_composite(load(f"background/{WORLD}_orb.png"), (WIDTH // 2 - 48, 76))
         image = load(f"background/{WORLD}_{layer}.png")
-        cover.alpha_composite(image.crop((60, 0, 60 + WIDTH, image.height)), (0, GROUND - 212))
+        cover.alpha_composite(image.crop((left, 0, left + WIDTH, image.height)), (0, GROUND - 212))
     return cover
 
 
