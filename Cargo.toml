@@ -16,6 +16,8 @@ opt-level = 3
 bevy = { version = "0.20.1", features = ["serialize"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+# La langue du systeme, au premier lancement.
+sys-locale = "0.3.2"
 # La version de Bevy : seulement pour l'icone de la fenetre.
 winit = { version = "0.30", default-features = false }
 

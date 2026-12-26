@@ -230,7 +230,7 @@ impl Default for Settings {
         Self {
             difficulty: Difficulty::default(),
             language: Language::default(),
-            fullscreen: false,
+            fullscreen: true,
             resolution: [1280, 720],
             vsync: true,
             show_fps: false,
@@ -240,8 +240,8 @@ impl Default for Settings {
             sfx: 70,
             old_music: None,
             old_sfx: None,
-            // KeyA est la touche marquee Q en AZERTY.
-            left: binding(KeyCode::KeyA, "Q"),
+            // La meme touche est marquee Q en AZERTY.
+            left: binding(KeyCode::KeyA, "A"),
             right: binding(KeyCode::KeyD, "D"),
             jump: binding(KeyCode::Space, "Espace"),
             dash: binding(KeyCode::KeyE, "E"),
@@ -461,14 +461,18 @@ pub fn data_path(file: &str) -> PathBuf {
 impl Settings {
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path("settings.json")) else {
-            return Self::default(); // premier lancement
+        let mut settings = match fs::read_to_string(data_path("settings.json")) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|error| {
+                // Lus avant la creation de la fenetre : `warn!` ne marche pas encore.
+                eprintln!("Reglages illisibles, valeurs par defaut : {error}");
+                Self::default()
+            }),
+            // Premier lancement.
+            Err(_) => Self {
+                language: Language::of_system(),
+                ..Self::default()
+            },
         };
-        let mut settings: Self = serde_json::from_str(&text).unwrap_or_else(|error| {
-            // Lus avant la creation de la fenetre : `warn!` ne marche pas encore.
-            eprintln!("Reglages illisibles, valeurs par defaut : {error}");
-            Self::default()
-        });
         settings.repair();
         settings.language.activate();
         settings
@@ -548,6 +552,7 @@ impl Plugin for SettingsPlugin {
                     .run_if(in_state(AppState::Settings)),
             )
             .add_systems(PreUpdate, toggle_developer.after(InputSystems))
+            .add_systems(Update, learn_names)
             // En dernier, pour voir aussi la fermeture de la fenetre.
             .add_systems(Last, save_settings);
     }
@@ -620,6 +625,44 @@ pub fn capture_key(
     }
     rebinding.target = None;
     rebinding.just_finished = true;
+}
+
+/// Au depart, les noms sont ceux d'un clavier QWERTY. La premiere fois qu'une
+/// touche sert, on apprend ce qui est ecrit dessus : Q au lieu de A en AZERTY.
+fn learn_names(
+    mut events: MessageReader<KeyboardInput>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut settings: ResMut<Settings>,
+) {
+    use KeyCode::*;
+    // Avec elles, une touche ecrit autre chose que son nom.
+    let modified = keys.any_pressed([
+        ShiftLeft,
+        ShiftRight,
+        AltLeft,
+        AltRight,
+        ControlLeft,
+        ControlRight,
+        SuperLeft,
+        SuperRight,
+    ]);
+    for event in events.read() {
+        if modified || !event.state.is_pressed() {
+            continue;
+        }
+        let name = key_name(event);
+        // Un caractere que la police ne connait pas : on garde l'ancien nom.
+        if name == format!("{:?}", event.key_code) {
+            continue;
+        }
+        for key in GameKey::ALL {
+            let binding = settings.binding(key);
+            // Rien a enregistrer si le nom est deja le bon.
+            if binding.code == event.key_code && binding.name != name {
+                settings.binding_mut(key).name = name.clone();
+            }
+        }
+    }
 }
 
 /// Le nom affiche, d'apres la disposition du clavier (AZERTY, QWERTY...).
@@ -1210,7 +1253,38 @@ fn cancel_rebinding(mut rebinding: ResMut<Rebinding>) {
 
 #[cfg(test)]
 mod tests {
+    use bevy::{ecs::system::RunSystemOnce, input::ButtonState};
+
     use super::*;
+
+    #[test]
+    fn key_names_follow_the_keyboard() {
+        // Le nom de la touche "gauche", apres avoir ecrit ce caractere avec.
+        let left = |text: &str, held: Option<KeyCode>| {
+            let mut world = World::new();
+            let mut keys = ButtonInput::<KeyCode>::default();
+            held.into_iter().for_each(|key| keys.press(key));
+            world.insert_resource(keys);
+            world.insert_resource(Settings::default());
+            world.init_resource::<Messages<KeyboardInput>>();
+            world.write_message(KeyboardInput {
+                key_code: KeyCode::KeyA,
+                logical_key: Key::Character(text.into()),
+                state: ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: Entity::PLACEHOLDER,
+            });
+            world.run_system_once(learn_names).unwrap();
+            let settings = world.resource::<Settings>();
+            assert_eq!(settings.key_name(GameKey::Right), "D");
+            settings.key_name(GameKey::Left)
+        };
+        assert_eq!(left("q", None), "Q"); // AZERTY
+        assert_eq!(left("a", None), "A"); // QWERTY
+        assert_eq!(left("ф", None), "A"); // cyrillique
+        assert_eq!(left("æ", Some(KeyCode::AltLeft)), "A");
+    }
 
     #[test]
     fn pad_buttons_are_swapped() {
