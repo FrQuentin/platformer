@@ -11,6 +11,8 @@ de sa prairie jusqu'au galion du capitaine pirate.
 
 </div>
 
+![Kitsu face à Kuro, avec la Flamme bleue](docs/itch/cover.png)
+
 ![La carte des mondes](docs/carte.png)
 
 ## Le jeu
@@ -26,7 +28,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🚪 **Une forêt sans lumière**, derrière une porte du bois hanté : seuls les yeux des animaux y brillent.
 - 🏮 **La cale du galion**, derrière une porte sur le pont : des rats, des lanternes et des gemmes.
 - 🛠️ **Un éditeur de niveaux** : dessine les tiens avec tout ce que contient le jeu, et essaie-les d'une touche.
-- 🗼 **Des tours à grimper**, hautes de trois écrans, dans cinq des mondes.
+- 🗼 **Des tours à grimper**, jusqu'à cinq écrans de haut, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
 - 🏆 **30 succès** et un chrono pour battre tes records.
 - 📊 **Une page de statistiques** : temps de jeu, sauts, ennemis battus, morts, et bien plus.
@@ -34,14 +36,16 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
 - 🌍 En **français** et en **anglais**.
 
+## En images
+
 | | |
 |:---:|:---:|
-| ![Le pic gelé](docs/glace.png) | ![Le royaume des nuages](docs/nuages.png) |
-| ![L'île au trésor](docs/ile.png) | ![Le galion pirate](docs/galion.png) |
-
-<div align="center">
-<img src="docs/boutique.png" width="60%" alt="La boutique">
-</div>
+| ![Le royaume des nuages](docs/nuages.png)<br>Le royaume des nuages | ![La dimension néon](docs/neon.png)<br>La dimension néon |
+| ![Le bois hanté et sa porte](docs/bois.png)<br>Le bois hanté et sa porte | ![Les abysses](docs/abysses.png)<br>Les abysses |
+| ![Le pays des bonbons](docs/bonbons.png)<br>Le pays des bonbons | ![La grotte de lave](docs/grotte.png)<br>La grotte de lave |
+| ![Le pic gelé](docs/glace.png)<br>Le pic gelé | ![L'île au trésor](docs/ile.png)<br>L'île au trésor |
+| ![Le galion pirate](docs/galion.png)<br>Le galion pirate | ![La grande tour du château](docs/tour.png)<br>La grande tour du château |
+| ![Le combat contre Kuro](docs/kuro.png)<br>Le combat contre Kuro | ![La boutique](docs/boutique.png)<br>La boutique |
 
 ## Les touches
 
@@ -63,6 +67,8 @@ changent dans **Réglages**.
 
 **Éditeur de niveaux**, à l'accueil : pars d'un niveau vide ou d'une copie d'un
 niveau du jeu. Il s'enregistre tout seul.
+
+![L'éditeur de niveaux](docs/editeur.png)
 
 | Action | Touche |
 |---|---|
@@ -128,6 +134,9 @@ Sur GitHub : onglet **Actions** → **Windows** → **Run workflow**. À la fin,
 
 Les images, les musiques et les bruitages sont **générés par du code Python**.
 Pour les refaire, il faut `pip install pillow numpy`, et `ffmpeg` pour les sons.
+
+Le dossier `docs/itch/` contient les images de la page itch.io : la couverture, faite
+par `generate_cover.py`, et des captures en anglais.
 
 Pour créer un niveau, tous les symboles sont expliqués au-dessus de `LevelFile` dans
 [`src/level.rs`](src/level.rs).

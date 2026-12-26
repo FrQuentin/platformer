@@ -1,0 +1,74 @@
+"""Compose docs/itch/cover.png, l'image de couverture de la page itch.io,
+avec les images du jeu. itch.io demande 630 x 500 : elle est deux fois plus
+grande, pour rester nette.
+
+    python3 generate_cover.py
+"""
+
+from pathlib import Path
+
+from PIL import Image
+
+ASSETS = Path("assets")
+WORLD = "castle"
+WIDTH, HEIGHT = 315, 250
+SCALE = 4
+GROUND = 218
+
+
+def load(name):
+    return Image.open(ASSETS / name).convert("RGBA")
+
+
+def grow(image, times):
+    return image.resize((image.width * times, image.height * times), Image.NEAREST)
+
+
+def cut(name, column, row, side):
+    left, top = column * side, row * side
+    return load(name).crop((left, top, left + side, top + side))
+
+
+def stand(cover, image, middle):
+    """Pose l'image sur le sol, sans tenir compte du vide autour d'elle."""
+    image = image.crop(image.getbbox())
+    cover.alpha_composite(image, (middle - image.width // 2, GROUND - image.height))
+
+
+def background():
+    cover = load(f"background/{WORLD}_sky.png").resize((WIDTH, HEIGHT), Image.NEAREST)
+    cover.alpha_composite(load(f"background/{WORLD}_orb.png"), (WIDTH // 2 - 48, 76))
+    for layer in ("far", "near"):
+        image = load(f"background/{WORLD}_{layer}.png")
+        cover.alpha_composite(image.crop((60, 0, 60 + WIDTH, image.height)), (0, GROUND - 212))
+    return cover
+
+
+def ground(cover):
+    dark, light, edge = (58, 36, 52, 255), (92, 58, 74, 255), (168, 104, 122, 255)
+    cover.paste(light, (0, GROUND, WIDTH, HEIGHT))
+    for row, y in enumerate(range(GROUND + 3, HEIGHT, 8)):
+        cover.paste(dark, (0, y, WIDTH, y + 1))
+        for x in range(row % 2 * 8, WIDTH, 16):
+            cover.paste(dark, (x, y, x + 1, y + 8))
+    cover.paste(edge, (0, GROUND, WIDTH, GROUND + 3))
+
+
+def main():
+    cover = background()
+    ground(cover)
+    title = load("ui/title_main.png")
+    title = title.crop(title.getbbox())
+    title = grow(title, max(1, 230 // title.width))
+    cover.alpha_composite(title, ((WIDTH - title.width) // 2, 14))
+    stand(cover, grow(cut("hero.png", 6, 0, 16), 5), 74)
+    stand(cover, grow(cut("bosses.png", 0, 3, 50), 2), 238)
+    flame = load("ui/flame_full.png")
+    flame = grow(flame.crop(flame.getbbox()), 2)
+    cover.alpha_composite(flame, (150 - flame.width // 2, 150))
+    folder = Path("docs/itch")
+    folder.mkdir(parents=True, exist_ok=True)
+    grow(cover, SCALE).convert("RGB").save(folder / "cover.png", optimize=True)
+
+
+main()
