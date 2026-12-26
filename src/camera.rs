@@ -103,8 +103,9 @@ pub fn camera_follow(
     // Le bateau tangue doucement.
     let mut roll = 0.0;
     if let Some(scroll) = &level.scroll {
-        // Le boss battu, elle suit le heros jusqu'au drapeau.
-        if !arena.is_some_and(|boss| boss.is_beaten()) {
+        // Le boss battu, elle suit le heros jusqu'au drapeau. Dans la cale aussi.
+        let free = arena.is_some_and(|boss| boss.is_beaten()) || level.is_dark(x);
+        if !free {
             x = scroll.left(level_time.seconds()) + half;
         }
         roll = 3.0 * (level_time.seconds() * 1.1).sin();

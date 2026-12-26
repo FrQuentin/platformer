@@ -1,12 +1,12 @@
 //! La foret sans lumiere, derriere la porte du bois hante : tout est noir,
 //! sauf autour du heros. Seuls brillent les yeux des animaux, les pieces et
-//! des champignons.
+//! des champignons. La cale du bateau pirate est pareille, avec des lanternes.
 
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, light},
-    level::{Level, LevelEntity},
+    art::{Animated, Art, door, light},
+    level::{Level, LevelEntity, Theme},
     physics::TILE,
     player::Player,
     title::OnTitle,
@@ -141,19 +141,20 @@ pub fn twinkle(time: Res<Time>, mut glints: Query<(&Glint, &mut Transform)>) {
     }
 }
 
-/// La lueur d'un champignon, par-dessus le noir.
+/// La lueur d'un champignon ou d'une lanterne, par-dessus le noir.
 #[derive(Component)]
 pub struct Glow;
 
-/// Un champignon qui brille, pose au bas de sa case.
-pub fn spawn_mushroom(commands: &mut Commands, art: &Art, place: Vec2) {
+/// Un champignon qui brille, ou une lanterne, pose au bas de sa case.
+/// `first` : sa premiere image (voir `light`).
+pub fn spawn_light(commands: &mut Commands, art: &Art, first: usize, place: Vec2) {
     let picture = || {
         let sprite = Sprite {
             custom_size: Some(Vec2::splat(2.0 * TILE)),
-            ..art.night_lights.sprite(0)
+            ..art.night_lights.sprite(first)
         };
         let animation = Animated {
-            first: 0,
+            first,
             frames: 2,
             fps: 1.5,
         };
@@ -185,18 +186,22 @@ pub fn fade_glows(
 /// La taille de la porte, et son image : allumee, elle s'ouvre.
 const DOOR: Vec2 = Vec2::new(56.0, 72.0);
 
-pub fn spawn_door(commands: &mut Commands, art: &Art, place: Vec2, lit: bool) {
+pub fn spawn_door(commands: &mut Commands, art: &Art, theme: Theme, place: Vec2, lit: bool) {
+    let first = match theme {
+        Theme::Pirate => door::SHIP,
+        _ => door::FOREST,
+    };
     let mut door = commands.spawn((
         LevelEntity,
         Sprite {
             custom_size: Some(DOOR),
-            ..art.door.sprite(0)
+            ..art.door.sprite(first)
         },
         Transform::from_translation((place + Vec2::Y * (DOOR.y - TILE) / 2.0).extend(0.4)),
     ));
     if lit {
         door.insert(Animated {
-            first: 0,
+            first,
             frames: 2,
             fps: 2.0,
         });
@@ -215,20 +220,37 @@ mod tests {
         let levels = Levels::load();
         let dark = |number| Level::new(levels.get(number).unwrap());
         assert!(!dark(1).is_dark(9e9));
-        let level = dark(6);
-        let doors: Vec<_> = level
-            .portals
-            .iter()
-            .map(|(entrance, exit)| (level.is_dark(entrance.x), level.is_dark(exit.x)))
-            .collect();
-        assert_eq!(doors, [(false, true), (true, false)]);
+        for level in [6, 15].map(dark) {
+            let doors: Vec<_> = level
+                .portals
+                .iter()
+                .map(|(entrance, exit)| (level.is_dark(entrance.x), level.is_dark(exit.x)))
+                .collect();
+            assert_eq!(doors, [(false, true), (true, false)]);
+            let inside = level.portals[0].1;
+            assert!(inside.x > level.flag.x && !level.is_won(inside));
+            assert!(level.is_won(level.flag));
+            // La barre d'avancement attend devant la porte.
+            assert_eq!(level.outside(inside.x), level.portals[0].0.x);
+            // La camera ne montre jamais les deux endroits a la fois.
+            let (outside, dark) = (level.bounds(level.flag.x), level.bounds(inside.x));
+            assert!(outside.1 == dark.0 && dark.1 == level.width as f32 * TILE);
+        }
+    }
+
+    /// Dans la cale, l'ecran attend le heros et le capitaine dort.
+    #[test]
+    fn the_ship_waits_while_the_hero_is_in_the_hold() {
+        let mut level = Level::new(Levels::load().get(15).unwrap());
         let inside = level.portals[0].1;
-        assert!(inside.x > level.flag.x && !level.is_won(inside));
-        assert!(level.is_won(level.flag));
-        // La barre d'avancement attend devant la porte.
-        assert_eq!(level.outside(inside.x), level.portals[0].0.x);
-        // La camera ne montre jamais les deux endroits a la fois.
-        let (outside, dark) = (level.bounds(level.flag.x), level.bounds(inside.x));
-        assert!(outside.1 == dark.0 && dark.1 == level.width as f32 * TILE);
+        let (mut position, mut velocity) = (inside, Vec2::ZERO);
+        let scroll = level.scroll.unwrap();
+        assert!(!scroll.hold(&mut position, &mut velocity, &level, 500.0));
+        assert_eq!(position, inside);
+        let boss = level.boss.as_mut().unwrap();
+        for _ in 0..60 {
+            boss.act(inside, 1.0 / 60.0);
+        }
+        assert!(!boss.is_fighting());
     }
 }

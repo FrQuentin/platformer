@@ -62,6 +62,17 @@ def stag():
     img.alpha_composite(load("night").crop((1, 69, 25, 93)))
     return img.resize((48, 48), Image.NEAREST)
 
+def lantern():
+    """La lanterne de la cale, devant des planches sombres."""
+    img = Image.new("RGBA", (24, 24), (44, 26, 22, 255))
+    for y in (5, 11, 17, 23):
+        img.paste((28, 16, 16, 255), (0, y, 24, y + 1))
+    look = load("night_lights")
+    size = look.width // 5
+    left = 4 * size + (size - 32) // 2
+    img.alpha_composite(look.crop((left + 4, look.height - 25, left + 28, look.height - 1)))
+    return img.resize((48, 48), Image.NEAREST)
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -90,6 +101,7 @@ ICONS = [
     load("icicle").crop((1, 1, 17, 25)).resize((32, 48), Image.NEAREST),
     slide(),
     stag(),
+    lantern(),
     load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]

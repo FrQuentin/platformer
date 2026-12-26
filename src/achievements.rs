@@ -50,6 +50,8 @@ pub enum Feat {
     Strike(u32),
     /// La foret sans lumiere traversee, jusqu'a la porte du fond.
     Night,
+    /// La cale du galion traversee, jusqu'a la porte du fond.
+    Hold,
     Boss(Kind),
     /// Ceux-ci ne servent qu'aux statistiques (voir stats.rs).
     Jump,
@@ -87,6 +89,7 @@ pub struct Progress {
     icicles: u32,
     pub strikes: u32,
     nights: u32,
+    holds: u32,
     secrets: u32,
     pub coins: u32,
     unhurt: u32,
@@ -130,6 +133,7 @@ impl Progress {
             Feat::Icicle => self.icicles += 1,
             Feat::Strike(_) => self.strikes += 1,
             Feat::Night => self.nights += 1,
+            Feat::Hold => self.holds += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
@@ -196,7 +200,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 29;
+const COUNT: usize = 30;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -418,6 +422,13 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         ),
         goal: 1,
         value: |facts| facts.progress.nights,
+    },
+    Achievement {
+        id: "hold",
+        names: ("Passager clandestin", "Stowaway"),
+        texts: ("Traverser la cale du galion", "Cross the galleon's hold"),
+        goal: 1,
+        value: |facts| facts.progress.holds,
     },
     Achievement {
         id: "medals",
@@ -879,6 +890,7 @@ mod tests {
             (Feat::Icicle, 5),
             (Feat::Strike(1), 10),
             (Feat::Night, 1),
+            (Feat::Hold, 1),
             (Feat::Boss(Kind::Scarab), 1),
             (Feat::Boss(Kind::Queen), 1),
             (Feat::Boss(Kind::Jelly), 1),

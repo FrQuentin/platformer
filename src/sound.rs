@@ -10,7 +10,7 @@ use bevy::{
 use crate::{
     boss::Kind,
     game::{Game, Status},
-    level::{Level, Levels},
+    level::{Level, Levels, Theme},
     menu::{Action, AppState},
     player::Player,
     settings::Settings,
@@ -195,9 +195,11 @@ fn choose_music(
     playing: Query<(Entity, &Music)>,
 ) {
     let special = |name| special_song(name, playlist.0.len());
-    // Un combat de boss, ou la foret sans lumiere.
+    // Un combat de boss, ou la foret sans lumiere. La cale garde la musique du
+    // bateau.
     let moment = level.and_then(|level| {
-        if hero.is_some_and(|hero| level.is_dark(hero.translation.x)) {
+        let haunted = level.theme == Theme::Haunted;
+        if haunted && hero.is_some_and(|hero| level.is_dark(hero.translation.x)) {
             return Some(special("dark"));
         }
         let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;

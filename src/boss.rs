@@ -284,7 +284,8 @@ impl Boss {
         match self.state {
             Mood::Asleep => {
                 // Les grilles se ferment quand il est bien entre.
-                if hero.x > self.left + TILE {
+                // Au-dela de l'arene, il est dans la cale (voir dark.rs).
+                if hero.x > self.left + TILE && hero.x < self.right {
                     self.enter(Mood::Intro);
                     cue.slam = true;
                 }

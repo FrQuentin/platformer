@@ -655,7 +655,10 @@ pub fn advance(
             moved.teleported = true;
         }
     }
-    if let Some(scroll) = &level.scroll {
+    // En sortant de la cale, l'ecran repart de la porte (voir player_movement).
+    if let Some(scroll) = &level.scroll
+        && !moved.teleported
+    {
         player.crushed = scroll.hold(position, velocity, level, time);
     }
     moved
@@ -785,7 +788,13 @@ pub fn player_movement(
         });
         // On ne ressort du noir que par la porte du fond.
         if level.has_doors() && !level.is_dark(position.x) {
-            feats.write(Feat::Night);
+            feats.write(match level.theme {
+                Theme::Pirate => Feat::Hold,
+                _ => Feat::Night,
+            });
+            if let Some(scroll) = &mut level.scroll {
+                scroll.restart(position, level_time.seconds());
+            }
         }
     }
     if moved.dashed {

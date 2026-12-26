@@ -24,9 +24,10 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
 - 🚪 **Une forêt sans lumière**, derrière une porte du bois hanté : seuls les yeux des animaux y brillent.
+- 🏮 **La cale du galion**, derrière une porte sur le pont : des rats, des lanternes et des gemmes.
 - 🗼 **Des tours à grimper**, hautes de trois écrans, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
-- 🏆 **29 succès** et un chrono pour battre tes records.
+- 🏆 **30 succès** et un chrono pour battre tes records.
 - 📊 **Une page de statistiques** : temps de jeu, sauts, ennemis battus, morts, et bien plus.
 - 🎵 **Une musique différente** dans chaque niveau.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.

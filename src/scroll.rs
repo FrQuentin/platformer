@@ -46,7 +46,7 @@ impl Scroll {
         scroll
     }
 
-    /// Repart d'un point de passage.
+    /// Repart d'un point de passage, ou de la porte de la cale.
     pub fn restart(&mut self, spawn: Vec2, time: f32) {
         self.from = (spawn.x - START).clamp(0.0, self.end.max(0.0));
         self.since = time;
@@ -60,6 +60,10 @@ impl Scroll {
 
     /// Garde le heros dans l'ecran. Vrai s'il est ecrase.
     pub fn hold(&self, position: &mut Vec2, velocity: &mut Vec2, level: &Level, time: f32) -> bool {
+        // Dans la cale, l'ecran l'attend.
+        if level.is_dark(position.x) {
+            return false;
+        }
         // Dans l'arene, ce sont les grilles qui le retiennent.
         let arena = level.boss.as_ref();
         if arena.is_some_and(|boss| boss.is_beaten() || position.x > boss.entrance() + TILE) {

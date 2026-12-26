@@ -185,10 +185,19 @@ pub mod night {
     pub const ROWS: usize = 3;
 }
 
-/// night_lights.png : le champignon (deux images), puis l'etincelle.
+/// night_lights.png : le champignon (deux images), l'etincelle, puis la
+/// lanterne du bateau (deux images).
 pub mod light {
     pub const SPARK: usize = 2;
-    pub const COUNT: usize = 3;
+    pub const LANTERN: usize = 3;
+    pub const COUNT: usize = 5;
+}
+
+/// door.png : chaque porte, eteinte puis allumee.
+pub mod door {
+    pub const FOREST: usize = 0;
+    pub const SHIP: usize = 2;
+    pub const COUNT: usize = 4;
 }
 
 pub fn load_art(
@@ -303,7 +312,7 @@ pub fn load_art(
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
     let crusher = strip("crusher.png", UVec2::splat(16), hazard::PRESS_FRAMES + 1);
     let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
-    let door = strip("door.png", UVec2::new(28, 36), 2);
+    let door = strip("door.png", UVec2::new(28, 36), door::COUNT);
     let dark = strip("dark.png", UVec2::splat(240), 3);
     let palm = strip("palm.png", UVec2::new(60, 80), WIND_FRAMES);
     let mast = strip("mast.png", UVec2::new(96, 144), WIND_FRAMES);

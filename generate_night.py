@@ -2,8 +2,9 @@
 - assets/night.png : la chauve-souris, le serpent et le cerf, une ligne chacun.
   Dix images de 32x32 : voir `night` dans src/art.rs. Ils regardent a gauche.
 - assets/night_eyes.png : la meme chose, avec seulement ce qui brille ;
-- assets/door.png : la porte, eteinte puis allumee ;
-- assets/night_lights.png : un champignon qui brille, l'etincelle d'une piece ;
+- assets/door.png : la porte, eteinte puis allumee, puis celle du bateau ;
+- assets/night_lights.png : un champignon qui brille, l'etincelle d'une piece,
+  la lanterne du bateau ;
 - assets/dark.png : le noir, avec un trou de lumiere au milieu."""
 import math
 from PIL import Image, ImageDraw
@@ -244,7 +245,29 @@ def door(lit):
     d.rectangle((18, 24, 19, 25), fill=rgb("ffcd28"))
     return outline(img)
 
-sheet([[door(False), door(True)]], (28, 36)).save("assets/door.png")
+def ship_door(lit):
+    """Des planches, un cadre de laiton et un hublot."""
+    img = new((28, 36))
+    d = ImageDraw.Draw(img)
+    brass, brass_dark = rgb("e0a83c"), rgb("9a6a24")
+    d.rectangle((2, 2, 25, 34), fill=rgb("5f3b26"))
+    d.rectangle((3, 3, 24, 34), fill=rgb("a87048"))
+    d.rectangle((5, 5, 22, 34), fill=INK)
+    d.rectangle((6, 6, 21, 34), fill=rgb("8a5a38"))
+    for x in (9, 13, 17):
+        d.line((x, 6, x, 34), fill=rgb("5f3b26"))
+    for y in (22, 31):  # ferrures
+        d.rectangle((6, y, 21, y + 1), fill=brass_dark)
+        for x in (7, 20):
+            d.point((x, y), fill=brass)
+    d.ellipse((8, 8, 19, 19), fill=brass)
+    d.ellipse((9, 9, 19, 19), fill=brass_dark)
+    d.ellipse((10, 10, 17, 17), fill=rgb("ffd66e" if lit else "c8823c"))
+    d.line((11, 13, 13, 11), fill=rgb("fff6d2" if lit else "e8b064"))
+    d.rectangle((18, 26, 19, 27), fill=rgb("ffcd28"))
+    return outline(img)
+
+sheet([[door(False), door(True), ship_door(False), ship_door(True)]], (28, 36)).save("assets/door.png")
 
 # --- Le champignon et l'etincelle ---
 def mushroom(bright):
@@ -273,7 +296,27 @@ def spark():
         img.putpixel((16, 16 + i), color)
     return img
 
-sheet([[mushroom(0), mushroom(1), spark()]], (SIZE, SIZE)).save("assets/night_lights.png")
+def lantern(bright):
+    img = new()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            far = math.hypot(x - 15.5, y - 24)
+            for radius, alpha in ((7, 80), (11, 45), (14 + bright, 20)):
+                if far < radius:
+                    img.putpixel((x, y), rgb("ffc850", alpha))
+                    break
+    shape = new()
+    d = ImageDraw.Draw(shape)
+    metal = rgb("9a6a24")
+    d.arc((12, 14, 19, 21), 180, 360, fill=metal)
+    d.rectangle((12, 18, 19, 19), fill=metal)
+    d.rectangle((12, 20, 19, 28), fill=rgb("ffd66e" if bright else "f0b848"))
+    d.rectangle((15, 22 - bright, 16, 27), fill=rgb("fffadc"))
+    d.rectangle((11, 29, 20, 31), fill=metal)
+    img.alpha_composite(outline(shape))
+    return img
+
+sheet([[mushroom(0), mushroom(1), spark(), lantern(0), lantern(1)]], (SIZE, SIZE)).save("assets/night_lights.png")
 
 # --- Le noir : transparent au milieu, puis de plus en plus noir, par paliers ---
 DARK = 240

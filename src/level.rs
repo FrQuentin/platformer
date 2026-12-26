@@ -8,9 +8,9 @@ use bevy::{
 use serde::Deserialize;
 
 use crate::{
-    art::{Animated, Art, Swaying, object},
+    art::{Animated, Art, Swaying, light, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
-    dark::{glint, spawn_door, spawn_mushroom},
+    dark::{glint, spawn_door, spawn_light},
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
@@ -159,7 +159,7 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 /// sont caches dedans, a la place de sa piece
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
-/// ! decor du theme (palmier, mat, ou champignon qui brille)
+/// ! decor du theme (palmier, mat, champignon qui brille, ou lanterne dans la cale)
 ///
 /// Boss : Z sa place, ( et ) les grilles a gauche et a droite de son arene.
 /// Son nom est dans `boss`.
@@ -171,8 +171,8 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 /// la colonne `x`, pour grimper. Ailleurs, le haut de l'ecran est ferme.
 ///
 /// `dark` : a partir de cette colonne, apres le drapeau, un endroit sans
-/// lumiere (voir dark.rs). A et D sont alors des portes, qui y menent et en
-/// ramenent.
+/// lumiere (voir dark.rs) : une foret, ou la cale du bateau. A et D sont alors
+/// des portes, qui y menent et en ramenent.
 #[derive(Deserialize)]
 pub struct LevelFile {
     name: String,
@@ -992,7 +992,7 @@ pub fn spawn_level(
     spawn_plants(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
     for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
-        spawn_scenery(&mut commands, &art, file.theme, cell);
+        spawn_scenery(&mut commands, &art, &level, cell);
     }
     for (index, platform) in level.platforms.iter().enumerate() {
         if platform.kind == Kind::Whale {
@@ -1033,10 +1033,10 @@ pub fn spawn_level(
     }
     for (entrance, exit) in &level.portals {
         if level.has_doors() {
-            spawn_door(&mut commands, &art, *entrance, true);
+            spawn_door(&mut commands, &art, file.theme, *entrance, true);
             // Dehors, il ressort a cote de la premiere porte.
             if level.is_dark(exit.x) {
-                spawn_door(&mut commands, &art, *exit, false);
+                spawn_door(&mut commands, &art, file.theme, *exit, false);
             }
             continue;
         }
@@ -1090,10 +1090,22 @@ pub fn spawn_level(
 /// Les trous de plus en plus sombres, et le mur du fond des salles secretes.
 fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
     for (x, ground) in level.deep.iter().enumerate() {
+        // La cale est fermee par les planches de la coque.
+        let hold = file.theme == Theme::Pirate && level.is_dark((x as f32 + 0.5) * TILE);
+        for y in (2..HEIGHT as i32).filter(|_| hold) {
+            let cell = IVec2::new(x as i32, y);
+            let planks = Sprite {
+                color: Color::srgb(0.42, 0.36, 0.42),
+                ..ground_sprite(art, file.theme, true)
+            };
+            let place = Transform::from_translation(center(cell).extend(-0.5));
+            commands.spawn((LevelEntity, planks, place));
+        }
         for y in -DEPTH..2 {
             let cell = IVec2::new(x as i32, y);
-            // Un bateau flotte : la mer passe aussi devant sa coque.
-            if (file.theme.has_sea() && !ground) || file.theme == Theme::Pirate {
+            // Un bateau flotte : la mer passe aussi devant sa coque. Dans la cale,
+            // on ne la voit que par les breches.
+            if (file.theme.has_sea() && !ground) || (file.theme == Theme::Pirate && !hold) {
                 spawn_sea(commands, art, file.theme, cell);
             }
             let sprite = if !ground {
@@ -1144,9 +1156,14 @@ fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
 }
 
 /// Un palmier ou un mat, pose au bas de sa case, derriere tout le reste.
-fn spawn_scenery(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
+fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2) {
+    let theme = level.theme;
     if theme == Theme::Haunted {
-        spawn_mushroom(commands, art, center(cell));
+        spawn_light(commands, art, 0, center(cell));
+        return;
+    }
+    if level.is_dark(center(cell).x) {
+        spawn_light(commands, art, light::LANTERN, center(cell));
         return;
     }
     let (sprite, size, fps) = match theme {
