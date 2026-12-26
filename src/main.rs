@@ -47,6 +47,7 @@ mod shop;
 mod smash;
 mod solver;
 mod sound;
+mod splash;
 mod stats;
 mod story;
 mod times;
@@ -99,6 +100,7 @@ use crate::{
     shop::{ShopPlugin, update_head},
     smash::{Knocked, move_debris},
     sound::SoundPlugin,
+    splash::SplashPlugin,
     stats::StatsPlugin,
     story::StoryPlugin,
     times::{BestTimes, LevelTime, tick_time},
@@ -121,7 +123,6 @@ fn main() {
                 // Pas de lissage : le pixel art reste net.
                 .set(ImagePlugin::default_nearest()),
         )
-        .insert_resource(ClearColor(Color::srgb(0.45, 0.70, 0.98)))
         .insert_resource(settings)
         .insert_resource(Levels::load())
         .insert_resource(BestTimes::load())
@@ -159,7 +160,7 @@ fn main() {
             (ShopPlugin, AchievementsPlugin, StatsPlugin),
             SettingsPlugin,
             (SoundPlugin, AmbiencePlugin),
-            TitlePlugin,
+            (SplashPlugin, TitlePlugin),
             (TransitionPlugin, StoryPlugin, DifficultyPlugin),
             (WorkshopPlugin, EditorPlugin),
         ))

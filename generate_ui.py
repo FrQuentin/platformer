@@ -378,3 +378,30 @@ icon("medal_full", MEDAL, {"K": INK, "G": GOLD, "D": DARK, "O": (232, 120, 32, 2
 SHADE = (70, 56, 96, 255)
 icon("medal_empty", MEDAL,
      {"K": INK, "G": SHADE, "D": SHADE, "O": (92, 76, 122, 255), "W": (92, 76, 122, 255)})
+
+# Le logo de l'ecran de chargement (voir splash.rs), que le jeu met en couleur.
+STUDIO = """
+#...............#
+##.............##
+###...........###
+####.........####
+#####.......#####
+#################
+#################
+#################
+###..#######..###
+###..#######..###
+#################
+.###############.
+...###.....###...
+....###...###....
+.....#######.....
+......##.##......
+.......###.......
+""".split()
+studio = Image.new("RGBA", (17, 17))
+for y, row in enumerate(STUDIO):
+    for x, cell in enumerate(row):
+        if cell == "#":
+            studio.putpixel((x, y), (255, 255, 255, 255))
+save(studio, "studio", 1)

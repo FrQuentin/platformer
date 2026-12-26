@@ -15,6 +15,7 @@ use crate::{
     physics::step,
     shop::{Doll, OutfitArt, spawn_doll},
     sound::Sfx,
+    splash::STUDIO,
     ui::{BIG, LARGE, MEDIUM, UiArt, label},
 };
 
@@ -565,7 +566,8 @@ fn credits(worlds: usize) -> Vec<(String, f32, Color, f32)> {
             ));
         }
     };
-    part(tr("Un jeu de", "A game by"), &["Quentin Fouilleul"]);
+    part(tr("Un jeu de", "A game by"), &[STUDIO]);
+    part(tr("Créé par", "Created by"), &["Quentin Fouilleul"]);
     part(
         tr("Avec", "Starring"),
         &["Kitsu", tr("Kuro, le renard noir", "Kuro, the Black Fox")],

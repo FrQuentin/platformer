@@ -30,7 +30,9 @@ use crate::{
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AppState {
+    /// Le logo et la barre de chargement (voir splash.rs).
     #[default]
+    Splash,
     MainMenu,
     /// Le choix avant une nouvelle partie (voir difficulty.rs).
     Difficulty,

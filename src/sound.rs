@@ -65,11 +65,13 @@ pub enum Sfx {
     Hiss,
     Bellow,
     Win,
+    /// Le logo de l'ecran de chargement.
+    Studio,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 33] = [
+    const ALL: [(Self, &str); 34] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -103,6 +105,7 @@ impl Sfx {
         (Self::Hiss, "hiss"),
         (Self::Bellow, "bellow"),
         (Self::Win, "win"),
+        (Self::Studio, "studio"),
     ];
 
     /// Le bruit a jouer, et sa vitesse : plus vite, il est plus aigu.
@@ -198,6 +201,10 @@ fn choose_music(
     hero: Option<Single<&Transform, With<Player>>>,
     playing: Query<(Entity, &Music)>,
 ) {
+    // Elle commence avec l'accueil.
+    if *state.get() == AppState::Splash {
+        return;
+    }
     let special = |name| special_song(name, playlist.0.len());
     // Un combat de boss, ou la foret sans lumiere. La cale garde la musique du
     // bateau.

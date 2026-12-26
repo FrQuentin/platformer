@@ -371,3 +371,16 @@ save("airlock", airlock())
 save("squeak", tone(2500, 3300, 0.06, "triangle", 0.22) + tone(3200, 2200, 0.09, "triangle", 0.22))
 save("hiss", tone(1, 1, 0.42, "noise", 0.13))
 save("bellow", mix(tone(165, 95, 0.7, "triangle", 0.45), tone(168, 92, 0.7, "square", 0.1)))
+# L'ecran de chargement : un souffle grave qui monte, et trois clochettes dans
+# la nuit. En la mineur.
+def studio(duration=1.9):
+    n, out = int(RATE * duration), []
+    for i in range(n):
+        t = i / RATE
+        swell = min(1.0, t / 0.35) * math.exp(-max(0.0, t - 0.35) * 2.2) * min(1.0, (n - i) / (RATE * 0.3))
+        pad = sum(force * math.sin(2 * math.pi * freq(m) * t + math.sin(2 * math.pi * 4 * t) * 0.15)
+                  for m, force in ((45, 1), (52, 0.6), (57, 0.45)))
+        out.append(0.15 * pad * swell)
+    return mix(out, bells([76, 81, 88], 0.16, 1.4, 0.24))
+
+save("studio", studio())
