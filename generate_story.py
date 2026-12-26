@@ -16,16 +16,19 @@ IDLE, LOOK, RUN, FALL, HURT, WIN, SIT, SLEEP = (
     FIRST[name] for name in ("repos", "regard", "course", "chute", "touche", "victoire", "assis", "sieste"))
 SCARAB, QUEEN, JELLY, KURO, CAPTAIN = range(5)
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
+ROWS = ["meadow", "cave"] + WORLDS
 
 def load(name):
     return Image.open(f"assets/{name}.png").convert("RGBA")
 
 HERO, OUTFITS, BOSSES = load("hero"), load("outfits"), load("bosses")
-TILES, GROUNDS = load("tiles"), load("grounds")
+GROUNDS = load("grounds")
 MAST, MEDAL = load("mast"), load("medal")
 
-def tile(sheet, i):
-    return sheet.crop((i * 18 + 1, 1, i * 18 + 17, 17))
+def tile(world, column, row, top):
+    """Une case de grounds.png : voir generate_grounds.py."""
+    x, y = 4 * top + column % 4, 4 * ROWS.index(world) + row % 4
+    return GROUNDS.crop((x * 18 + 1, y * 18 + 1, x * 18 + 17, y * 18 + 17))
 
 def hero(i):
     return HERO.crop((i * WIDTH, 0, (i + 1) * WIDTH, 16))
@@ -82,11 +85,10 @@ def layers(sky, names, w, h, left, top, orb=None):
         img.alpha_composite(load(f"background/{name}"))
     return img.crop((left, top, left + w, top + h))
 
-def ground(img, sheet, first, y):
-    for x in range(0, img.width, 16):
-        img.alpha_composite(tile(sheet, first), (x, y))
-        for below in range(y + 16, img.height, 16):
-            img.alpha_composite(tile(sheet, first + 1), (x, below))
+def ground(img, world, y):
+    for column in range(-(-img.width // 16)):
+        for row, below in enumerate(range(y, img.height, 16)):
+            img.alpha_composite(tile(world, column, row, row == 0), (column * 16, below))
 
 BLUES = [(38, 92, 220), (70, 160, 250), (150, 225, 255), (240, 252, 255)]
 
@@ -177,7 +179,7 @@ def galleon(t):
 
 def scene_flame(t):
     img = meadow(160, 80, 40, 132)
-    ground(img, TILES, 0, 68)
+    ground(img, "meadow", 68)
     top = pedestal(img, 80, 68)
     glow(img, 80, top - 12, 32 + 2 * math.sin(2 * math.pi * t), 55)
     flame(img, 80, top, 28, t)
@@ -186,7 +188,7 @@ def scene_flame(t):
 
 def scene_guard(t):
     img = meadow(120, 60, 200, 152)
-    ground(img, TILES, 0, 50)
+    ground(img, "meadow", 50)
     top = pedestal(img, 76, 50)
     glow(img, 76, top - 8, 22 + math.sin(2 * math.pi * t), 55)
     flame(img, 76, top, 20, t)
@@ -197,7 +199,7 @@ def scene_guard(t):
 def scene_night(t):
     img = meadow(160, 80, 40, 132, 0.45)
     stars(img, t, 26, 34)
-    ground(img, TILES, 0, 68)
+    ground(img, "meadow", 68)
     img = tint(img, (24, 22, 58), 0.45)
     top = pedestal(img, 62, 68)
     glow(img, 62, top - 10, 26 + math.sin(2 * math.pi * t), 45)
@@ -212,7 +214,7 @@ def scene_theft(t):
     img = tint(img, (24, 22, 58), 0.4)
     stars(img, t, 40, 50)
     img.alpha_composite(load("background/haunted_orb"), (150, 0))
-    ground(img, TILES, 0, 100)
+    ground(img, "meadow", 100)
     img = tint(img, (24, 22, 58), 0.3)
     d = ImageDraw.Draw(img)
     hop = round(4 * abs(math.sin(2 * math.pi * t)))
@@ -240,7 +242,7 @@ def scene_vow(t):
         shade = tint(part, (70, 40, 90), 0.45)
         shade.putalpha(part.getchannel("A"))
         img.alpha_composite(shade)
-    ground(img, TILES, 0, 50)
+    ground(img, "meadow", 50)
     img = tint(img, (120, 60, 80), 0.18)
     pedestal(img, 30, 50)
     ImageDraw.Draw(img).line((26, 31, 34, 31), (60, 50, 70, 255))
@@ -252,7 +254,7 @@ def castle(w, h, left, top):
 
 def scene_kneel(t):
     img = castle(160, 80, 0, 120)
-    ground(img, GROUNDS, 2 * WORLDS.index("castle"), 68)
+    ground(img, "castle", 68)
     d = ImageDraw.Draw(img)
     # A genoux : ses pattes sont repliees sous lui.
     paste(img, kuro(BOSS_FIRST["touche"]).crop((0, 0, 48, 42)), 104, 68)
@@ -265,7 +267,7 @@ def scene_kneel(t):
 def scene_captain(t):
     """Un souvenir : les couleurs ont passe."""
     img = layers("pirate_sky", ["pirate_far"], 160, 80, 60, 118)
-    ground(img, GROUNDS, 2 * WORLDS.index("pirate"), 68)
+    ground(img, "pirate", 68)
     paste(img, kuro(BOSS_FIRST["touche"]), 128, 69)
     paste(img, boss(CAPTAIN, int(t * 8)), 66, 69)
     img = tint(img, (206, 164, 120), 0.32)
@@ -282,8 +284,8 @@ def scene_galleon(t):
     img.alpha_composite(ship, (64, 1 + bob if bob > 0 else 0), (0, 0 if bob > 0 else -bob))
     sea(img, 92, t)
     for x in range(0, 48, 16):
-        img.alpha_composite(tile(GROUNDS, 2 * WORLDS.index("island")), (x, 100))
-        img.alpha_composite(tile(GROUNDS, 2 * WORLDS.index("island") + 1), (x, 116), (0, 0, 16, 4))
+        img.alpha_composite(tile("island", x // 16, 0, True), (x, 100))
+        img.alpha_composite(tile("island", x // 16, 1, False), (x, 116), (0, 0, 16, 4))
     paste(img, hero(LOOK), 26, 100)
     return img
 
@@ -345,7 +347,7 @@ def scene_home(t):
         points = [(120 + 300 * math.cos(b), 62 + 300 * math.sin(b)) for b in (a - 0.12, a + 0.12)]
         rd.polygon([(120, 62)] + points, (190, 235, 255, 90))
     img.alpha_composite(rays)
-    ground(img, TILES, 0, 104)
+    ground(img, "meadow", 104)
     top = pedestal(img, 120, 104)
     glow(img, 120, top - 16, 46 + 3 * math.sin(2 * math.pi * t), 60)
     flame(img, 120, top, 40, t)
@@ -357,7 +359,7 @@ def scene_home(t):
 def scene_together(t):
     img = meadow(120, 60, 200, 152, 0.4)
     stars(img, t, 26, 28)
-    ground(img, TILES, 0, 50)
+    ground(img, "meadow", 50)
     img = tint(img, (24, 22, 58), 0.3)
     top = pedestal(img, 56, 50)
     glow(img, 56, top - 8, 25 + math.sin(2 * math.pi * t), 55)
@@ -370,7 +372,7 @@ def scene_together(t):
 def scene_king(t):
     img = layers("space_sky", ["space_far"], 160, 80, 60, 60)
     img = tint(img, (90, 60, 20), 0.25)
-    ground(img, TILES, 0, 68)
+    ground(img, "meadow", 68)
     img = tint(img, (60, 40, 20), 0.15)
     glow(img, 102, 38, 44 + 2 * math.sin(2 * math.pi * t), 40, (255, 214, 110))
     # Les pieces tournent autour de lui : celles de derriere d'abord.
@@ -400,12 +402,11 @@ SCENES = {name[6:]: draw for name, draw in list(globals().items()) if name.start
 
 def grounds():
     """Une ligne par monde : prairie, grotte, puis l'ordre de WORLDS."""
-    strips = [(TILES, 0), (TILES, 2)] + [(GROUNDS, 2 * i) for i in range(len(WORLDS))]
-    img = Image.new("RGBA", (448, 32 * len(strips)))
-    for row, (sheet, first) in enumerate(strips):
-        for x in range(0, img.width, 16):
-            img.paste(tile(sheet, first), (x, row * 32))
-            img.paste(tile(sheet, first + 1), (x, row * 32 + 16))
+    img = Image.new("RGBA", (448, 32 * len(ROWS)))
+    for line, world in enumerate(ROWS):
+        for column in range(28):
+            for row in range(2):
+                img.paste(tile(world, column, row, row == 0), (column * 16, 32 * line + 16 * row))
     return img
 
 if __name__ == "__main__":

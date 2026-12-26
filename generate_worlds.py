@@ -292,60 +292,7 @@ def padded_sheet(name, frames):
                 img.putpixel((18 * i + x, y), frame.getpixel(source))
     img.save(f"assets/{name}.png")
 
-def ground(body, dots, top, shine, style="dots"):
-    """Les deux tuiles d'un sol : la surface, puis l'interieur."""
-    body, dots, top, shine = map(rgb, (body, dots, top, shine))
-    frames = []
-    for surface in (True, False):
-        img, d = blank(body)
-        if style == "dots":
-            for x, y in ((2, 6), (11, 5), (6, 10), (13, 12), (3, 13), (9, 2)):
-                d.rectangle([x, y, x + 1, y + 1], fill=dots)
-        elif style == "bricks":
-            for row, y in enumerate((3, 7, 11, 15)):
-                d.line([0, y, 15, y], fill=dots)
-                d.line([(row % 2) * 8 + 3, y - 3, (row % 2) * 8 + 3, y], fill=dots)
-        elif style == "plates":
-            d.rectangle([0, 0, 15, 15], outline=dots)
-            for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
-                d.point((x, y), fill=shine)
-        elif style == "stripes":
-            for k in range(-16, 16, 8):
-                d.line([k, 15, k + 15, 0], fill=dots, width=3)
-        elif style == "planks":
-            for row, y in enumerate((7, 11, 15)):
-                d.line([0, y, 15, y], fill=dots)
-                x = (row * 6 + 3) % 16
-                d.line([x, y - 3, x, y], fill=dots)
-                d.point((x + 1, y - 2), fill=shine)
-        elif style == "circuit":
-            d.line([3, 0, 3, 8], fill=dots)
-            d.line([3, 8, 11, 8], fill=dots)
-            d.line([11, 8, 11, 15], fill=dots)
-            d.rectangle([10, 3, 12, 5], fill=dots)
-        if surface:
-            d.rectangle([0, 0, 15, 3], fill=top)
-            d.line([0, 0, 15, 0], fill=shine)
-            for x in range(1, 16, 5):
-                d.rectangle([x, 4, x + 1, 4], fill=top)
-        frames.append(img)
-    return frames
-
-# Dans l'ordre de l'enum Theme (level.rs), a partir du desert.
-padded_sheet("grounds", sum([
-    ground("d9a45c", "b98343", "f3d08a", "fff0c0"),
-    ground("7fb2d9", "6699c4", "f4fbff", "ffffff"),
-    ground("3d3352", "2c2440", "5f7a55", "86a070"),
-    ground("c3b4ee", "a996e0", "8f78d6", "ffffff"),
-    ground("5b6270", "454b57", "8c94a3", "c2c8d4", "plates"),
-    ground("7f8399", "686c82", "a9adc2", "d0d3e2"),
-    ground("f7c6de", "ef8fbd", "fff4f8", "ffffff", "stripes"),
-    ground("c8b478", "a8935c", "e8d8a0", "fff4c8"),
-    ground("1c1238", "7a3ae0", "38d8e8", "c0fbff", "circuit"),
-    ground("5a3440", "3c2029", "8a5260", "b87a80", "bricks"),
-    ground("ecd295", "d2b071", "fbeebc", "fffbe0"),
-    ground("8a5a38", "5f3b26", "b57d4c", "deab72", "planks"),
-], []))
+# Le sol est dessine par generate_grounds.py.
 
 # ---------------------------------------------------------------- Objets
 # Les blocs et les plateformes sont dessines par generate_blocks.py.
@@ -455,68 +402,8 @@ def pixels(rows, colors):
                 img.putpixel((x + left, y + top), rgb(colors[c]))
     return img
 
-def cactus():
-    img, d = blank()
-    g, s = rgb("4a9a50"), rgb("8fd080")
-    d.rectangle([6, 2, 9, 15], fill=g)
-    d.rectangle([1, 6, 3, 10], fill=g)
-    d.rectangle([3, 9, 6, 10], fill=g)
-    d.rectangle([12, 4, 14, 8], fill=g)
-    d.rectangle([9, 7, 12, 8], fill=g)
-    for y in range(3, 15, 3):
-        d.point((7, y), fill=s)
-        d.point((9, y + 1), fill=(255, 255, 255, 255))
-    d.rectangle([6, 0, 9, 1], fill=rgb("f58bb8"))
-    return img
-
-def tall_cactus():
-    """Le grand cactus : 24x32, un tronc arrondi et deux bras."""
-    img = Image.new("RGBA", (24, 32))
-    d = ImageDraw.Draw(img)
-    dark, g, s = rgb("2f7040"), rgb("4a9a50"), rgb("8fd080")
-    # Le contour d'abord, puis le vert par-dessus.
-    trunk = (8, 3, 15, 31)
-    arms = [(1, 9, 5, 19), (1, 16, 9, 20), (18, 6, 22, 16), (14, 13, 22, 17)]
-    for x0, y0, x1, y1 in [trunk] + arms:
-        d.rounded_rectangle([x0, y0, x1, y1], 2, fill=INK)
-    for x0, y0, x1, y1 in arms + [trunk]:
-        d.rounded_rectangle([x0 + 1, y0 + 1, x1 - 1, y1 - 1], 1, fill=g)
-    # Les bras rejoignent le tronc.
-    d.rectangle([7, 17, 9, 19], fill=g)
-    d.rectangle([14, 14, 16, 16], fill=g)
-    # Lumiere a gauche, ombre a droite, puis les epines.
-    d.line([9, 5, 9, 30], fill=s)
-    d.line([2, 11, 2, 17], fill=s)
-    d.line([19, 8, 19, 13], fill=s)
-    d.line([14, 5, 14, 12], fill=dark)
-    d.line([14, 18, 14, 30], fill=dark)
-    for y in range(7, 30, 5):
-        d.point((11, y), fill=(255, 255, 255, 255))
-        d.point((13, y + 2), fill=(255, 255, 255, 255))
-    for x, y in ((4, 13), (21, 10)):
-        d.point((x, y), fill=(255, 255, 255, 255))
-    # La fleur.
-    d.rectangle([9, 1, 14, 3], fill=rgb("f58bb8"), outline=INK)
-    d.rectangle([10, 1, 13, 2], fill=rgb("f58bb8"))
-    d.rectangle([11, 0, 12, 1], fill=rgb("ffc4dc"))
-    return img
-
 # La flamme qui recharge le dash : bleue, pour ne pas la confondre avec
 # les boules de feu (la premiere image est aussi dans generate_ui.py).
-def sea_top(phase):
-    """La surface de la mer, un peu transparente."""
-    img, d = blank()
-    for x in range(16):
-        top = 4 + round(1.6 * math.sin((x + phase * 8) * math.pi / 8))
-        d.line([x, top, x, 15], fill=(48, 128, 190, 205))
-        d.point((x, top), fill=(238, 252, 255, 255))
-        d.point((x, top + 1), fill=(140, 214, 240, 235))
-    d.line([3 + phase * 6, 10, 7 + phase * 6, 10], fill=(110, 186, 224, 220))
-    return img
-
-def sea_body():
-    return blank((48, 128, 190, 205))[0]
-
 def cannon():
     """Il tire vers la gauche."""
     img, d = blank()
@@ -549,8 +436,7 @@ def shell(phase):
 padded_sheet("objects", [
     crusher(), meteor(0), meteor(2), emitter(), beam(),
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
-    cactus(),
-    sea_top(0), sea_top(1), sea_body(), cannon(), cannonball(), shell(0), shell(2),
+    cannon(), cannonball(), shell(0), shell(2),
 ])
 # La scie : voir `SAW_SIZE` dans src/art.rs.
 sheet = Image.new("RGBA", (24 * SAW_FRAMES, 24))
@@ -588,7 +474,6 @@ sheet = Image.new("RGBA", (10 * len(particles), 10))
 for i, frame in enumerate(particles):
     sheet.paste(frame, (10 * i + 1, 1))
 sheet.save("assets/particles.png")
-tall_cactus().save("assets/cactus.png")
 
 # --- Le geyser de sable du desert : cases de 24x16, voir src/geyser.rs ---
 # Une ligne par couleur : le sable, puis l'eau des baleines.
@@ -893,15 +778,94 @@ def plant(kind, opened, colors):
         d.rectangle([14, 6, 15, 7], fill=INK)
     return img
 
-def pipe(part, colors):
-    """Un quart de tuyau : haut puis corps, moitie gauche puis droite."""
-    light, middle, dark = colors
+def pipe(part, colors, world):
+    """Un quart de tuyau : haut puis corps, moitie gauche puis droite. Le corps
+    se repete ; chaque monde a son detail."""
+    light, middle, dark = map(rgb, colors)
     img = Image.new("RGBA", (32, 16))
-    d = ImageDraw.Draw(img)
-    for x0, x1, y0, y1 in ((2, 29, 6, 16), (0, 31, 0, 6)) if part < 2 else ((2, 29, -1, 16),):
-        d.rectangle([x0, y0, x1, y1], fill=rgb(middle), outline=rgb(dark))
-        d.rectangle([x0 + 3, y0 + 1, x0 + 6, y1 - 1], fill=rgb(light))
-        d.rectangle([x1 - 6, y0 + 1, x1 - 4, y1 - 1], fill=rgb(dark))
+    def tube(x0, x1, y0, y1):
+        """Un cylindre : la lumiere vient de gauche."""
+        for x in range(x0, x1 + 1):
+            t = (x - x0) / (x1 - x0)
+            for y in range(y0, y1 + 1):
+                if x in (x0, x1):
+                    color = INK
+                elif t < 0.1:
+                    color = mix(middle, dark, 0.35)
+                elif t < 0.17 or 0.32 < t < 0.38 and (x + y) % 2:
+                    color = mix(middle, light, 0.45)
+                elif t < 0.32:
+                    color = light if t > 0.19 else mix(middle, light, 0.75)
+                elif t < 0.62:
+                    color = middle
+                elif t < 0.7:
+                    color = mix(middle, dark, 0.45) if (x + y) % 2 else middle
+                elif t < 0.84:
+                    color = mix(middle, dark, 0.55)
+                elif t < 0.93:
+                    color = dark
+                else:
+                    color = mix(dark, middle, 0.4)  # un reflet du sol
+                img.putpixel((x, y), color)
+    def tint(x, y, color, part=1.0):
+        if 0 <= y < 16 and img.getpixel((x, y))[3]:
+            img.putpixel((x, y), mix(img.getpixel((x, y)), color, part))
+    top = part < 2
+    tube(2, 29, 0, 15)
+    shine = lambda x: light if x < 12 else middle
+    for y in range(16):
+        for x in range(3, 29):
+            if world in ("factory", "space") and y == 12:
+                tint(x, y, INK, 0.45)
+            elif world in ("factory", "space") and y == 13:
+                tint(x, y, light, 0.4)
+            elif world == "candy" and (x + y) % 16 < 6:
+                tint(x, y, (255, 255, 255, 255), 0.7)
+            elif world in ("cave", "castle") and (y in (7, 15) or (x + (y // 8) * 7) % 14 == 9):
+                tint(x, y, INK, 0.4)
+            elif world == "island" and y in (13, 14):  # des noeuds de bambou
+                tint(x, y, light if y == 13 else INK, 0.5)
+            elif world == "neon" and y in (4, 12) and x % 4 != 0:
+                tint(x, y, (255, 60, 152, 255), 0.75)
+            elif world == "pirate" and y in (10, 13):
+                tint(x, y, INK, 0.4)
+            elif world == "desert" and y == 10 + abs(x % 6 - 3):  # une frise
+                tint(x, y, INK, 0.35)
+            elif world == "ocean" and (x * 5 + y * 3) % 23 == 0:
+                tint(x, y, light, 0.8)
+            elif world == "clouds" and y % 8 == 4 and x % 8 in (3, 4):
+                tint(x, y, (255, 255, 255, 255), 0.6)
+            elif world == "haunted" and x == 21 + [0, 1, 2, 1, 0, -1, -1, 0][y % 8]:  # une liane
+                tint(x, y, rgb("6a8a5c"))
+            elif world == "meadow" and y == 14 and 20 <= x <= 24:
+                tint(x, y, light, 0.3)
+    if top:
+        # L'ombre du bord, puis le bord lui-meme.
+        for x in range(3, 29):
+            tint(x, 8, INK, 0.45)
+            tint(x, 9, INK, 0.2)
+        img.paste((0, 0, 0, 0), (0, 0, 32, 8))
+        tube(0, 31, 0, 7)
+        for x in range(32):
+            img.putpixel((x, 7), INK)
+            img.putpixel((x, 0), INK)
+        for x in range(1, 31):
+            tint(x, 1, (255, 255, 255, 255), 0.45)
+            tint(x, 6, INK, 0.3)
+        for corner in ((0, 0), (31, 0), (0, 7), (31, 7)):
+            img.putpixel(corner, (0, 0, 0, 0))
+        if world in ("factory", "space", "neon", "pirate"):
+            for x in (4, 15, 27):
+                tint(x, 4, INK, 0.6)
+                tint(x, 3, (255, 255, 255, 255), 0.6)
+        if world in ("ice", "candy"):  # de la neige, ou du glacage
+            for x in range(1, 31):
+                for y in range(1, 3 + [0, 1, 2, 2, 1, 0, 0, 1][x % 8]):
+                    img.putpixel((x, y), rgb("ffffff" if y < 3 else "dcecff" if world == "ice" else "ffe4f0"))
+        if world == "haunted":
+            for x in range(1, 31):
+                for y in range(1, 2 + [1, 0, 2, 1, 0, 1, 3, 0][x % 8]):
+                    img.putpixel((x, y), rgb("6a8a5c" if y > 1 else "a4c088"))
     return img.crop((16 * (part % 2), 0, 16 * (part % 2) + 16, 16))
 
 # Une ligne par monde, voir `Theme::row` dans src/level.rs. Le tuyau : clair,
@@ -933,7 +897,7 @@ def garden(name, rows, joined=False):
             sheet.paste(bleed(image) if joined else image, (w * x + (not joined), h * y + (not joined)))
     sheet.save(f"assets/{name}.png")
 
-garden("pipes", [[pipe(part, pipes) for part in range(4)] for pipes, _ in GARDENS.values()], joined=True)
+garden("pipes", [[pipe(part, pipes, world) for part in range(4)] for world, (pipes, _) in GARDENS.items()], joined=True)
 garden("plant", [[plant(kind, opened, colors) for kind in ("biter", "spitter", "sneaky") for opened in (False, True)]
                  for _, colors in GARDENS.values()])
 

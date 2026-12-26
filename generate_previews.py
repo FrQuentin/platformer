@@ -18,10 +18,11 @@ def frames(name, border):
     return [img.crop((i + border, border, i + border + 16, border + 16))
             for i in range(0, img.width, size)]
 
-TILES, GROUNDS, OBJECTS = (frames(n, 1) for n in ("tiles", "grounds", "objects"))
+OBJECTS = frames("objects", 1)
+GROUNDS = load("grounds")
 COIN, FIRE = (frames(n, 0) for n in ("coin", "fireball"))
 FOES = load("foes")
-CACTUS = load("cactus")
+CACTUS = load("cactus").crop((1, 1, 25, 33))
 GEYSER = load("geyser")
 PALM, MAST, WHALE = (load(n) for n in ("palm", "mast", "whale"))
 WHALE = WHALE.crop((1, 1, 57, 27))  # sa premiere image
@@ -29,7 +30,7 @@ PALM, MAST = PALM.crop((1, 1, 61, 81)), MAST.crop((1, 1, 97, 145))
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 # Les cases de objects.png : voir src/art.rs.
-OBJECT = {"C": 0, "M": 1, "A": 5, "D": 5, "a": 7, "d": 7, "Q": 13, "q": 13}
+OBJECT = {"C": 0, "M": 1, "A": 5, "D": 5, "a": 7, "d": 7, "Q": 9, "q": 9}
 # Une ligne de blocks.png, et la premiere ligne de chaque plateforme.
 BLOCK = {"?": 0, "=": 1, "I": 2, "<": 3, ">": 3}
 PLATFORM = {"m": 0, "w": 4, "1": 8, "2": 12, "~": 16}
@@ -45,6 +46,15 @@ def foe(theme, symbol):
 
 def cell(name, column, row):
     return load(name).crop((18 * column + 1, 18 * row + 1, 18 * column + 17, 18 * row + 17))
+
+def soil(theme, kind, x, y):
+    """Une case de grounds.png : voir generate_grounds.py. `y` descend."""
+    column, row = 4 * kind + x % 4, 4 * FOE_ROWS.index(theme) + (y - 14) % 4
+    return GROUNDS.crop((18 * column + 1, 18 * row + 1, 18 * column + 17, 18 * row + 17))
+
+def liquid(kind, x, depth):
+    """Une case de liquids.png : voir `liquid` dans src/art.rs."""
+    return cell("liquids", 0, 20 * kind + x % 4 + (4 + 4 * ((depth - 1) % 4) if depth else 0))
 
 def backdrop(theme):
     if theme == "meadow":
@@ -72,28 +82,20 @@ def preview(number):
     def picture(x, y, c):
         above = at(x, y - 1)
         if c in "/|" or (c == "#" and above in "/|"):
-            row = FOE_ROWS.index(theme)
-            left = 36 * row + (1 if c in "/|" else 19)
-            hill = load("slopes").crop((left, 1, left + 16, 17))
-            return hill.transpose(Image.FLIP_LEFT_RIGHT) if "|" in (c, above) else hill
+            return soil(theme, 16 + 2 * ("|" in (c, above)) + (c == "#"), x, y)
         if c == "#":
-            inside = above in "#Lf"
-            if theme in ("meadow", "cave"):
-                return TILES[(2 if theme == "cave" else 0) + inside]
-            return GROUNDS[2 * WORLDS.index(theme) + inside]
+            # Ses bords a l'air libre : voir `ground_edges` dans src/level.rs.
+            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&=/|"
+            top = above not in "#Lf" and y > 0
+            return soil(theme, top + 2 * (not solid(x - 1, y)) + 4 * (not solid(x + 1, y)) + 8 * (not solid(x, y + 1)), x, y)
         if c == "T":
             part = 2 * (above == "T") + (at(x - 1, y) == "T")
             row = FOE_ROWS.index(theme)
             return load("pipes").crop((18 * part + 1, 18 * row + 1, 18 * part + 17, 18 * row + 17))
         if c in "Lf":
-            return TILES[6 if above in "Lf" else 4]
+            return liquid(0, x, y - next(k for k in range(y, -2, -1) if at(x, k - 1) not in "Lf"))
         if c in "^v":
-            spikes = TILES[7]
-            if theme in ("ice", "clouds", "candy"):
-                tint = Image.new("RGBA", (16, 16), (97, 82, 158, 255))
-                tint.putalpha(spikes.getchannel("A"))
-                spikes = tint
-            return spikes.transpose(Image.FLIP_TOP_BOTTOM) if c == "v" else spikes
+            return cell("spikes", 0, 4 * FOE_ROWS.index(theme) + 2 * (c == "v") + x % 2)
         if c in "34567890&":  # un bloc surprise
             c = "?"
         simple = {"S": SPRING, "o": COIN[0]}
@@ -112,9 +114,9 @@ def preview(number):
             gun = load("ice_cannon").crop((21, 1, 37, 17))
             return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
         if c == "q":
-            return OBJECTS[13].transpose(Image.FLIP_LEFT_RIGHT)
+            return OBJECTS[9].transpose(Image.FLIP_LEFT_RIGHT)
         if c == "M" and theme == "pirate":
-            return OBJECTS[15]
+            return OBJECTS[11]
         if c in simple:
             return simple[c]
         if c in "EHRNKV":
@@ -211,7 +213,7 @@ def preview(number):
         for x in range(first, first + COLUMNS):
             if theme == "pirate" or at(x, 14) == ".":
                 for y in (13, 14):
-                    img.alpha_composite(OBJECTS[10 if y == 13 else 12], ((x - first) * 16, (y - FIRST) * 16))
+                    img.alpha_composite(liquid(1 + (theme == "pirate"), x, y - 13), ((x - first) * 16, (y - FIRST) * 16))
     img.convert("RGB").save(f"assets/previews/{number}.png")
 
 os.makedirs("assets/previews", exist_ok=True)

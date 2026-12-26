@@ -51,91 +51,12 @@ def tile(color):
     img = Image.new("RGBA", (16, 16), color)
     return img, ImageDraw.Draw(img)
 
-def dirt(grass):
-    img, d = tile((150, 90, 50, 255))
-    for x, y in [(2, 6), (11, 5), (6, 10), (13, 12), (3, 13), (9, 2)]:
-        d.rectangle([x, y, x + 1, y + 1], fill=(115, 65, 40, 255))
-    if grass:
-        d.rectangle([0, 0, 15, 3], fill=PAL["g"])
-        d.line([0, 0, 15, 0], fill=PAL["l"])
-        for x in range(0, 16, 4):
-            d.rectangle([x, 4, x + 1, 4], fill=PAL["G"])
-    return img
-
-def slope(inside, light, middle, edge, below):
-    """Une pente qui monte vers la droite, ou le bout de sa surface qui deborde
-    sur la case juste en dessous. `edge` : le bord, un pixel sur deux."""
-    img = inside.copy()
-    for y in range(16):
-        for x in range(16):
-            depth = x + y + 1 if below else x + y - 15
-            if depth < 0:
-                img.putpixel((x, y), PAL["."])
-            elif depth < 2:
-                img.putpixel((x, y), light)
-            elif depth < 5:
-                img.putpixel((x, y), middle)
-            elif depth == 5 and x % 4 < 2:
-                img.putpixel((x, y), edge)
-    return img
-
+# Le sol et les pentes sont dessines par generate_grounds.py.
 # Les blocs et les plateformes sont dessines par generate_blocks.py, les tuyaux
 # par generate_worlds.py.
 
-# --- Grotte : pierre, lave et piques ---
-LAVA, HOT, CRUST = (240, 95, 30, 255), (255, 200, 60, 255), (190, 45, 30, 255)
-
-def stone(top):
-    img, d = tile((98, 88, 122, 255))
-    for x, y in [(1, 6), (9, 8), (4, 12), (12, 13)]:
-        d.rectangle([x, y, x + 3, y + 1], fill=(76, 67, 100, 255))
-        d.point((x, y - 1), fill=(120, 110, 146, 255))
-    if top:
-        d.rectangle([0, 0, 15, 2], fill=(150, 142, 178, 255))
-        d.line([0, 0, 15, 0], fill=(190, 184, 212, 255))
-        for x in (2, 7, 8, 13):
-            d.point((x, 3), fill=(150, 142, 178, 255))
-    return img
-
-def lava(phase=None):
-    """La surface ondule ; sans phase, c'est la lave profonde."""
-    img, d = tile(LAVA)
-    for x, y in [(2, 9), (10, 7), (6, 13)]:
-        d.rectangle([x, y, x + 3, y], fill=CRUST)
-        d.point((x + 5, y + 1), fill=HOT)
-    if phase is not None:
-        for x in range(16):
-            top = 3 + [0, 1, 1, 0][(x // 2 + phase) % 4]
-            d.line([x, 0, x, top - 1], fill=PAL["."])
-            d.line([x, top, x, top + 1], fill=HOT)
-    return img
-
-def spikes():
-    img = Image.new("RGBA", (16, 16))
-    d = ImageDraw.Draw(img)
-    for x in (0, 5, 10):
-        for y in range(5, 16):
-            half = (y - 5) / 4.5
-            for px in range(6):
-                if abs(px - 2.5) <= half + 0.5:
-                    shade = (250, 250, 255, 255) if px < 3 else (168, 168, 190, 255)
-                    img.putpixel((x + px, y), shade)
-    return img
-
-padded_sheet("tiles", [
-    dirt(True), dirt(False), stone(True), stone(False), lava(0), lava(2), lava(), spikes(),
-])
-
-# --- Boule de feu qui saute hors de la lave ---
-def fireball(tail):
-    img = Image.new("RGBA", (16, 16))
-    d = ImageDraw.Draw(img)
-    d.polygon([(3, 7), (12, 7), (8 + tail, 15)], fill=CRUST)
-    d.ellipse([2, 1, 13, 12], fill=LAVA, outline=CRUST)
-    d.ellipse([5, 3, 10, 8], fill=HOT)
-    return img
-
-sheet("fireball", [fireball(-2), fireball(2)])
+# La lave, les piques et la boule de feu sont dessinees par
+# generate_dangers.py.
 
 # --- Drapeau de fin : il ondule, de plus en plus fort loin du mat ---
 FOLDS = [(150, 26, 48, 255), PAL["r"], (246, 92, 84, 255)]  # du creux a la bosse
@@ -230,15 +151,3 @@ for row, emblem in enumerate(EMBLEMS.values()):
 big.save("assets/finish_flag.png")
 flag_pole().save("assets/flag_pole.png")
 print("Sprites generes dans assets/")
-
-# --- Pentes, une par monde, dans l'ordre de l'enum Theme (level.rs). A lancer
-# apres generate_worlds.py, dont elles reprennent les sols ---
-def world_slopes(name, index):
-    grounds = Image.open(f"assets/{name}.png").convert("RGBA")
-    top, inside = (grounds.crop((18 * i + 1, 1, 18 * i + 17, 17)) for i in (index, index + 1))
-    light, middle = top.getpixel((0, 0)), top.getpixel((0, 3))
-    return [slope(inside, light, middle, middle, below) for below in (False, True)]
-
-meadow = [slope(dirt(False), PAL["l"], PAL["g"], PAL["G"], below) for below in (False, True)]
-cave = world_slopes("tiles", 2)
-padded_sheet("slopes", sum([world_slopes("grounds", 2 * i) for i in range(12)], meadow + cave))

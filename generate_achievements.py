@@ -52,7 +52,7 @@ def rover():
 def slide():
     """Kitsu assis dans une pente d'herbe."""
     img = Image.new("RGBA", (48, 48))
-    hill = load("slopes").crop((1, 1, 17, 17)).transpose(Image.FLIP_LEFT_RIGHT)
+    hill = load("grounds").crop((18 * 72 + 1, 1, 18 * 72 + 17, 17))
     img.alpha_composite(hill.resize((48, 48), Image.NEAREST))
     x = FIRST["assis"] * WIDTH + 2
     fox = load("hero").crop((x, 0, x + 19, 16)).resize((38, 32), Image.NEAREST)

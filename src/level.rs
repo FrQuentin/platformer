@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     art::{
-        Animated, Art, FLAG_FRAMES, FLAG_SIZE, LOOP, SAW_FRAMES, SAW_SIZE, Swaying, block, drifter,
-        light, object, platform, tile,
+        Animated, Art, FLAG_FRAMES, FLAG_SIZE, LOOP, SAW_FRAMES, SAW_SIZE, Sheet, Swaying, block,
+        drifter, ground, light, liquid, object, platform, spike, tuft,
     },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     checkpoint,
@@ -72,7 +72,7 @@ pub enum Theme {
 }
 
 impl Theme {
-    /// Les dimensions de generate_worlds.py : meme ordre que grounds.png,
+    /// Les dimensions de generate_worlds.py : meme ordre que generate_grounds.py,
     /// et le nom de leurs images de decor.
     pub const DIMENSIONS: [(Self, &str); 12] = [
         (Self::Desert, "desert"),
@@ -99,7 +99,7 @@ impl Theme {
         matches!(self, Self::Island | Self::Pirate)
     }
 
-    /// Sa ligne dans pipes.png et plant.png, et sa place dans slopes.png.
+    /// Sa ligne dans pipes.png, plant.png et tufts.png ; quatre dans grounds.png.
     pub fn row(self) -> usize {
         let mut themes = Self::DIMENSIONS.iter();
         match self {
@@ -107,14 +107,6 @@ impl Theme {
             Self::Cave => 1,
             _ => 2 + themes.position(|(theme, _)| *theme == self).unwrap_or(0),
         }
-    }
-
-    /// La case de sa surface dans grounds.png (l'interieur est juste apres).
-    fn ground(self) -> usize {
-        let position = Self::DIMENSIONS
-            .iter()
-            .position(|(theme, _)| *theme == self);
-        2 * position.unwrap_or(0)
     }
 }
 
@@ -1159,6 +1151,7 @@ pub fn spawn_level(
         }
     }
     spawn_depths(&mut commands, &art, file, &level);
+    spawn_tufts(&mut commands, &art, file);
     for hazard in &level.hazards {
         spawn_hazard(&mut commands, &art, file, hazard);
     }
@@ -1280,7 +1273,7 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
             let cell = IVec2::new(x as i32, y);
             let planks = Sprite {
                 color: Color::srgb(0.42, 0.36, 0.42),
-                ..ground_sprite(art, file.theme, true)
+                ..ground_sprite(art, file.theme, cell, 0)
             };
             let place = Transform::from_translation(center(cell).extend(-0.5));
             commands.spawn((LevelEntity, planks, place));
@@ -1297,9 +1290,13 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
                 let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
                 Sprite::from_color(color, Vec2::splat(TILE))
             } else if level.solid(cell) == 'B' || (y < 0 && level.solid(cell) == '.') {
+                // Le bord des trous continue jusqu'en bas.
+                let hole = |x: usize| level.deep.get(x) == Some(&false);
+                let left = usize::from(x > 0 && hole(x - 1)) * ground::LEFT;
+                let right = usize::from(hole(x + 1)) * ground::RIGHT;
                 Sprite {
                     color: Color::srgb(0.34, 0.3, 0.42),
-                    ..ground_sprite(art, file.theme, true)
+                    ..ground_sprite(art, file.theme, cell, left | right)
                 }
             } else {
                 continue;
@@ -1310,32 +1307,37 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
     }
 }
 
+/// Images par seconde de la mer, et de la lave, plus epaisse.
+const SEA_FPS: f32 = 6.0;
+const LAVA_FPS: f32 = 5.0;
+
 /// Une case de mer, devant le heros. Autour de l'ile, ou l'on nage, elle est
 /// surtout derriere lui : on voit bien ce qu'il y a dans l'eau.
 fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
     let surface = cell.y == 1;
-    let image = if surface {
-        object::SEA
+    let kind = if theme == Theme::Pirate {
+        liquid::PIRATE_SEA
     } else {
-        object::SEA_BODY
+        liquid::ISLAND_SEA
     };
+    let row = liquid::row(kind, cell, surface);
+    // De plus en plus sombre vers le fond.
+    let light = 1.0 - 0.09 * (1 - cell.y).clamp(0, 6) as f32;
     let layers: &[(f32, f32)] = match (theme, surface) {
         (Theme::Island, true) => &[(-1.4, 1.0), (3.4, 0.55)],
         (Theme::Island, false) => &[(-1.4, 1.0), (3.4, 0.2)],
         _ => &[(3.4, 1.0)],
     };
     for &(z, alpha) in layers {
-        let mut sea = commands.spawn((
+        commands.spawn((
             LevelEntity,
             Sprite {
-                color: Color::WHITE.with_alpha(alpha),
-                ..art.objects.sprite(image)
+                color: Color::srgba(light, light, light, alpha),
+                ..art.liquids.sprite(row * LOOP)
             },
+            Animated::looped(row, SEA_FPS),
             Transform::from_translation(center(cell).extend(z)),
         ));
-        if surface {
-            sea.insert(animated(image, 1.6));
-        }
     }
 }
 
@@ -1356,7 +1358,7 @@ fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2)
     let base = center(cell) - Vec2::Y * TILE / 2.0;
     commands.spawn((
         LevelEntity,
-        Swaying(fps),
+        Swaying { first: 0, fps },
         Sprite {
             // Un palmier sur deux penche de l'autre cote.
             flip_x: theme == Theme::Island && cell.x % 2 == 0,
@@ -1366,13 +1368,66 @@ fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2)
     ));
 }
 
-/// Une tuile de sol : la surface, ou l'interieur.
-fn ground_sprite(art: &Art, theme: Theme, inside: bool) -> Sprite {
-    let inside = usize::from(inside);
-    match theme {
-        Theme::Meadow => art.tiles.sprite(tile::MEADOW + inside),
-        Theme::Cave => art.tiles.sprite(tile::CAVE + inside),
-        theme => art.grounds.sprite(theme.ground() + inside),
+/// Une case de sol. `kind` : ses bords a l'air libre, ou une pente (voir
+/// `ground` dans art.rs).
+pub fn ground_sprite(art: &Art, theme: Theme, cell: IVec2, kind: usize) -> Sprite {
+    art.grounds.sprite(ground::image(theme, cell, kind))
+}
+
+/// Les cotes a l'air libre de cette case de sol.
+fn ground_edges(file: &LevelFile, cell: IVec2) -> usize {
+    let closed = |step: IVec2| {
+        let next = cell + step;
+        let symbol = file.at(next);
+        // Autour du niveau et des tours, tout est plein.
+        !(0..file.width() as i32).contains(&next.x)
+            || next.y < 0
+            || next.y >= file.ceiling(next.x)
+            || SOLID.contains(symbol)
+            || SLOPES.contains(symbol)
+    };
+    // L'herbe pousse aussi sous une brique, mais pas sous la lave ni au plafond.
+    let buried = matches!(file.at(cell + IVec2::Y), '#' | 'L' | 'f');
+    let mut edges = 0;
+    if !buried && cell.y + 1 < file.ceiling(cell.x) {
+        edges |= ground::TOP;
+    }
+    for (step, edge) in [
+        (IVec2::NEG_X, ground::LEFT),
+        (IVec2::X, ground::RIGHT),
+        (IVec2::NEG_Y, ground::BOTTOM),
+    ] {
+        if !closed(step) {
+            edges |= edge;
+        }
+    }
+    edges
+}
+
+/// La touffe posee sur cette case de sol, s'il y en a une : toujours la meme.
+fn tuft_at(file: &LevelFile, cell: IVec2) -> Option<usize> {
+    let free = file.at(cell) == '#' && file.at(cell + IVec2::Y) == '.';
+    let dice = (cell.x as u32)
+        .wrapping_mul(2_654_435_761)
+        .wrapping_add((cell.y as u32).wrapping_mul(40_503));
+    let dice = (dice ^ (dice >> 15)) as usize % 100;
+    let inside = cell.y + 1 < file.ceiling(cell.x);
+    (free && inside && dice < 24).then_some(dice % tuft::KINDS)
+}
+
+fn spawn_tufts(commands: &mut Commands, art: &Art, file: &LevelFile) {
+    for (cell, _) in file.cells() {
+        let Some(kind) = tuft_at(file, cell) else {
+            continue;
+        };
+        let first = file.theme.row() * tuft::COLUMNS + kind * LOOP;
+        commands.spawn((
+            LevelEntity,
+            Swaying { first, fps: 7.0 },
+            art.tufts.sprite(first),
+            // Derriere tout ce qui bouge.
+            Transform::from_translation(center(cell + IVec2::Y).extend(-0.2)),
+        ));
     }
 }
 
@@ -1392,12 +1447,14 @@ fn animated(first: usize, fps: f32) -> Animated {
     }
 }
 
-/// `part` : la pente, ou la case juste en dessous.
-fn slope_sprite(art: &Art, theme: Theme, part: usize, symbol: char) -> Sprite {
-    Sprite {
-        flip_x: symbol == '|',
-        ..art.slopes.sprite(2 * theme.row() + part)
-    }
+/// `below` : la case juste en dessous de la pente.
+fn slope_sprite(art: &Art, theme: Theme, cell: IVec2, below: bool, symbol: char) -> Sprite {
+    let kind = if symbol == '|' {
+        ground::FALLS
+    } else {
+        ground::RISES
+    };
+    ground_sprite(art, theme, cell, kind + usize::from(below) * ground::BELOW)
 }
 
 /// L'image d'un symbole tout seul, pour la palette de l'editeur.
@@ -1408,10 +1465,9 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
     if let Some(item) = Item::from_symbol(symbol) {
         return item.sprite(art, theme);
     }
-    let desert = theme == Theme::Desert;
     match symbol {
         _ if is_lucky(symbol) => lucky_sprite(art, symbol),
-        '#' => ground_sprite(art, theme, false),
+        '#' => ground_sprite(art, theme, IVec2::ZERO, ground::TOP),
         'B' => brick_sprite(art, theme),
         'T' => art.pipes.sprite(4 * theme.row()),
         'I' => art.blocks.sprite(block::ICE),
@@ -1434,7 +1490,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
                 ..sheet.sprite(0)
             }
         }
-        '/' | '|' => slope_sprite(art, theme, 0, symbol),
+        '/' | '|' => slope_sprite(art, theme, IVec2::ZERO, false, symbol),
         '~' => platform_sprite(art, platform::CRUMBLE),
         '1' => platform_sprite(art, platform::BLINK),
         '2' => platform_sprite(art, platform::BLINK + platform::PARTS),
@@ -1448,14 +1504,13 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
             custom_size: Some(WHALE),
             ..art.whale.sprite(1)
         },
-        'L' => art.tiles.sprite(tile::LAVA),
+        'L' => art
+            .liquids
+            .sprite(LOOP * liquid::row(liquid::LAVA, IVec2::ZERO, true)),
         'f' => art.fireball.sprite(0),
-        '^' if desert => art.objects.sprite(object::CACTUS),
-        '^' => art.tiles.sprite(tile::SPIKES),
-        'v' => Sprite {
-            flip_y: true,
-            ..art.tiles.sprite(tile::SPIKES)
-        },
+        '^' | 'v' => art
+            .spikes
+            .sprite(LOOP * spike::row(theme, 0, symbol == 'v')),
         'X' => saw_sprite(art),
         'C' => art.crusher.sprite(0),
         'M' if theme == Theme::Pirate => art.objects.sprite(object::SHELL),
@@ -1519,18 +1574,13 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
     let above = file.at(cell + IVec2::Y);
     match symbol {
         _ if is_lucky(symbol) => lucky_sprite(art, symbol),
-        // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
-        // rebord clair au plafond des grottes.
         '#' => {
-            let ceiling = matches!(file.theme, Theme::Cave | Theme::Ice)
-                && cell.y == file.ceiling(cell.x) - 1;
-            let inside = matches!(above, '#' | 'L' | 'f') || ceiling;
             if SLOPES.contains(above) {
-                return slope_sprite(art, file.theme, 1, above);
+                return slope_sprite(art, file.theme, cell, true, above);
             }
-            ground_sprite(art, file.theme, inside)
+            ground_sprite(art, file.theme, cell, ground_edges(file, cell))
         }
-        '/' | '|' => slope_sprite(art, file.theme, 0, symbol),
+        '/' | '|' => slope_sprite(art, file.theme, cell, false, symbol),
         'B' => brick_sprite(art, file.theme),
         'Q' | 'q' => {
             let sheet = match file.theme {
@@ -1565,19 +1615,22 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
 
 fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &Hazard) {
     let home = hazard.home;
-    let above = file.at((home / TILE).floor().as_ivec2() + IVec2::Y);
-    let surface = !matches!(above, 'L' | 'f');
+    let cell = (home / TILE).floor().as_ivec2();
+    let above = file.at(cell + IVec2::Y);
+    let looped =
+        |sheet: &Sheet, row, fps| (sheet.sprite(row * LOOP), Some(Animated::looped(row, fps)));
     let objects = |index| art.objects.sprite(index);
     let (mut sprite, animation) = match hazard.trap {
-        Trap::Lava if surface => (
-            art.tiles.sprite(tile::LAVA),
-            Some(animated(tile::LAVA, 2.0)),
-        ),
-        Trap::Lava => (art.tiles.sprite(tile::DEEP_LAVA), None),
-        Trap::FloorSpikes if file.theme == Theme::Desert => (objects(object::CACTUS), None),
-        Trap::Cactus => (art.cactus.clone(), None),
-        Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(tile::SPIKES), None),
-        Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
+        Trap::Lava => {
+            let row = liquid::row(liquid::LAVA, cell, !matches!(above, 'L' | 'f'));
+            looped(&art.liquids, row, LAVA_FPS)
+        }
+        Trap::Cactus => looped(&art.cactus, 0, 5.0),
+        Trap::FloorSpikes | Trap::CeilingSpikes => {
+            let ceiling = hazard.trap == Trap::CeilingSpikes;
+            looped(&art.spikes, spike::row(file.theme, cell.x, ceiling), 8.0)
+        }
+        Trap::Fireball => looped(&art.fireball, 0, 14.0),
         Trap::Saw => (
             saw_sprite(art),
             Some(Animated {
@@ -1604,12 +1657,6 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Laser { .. } => (objects(object::BEAM), None),
     };
     let mut anchor = Anchor::CENTER;
-    sprite.flip_y = hazard.trap == Trap::CeilingSpikes;
-    // Des piques blancs ne se verraient pas dans les dimensions claires.
-    let spikes = matches!(hazard.trap, Trap::FloorSpikes | Trap::CeilingSpikes);
-    if spikes && matches!(file.theme, Theme::Ice | Theme::Clouds | Theme::Candy) {
-        sprite.color = Color::srgb(0.38, 0.32, 0.62);
-    }
     if hazard.trap == Trap::Cactus {
         // L'image depasse d'une case vers le haut, et un sur deux est retourne.
         sprite.custom_size = Some(Vec2::new(1.5, 2.0) * TILE);
@@ -1630,6 +1677,15 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes => 0.0,
         _ => 2.5,
     };
+    if hazard.trap == Trap::Lava && above == '.' {
+        commands.spawn((
+            LevelEntity,
+            art.liquids.sprite(liquid::GLOW * LOOP),
+            Animated::looped(liquid::GLOW, LAVA_FPS),
+            // Derriere tout ce qui bouge, et posee sur les vagues.
+            Transform::from_translation((home + Vec2::Y * 0.75 * TILE).extend(-0.3)),
+        ));
+    }
     if let Trap::Laser { length } = hazard.trap {
         sprite.custom_size = Some(Vec2::new(TILE, length));
         commands.spawn((
@@ -1812,5 +1868,31 @@ mod tests {
             [0.5, 1.5].map(|x| level.headroom(x * TILE)),
             [0.0, 2.0 * TILE]
         );
+    }
+
+    #[test]
+    fn the_ground_shows_its_free_sides() {
+        let mut tiles = vec![".....".to_string(); HEIGHT - 4];
+        tiles.extend([".#...", ".....", "P..F.", "##.##"].map(String::from));
+        let json = serde_json::json!({ "name": "test", "tiles": tiles }).to_string();
+        let file: LevelFile = serde_json::from_str(&json).unwrap();
+        let edges = |x, y| ground_edges(&file, IVec2::new(x, y));
+        let (top, left, right) = (ground::TOP, ground::LEFT, ground::RIGHT);
+        assert_eq!(edges(1, 3), top | left | right | ground::BOTTOM);
+        // Le bord du niveau et son fond restent pleins.
+        assert_eq!((edges(0, 0), edges(1, 0)), (top, top | right));
+        assert_eq!((edges(3, 0), edges(4, 0)), (top | left, top));
+    }
+
+    #[test]
+    fn tufts_grow_only_on_free_ground() {
+        for file in &Levels::load().files {
+            let tufts = file
+                .cells()
+                .filter(|(cell, _)| tuft_at(file, *cell).is_some());
+            for (cell, symbol) in tufts {
+                assert_eq!((symbol, file.at(cell + IVec2::Y)), ('#', '.'));
+            }
+        }
     }
 }

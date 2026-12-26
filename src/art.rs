@@ -53,7 +53,9 @@ pub struct Art {
     pub coin: Sheet,
     /// Une grosse piece qui tourne.
     pub medal: Sheet,
-    pub tiles: Sheet,
+    /// Voir `liquid` et `spike`.
+    pub liquids: Sheet,
+    pub spikes: Sheet,
     /// Voir `block` et `platform`.
     pub blocks: Sheet,
     pub platforms: Sheet,
@@ -66,12 +68,11 @@ pub struct Art {
     pub fireball: Sheet,
     /// Les ennemis de tous les mondes (voir `foe`).
     pub foes: Sheet,
-    /// Une pente, puis la case en dessous : herbe, sable, neige.
-    pub slopes: Sheet,
     /// Voir `rover`.
     pub rover: Sheet,
-    /// Sols des dimensions (voir `Theme::ground`).
+    /// Voir `ground` et `tuft`.
     pub grounds: Sheet,
+    pub tufts: Sheet,
     /// Pieges et bonus (voir `object`).
     pub objects: Sheet,
     pub saw: Sheet,
@@ -87,7 +88,7 @@ pub struct Art {
     /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
     pub particles: Sheet,
     /// Le grand cactus du desert.
-    pub cactus: Sprite,
+    pub cactus: Sheet,
     /// Les grands decors de l'ile et du bateau.
     pub palm: Sheet,
     pub mast: Sheet,
@@ -128,25 +129,79 @@ pub mod object {
     pub const BEAM: usize = 4;
     pub const PORTAL_IN: usize = 5;
     pub const PORTAL_OUT: usize = 7;
-    pub const CACTUS: usize = 9;
-    pub const SEA: usize = 10; // deux images
-    pub const SEA_BODY: usize = 12;
     /// Le canon des mini images et de l'editeur (en jeu, c'est cannon.png).
-    pub const GUN: usize = 13;
-    pub const CANNONBALL: usize = 14;
-    pub const SHELL: usize = 15; // deux images
-    pub const COUNT: usize = 17;
+    pub const GUN: usize = 9;
+    pub const CANNONBALL: usize = 10;
+    pub const SHELL: usize = 11; // deux images
+    pub const COUNT: usize = 13;
 }
 
-/// tiles.png : le sol de la prairie et celui de la grotte (la surface, puis
-/// l'interieur), la lave et les piques.
-pub mod tile {
-    pub const MEADOW: usize = 0;
-    pub const CAVE: usize = 2;
-    pub const LAVA: usize = 4; // deux images
-    pub const DEEP_LAVA: usize = 6;
-    pub const SPIKES: usize = 7;
-    pub const COUNT: usize = 8;
+/// liquids.png : trois liquides de 4 x 4 cases qui se raccordent (voir
+/// generate_dangers.py). Une ligne par case, en `LOOP` images.
+pub mod liquid {
+    use bevy::math::IVec2;
+
+    const SIDE: i32 = 4;
+    /// Ses quatre surfaces, puis l'interieur.
+    const LINES: usize = 20;
+    pub const LAVA: usize = 0;
+    pub const ISLAND_SEA: usize = 1;
+    pub const PIRATE_SEA: usize = 2;
+    /// La lueur au-dessus de la lave.
+    pub const GLOW: usize = 3 * LINES;
+    pub const ROWS: usize = GLOW + 1;
+
+    pub fn row(kind: usize, cell: IVec2, surface: bool) -> usize {
+        let place = |at: i32| at.rem_euclid(SIDE) as usize;
+        let inside = if surface { 0 } else { 4 + 4 * place(-cell.y) };
+        kind * LINES + inside + place(cell.x)
+    }
+}
+
+/// spikes.png : par monde, deux variantes au sol, puis deux au plafond.
+pub mod spike {
+    use super::Theme;
+
+    pub const ROWS: usize = 4 * (Theme::DIMENSIONS.len() + 2);
+
+    pub fn row(theme: Theme, column: i32, ceiling: bool) -> usize {
+        4 * theme.row() + 2 * usize::from(ceiling) + column.rem_euclid(2) as usize
+    }
+}
+
+/// grounds.png : par monde, une texture de 4 x 4 cases qui se raccorde avec
+/// elle-meme (voir generate_grounds.py).
+pub mod ground {
+    use super::Theme;
+    use bevy::math::IVec2;
+
+    const SIDE: i32 = 4;
+    /// Les cotes a l'air libre, a additionner.
+    pub const TOP: usize = 1;
+    pub const LEFT: usize = 2;
+    pub const RIGHT: usize = 4;
+    pub const BOTTOM: usize = 8;
+    /// Une pente qui monte vers la droite ; `BELOW` plus loin, la case juste en
+    /// dessous. Puis celles qui descendent.
+    pub const RISES: usize = 16;
+    pub const FALLS: usize = 18;
+    pub const BELOW: usize = 1;
+    const KINDS: usize = 20;
+    pub const COLUMNS: usize = KINDS * SIDE as usize;
+    pub const ROWS: usize = (Theme::DIMENSIONS.len() + 2) * SIDE as usize;
+
+    /// `kind` : ses bords, ou une pente.
+    pub fn image(theme: Theme, cell: IVec2, kind: usize) -> usize {
+        let place = |at: i32| at.rem_euclid(SIDE) as usize;
+        let row = theme.row() * SIDE as usize + place(-cell.y);
+        row * COLUMNS + kind * SIDE as usize + place(cell.x)
+    }
+}
+
+/// tufts.png : par monde, trois touffes de `LOOP` images.
+pub mod tuft {
+    pub const KINDS: usize = 3;
+    pub const COLUMNS: usize = KINDS * super::LOOP;
 }
 
 /// blocks.png : des lignes de `LOOP` images (voir generate_blocks.py).
@@ -435,18 +490,23 @@ pub fn load_art(
     };
     let bonus = loops("bonus.png", bonus::ROWS);
     let drifters = loops("drifters.png", drifter::ROWS);
-    let mut lines = |path: &'static str, rows: usize| Sheet {
+    let mut lines = |path: &'static str, columns: usize, rows: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
             UVec2::splat(16),
-            LOOP as u32,
+            columns as u32,
             rows as u32,
             Some(UVec2::splat(2)),
             Some(UVec2::splat(1)),
         )),
     };
-    let blocks = lines("blocks.png", block::ROWS);
-    let platforms = lines("platforms.png", platform::ROWS);
+    let blocks = lines("blocks.png", LOOP, block::ROWS);
+    let platforms = lines("platforms.png", LOOP, platform::ROWS);
+    let liquids = lines("liquids.png", LOOP, liquid::ROWS);
+    let spikes = lines("spikes.png", LOOP, spike::ROWS);
+    let grounds = lines("grounds.png", ground::COLUMNS, ground::ROWS);
+    let worlds = Theme::DIMENSIONS.len() + 2;
+    let tufts = lines("tufts.png", tuft::COLUMNS, worlds);
     let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -479,6 +539,7 @@ pub fn load_art(
     let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
     let door = strip("door.png", UVec2::new(28, 36), DOOR_IMAGES);
     let dark = strip("dark.png", UVec2::splat(240), 3);
+    let cactus = strip("cactus.png", UVec2::new(24, 32), LOOP);
     let palm = strip("palm.png", UVec2::new(60, 80), WIND_FRAMES);
     let mast = strip("mast.png", UVec2::new(96, 144), WIND_FRAMES);
     // `border` : marge autour de chaque case dans l'image.
@@ -492,9 +553,6 @@ pub fn load_art(
             Some(UVec2::splat(border)),
         )),
     };
-    let tiles = grid("tiles.png", tile::COUNT as u32, 1);
-    let slopes = grid("slopes.png", 28, 1);
-    let grounds = grid("grounds.png", 24, 1);
     let objects = grid("objects.png", object::COUNT as u32, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
@@ -502,18 +560,19 @@ pub fn load_art(
         effects,
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", COIN_FRAMES as u32),
-        tiles,
+        liquids,
+        spikes,
         blocks,
         platforms,
         flag: sheet("flag.png", 2),
         finish_flag,
         flag_pole: assets.load("flag_pole.png"),
         checkpoints,
-        fireball: sheet("fireball.png", 2),
+        fireball: sheet("fireball.png", LOOP as u32),
         foes,
-        slopes,
         rover,
         grounds,
+        tufts,
         objects,
         saw,
         bonus,
@@ -522,7 +581,7 @@ pub fn load_art(
         pets,
         geyser,
         particles,
-        cactus: Sprite::from_image(assets.load("cactus.png")),
+        cactus,
         palm,
         mast,
         whale,
@@ -549,9 +608,12 @@ pub fn load_art(
     });
 }
 
-/// Un palmier ou un mat dans le vent, et ses images par seconde.
+/// Un palmier, un mat ou une touffe dans le vent.
 #[derive(Component)]
-pub struct Swaying(pub f32);
+pub struct Swaying {
+    pub first: usize,
+    pub fps: f32,
+}
 
 const WIND_FRAMES: usize = 8;
 /// La rafale met une image a parcourir autant de cases du niveau.
@@ -559,15 +621,16 @@ const GUST: f32 = 1.3;
 
 /// Ils se balancent l'un apres l'autre, quand la rafale les atteint.
 pub fn sway(time: Res<Time>, mut scenery: Query<(&Swaying, &Transform, &mut Sprite)>) {
-    for (&Swaying(fps), transform, mut sprite) in &mut scenery {
+    for (&Swaying { first, fps }, transform, mut sprite) in &mut scenery {
         let gust = time.elapsed_secs() * fps - transform.translation.x / TILE / GUST;
         let frame = gust.rem_euclid(WIND_FRAMES as f32) as usize % WIND_FRAMES;
         // Un palmier retourne plie quand meme dans le sens du vent.
-        let image = if sprite.flip_x {
-            (frame + WIND_FRAMES / 2) % WIND_FRAMES
-        } else {
-            frame
-        };
+        let image = first
+            + if sprite.flip_x {
+                (frame + WIND_FRAMES / 2) % WIND_FRAMES
+            } else {
+                frame
+            };
         if let Some(atlas) = &mut sprite.texture_atlas
             && atlas.index != image
         {
@@ -622,7 +685,16 @@ mod tests {
             ("drifters", 26 * LOOP, 26 * drifter::ROWS),
             ("power", 18 * power::FIRE_FRAMES, 18),
             ("objects", 18 * object::COUNT, 18),
-            ("tiles", 18 * tile::COUNT, 18),
+            ("liquids", 18 * LOOP, 18 * liquid::ROWS),
+            ("spikes", 18 * LOOP, 18 * spike::ROWS),
+            ("cactus", 26 * LOOP, 34),
+            ("fireball", 16 * LOOP, 16),
+            ("grounds", 18 * ground::COLUMNS, 18 * ground::ROWS),
+            (
+                "tufts",
+                18 * tuft::COLUMNS,
+                18 * (Theme::DIMENSIONS.len() + 2),
+            ),
             ("blocks", 18 * LOOP, 18 * block::ROWS),
             ("platforms", 18 * LOOP, 18 * platform::ROWS),
             ("cloud", 18 * hazard::CLOUD_FRAMES, 26),

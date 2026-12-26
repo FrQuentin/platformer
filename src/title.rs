@@ -4,12 +4,12 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
-    art::{Animated, Art, animate, load_art},
+    art::{Animated, Art, animate, ground, load_art},
     background::{Stroll, scroll_background, show_theme},
     camera::{GameCamera, camera_follow},
     hero::{self, pose},
     hud::Hud,
-    level::LevelEntity,
+    level::{LevelEntity, Theme, ground_sprite},
     menu::AppState,
     pet::{TITLE_X, TitlePet},
     physics::TILE,
@@ -63,13 +63,17 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
         .with_children(|scene| {
             scene
                 .spawn((TitleGround, Transform::default(), Visibility::Inherited))
-                .with_children(|ground| {
+                .with_children(|scene| {
                     for col in -HALF_GROUND..=HALF_GROUND {
                         // L'herbe, puis la terre.
-                        for (tile, y) in [(0, 1.5), (1, 0.5)] {
-                            ground.spawn((
-                                art.tiles.sprite(tile),
-                                Transform::from_xyz(col as f32 * TILE, y * TILE, 0.0),
+                        for (kind, y) in [(ground::TOP, 1), (0, 0)] {
+                            scene.spawn((
+                                ground_sprite(&art, Theme::Meadow, IVec2::new(col, y), kind),
+                                Transform::from_xyz(
+                                    col as f32 * TILE,
+                                    (y as f32 + 0.5) * TILE,
+                                    0.0,
+                                ),
                             ));
                         }
                     }
@@ -163,8 +167,8 @@ fn stroll(
 ) {
     stroll.0 += SPEED * time.delta_secs();
     scene.translation.x = camera.translation.x;
-    // Toutes les tuiles sont pareilles : reculer d'une tuile ne se voit pas.
-    ground.translation.x = -stroll.0.rem_euclid(TILE);
+    // Le motif revient toutes les quatre cases : ce retour ne se voit pas.
+    ground.translation.x = -stroll.0.rem_euclid(4.0 * TILE);
 }
 
 fn float(time: Res<Time>, mut nodes: Query<&mut UiTransform, With<Floating>>) {
