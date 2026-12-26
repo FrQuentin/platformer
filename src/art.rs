@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    geyser, hazard,
+    bits, geyser, hazard,
     hero::{self, effect_layout, pose},
     icicle,
     level::Theme,
@@ -94,6 +94,8 @@ pub struct Art {
     pub geyser: Sheet,
     /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
     pub particles: Sheet,
+    /// Les morceaux, nuages et eclairs (voir bits.rs).
+    pub bits: Sheet,
     /// Le grand cactus du desert.
     pub cactus: Sheet,
     /// Les grands decors de l'ile et du bateau.
@@ -476,6 +478,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let bits = Sheet {
+        image: assets.load("bits.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(bits::SIDE),
+            bits::FRAMES as u32,
+            bits::ROWS,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let foes = Sheet {
         image: assets.load("foes.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -607,6 +619,7 @@ pub fn load_art(
         pets,
         geyser,
         particles,
+        bits,
         cactus,
         palm,
         mast,

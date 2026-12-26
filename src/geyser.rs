@@ -6,12 +6,12 @@ use bevy::{audio::Volume, prelude::*};
 use crate::{
     ambience::nearness,
     art::Art,
+    bits::{Bit, Toss, throw},
     camera::{SHAKE_TIME, Shake},
     level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
-    smash::{Debris, spawn},
     sound::volume,
     times::LevelTime,
 };
@@ -231,12 +231,10 @@ fn throw_grain(commands: &mut Commands, geyser: &Geyser, now: f32, chance: f32, 
     } else {
         return;
     };
-    let debris = Debris {
+    let toss = Toss {
         velocity,
         gravity: 520.0,
-        spin: 6.0,
         life: 0.7,
-        age: 0.0,
     };
     let color = match (water, chance < 0.5) {
         (false, true) => Color::srgb_u8(255, 236, 180),
@@ -245,8 +243,8 @@ fn throw_grain(commands: &mut Commands, geyser: &Geyser, now: f32, chance: f32, 
         (true, false) => Color::srgb_u8(98, 186, 232),
     };
     let from = Vec2::new(geyser.0.x + side * 14.0, geyser.ground() + height);
-    let sprite = Sprite::from_color(color, Vec2::splat(4.0 + 3.0 * chance));
-    spawn(commands, from, sprite, debris);
+    let bit = if water { Bit::Goo } else { Bit::Dust };
+    throw(commands, from, bit, color, toss);
 }
 
 #[cfg(test)]

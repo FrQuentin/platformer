@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
+    bits::{Bit, Toss, cloud, impact, throw},
     camera::GameCamera,
     graphics::Amount,
     item::Item,
@@ -43,33 +44,29 @@ pub fn puff(commands: &mut Commands, feet: Vec2, theme: Theme, landing: bool) {
     for side in [-1.0, 1.0] {
         for i in 0..count {
             let i = i as f32;
-            let debris = Debris {
+            let toss = Toss {
                 velocity: Vec2::new(side * (speed + 30.0 * i), 45.0 - 14.0 * i),
                 gravity: 40.0,
-                spin: 5.0,
-                life: 0.32,
-                age: 0.0,
+                life: 0.36 - 0.05 * i,
             };
-            let place = feet + Vec2::new(side * (4.0 + 4.0 * i), 4.0);
-            let sprite = Sprite::from_color(dust_color(theme), Vec2::splat(8.0 - 1.5 * i));
-            spawn(commands, place, sprite, debris);
+            let place = feet + Vec2::new(side * (4.0 + 4.0 * i), 5.0);
+            throw(commands, place, Bit::Dust, dust_color(theme), toss);
         }
     }
 }
 
 /// La fumee d'un canon.
 pub fn smoke(commands: &mut Commands, muzzle: Vec2) {
+    let color = Color::srgb_u8(214, 208, 220);
+    cloud(commands, muzzle, color);
     for i in 0..5 {
         let i = i as f32;
-        let debris = Debris {
-            velocity: Vec2::from_angle(i * 1.3) * (22.0 + 9.0 * i) + Vec2::Y * 18.0,
+        let toss = Toss {
+            velocity: Vec2::from_angle(i * 1.3) * (32.0 + 9.0 * i) + Vec2::Y * 18.0,
             gravity: -30.0,
-            spin: 3.0,
             life: 0.6,
-            age: 0.0,
         };
-        let sprite = Sprite::from_color(Color::srgb_u8(214, 208, 220), Vec2::splat(13.0 - i));
-        spawn(commands, muzzle, sprite, debris);
+        throw(commands, muzzle, Bit::Dust, color, toss);
     }
 }
 
@@ -80,7 +77,7 @@ pub fn ice_shards(commands: &mut Commands, place: Vec2) {
         Color::WHITE,
         Color::srgb_u8(90, 164, 220),
     ];
-    shards(commands, place, colors);
+    shards(commands, place, Bit::Shard, colors);
 }
 
 /// Les cailloux d'une stalactite de la grotte.
@@ -90,7 +87,7 @@ pub fn stone_shards(commands: &mut Commands, place: Vec2) {
         Color::srgb_u8(192, 184, 212),
         Color::srgb_u8(101, 93, 128),
     ];
-    shards(commands, place, colors);
+    shards(commands, place, Bit::Shard, colors);
 }
 
 /// Ce qui reste d'une meduse.
@@ -100,7 +97,8 @@ pub fn jelly_bits(commands: &mut Commands, place: Vec2) {
         Color::srgb_u8(255, 224, 250),
         Color::srgb_u8(176, 74, 168),
     ];
-    shards(commands, place, colors);
+    impact(commands, place);
+    shards(commands, place, Bit::Goo, colors);
 }
 
 /// Le feu de renard qui eclate.
@@ -110,7 +108,7 @@ pub fn violet_bits(commands: &mut Commands, place: Vec2) {
         Color::srgb_u8(236, 208, 255),
         Color::srgb_u8(96, 36, 180),
     ];
-    shards(commands, place, colors);
+    shards(commands, place, Bit::Flame, colors);
 }
 
 /// Ce qui reste d'une plante carnivore.
@@ -120,26 +118,28 @@ pub fn leaves(commands: &mut Commands, place: Vec2) {
         Color::srgb_u8(220, 60, 80),
         Color::srgb_u8(150, 220, 100),
     ];
-    shards(commands, place, colors);
+    impact(commands, place);
+    shards(commands, place, Bit::Leaf, colors);
 }
 
-fn shards(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
+fn shards(commands: &mut Commands, place: Vec2, bit: Bit, colors: [Color; 3]) {
     for i in 0..10 {
-        let turn = i as f32 / 10.0 * std::f32::consts::TAU;
-        let debris = Debris {
-            velocity: Vec2::from_angle(turn) * Vec2::new(150.0, 130.0) + Vec2::Y * 130.0,
-            gravity: 800.0,
-            spin: 9.0,
-            life: 0.6,
-            age: 0.0,
+        let away = Vec2::from_angle(i as f32 / 10.0 * std::f32::consts::TAU);
+        // Une flamme monte et s'eteint ; le reste retombe.
+        let toss = if bit == Bit::Flame {
+            Toss {
+                velocity: away * 95.0,
+                gravity: -90.0,
+                life: 0.4 + 0.05 * (i % 3) as f32,
+            }
+        } else {
+            Toss {
+                velocity: away * Vec2::new(150.0, 130.0) + Vec2::Y * 130.0,
+                gravity: 800.0,
+                life: 0.6 + 0.08 * (i % 3) as f32,
+            }
         };
-        let sprite = Sprite::from_color(colors[i % 3], Vec2::splat(9.0 - (i % 4) as f32));
-        spawn(
-            commands,
-            place + Vec2::from_angle(turn) * 8.0,
-            sprite,
-            debris,
-        );
+        throw(commands, place + away * 8.0, bit, colors[i % 3], toss);
     }
 }
 
@@ -199,20 +199,18 @@ pub fn move_gains(
 pub fn splash(commands: &mut Commands, place: Vec2) {
     for i in 0..10 {
         let side = i as f32 / 4.5 - 1.0;
-        let debris = Debris {
+        let toss = Toss {
             velocity: Vec2::new(side * 130.0, 330.0 - 170.0 * side.abs()),
             gravity: 900.0,
-            spin: 5.0,
             life: 0.75,
-            age: 0.0,
         };
         let color = if i % 2 == 0 {
             Color::srgb_u8(196, 240, 255)
         } else {
             Color::srgb_u8(74, 159, 214)
         };
-        let sprite = Sprite::from_color(color, Vec2::splat(6.0 + (i % 3) as f32));
-        spawn(commands, place + Vec2::X * side * 10.0, sprite, debris);
+        let from = place + Vec2::X * side * 10.0;
+        throw(commands, from, Bit::Goo, color, toss);
     }
 }
 
@@ -229,21 +227,24 @@ pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
     };
     for i in 0..8 {
         let direction = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 8.0);
-        // Un eclat sur deux est blanc, plus petit et plus lent.
-        let (color, size, speed) = if i % 2 == 0 {
-            (color, 6.0, 130.0)
+        // Un eclat sur deux est blanc et plus lent.
+        let (color, speed, life) = if i % 2 == 0 {
+            (color, 130.0, 0.45)
         } else {
-            (Color::WHITE, 4.0, 85.0)
+            (Color::WHITE, 80.0, 0.35)
         };
-        let debris = Debris {
+        let toss = Toss {
             velocity: direction * speed,
             gravity: 160.0,
-            spin: 8.0,
-            life: 0.4,
-            age: 0.0,
+            life,
         };
-        let sprite = Sprite::from_color(color, Vec2::splat(size));
-        spawn(commands, center + direction * 8.0, sprite, debris);
+        throw(
+            commands,
+            center + direction * 8.0,
+            Bit::Twinkle,
+            color,
+            toss,
+        );
     }
 }
 

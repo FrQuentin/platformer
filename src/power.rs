@@ -6,6 +6,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 use crate::{
     achievements::Feat,
     art::{Animated, Art, LOOP, bonus, power},
+    bits::{Bit, Toss, throw},
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
@@ -17,7 +18,6 @@ use crate::{
     physics::{TILE, overlaps, step},
     player::Player,
     settings::{GameKey, Settings},
-    smash::{Debris, spawn},
     sound::Sfx,
     times::LevelTime,
     ui::{MEDIUM, UiArt, framed, label},
@@ -415,15 +415,13 @@ pub fn use_powers(
         fire.trail += dt;
         if fire.trail > TRAIL_EVERY {
             fire.trail = 0.0;
-            let debris = Debris {
+            let toss = Toss {
                 velocity: Vec2::Y * 30.0,
                 gravity: 0.0,
-                spin: 6.0,
-                life: 0.25,
-                age: 0.0,
+                life: 0.3,
             };
-            let spark = Sprite::from_color(Color::srgb_u8(178, 104, 255), Vec2::splat(6.0));
-            spawn(&mut prey.commands, position, spark, debris);
+            let color = Color::srgb_u8(178, 104, 255);
+            throw(&mut prey.commands, position, Bit::Flame, color, toss);
         }
         zones.push((position, FIRE_SIZE));
         thrown.push(entity);

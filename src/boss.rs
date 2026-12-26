@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     achievements::Feat,
+    bits::{Remains, blow_up},
     camera::{SHAKE_TIME, Shake},
     difficulty::Difficulty,
     game::{Game, STOMP_BOUNCE, Status},
@@ -18,7 +19,7 @@ use crate::{
     particles::smoke,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player},
-    smash::{break_apart, raise_dust},
+    smash::raise_dust,
     sound::Sfx,
     title::OnTitle,
     ui::{MEDIUM, SMALL, UiArt, framed, label},
@@ -1184,6 +1185,7 @@ pub fn boss_fight(
     mut level: ResMut<Level>,
     player: Single<(&Transform, &Player)>,
     items: Query<(&Transform, &Item)>,
+    mut health: Local<u32>,
     mut tries: ResMut<Tries>,
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
@@ -1202,13 +1204,19 @@ pub fn boss_fight(
         boss.reset();
         tries.0 += 1;
     }
+    // Il vient de prendre un coup, sous les pieds du heros.
+    if std::mem::replace(&mut *health, boss.hp) == boss.hp + 1 {
+        let place = hero - Vec2::Y * TILE / 2.0;
+        Remains::of_boss(boss.kind).scatter(&mut commands, place, 7);
+    }
     let cue = boss.act(hero, step(&time));
     if cue.slam {
         shake.0 = 1.5 * SHAKE_TIME;
         sfx.write(Sfx::Smash);
         let feet = boss.position.with_y(boss.floor);
         if boss.state == Mood::Dying {
-            break_apart(&mut commands, boss.position);
+            let size = size(boss.kind);
+            blow_up(&mut commands, boss.kind, boss.position, size, boss.clock);
         } else if boss.state != Mood::Intro {
             raise_dust(&mut commands, feet);
         }

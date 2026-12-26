@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
+    bits::Remains,
     checkpoint::Banner,
     debug::Debug,
     difficulty::Difficulty,
@@ -276,6 +277,9 @@ pub fn interactions(
                     feats.write(Feat::Strike(coins));
                     sfx.write(Sfx::Combo(coins));
                 }
+            } else {
+                // Le rover, seulement cabosse.
+                Remains::of(enemy.kind, level.theme).scatter(&mut commands, enemy.position, 4);
             }
             // En glissant, il file droit sur le suivant.
             if stomp && !player.gliding {

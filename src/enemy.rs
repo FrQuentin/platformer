@@ -5,6 +5,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     achievements::Feat,
     art::{Animated, Art, foe, night, rover},
+    bits::{Remains, cloud},
     dark::eyes,
     game::{Game, Status},
     level::{Level, LevelEntity, Theme},
@@ -790,6 +791,7 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
                     foe::FLAT
                 },
             charge: enemy.kind.charge_image(theme),
+            remains: Remains::of(enemy.kind, theme),
         },
         body,
         Anchor(Vec2::new(0.0, anchor)),
@@ -816,14 +818,17 @@ pub struct Look {
     /// Ecrase.
     flat: usize,
     charge: Option<usize>,
+    remains: Remains,
 }
 
-/// Remplace l'ennemi par son image ecrasee, bientot effacee.
+/// Remplace l'ennemi par son image ecrasee, qui part bientot en fumee. Ses
+/// morceaux volent.
 pub fn squash(commands: &mut Commands, entity: Entity, look: &Look, sprite: &mut Sprite) {
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = look.flat;
     }
     sprite.color = Color::WHITE;
+    look.remains.scatter_from(commands, entity);
     commands
         .entity(entity)
         .remove::<(Enemy, Animated)>()
@@ -848,6 +853,7 @@ pub fn knock_off(
             atlas.index = look.first;
         }
         sprite.color = Color::WHITE;
+        look.remains.scatter_from(&mut commands, entity);
         let side = (enemy.position.x - (cell.x as f32 + 0.5) * TILE).signum();
         commands
             .entity(entity)
@@ -979,11 +985,13 @@ pub fn enemy_look(
 pub fn remove_dying(
     mut commands: Commands,
     time: Res<Time>,
-    mut dying: Query<(Entity, &mut Dying)>,
+    mut dying: Query<(Entity, &mut Dying, &Transform)>,
 ) {
-    for (entity, mut timer) in &mut dying {
+    for (entity, mut timer, transform) in &mut dying {
         if timer.0.tick(time.delta()).is_finished() {
             commands.entity(entity).despawn();
+            let place = transform.translation.truncate();
+            cloud(&mut commands, place - Vec2::Y * 4.0, Color::WHITE);
         }
     }
 }

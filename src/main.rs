@@ -9,6 +9,7 @@ mod ambience;
 mod areas;
 mod art;
 mod background;
+mod bits;
 mod boss;
 mod camera;
 mod checkpoint;
