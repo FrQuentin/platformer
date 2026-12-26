@@ -514,15 +514,15 @@ const NAMES: Vec2 = Vec2::new(640.0, 440.0);
 
 /// (ciel, au loin, tout pres) des deux premiers mondes ; les autres portent
 /// tous le nom de leur dimension.
-const FIRST_WORLDS: [[&str; 3]; 2] = [
-    ["sky", "hills", "forest"],
-    ["cave_wall", "cave_far", "cave_near"],
+const FIRST_WORLDS: [[&str; 4]; 2] = [
+    ["sky", "mountains", "hills", "forest"],
+    ["cave_wall", "cave_far", "cave_mid", "cave_near"],
 ];
 const WORLDS: usize = FIRST_WORLDS.len() + Theme::DIMENSIONS.len();
 
 /// Les decors, charges d'avance.
 #[derive(Component)]
-struct Scenery(Vec<[Handle<Image>; 3]>);
+struct Scenery(Vec<[Handle<Image>; 4]>);
 
 #[derive(Component, Clone, Copy)]
 enum Layer {
@@ -604,7 +604,7 @@ fn add_credits(
     let load = |name: String| assets.load(format!("background/{name}.png"));
     let dimensions = Theme::DIMENSIONS
         .iter()
-        .map(|(_, name)| ["sky", "far", "near"].map(|part| load(format!("{name}_{part}"))));
+        .map(|(_, name)| ["sky", "far", "mid", "near"].map(|part| load(format!("{name}_{part}"))));
     let scenery: Vec<_> = FIRST_WORLDS
         .iter()
         .map(|names| names.map(|name| load(name.into())))
@@ -627,7 +627,7 @@ fn add_credits(
     };
     let wide = Vec2::new(512.0, 240.0) * ZOOM;
     screen.spawn(layer(Layer::Landscape(0, 0), scenery[0][0].clone(), SCREEN));
-    for depth in [1, 2] {
+    for depth in 1..scenery[0].len() {
         for copy in [0, 1] {
             let image = scenery[0][depth].clone();
             screen.spawn(layer(Layer::Landscape(depth, copy), image, wide));
@@ -762,7 +762,8 @@ fn roll_credits(
                 let x = match depth {
                     0 => 0.0,
                     1 => -(walked * 0.2).rem_euclid(width),
-                    _ => -(walked * 0.45).rem_euclid(width),
+                    2 => -(walked * 0.33).rem_euclid(width),
+                    _ => -(walked * 0.48).rem_euclid(width),
                 };
                 transform.translation = Val2::px(snap(x) + copy as f32 * width, 0.0);
             }

@@ -61,14 +61,16 @@ def backdrop(theme):
     if theme == "meadow":
         sky, orb, layers = "sky", "sun", ["clouds", "mountains", "hills", "forest"]
     elif theme == "cave":
-        sky, orb, layers = "cave_wall", None, ["cave_far", "cave_near"]
+        sky, orb, layers = "cave_wall", None, ["cave_far", "cave_mid", "cave_glow", "cave_near"]
     else:
-        sky, orb, layers = f"{theme}_sky", f"{theme}_orb", [f"{theme}_far", f"{theme}_near"]
+        sky, orb, layers = f"{theme}_sky", f"{theme}_orb", [f"{theme}_{part}" for part in ("drift", "far", "mid", "glow", "near")]
     img = load(f"background/{sky}").resize((W, 240), Image.NEAREST)
     if orb:
         disc = load(f"background/{orb}")
         img.alpha_composite(disc, (W - 70 - disc.width // 2, 118 - disc.height // 2))
     for layer in layers:
+        if not os.path.exists(f"assets/background/{layer}.png"):
+            continue  # toutes les ambiances n'ont pas de lumieres
         img.alpha_composite(load(f"background/{layer}").crop((60, 0, 60 + W, 240)))
     return img.crop((0, 240 - H, W, 240))
 

@@ -19,15 +19,13 @@ const SINK: f32 = 0.45;
 /// Assez de copies cote a cote pour couvrir aussi les ecrans tres larges.
 const COPIES: i32 = 4;
 
-/// (ambiance, image, profondeur, defilement par rapport au niveau, vent en unites/s)
-const LAYERS: [(Theme, &str, f32, f32, f32); 6] = [
-    (Theme::Meadow, "background/clouds.png", -80.0, 0.10, 6.0),
-    (Theme::Meadow, "background/mountains.png", -70.0, 0.20, 0.0),
-    (Theme::Meadow, "background/hills.png", -60.0, 0.35, 0.0),
-    (Theme::Meadow, "background/forest.png", -50.0, 0.55, 0.0),
-    (Theme::Cave, "background/cave_far.png", -70.0, 0.20, 0.0),
-    (Theme::Cave, "background/cave_near.png", -50.0, 0.45, 0.0),
-];
+/// Les plans d'un monde : (image, profondeur, defilement par rapport au niveau).
+const DRIFT: (&str, f32, f32) = ("drift", -80.0, 0.10);
+const FAR: (&str, f32, f32) = ("far", -70.0, 0.20);
+const MID: (&str, f32, f32) = ("mid", -60.0, 0.33);
+/// Les lumieres du milieu, posees juste dessus.
+const GLOW: (&str, f32, f32) = ("glow", -59.0, 0.33);
+const NEAR: (&str, f32, f32) = ("near", -50.0, 0.48);
 
 /// Distance parcourue sur l'ecran titre, ou la camera ne bouge pas.
 #[derive(Resource, Default)]
@@ -45,17 +43,69 @@ pub struct Parallax {
     looping: bool,
 }
 
+/// Des lumieres qui palpitent : fenetres, cristaux, enseignes.
+#[derive(Component)]
+pub struct Glow;
+
+/// Le fichier d'un plan. La prairie et la grotte ont garde leurs anciens noms.
+fn picture(theme: Theme, part: &str) -> String {
+    let name = Theme::DIMENSIONS.iter().find(|(other, _)| *other == theme);
+    let file = match (name, theme, part) {
+        (Some((_, name)), ..) => format!("{name}_{part}"),
+        (_, Theme::Cave, "sky") => "cave_wall".into(),
+        (_, Theme::Cave, _) => format!("cave_{part}"),
+        (.., "orb") => "sun".into(),
+        (.., "drift") => "clouds".into(),
+        (.., "far") => "mountains".into(),
+        (.., "mid") => "hills".into(),
+        (.., "near") => "forest".into(),
+        _ => part.into(),
+    };
+    format!("background/{file}.png")
+}
+
+fn themes() -> impl Iterator<Item = Theme> {
+    let dimensions = Theme::DIMENSIONS.into_iter().map(|(theme, _)| theme);
+    [Theme::Meadow, Theme::Cave].into_iter().chain(dimensions)
+}
+
+/// Ses lumieres s'allument et baissent.
+fn has_glow(theme: Theme) -> bool {
+    matches!(
+        theme,
+        Theme::Cave | Theme::Haunted | Theme::Factory | Theme::Space | Theme::Neon | Theme::Castle
+    )
+}
+
+/// Ce qui derive dans son ciel : le vent (unites/s), et si ca passe derriere
+/// l'astre (etoiles, aurores) ou devant (nuages).
+fn drift(theme: Theme) -> Option<(f32, bool)> {
+    match theme {
+        Theme::Cave => None,
+        Theme::Ice => Some((4.0, true)),
+        Theme::Haunted => Some((3.0, true)),
+        Theme::Space => Some((1.5, true)),
+        Theme::Neon => Some((0.0, true)),
+        Theme::Castle => Some((5.0, true)),
+        Theme::Factory | Theme::Clouds => Some((9.0, false)),
+        _ => Some((6.0, false)),
+    }
+}
+
 pub fn spawn_background(mut commands: Commands, assets: Res<AssetServer>) {
-    let mut spawn = |theme: Theme, path: String, size: Vec2, z: f32, parallax: Parallax| {
-        commands.spawn((
+    let mut spawn = |theme: Theme, part: &str, size: Vec2, z: f32, parallax: Parallax| {
+        let mut layer = commands.spawn((
             theme,
             parallax,
             Sprite {
                 custom_size: Some(size),
-                ..Sprite::from_image(assets.load(path))
+                ..Sprite::from_image(assets.load(picture(theme, part)))
             },
             Transform::from_xyz(0.0, 0.0, z),
         ));
+        if part == GLOW.0 {
+            layer.insert(Glow);
+        }
     };
 
     let fixed = |speed: f32, offset: Vec2| Parallax {
@@ -65,45 +115,45 @@ pub fn spawn_background(mut commands: Commands, assets: Res<AssetServer>) {
         looping: false,
     };
     let sky_size = Vec2::new(LAYER.x * COPIES as f32, LAYER.y);
-    for (theme, path) in [
-        (Theme::Meadow, "background/sky.png"),
-        (Theme::Cave, "background/cave_wall.png"),
-    ] {
-        spawn(theme, path.into(), sky_size, -100.0, fixed(0.0, Vec2::ZERO));
-    }
-    spawn(
-        Theme::Meadow,
-        "background/sun.png".into(),
-        Vec2::splat(192.0),
-        -90.0,
-        fixed(0.04, Vec2::new(270.0, 130.0)),
-    );
-
-    // Les autres dimensions ont toutes les memes quatre images.
-    let mut layers = LAYERS
-        .map(|(a, path, b, c, d)| (a, path.to_string(), b, c, d))
-        .to_vec();
-    for (theme, name) in Theme::DIMENSIONS {
-        let path = |part: &str| format!("background/{name}_{part}.png");
-        spawn(theme, path("sky"), sky_size, -100.0, fixed(0.0, Vec2::ZERO));
-        let orb = fixed(0.04, Vec2::new(270.0, 130.0));
-        spawn(theme, path("orb"), Vec2::splat(192.0), -90.0, orb);
-        // Les nuages bougent tout seuls.
-        let wind = if theme == Theme::Clouds { 8.0 } else { 0.0 };
-        layers.push((theme, path("far"), -70.0, 0.20, wind));
-        layers.push((theme, path("near"), -50.0, 0.45, wind));
-    }
-
-    for (theme, path, z, speed, wind) in layers {
-        for copy in 0..COPIES {
-            let parallax = Parallax {
-                speed,
-                wind,
-                offset: Vec2::new((copy - 1) as f32 * LAYER.x, 0.0),
-                looping: true,
-            };
-            spawn(theme, path.clone(), LAYER, z, parallax);
+    for theme in themes() {
+        spawn(theme, "sky", sky_size, -100.0, fixed(0.0, Vec2::ZERO));
+        if theme != Theme::Cave {
+            let orb = fixed(0.04, Vec2::new(270.0, 130.0));
+            spawn(theme, "orb", Vec2::splat(192.0), -90.0, orb);
         }
+        let mut layers = vec![(FAR, 0.0), (MID, 0.0), (NEAR, 0.0)];
+        if theme == Theme::Clouds {
+            // Les nuages bougent tout seuls ; le palais, lui, reste en place.
+            layers[0].1 = 4.0;
+            layers[2].1 = 8.0;
+        }
+        if let Some((wind, behind)) = drift(theme) {
+            let (part, z, speed) = DRIFT;
+            layers.push(((part, if behind { -95.0 } else { z }, speed), wind));
+        }
+        if has_glow(theme) {
+            layers.push((GLOW, 0.0));
+        }
+        for ((part, z, speed), wind) in layers {
+            for copy in 0..COPIES {
+                let parallax = Parallax {
+                    speed,
+                    wind,
+                    offset: Vec2::new((copy - 1) as f32 * LAYER.x, 0.0),
+                    looping: true,
+                };
+                spawn(theme, part, LAYER, z, parallax);
+            }
+        }
+    }
+}
+
+/// Les lumieres du decor respirent, doucement.
+pub fn breathe(time: Res<Time>, mut glows: Query<&mut Sprite, With<Glow>>) {
+    let clock = time.elapsed_secs();
+    let power = 0.72 + 0.2 * (clock * 1.7).sin() + 0.08 * (clock * 4.3).sin();
+    for mut sprite in &mut glows {
+        sprite.color.set_alpha(power);
     }
 }
 
@@ -161,5 +211,33 @@ pub fn scroll_background(
         };
         transform.translation.y = camera.y + parallax.offset.y * zoom - sink;
         transform.scale = Vec2::splat(zoom).extend(1.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::asset::io::file::FileAssetReader;
+
+    use super::*;
+
+    /// Une image qui manque : relancer generate_background.py.
+    #[test]
+    fn every_world_has_its_scenery() {
+        let folder = FileAssetReader::get_base_path().join("assets");
+        for theme in themes() {
+            let mut parts = vec!["sky", FAR.0, MID.0, NEAR.0];
+            if theme != Theme::Cave {
+                parts.push("orb");
+            }
+            if drift(theme).is_some() {
+                parts.push(DRIFT.0);
+            }
+            if has_glow(theme) {
+                parts.push(GLOW.0);
+            }
+            for path in parts.into_iter().map(|part| picture(theme, part)) {
+                assert!(folder.join(&path).exists(), "{path}");
+            }
+        }
     }
 }

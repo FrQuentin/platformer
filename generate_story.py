@@ -210,10 +210,9 @@ def scene_night(t):
     return img
 
 def scene_theft(t):
-    img = layers("haunted_sky", ["mountains", "hills"], 240, 120, 100, 100)
+    img = layers("haunted_sky", ["mountains", "hills"], 240, 120, 100, 78, ("haunted_orb", 204, 34))
     img = tint(img, (24, 22, 58), 0.4)
     stars(img, t, 40, 50)
-    img.alpha_composite(load("background/haunted_orb"), (150, 0))
     ground(img, "meadow", 100)
     img = tint(img, (24, 22, 58), 0.3)
     d = ImageDraw.Draw(img)
@@ -250,7 +249,7 @@ def scene_vow(t):
     return img
 
 def castle(w, h, left, top):
-    return layers("castle_sky", ["castle_far", "castle_near"], w, h, left, top)
+    return layers("castle_sky", ["castle_far", "castle_mid", "castle_glow", "castle_near"], w, h, left, top)
 
 def scene_kneel(t):
     img = castle(160, 80, 0, 120)
