@@ -336,63 +336,6 @@ def saw(frame):
     out.alpha_composite(img, (1, 1))
     return out
 
-def crusher(mood="repos"):
-    """Une presse, et son humeur : voir `press_look` dans src/hazard.rs."""
-    img, d = blank(rgb("6b7282"))
-    d.rectangle([0, 0, 15, 15], outline=INK)
-    d.line([1, 1, 14, 1], fill=rgb("a4adbe"))
-    red, hot, pale = rgb("ff5a3c"), rgb("ffd24a"), rgb("fff6d8")
-    for left, brow in ((3, [3, 3, 6, 5]), (10, [12, 3, 9, 5])):
-        if mood == "choc":  # les yeux plisses
-            d.line([left - 1, 6, left + 3, 6], fill=INK)
-            d.point([(left, 5), (left + 2, 5)], fill=INK)
-        elif mood == "fatigue":  # les paupieres a moitie fermees
-            d.rectangle([left, 5, left + 2, 7], fill=rgb("a8463a"))
-            d.rectangle([left, 4, left + 2, 5], fill=rgb("4a5060"))
-        else:
-            top = 4 if mood == "chute" else 5
-            d.rectangle([left, top, left + 2, 7], fill={"alerte": hot, "alerte2": red, "chute": hot}.get(mood, red))
-            if mood in ("alerte", "chute"):
-                d.point((left + 1, 6), fill=pale)
-            d.line(brow, fill=INK)
-    # Les dents : serrees, ou la gueule ouverte.
-    if mood in ("chute", "alerte"):
-        d.rectangle([1, 9, 14, 14], fill=rgb("3a2430"))
-        for x in range(1, 15, 3):
-            d.polygon([(x, 9), (x + 2, 9), (x + 1, 11)], fill=rgb("c8ccd8"))
-    for x in range(1, 15, 3):
-        d.polygon([(x, 11), (x + 2, 11), (x + 1, 15)], fill=rgb("f2f4f8"))
-    return img
-
-def meteor(phase):
-    img, d = blank()
-    for x, h in ((4, 5), (8, 7), (11, 4)):
-        d.polygon([(x - 2, 8), (x + 2, 8), (x, 7 - h + phase)], fill=rgb("ff8a30"))
-    d.ellipse([2, 5, 13, 15], fill=rgb("7a5a4a"), outline=rgb("ffb450"))
-    d.rectangle([5, 9, 6, 10], fill=INK)
-    d.rectangle([9, 11, 10, 12], fill=INK)
-    return img
-
-def emitter():
-    img, d = blank()
-    d.rectangle([3, 0, 12, 7], fill=rgb("454b57"), outline=INK)
-    d.rectangle([6, 7, 9, 11], fill=rgb("ff3c50"))
-    return img
-
-def beam():
-    img, d = blank()
-    d.rectangle([5, 0, 10, 15], fill=(255, 60, 80, 110))
-    d.rectangle([7, 0, 8, 15], fill=(255, 230, 235, 255))
-    return img
-
-def portal(color, phase):
-    img, d = blank()
-    c = rgb(color)
-    d.ellipse([2, 0, 13, 15], fill=mix(c, INK, 0.5), outline=c, width=2)
-    d.ellipse([5 - phase, 4, 9 - phase, 10], fill=c)
-    d.ellipse([7 + phase, 6, 10 + phase, 11], fill=(255, 255, 255, 255))
-    return img
-
 def pixels(rows, colors):
     img, d = blank()
     top, left = (16 - len(rows)) // 2, (16 - len(rows[0])) // 2
@@ -404,40 +347,8 @@ def pixels(rows, colors):
 
 # La flamme qui recharge le dash : bleue, pour ne pas la confondre avec
 # les boules de feu (la premiere image est aussi dans generate_ui.py).
-def cannon():
-    """Il tire vers la gauche."""
-    img, d = blank()
-    d.rectangle([2, 3, 13, 10], fill=rgb("3c4256"), outline=INK)
-    d.rectangle([0, 2, 3, 11], fill=rgb("5a6280"), outline=INK)
-    d.rectangle([13, 5, 15, 8], fill=rgb("5a6280"), outline=INK)
-    d.line([4, 4, 12, 4], fill=rgb("9aa4c0"))
-    d.line([8, 4, 8, 9], fill=rgb("ffcd28"))
-    d.rectangle([4, 11, 14, 12], fill=rgb("8a5a38"))
-    for x in (4, 11):
-        d.ellipse([x - 1, 10, x + 4, 15], fill=rgb("b57d4c"), outline=INK)
-    return img
+# Les pieges et les objets sont dessines par generate_traps.py.
 
-def cannonball():
-    img, d = blank()
-    d.ellipse([3, 3, 12, 12], fill=rgb("3c4256"), outline=INK)
-    d.rectangle([5, 5, 6, 6], fill=rgb("c2cae0"))
-    return img
-
-def shell(phase):
-    """Un boulet enflamme qui tombe du ciel."""
-    img, d = blank()
-    for x, h, c in ((4, 5, "ff8a30"), (11, 4, "ff8a30"), (8, 7, "ffd75a")):
-        d.polygon([(x - 2, 9), (x + 2, 9), (x, 7 - h + phase)], fill=rgb(c))
-    d.ellipse([3, 6, 12, 15], fill=rgb("3c4256"), outline=INK)
-    d.rectangle([5, 8, 6, 9], fill=rgb("c2cae0"))
-    return img
-
-# L'ordre correspond aux constantes de art.rs.
-padded_sheet("objects", [
-    crusher(), meteor(0), meteor(2), emitter(), beam(),
-    portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
-    cannon(), cannonball(), shell(0), shell(2),
-])
 # La scie : voir `SAW_SIZE` dans src/art.rs.
 sheet = Image.new("RGBA", (24 * SAW_FRAMES, 24))
 for i in range(SAW_FRAMES):
@@ -475,45 +386,6 @@ for i, frame in enumerate(particles):
     sheet.paste(frame, (10 * i + 1, 1))
 sheet.save("assets/particles.png")
 
-# --- Le geyser de sable du desert : cases de 24x16, voir src/geyser.rs ---
-# Une ligne par couleur : le sable, puis l'eau des baleines.
-SAND = [rgb(c) for c in ("fff0c0", "f0cf8a", "dcae66", "b98444")]
-WATER = [rgb(c) for c in ("ffffff", "c4f0ff", "86d4f2", "4a9fd6")]
-
-def jet(phase, top, colors):
-    """Quatre images qui montent en boucle ; `top` : le panache du sommet."""
-    img = Image.new("RGBA", (24, 16))
-    for y in range(16):
-        flow = (y + phase * 4) % 16
-        wave = [0, 1, 1, 0, 0, -1, -1, 0][flow // 2]
-        left, right = 5 + wave, 18 + wave
-        if top:
-            # Une boule qui deborde de chaque cote, et retombe en gouttes.
-            spread = [3, 6, 8, 9, 10, 11, 11, 11, 10, 9, 8, 8, 7, 7, 7, 7][y] + (y + phase) % 2
-            left, right = 12 - spread, 11 + spread
-        for x in range(max(left, 0), min(right, 23) + 1):
-            # Des trainees irregulieres, claires au milieu, sombres aux bords.
-            streak = (x * 37 + (flow + x * 7) % 16 // 6 * 53) % 11 + abs(x - 11.5) * 0.7
-            shade = 0 if streak < 5 else 1 if streak < 11 else 2
-            if x in (left, right) and (x + flow) % 3 or (top and y == 0):
-                shade = 3
-            img.putpixel((x, y), colors[shade])
-    return img
-
-vent = Image.new("RGBA", (24, 16))
-for y, (left, right) in enumerate([(8, 15), (5, 18), (3, 20), (1, 22)]):
-    for x in range(left, right + 1):
-        hole = y == 0 and 9 <= x <= 14
-        edge = x in (left, right) or y == 0
-        vent.putpixel((x, 12 + y), SAND[3] if hole or edge else SAND[(x * 5 + y * 3) % 3])
-sheet = Image.new("RGBA", (26 * 9, 18 * 2))
-for row, colors in enumerate((SAND, WATER)):
-    frames = [jet(i, top, colors) for top in (False, True) for i in range(4)] + [vent] * (row == 0)
-    for i, frame in enumerate(frames):
-        sheet.paste(frame, (26 * i + 1, 18 * row + 1))
-sheet.save("assets/geyser.png")
-
-# --- Les grands decors des niveaux 14 et 15, et la baleine ---
 def palm(wind):
     img = Image.new("RGBA", (60, 80))
     draw_palm(ImageDraw.Draw(img), 24, 79, 56, rgb("b9824e"), rgb("2f9a4e"), rgb("8fdc6a"), wind)
@@ -564,32 +436,6 @@ def mast(wind=0.0):
         img.alpha_composite(flag.crop((x, 0, x + 1, 14)), (51 + x, 5 + wave))
     return img
 
-def whale(tail=0, blink=False, puff=False):
-    """Son dos est le haut de l'image : 56x26. `tail` : la queue, de -2 a 2."""
-    img = Image.new("RGBA", (56, 26))
-    d = ImageDraw.Draw(img)
-    body, light, belly = rgb("4a78c8"), rgb("86b0ee"), rgb("e4f0ff")
-    d.polygon([(44, 12), (50, 4 + tail), (47, max(0, tail)), (52, 2 + tail), (55, max(0, tail)), (54, 7 + tail), (50, 16), (44, 20)],
-              fill=body, outline=INK)
-    d.rounded_rectangle([0, 0, 47, 25], 9, fill=body, outline=INK)
-    d.rounded_rectangle([2, 13 if puff else 15, 42 if puff else 40, 24], 5, fill=belly)
-    for x in range(6, 38, 5):
-        d.line([x, 17 if puff else 19, x, 23], fill=rgb("b0c8e8"))
-    d.line([8, 1, 40, 1], fill=light)
-    if blink or puff:  # les yeux fermes, ou plisses par l'effort
-        d.line([7, 11, 11, 11], fill=INK)
-        d.point([(7, 10), (11, 10)] if puff else [(7, 12), (11, 12)], fill=INK)
-    else:
-        d.rectangle([8, 9, 10, 12], fill=INK)
-        d.point((8, 9), fill=(255, 255, 255, 255))
-    if puff:
-        d.ellipse([2, 14, 7, 19], fill=rgb("f0a0b4"))
-        d.line([9, 16, 12, 16], fill=INK)
-    else:
-        d.line([2, 15, 13, 15], fill=INK)
-    d.rectangle([20 if puff else 21, 0, 27 if puff else 26, 1], fill=INK)
-    return img
-
 def bleed(frame):
     """L'image avec une copie de son bord (1 pixel) autour : sans elle, une ligne
     apparait entre deux images collees l'une a l'autre."""
@@ -607,125 +453,6 @@ def strip(name, frames, joined=False):
     for i, frame in enumerate(frames):
         sheet.paste(bleed(frame) if joined else frame, (w * i + (not joined), int(not joined)))
     sheet.save(f"assets/{name}.png")
-
-# Voir `whale_movement` dans src/hazard.rs.
-strip("whale", [whale(-2), whale(0), whale(3), whale(0, blink=True), whale(1, puff=True)])
-
-def gun(back=0, up=0, flash=0, spark=0, smoke=False):
-    """Un canon de 40x16 : sa case est entre 20 et 35, l'eclair devant. Le tube
-    recule de `back` sur son affut, qui suit a moitie."""
-    img = Image.new("RGBA", (40, 16))
-    d = ImageDraw.Draw(img)
-    x, y = 20 + back, -up
-    base = 20 + (back + 1) // 2
-    d.rectangle([base + 6, y + 8, base + 11, 11], fill=rgb("6b4329"), outline=INK)  # son support
-    d.rectangle([x + 2, y + 3, x + 13, y + 10], fill=rgb("3c4256"), outline=INK)
-    d.rectangle([x, y + 2, x + 3, y + 11], fill=rgb("5a6280"), outline=INK)
-    d.rectangle([x + 13, y + 5, x + 15, y + 8], fill=rgb("5a6280"), outline=INK)
-    d.line([x + 4, y + 4, x + 12, y + 4], fill=rgb("9aa4c0"))
-    d.line([x + 8, y + 4, x + 8, y + 9], fill=rgb("ffcd28"))
-    d.rectangle([base + 4, 11, base + 14, 12], fill=rgb("8a5a38"))
-    for wheel in (4, 11):
-        d.ellipse([base + wheel - 1, 10, base + wheel + 4, 15], fill=rgb("b57d4c"), outline=INK)
-    if spark:  # la meche, de plus en plus courte
-        d.line([x + 11, y + 2, x + 12, y + 1], fill=rgb("f0e6d2"))
-        d.ellipse([x + 12 - spark, 1 - spark, x + 12 + spark, 1 + spark], fill=rgb("ff8c28"))
-        d.point((x + 12, 1), fill=rgb("fff5b4"))
-        d.line([x, y + 5, x, y + 8], fill=rgb("ff8c28"))
-    if flash:
-        tip, mid = x - 4 * flash, y + 6
-        d.polygon([(x - 1, mid - 2), (x - flash, mid - 2 * flash), (x - 2 * flash, mid - 2), (tip, mid), (x - 2 * flash, mid + 2),
-                   (x - flash, mid + 2 * flash), (x - 1, mid + 3)], fill=rgb("ff8c28"))
-        d.polygon([(x - 1, mid - 1), (x - 2 * flash, mid), (x - 1, mid + 1)], fill=rgb("fff5b4"))
-    if smoke:
-        for a, b, r in ((13, 5, 3), (8, 3, 2), (15, 1, 2)):
-            d.ellipse([a - r, b - r, a + r, b + r], fill=rgb("d6d0dc"))
-    return img
-
-# Repos, meche (2), eclair (2), recul, retour : voir `Gun` dans src/hazard.rs.
-strip("cannon", [gun(), gun(spark=1), gun(back=1, spark=2), gun(back=3, up=1, flash=4), gun(back=4, up=2, flash=2),
-                 gun(back=3, up=1, smoke=True), gun(back=1)])
-
-def ice_gun(back=0, up=0, flash=0, frost=0, smoke=False):
-    """Comme `gun`, pour le pic gele : un gros tube de glace sous la neige."""
-    img = Image.new("RGBA", (40, 16))
-    d = ImageDraw.Draw(img)
-    x, y = 20 + back, -up
-    # Le tube, arrondi au fond, et sa grande bouche noire tournee vers nous.
-    d.rectangle([x + 4, y + 2, x + 12, y + 13], fill=rgb("4a7cc8"), outline=INK)
-    d.ellipse([x + 9, y + 2, x + 15, y + 13], fill=rgb("4a7cc8"), outline=INK)
-    d.rectangle([x + 7, y + 3, x + 12, y + 12], fill=rgb("4a7cc8"))
-    d.line([x + 7, y + 11, x + 13, y + 11], fill=rgb("2f5698"))
-    d.line([x + 10, y + 3, x + 10, y + 12], fill=rgb("8fc4f0"))
-    d.ellipse([x, y, x + 8, y + 15], fill=rgb("8fc4f0"), outline=INK)
-    d.ellipse([x + 1, y + 3, x + 6, y + 12], fill=rgb("16233f"), outline=rgb("dff4ff"))
-    # La neige sur son dos, un glacon, et le tas ou il est pose.
-    d.line([x + 7, y + 1, x + 13, y + 1], fill=rgb("ffffff"))
-    d.line([x + 8, y + 2, x + 14, y + 2], fill=rgb("ffffff"))
-    d.line([x + 12, y + 3, x + 12, y + 5], fill=rgb("ffffff"))
-    d.line([20, 15, 35, 15], fill=rgb("c4dcf2"))
-    d.line([22, 14, 35, 14], fill=rgb("ffffff"))
-    d.line([28, 13, 34, 13], fill=rgb("ffffff"))
-    if frost:  # le givre s'amasse a la bouche
-        for dx, dy in ((-2, 3), (-4, 7), (-2, 11), (-6, 5), (-6, 9))[:1 + 2 * frost]:
-            d.point((x + dx, y + dy), fill=rgb("bfe6ff"))
-        d.ellipse([x + 2, y + 5, x + 5, y + 10], fill=rgb("bfe6ff"))
-    if flash:
-        for k, (dx, dy, r) in enumerate(((-3, 7, 4), (-7, 4, 3), (-7, 10, 3), (-11, 7, 2), (-14, 5, 1), (-14, 10, 1))):
-            if k < flash + 2:
-                d.ellipse([x + dx - r, dy - r, x + dx + r, dy + r], fill=rgb("ffffff" if k % 2 else "d4efff"))
-    if smoke:
-        for a, b, r in ((14, 5, 3), (9, 3, 2), (15, 10, 1)):
-            d.ellipse([a - r, b - r, a + r, b + r], fill=rgb("e4f6ff"))
-    return img
-
-def ice_block(shine):
-    """Ce qu'il tire : un glacon de mauvaise humeur, tourne vers la gauche."""
-    img, d = blank()
-    d.rectangle([1, 1, 14, 15], fill=rgb("8fd4f6"), outline=INK)
-    d.rectangle([2, 2, 13, 3], fill=rgb("e4f8ff"))
-    d.line([2, 4, 2, 13], fill=rgb("c4ecff"))
-    d.line([3, 14, 13, 14], fill=rgb("5aa4dc"))
-    d.line([13, 4, 13, 14], fill=rgb("5aa4dc"))
-    d.line([11, 13, 12, 12] if shine else [10, 12, 12, 10], fill=rgb("ffffff"))
-    for ex in (4, 8):
-        d.rectangle([ex, 7, ex + 1, 9], fill=INK)
-    d.line([3, 5, 5, 6], fill=INK)
-    d.line([8, 6, 10, 5], fill=INK)
-    d.line([5, 12, 8, 12], fill=INK)
-    return img
-
-strip("ice_cannon", [ice_gun(), ice_gun(frost=1), ice_gun(back=1, frost=2), ice_gun(back=3, up=1, flash=4),
-                     ice_gun(back=4, up=1, flash=2), ice_gun(back=3, up=1, smoke=True), ice_gun(back=1)])
-strip("ice_block", [ice_block(0), ice_block(1)])
-
-def icicle(spikes, edge, light, middle, dark, frost, root):
-    """Une stalactite : pour chaque pointe, son milieu, sa largeur et sa longueur."""
-    img = Image.new("RGBA", (16, 24))
-    shape = Image.new("L", img.size)
-    d = ImageDraw.Draw(shape)
-    for x, half, length in spikes:
-        for y in range(length):
-            w = round(half * (1 - y / length) ** 0.75)
-            d.line([x - w, y, x + w, y], fill=255)
-    solid = lambda x, y: y < 0 or (0 <= x < 16 and y < 24 and shape.getpixel((x, y)) > 0)
-    for y in range(24):
-        run = [x for x in range(16) if solid(x, y)]
-        for x in run:
-            rim = not (solid(x - 1, y) and solid(x + 1, y) and solid(x, y + 1))
-            lit = not solid(x - 2, y) or not solid(x - 3, y)
-            shade = not solid(x + 2, y) or not solid(x + 3, y)
-            color = edge if rim else light if lit else dark if shade else middle
-            img.putpixel((x, y), rgb(color))
-    # Ce qui la tient au plafond.
-    ImageDraw.Draw(img).line([1, 0, 14, 0], fill=rgb(frost))
-    ImageDraw.Draw(img).line([2, 1, 13, 1], fill=rgb(root))
-    return img
-
-spikes = [(8, 6, 24)], [(6, 5, 24), (12, 3, 14)]
-frozen = "2f5d9b", "f2fcff", "8fd4f6", "5aa4dc", "ffffff", "e4f8ff"
-stone = "2a2440", "c0b8d4", "8a81a6", "655d80", "5f5878", "5f5878"  # celle de la grotte
-strip("icicle", [icicle(s, *colors) for colors in (frozen, stone) for s in spikes])
 
 def darker(color, part=0.68):
     return tuple(int(c * part) for c in rgb(color)[:3]) + (255,)
@@ -918,67 +645,10 @@ def ghost_fire():
 # La boule de neige, l'encre, le chewing-gum et le feu follet : voir `spit` dans src/plant.rs.
 strip("spit", [spit("ffffff", "e4f6ff", "7fb8e0"), spit("b898f0", "5a3c98", "2c1c58"), spit("ffffff", "ff8cc0", "c83878"), ghost_fire()])
 
-# Les mines des abysses : voir src/mine.rs.
-def mine(lit):
-    img = Image.new("RGBA", (22, 22))
-    d = ImageDraw.Draw(img)
-    for k in range(8):  # les pointes
-        a = k * math.pi / 4
-        x, y = 10.5 + 9 * math.cos(a), 10.5 + 9 * math.sin(a)
-        d.rectangle([round(x - 1), round(y - 1), round(x + 1), round(y + 1)], fill=rgb("a9b3c8"), outline=INK)
-    d.ellipse([3, 3, 18, 18], fill=rgb("565f78"), outline=INK)
-    d.arc([5, 5, 16, 16], 20, 150, fill=rgb("3a4158"))
-    d.arc([5, 5, 16, 16], 190, 260, fill=rgb("a9b3c8"))
-    d.ellipse([8, 8, 13, 13], fill=rgb("ff4040" if lit else "7a2434"), outline=INK)
-    if lit:
-        d.rectangle([9, 9, 10, 10], fill=rgb("ffe0d0"))
-        d.arc([3, 3, 18, 18], 0, 360, fill=rgb("ff4040"))
-    return img
-
-def underwater_blast(step):
-    """Un eclair, une boule de feu, puis un anneau de bulles."""
-    img = Image.new("RGBA", (72, 72))
-    d = ImageDraw.Draw(img)
-    disc = lambda r, color: d.ellipse([36 - r, 36 - r, 35 + r, 35 + r], fill=rgb(color))
-    if step < 3:
-        for r, color in (((18, "ff8a30"), (14, "ffd860"), (9, "ffffff")), ((33, "e8502c"), (26, "ff9a38"), (17, "ffe078"), (7, "ffffff")),
-                         ((35, "cfeeff"), (32, "7fb8e8"), (25, "e8502c"), (15, "ffb848")))[step]:
-            disc(r, color)
-    if step == 2:
-        for k in range(10):  # le feu se dechire
-            a = k * 2.4
-            x, y, r = 36 + 20 * math.cos(a), 36 + 20 * math.sin(a), 3 + k % 4
-            d.ellipse([x - r, y - r, x + r, y + r], fill=rgb("7fb8e8"))
-    if step >= 2:
-        for k in range(16):
-            a, r = k * math.pi / 8, 2 + k % 3
-            far = 32 if k % 2 else 26
-            x, y = 36 + far * math.cos(a), 36 + far * math.sin(a)
-            d.ellipse([x - r, y - r, x + r, y + r], fill=rgb("cfeeff"), outline=rgb("ffffff"))
-    return img
-
-strip("mine", [mine(False), mine(True)])
-strip("blast", [underwater_blast(k) for k in range(4)])
-link = Image.new("RGBA", (6, 8))
-ImageDraw.Draw(link).rectangle([1, 0, 4, 4], outline=rgb("8d97ae"))
-ImageDraw.Draw(link).line([2, 5, 2, 7], fill=rgb("565f78"))
-ImageDraw.Draw(link).line([3, 5, 3, 7], fill=rgb("565f78"))
-link.save("assets/chain.png")
-
 # Un palmier et un mat dans le vent, en boucle.
 strip("palm", [palm(i / 8) for i in range(8)])
 strip("mast", [mast(i / 8) for i in range(8)])
 
-def rod():
-    """Le verin d'une presse : la meme ligne partout, pour l'etirer."""
-    img = Image.new("RGBA", (16, 16))
-    d = ImageDraw.Draw(img)
-    for x, color in zip(range(5, 11), (INK, rgb("a4adbe"), rgb("dfe6f2"), rgb("a4adbe"), rgb("6b7282"), INK)):
-        d.line([x, 0, x, 15], fill=color)
-    return img
-
-# Repos, alerte (2), chute, choc, remontee, puis le verin.
-strip("crusher", [crusher(mood) for mood in ("repos", "alerte", "alerte2", "chute", "choc", "fatigue")] + [rod()])
 print("Dimensions generees dans assets/")
 
 def bolt(seed, width):

@@ -33,7 +33,7 @@ impl Sheet {
 }
 
 impl Sheet {
-    /// Une ligne de bonus.png ou drifters.png.
+    /// Une ligne de bonus.png, drifters.png ou traps.png.
     pub fn looped(&self, row: usize) -> Sprite {
         Sprite {
             custom_size: Some(LOOP_SIZE),
@@ -73,8 +73,9 @@ pub struct Art {
     /// Voir `ground` et `tuft`.
     pub grounds: Sheet,
     pub tufts: Sheet,
-    /// Pieges et bonus (voir `object`).
-    pub objects: Sheet,
+    /// Voir `trap` et `gadget`.
+    pub traps: Sheet,
+    pub gadgets: Sheet,
     pub saw: Sheet,
     /// Voir `bonus` et `drifter`.
     pub bonus: Sheet,
@@ -96,11 +97,10 @@ pub struct Art {
     pub whale: Sheet,
     pub crusher: Sheet,
     pub cannon: Sheet,
-    /// Le canon du pic gele, et le bloc de glace qu'il tire.
+    /// Le canon du pic gele.
     pub ice_cannon: Sheet,
     /// Voir `cloud_image` dans hazard.rs.
     pub cloud: Sheet,
-    pub ice_block: Sheet,
     /// Voir icicle.rs.
     pub icicle: Sheet,
     /// Voir plant.rs.
@@ -122,18 +122,27 @@ pub struct Art {
     pub dark: Sheet,
 }
 
-/// Les cases de objects.png, dans l'ordre de generate_worlds.py.
-pub mod object {
-    pub const METEOR: usize = 1;
-    pub const EMITTER: usize = 3;
-    pub const BEAM: usize = 4;
-    pub const PORTAL_IN: usize = 5;
-    pub const PORTAL_OUT: usize = 7;
+/// Les lignes de traps.png (voir generate_traps.py), de `LOOP` images.
+pub mod trap {
+    pub const METEOR: usize = 0;
+    pub const SHELL: usize = 1;
+    pub const CANNONBALL: usize = 2;
+    pub const ICE_SHOT: usize = 3;
+    pub const PORTAL_IN: usize = 4;
+    pub const PORTAL_OUT: usize = 5;
+    pub const ROWS: usize = 6;
+}
+
+/// Les lignes de gadgets.png, de `LOOP` images.
+pub mod gadget {
+    /// Le laser au plafond : eteint, puis en charge, puis allume.
+    pub const EMITTER: usize = 0;
+    pub const BEAM: usize = 3;
+    /// La ou il touche le sol.
+    pub const IMPACT: usize = 4;
     /// Le canon des mini images et de l'editeur (en jeu, c'est cannon.png).
-    pub const GUN: usize = 9;
-    pub const CANNONBALL: usize = 10;
-    pub const SHELL: usize = 11; // deux images
-    pub const COUNT: usize = 13;
+    pub const GUN: usize = 5;
+    pub const ROWS: usize = 6;
 }
 
 /// liquids.png : trois liquides de 4 x 4 cases qui se raccordent (voir
@@ -489,6 +498,7 @@ pub fn load_art(
         )),
     };
     let bonus = loops("bonus.png", bonus::ROWS);
+    let traps = loops("traps.png", trap::ROWS);
     let drifters = loops("drifters.png", drifter::ROWS);
     let mut lines = |path: &'static str, columns: usize, rows: usize| Sheet {
         image: assets.load(path),
@@ -502,6 +512,7 @@ pub fn load_art(
     };
     let blocks = lines("blocks.png", LOOP, block::ROWS);
     let platforms = lines("platforms.png", LOOP, platform::ROWS);
+    let gadgets = lines("gadgets.png", LOOP, gadget::ROWS);
     let liquids = lines("liquids.png", LOOP, liquid::ROWS);
     let spikes = lines("spikes.png", LOOP, spike::ROWS);
     let grounds = lines("grounds.png", ground::COLUMNS, ground::ROWS);
@@ -533,9 +544,8 @@ pub fn load_art(
     let medal = strip("medal.png", UVec2::splat(24), MEDAL_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
-    let ice_block = strip("ice_block.png", UVec2::splat(16), 2);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
-    let crusher = strip("crusher.png", UVec2::splat(16), hazard::PRESS_FRAMES + 1);
+    let crusher = strip("crusher.png", UVec2::splat(16), 2 * hazard::PRESS_LOOK);
     let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
     let door = strip("door.png", UVec2::new(28, 36), DOOR_IMAGES);
     let dark = strip("dark.png", UVec2::splat(240), 3);
@@ -553,7 +563,6 @@ pub fn load_art(
             Some(UVec2::splat(border)),
         )),
     };
-    let objects = grid("objects.png", object::COUNT as u32, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero,
@@ -573,7 +582,8 @@ pub fn load_art(
         rover,
         grounds,
         tufts,
-        objects,
+        traps,
+        gadgets,
         saw,
         bonus,
         drifters,
@@ -589,7 +599,6 @@ pub fn load_art(
         cannon,
         ice_cannon,
         cloud,
-        ice_block,
         icicle,
         plant,
         medal,
@@ -648,7 +657,7 @@ pub struct Animated {
 }
 
 impl Animated {
-    /// Une ligne de bonus.png ou drifters.png.
+    /// Une ligne de bonus.png, drifters.png ou traps.png.
     pub fn looped(row: usize, fps: f32) -> Self {
         Self {
             first: row * LOOP,
@@ -684,7 +693,9 @@ mod tests {
             ("bonus", 26 * LOOP, 26 * bonus::ROWS),
             ("drifters", 26 * LOOP, 26 * drifter::ROWS),
             ("power", 18 * power::FIRE_FRAMES, 18),
-            ("objects", 18 * object::COUNT, 18),
+            ("traps", 26 * LOOP, 26 * trap::ROWS),
+            ("gadgets", 18 * LOOP, 18 * gadget::ROWS),
+            ("crusher", 18 * 2 * hazard::PRESS_LOOK, 18),
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
             ("cactus", 26 * LOOP, 34),

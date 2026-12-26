@@ -83,8 +83,8 @@ use crate::{
     geyser::{geyser_eruptions, load_roar},
     graphics::GraphicsPlugin,
     hazard::{
-        animate_springs, cloud_movement, gun_movement, hazard_movement, platform_movement,
-        press_movement, whale_movement,
+        animate_springs, cloud_movement, gun_movement, hazard_movement, laser_movement,
+        platform_movement, press_movement, whale_movement,
     },
     hero::{animate_hero, dash_trail, play_death},
     hud::{
@@ -195,7 +195,11 @@ fn main() {
                     enemy_movement.run_if(foes_move),
                     boss_fight,
                     (
-                        ((hazard_movement, press_movement).chain(), gun_movement),
+                        (
+                            (hazard_movement, press_movement).chain(),
+                            gun_movement,
+                            laser_movement,
+                        ),
                         crusher_impacts,
                         cannon_shots,
                         geyser_eruptions,

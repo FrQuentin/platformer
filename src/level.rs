@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     art::{
         Animated, Art, FLAG_FRAMES, FLAG_SIZE, LOOP, SAW_FRAMES, SAW_SIZE, Sheet, Swaying, block,
-        drifter, ground, light, liquid, object, platform, spike, tuft,
+        drifter, gadget, ground, light, liquid, platform, spike, trap, tuft,
     },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     checkpoint,
@@ -21,8 +21,9 @@ use crate::{
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
     hazard::{
-        CLOUD, CLOUD_FACE, CloudPuff, GUN, Gun, Hazard, INTACT, Kind, PRESS_FRAMES, Platform,
-        PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part, cloud_image, platform_part,
+        CLOUD, CLOUD_FACE, CloudPuff, GUN, Gun, Hazard, INTACT, Kind, LaserPart, PRESS_FRAMES,
+        Platform, PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part, cloud_image,
+        platform_part, press_first,
     },
     hero,
     icicle::{self, Icicle, spawn_icicles},
@@ -1212,14 +1213,11 @@ pub fn spawn_level(
             }
             continue;
         }
-        for (position, first) in [(entrance, object::PORTAL_IN), (exit, object::PORTAL_OUT)] {
+        for (position, row) in [(entrance, trap::PORTAL_IN), (exit, trap::PORTAL_OUT)] {
             commands.spawn((
                 LevelEntity,
-                Sprite {
-                    custom_size: Some(Vec2::splat(TILE * 1.4)),
-                    ..art.objects.sprite(first)
-                },
-                animated(first, 5.0),
+                art.traps.looped(row),
+                Animated::looped(row, 10.0),
                 Transform::from_translation(position.extend(0.5)),
             ));
         }
@@ -1439,14 +1437,6 @@ fn saw_sprite(art: &Art) -> Sprite {
 }
 
 /// Deux images en alternance.
-fn animated(first: usize, fps: f32) -> Animated {
-    Animated {
-        first,
-        frames: 2,
-        fps,
-    }
-}
-
 /// `below` : la case juste en dessous de la pente.
 fn slope_sprite(art: &Art, theme: Theme, cell: IVec2, below: bool, symbol: char) -> Sprite {
     let kind = if symbol == '|' {
@@ -1512,12 +1502,12 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
             .spikes
             .sprite(LOOP * spike::row(theme, 0, symbol == 'v')),
         'X' => saw_sprite(art),
-        'C' => art.crusher.sprite(0),
-        'M' if theme == Theme::Pirate => art.objects.sprite(object::SHELL),
-        'M' => art.objects.sprite(object::METEOR),
+        'C' => art.crusher.sprite(press_first(theme)),
+        'M' if theme == Theme::Pirate => art.traps.looped(trap::SHELL),
+        'M' => art.traps.looped(trap::METEOR),
         'G' => art.drifters.looped(drifter::GHOST),
         'J' => art.drifters.looped(drifter::JELLY),
-        'l' => art.objects.sprite(object::EMITTER),
+        'l' => art.gadgets.sprite(gadget::EMITTER * LOOP),
         'i' => icicle::sprite(art, theme, 0),
         'e' => mine::sprite(art),
         'x' | 'y' | 'z' => plant::sprite(art, theme, symbol),
@@ -1525,8 +1515,8 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'P' => hero::sprite(art, 0),
         'F' => art.flag.sprite(0),
         '[' | ']' | '{' | '}' => door_sprite(art, theme),
-        'A' | 'D' => art.objects.sprite(object::PORTAL_IN),
-        'a' | 'd' => art.objects.sprite(object::PORTAL_OUT),
+        'A' | 'D' => art.traps.looped(trap::PORTAL_IN),
+        'a' | 'd' => art.traps.looped(trap::PORTAL_OUT),
         '!' if theme == Theme::Pirate => scenery(theme, art.mast.sprite(0)),
         '!' if theme == Theme::Haunted => art.night_lights.sprite(0),
         '!' => scenery(theme, art.palm.sprite(0)),
@@ -1619,7 +1609,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     let above = file.at(cell + IVec2::Y);
     let looped =
         |sheet: &Sheet, row, fps| (sheet.sprite(row * LOOP), Some(Animated::looped(row, fps)));
-    let objects = |index| art.objects.sprite(index);
+    let trap = |row, fps| (art.traps.looped(row), Some(Animated::looped(row, fps)));
     let (mut sprite, animation) = match hazard.trap {
         Trap::Lava => {
             let row = liquid::row(liquid::LAVA, cell, !matches!(above, 'L' | 'f'));
@@ -1639,13 +1629,11 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
                 fps: 24.0,
             }),
         ),
-        Trap::Crusher { .. } => (art.crusher.sprite(0), None),
-        Trap::Meteor { .. } if file.theme == Theme::Pirate => {
-            (objects(object::SHELL), Some(animated(object::SHELL, 8.0)))
-        }
-        Trap::Cannon { ice: true, .. } => (art.ice_block.sprite(0), Some(animated(0, 4.0))),
-        Trap::Cannon { .. } => (objects(object::CANNONBALL), None),
-        Trap::Meteor { .. } => (objects(object::METEOR), Some(animated(object::METEOR, 8.0))),
+        Trap::Crusher { .. } => (art.crusher.sprite(press_first(file.theme)), None),
+        Trap::Meteor { .. } if file.theme == Theme::Pirate => trap(trap::SHELL, 14.0),
+        Trap::Meteor { .. } => trap(trap::METEOR, 14.0),
+        Trap::Cannon { ice: true, .. } => trap(trap::ICE_SHOT, 10.0),
+        Trap::Cannon { .. } => trap(trap::CANNONBALL, 12.0),
         Trap::Ghost => (
             art.drifters.looped(drifter::GHOST),
             Some(Animated::looped(drifter::GHOST, 9.0)),
@@ -1654,7 +1642,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
             art.drifters.looped(drifter::JELLY),
             Some(Animated::looped(drifter::JELLY, 8.0)),
         ),
-        Trap::Laser { .. } => (objects(object::BEAM), None),
+        Trap::Laser { .. } => looped(&art.gadgets, gadget::BEAM, 14.0),
     };
     let mut anchor = Anchor::CENTER;
     if hazard.trap == Trap::Cactus {
@@ -1663,10 +1651,8 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         sprite.flip_x = (home.x / TILE) as i32 % 2 == 0;
         anchor = Anchor(Vec2::new(0.0, -0.25));
     }
-    if let Trap::Cannon {
-        side, ice: true, ..
-    } = hazard.trap
-    {
+    if let Trap::Cannon { side, .. } = hazard.trap {
+        // Sa fumee, ou son givre, reste derriere lui.
         sprite.flip_x = side > 0.0;
     }
     let depth = match hazard.trap {
@@ -1688,17 +1674,36 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     }
     if let Trap::Laser { length } = hazard.trap {
         sprite.custom_size = Some(Vec2::new(TILE, length));
-        commands.spawn((
-            LevelEntity,
-            objects(object::EMITTER),
-            Transform::from_translation(home.extend(2.6)),
-        ));
+        sprite.image_mode = SpriteImageMode::Tiled {
+            tile_x: false,
+            tile_y: true,
+            stretch_value: 2.0,
+        };
+        for (impact, y) in [(false, 0.0), (true, -length)] {
+            let row = if impact {
+                gadget::IMPACT
+            } else {
+                gadget::EMITTER
+            };
+            commands.spawn((
+                LevelEntity,
+                LaserPart {
+                    hazard: *hazard,
+                    impact,
+                },
+                Sprite {
+                    color: Color::WHITE.with_alpha(if impact { 0.0 } else { 1.0 }),
+                    ..art.gadgets.sprite(row * LOOP)
+                },
+                Transform::from_translation((home + Vec2::Y * y).extend(2.6)),
+            ));
+        }
     }
     if let Trap::Crusher { .. } = hazard.trap {
         commands.spawn((
             LevelEntity,
             Rod(*hazard),
-            art.crusher.sprite(PRESS_FRAMES),
+            art.crusher.sprite(press_first(file.theme) + PRESS_FRAMES),
             // Derriere la presse.
             Transform::from_translation(home.extend(2.4)),
         ));

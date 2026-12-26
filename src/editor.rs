@@ -15,7 +15,7 @@ use bevy::{
 
 use crate::{
     areas::{self, CAPTAIN, JELLY, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
-    art::{Art, object},
+    art::{Art, LOOP, gadget},
     background::scroll_background,
     boss::BossArt,
     camera::{GameCamera, camera_follow},
@@ -1242,7 +1242,7 @@ fn add_icon(
         'Q' | 'q' => {
             sprite = Sprite {
                 flip_x: symbol == 'q',
-                ..art.objects.sprite(object::GUN)
+                ..art.gadgets.sprite(gadget::GUN * LOOP)
             }
         }
         // Le bas de l'image : le haut est vide.

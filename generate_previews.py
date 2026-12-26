@@ -18,19 +18,20 @@ def frames(name, border):
     return [img.crop((i + border, border, i + border + 16, border + 16))
             for i in range(0, img.width, size)]
 
-OBJECTS = frames("objects", 1)
 GROUNDS = load("grounds")
 COIN, FIRE = (frames(n, 0) for n in ("coin", "fireball"))
 FOES = load("foes")
 CACTUS = load("cactus").crop((1, 1, 25, 33))
+TRAPS = load("traps")
 GEYSER = load("geyser")
 PALM, MAST, WHALE = (load(n) for n in ("palm", "mast", "whale"))
 WHALE = WHALE.crop((1, 1, 57, 27))  # sa premiere image
 PALM, MAST = PALM.crop((1, 1, 61, 81)), MAST.crop((1, 1, 97, 145))
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
-# Les cases de objects.png : voir src/art.rs.
-OBJECT = {"C": 0, "M": 1, "A": 5, "D": 5, "a": 7, "d": 7, "Q": 9, "q": 9}
+# Le tour des images : voir src/art.rs.
+# Leurs lignes dans traps.png.
+TRAP = {"M": 0, "A": 4, "D": 4, "a": 5, "d": 5}
 # Une ligne de blocks.png, et la premiere ligne de chaque plateforme.
 BLOCK = {"?": 0, "=": 1, "I": 2, "<": 3, ">": 3}
 PLATFORM = {"m": 0, "w": 4, "1": 8, "2": 12, "~": 16}
@@ -113,15 +114,16 @@ def preview(number):
         if c in "Qq" and theme == "ice":
             gun = load("ice_cannon").crop((21, 1, 37, 17))
             return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
-        if c == "q":
-            return OBJECTS[9].transpose(Image.FLIP_LEFT_RIGHT)
-        if c == "M" and theme == "pirate":
-            return OBJECTS[11]
+        if c in "Qq":
+            gun = cell("gadgets", 0, 5)
+            return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
+        if c == "C":
+            return cell("crusher", 7 * (theme == "castle"), 0)
         if c in simple:
             return simple[c]
         if c in "EHRNKV":
             return foe(theme, c)
-        return OBJECTS[OBJECT[c]] if c in OBJECT else None
+        return None
 
     for y in range(15):  # les grands decors, derriere tout
         for x in range(first - 4, first + COLUMNS + 4):
@@ -137,9 +139,16 @@ def preview(number):
             px, py = (x - first) * 16, (y - FIRST) * 16
             if c == "l":  # l'emetteur, et son rayon jusqu'au sol
                 end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>"), 15)
-                beam = OBJECTS[4].resize((16, (end - y - 1) * 16))
-                img.alpha_composite(beam, (px, max(py + 16, 0)))
-                img.alpha_composite(OBJECTS[3], (px, max(py, 0)))
+                for k in range(max(y + 1, FIRST), end):
+                    img.alpha_composite(cell("gadgets", 0, 3), (px, (k - FIRST) * 16))
+                img.alpha_composite(cell("gadgets", 0, 4), (px, (end - 1 - FIRST) * 16))
+                img.alpha_composite(cell("gadgets", 0, 2), (px, max(py, 0)))
+                continue
+            if c in TRAP:  # des images de 24x24, au milieu de leur case
+                row = 26 * (TRAP[c] + (c == "M" and theme == "pirate")) + 1
+                layer = Image.new("RGBA", img.size)
+                layer.paste(TRAPS.crop((1, row, 25, row + 24)), (px - 4, py - 4))
+                img.alpha_composite(layer)
                 continue
             if c == "O":
                 layer = Image.new("RGBA", img.size)

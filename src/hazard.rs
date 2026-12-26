@@ -6,7 +6,8 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 
 use crate::{
-    art::{LOOP, platform},
+    art::{LOOP, gadget, platform},
+    level::Theme,
     physics::TILE,
     times::LevelTime,
 };
@@ -558,6 +559,32 @@ pub fn gun_movement(time: Res<LevelTime>, mut guns: Query<(&Gun, &mut Transform,
     }
 }
 
+/// Une image d'un laser, avec son piege : ce qui l'accroche au plafond, ou la
+/// ou il touche le sol.
+#[derive(Component)]
+pub struct LaserPart {
+    pub hazard: Hazard,
+    pub impact: bool,
+}
+
+/// Il s'eteint, charge, puis s'allume avec son rayon.
+pub fn laser_movement(time: Res<LevelTime>, mut parts: Query<(&LaserPart, &mut Sprite)>) {
+    let now = time.seconds();
+    for (part, mut sprite) in &mut parts {
+        let pose = part.hazard.pose(now);
+        let row = if part.impact {
+            sprite.color.set_alpha(if pose.deadly { 1.0 } else { 0.0 });
+            gadget::IMPACT
+        } else {
+            let state = usize::from(pose.alpha > 0.0) + usize::from(pose.deadly);
+            gadget::EMITTER + state
+        };
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = row * LOOP + (now * 14.0) as usize % LOOP;
+        }
+    }
+}
+
 /// Le verin d'une presse, avec son piege.
 #[derive(Component)]
 pub struct Rod(pub Hazard);
@@ -565,8 +592,19 @@ pub struct Rod(pub Hazard);
 /// Les images de crusher.png : repos, alerte (deux), chute, choc, remontee.
 /// Le verin vient apres.
 pub const PRESS_FRAMES: usize = 6;
+/// En acier, puis en pierre pour le chateau : ses images, et son verin.
+pub const PRESS_LOOK: usize = PRESS_FRAMES + 1;
 /// Elle tremble un peu avant de tomber.
 const PRESS_ALERT: f32 = 0.55;
+
+/// Sa premiere image dans ce monde.
+pub fn press_first(theme: Theme) -> usize {
+    if theme == Theme::Castle {
+        PRESS_LOOK
+    } else {
+        0
+    }
+}
 
 /// Son image a cet instant de son cycle, son tremblement, et combien elle est
 /// etiree (positif) ou ecrasee (negatif).
@@ -593,6 +631,7 @@ fn press_look(clock: f32) -> (usize, f32, f32) {
 
 pub fn press_movement(
     time: Res<LevelTime>,
+    level: Res<crate::level::Level>,
     mut presses: Query<(&Hazard, &mut Transform, &mut Sprite), Without<Rod>>,
     mut rods: Query<(&Rod, &mut Transform, &mut Sprite)>,
 ) {
@@ -609,7 +648,7 @@ pub fn press_movement(
         transform.translation.y = center.y + (size.y - TILE) / 2.0;
         sprite.custom_size = Some(size);
         if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
+            atlas.index = press_first(level.theme) + image;
         }
     }
     // Du plafond au milieu de la presse, qui cache le bout.
