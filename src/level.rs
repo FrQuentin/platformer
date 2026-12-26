@@ -123,7 +123,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -139,7 +139,8 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover ;
-/// dans le noir : g chauve-souris pendue au plafond, k serpent, p cerf
+/// dans le noir : g chauve-souris pendue au plafond, k serpent, p cerf ;
+/// dans l'eau : u requin
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser

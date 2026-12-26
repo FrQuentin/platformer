@@ -122,6 +122,8 @@ pub struct Art {
     pub chain: Handle<Image>,
     /// La foret sans lumiere (voir `night`, `light` et dark.rs).
     pub night: Sheet,
+    /// Dans le meme ordre que `night`.
+    pub shark: Sheet,
     pub night_eyes: Sheet,
     pub night_lights: Sheet,
     pub door: Sheet,
@@ -540,6 +542,7 @@ pub fn load_art(
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
+    let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
     let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
@@ -623,6 +626,7 @@ pub fn load_art(
         blast,
         chain: assets.load("chain.png"),
         night,
+        shark,
         night_eyes,
         night_lights,
         door,
@@ -700,6 +704,7 @@ mod tests {
             ("night", 34 * night::COLUMNS, 34 * night::ROWS),
             ("night_eyes", 34 * night::COLUMNS, 34 * night::ROWS),
             ("rover", 30 * rover::COUNT, 42),
+            ("shark", 46 * night::COLUMNS, 28),
             ("saw", 24 * SAW_FRAMES, 24),
             ("coin", 16 * COIN_FRAMES, 16),
             ("medal", 26 * MEDAL_FRAMES, 26),

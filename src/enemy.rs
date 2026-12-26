@@ -54,6 +54,18 @@ const BAT_DIVE: f32 = 1.5;
 const BAT_RETURN: f32 = 1.4;
 const BAT_REST: f32 = 1.2;
 
+/// Le requin patrouille, ouvre la gueule en voyant le heros dans l'eau, fonce
+/// tout droit vers lui, souffle, puis revient d'ou il est parti.
+const SHARK_SIZE: Vec2 = Vec2::new(62.0, 24.0);
+/// Une image de shark.png, a l'ecran.
+const SHARK_IMAGE: Vec2 = Vec2::new(88.0, 52.0);
+const SHARK_SIGHT: Vec2 = Vec2::new(8.0 * TILE, 3.5 * TILE);
+/// Il nage a cette distance de sa case, de chaque cote.
+const SHARK_ROUND: f32 = 4.0 * TILE;
+const SHARK_RETURN: f32 = 110.0;
+/// Rentre chez lui, il laisse le heros tranquille ce temps-la.
+const SHARK_CALM: f32 = 1.0;
+
 /// Une charge : la marche avant, la distance ou il voit le heros, sa vitesse,
 /// puis les instants ou elle part, s'arrete, et ou il a repris son souffle.
 struct Rush {
@@ -119,6 +131,8 @@ pub enum Kind {
     Snake,
     /// Il charge de loin. Ses bois le protegent tant qu'il court.
     Stag,
+    /// Seulement dans l'eau. On ne lui saute pas dessus pendant sa charge.
+    Shark,
 }
 
 impl Kind {
@@ -134,6 +148,7 @@ impl Kind {
             'g' => Self::Bat,
             'k' => Self::Snake,
             'p' => Self::Stag,
+            'u' => Self::Shark,
             _ => return None,
         })
     }
@@ -143,12 +158,13 @@ impl Kind {
             Self::Rover => ROVER_SIZE,
             Self::Snake => SNAKE_SIZE,
             Self::Stag => STAG_SIZE,
+            Self::Shark => SHARK_SIZE,
             _ => ENEMY_SIZE,
         }
     }
 
     fn flies(self) -> bool {
-        matches!(self, Self::Flyer | Self::Bat)
+        matches!(self, Self::Flyer | Self::Bat | Self::Shark)
     }
 
     /// Sa ligne dans night.png, s'il vit dans le noir.
@@ -167,6 +183,11 @@ impl Kind {
                 custom_size: Some(ROVER_IMAGE),
                 ..art.rover.sprite(first)
             }
+        } else if self == Self::Shark {
+            Sprite {
+                custom_size: Some(SHARK_IMAGE),
+                ..art.shark.sprite(first)
+            }
         } else if self.night_row().is_some() {
             Sprite {
                 custom_size: Some(NIGHT_IMAGE),
@@ -178,7 +199,7 @@ impl Kind {
     }
 
     fn first_image(self, theme: Theme) -> usize {
-        if self == Self::Rover {
+        if matches!(self, Self::Rover | Self::Shark) {
             return 0;
         }
         if let Some(row) = self.night_row() {
@@ -218,6 +239,7 @@ pub struct Enemy {
     hurt: bool,
     stun: f32,
     /// Chauve-souris : ou elle plonge, depuis son plafond, et d'ou elle rentre.
+    /// Requin : le sens de sa charge, et ou il revient ensuite.
     dive: Vec2,
     from: Vec2,
 }
@@ -304,6 +326,7 @@ impl Enemy {
             }
             Kind::Charger | Kind::Snake | Kind::Stag => self.hunt(gap, level, dt),
             Kind::Bat => self.swoop(gap, level, dt),
+            Kind::Shark => self.stalk(gap, level, dt),
             Kind::Rover => self.drive(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
@@ -456,6 +479,10 @@ impl Enemy {
             Kind::Bat => return starts.then_some(Sfx::Squeak),
             Kind::Snake => return starts.then_some(Sfx::Hiss),
             Kind::Stag => return starts.then_some(Sfx::Bellow),
+            Kind::Shark => {
+                let bites = self.is_charging() && !before.is_charging();
+                return bites.then_some(Sfx::Bite);
+            }
             _ => return None,
         }
         let age = |enemy: &Self| enemy.seed.map_or(f32::MAX, |seed| seed.age);
@@ -482,6 +509,14 @@ impl Enemy {
                 start: 0.75,
                 end: 2.2,
                 rest: 3.6,
+            },
+            Kind::Shark => Rush {
+                prowl: 60.0,
+                sight: SHARK_SIGHT.x,
+                speed: 270.0,
+                start: 0.65,
+                end: 1.5,
+                rest: 2.5,
             },
             _ => Rush {
                 prowl: PROWL_SPEED,
@@ -540,6 +575,83 @@ impl Enemy {
         }
         if part >= 1.0 {
             self.clock = -BAT_REST;
+        }
+    }
+
+    /// Tout son corps est-il dans l'eau, a cette place ?
+    fn floats(&self, place: Vec2, level: &Level) -> bool {
+        let half = self.size() / 2.0 - 0.5;
+        (-2..=2).all(|x| {
+            [-1.0, 0.0, 1.0].into_iter().all(|y| {
+                let point = place + Vec2::new(x as f32 / 2.0, y) * half;
+                level.swims(point) && !level.is_ground(point)
+            })
+        })
+    }
+
+    fn stalk(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        let rush = self.rush();
+        let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
+        if self.clock <= 0.0 {
+            self.clock = (self.clock + dt).min(0.0);
+            let next = self.position + Vec2::X * self.direction * rush.prowl * dt;
+            let far = (next.x - self.home.x) * self.direction > SHARK_ROUND;
+            if !far && self.floats(next, level) {
+                self.position = next;
+            } else if self.floats(self.position, level) {
+                self.direction = -self.direction;
+            }
+            // Seulement dans l'eau, et sans mur entre eux.
+            let hero = self.position + gap;
+            let sees = gap.x.abs() < rush.sight
+                && gap.y.abs() < SHARK_SIGHT.y
+                && level.swims(hero)
+                && (0..=16).all(|i| !level.is_ground(self.position.lerp(hero, i as f32 / 16.0)));
+            if self.clock == 0.0 && sees && self.floats(self.position, level) {
+                self.direction = toward;
+                self.from = self.position;
+                self.clock = dt;
+            }
+            return;
+        }
+        let before = self.clock;
+        self.clock += dt;
+        if self.clock < rush.start {
+            self.direction = toward;
+        } else if self.clock < rush.end {
+            if before < rush.start {
+                // Ensuite, il ne corrige plus sa course. Jamais a la verticale.
+                self.direction = toward;
+                let long = gap.x.abs().max(TILE);
+                let aim = Vec2::new(toward * long, gap.y.clamp(-long, long));
+                self.dive = aim.normalize();
+            }
+            let next = self.position + self.dive * rush.speed * dt;
+            if self.floats(next, level) {
+                self.position = next;
+            } else {
+                self.clock = rush.end;
+            }
+        } else if self.clock > rush.rest {
+            // Par le meme chemin : il est libre.
+            let way = self.from - self.position;
+            let step = SHARK_RETURN * dt;
+            if way.length() <= step {
+                self.position = self.from;
+                self.clock = -SHARK_CALM;
+            } else {
+                self.position += way.normalize() * step;
+                self.direction = way.x.signum();
+            }
+        }
+    }
+
+    /// De combien il penche : le requin regarde ou il fonce.
+    fn tilt(&self) -> f32 {
+        if self.kind == Kind::Shark && self.is_charging() {
+            self.direction * self.dive.y.atan2(self.dive.x.abs())
+        } else {
+            0.0
         }
     }
 
@@ -613,8 +725,9 @@ impl Enemy {
         if overlaps(body.0, body.1, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
             let ready = self.stun <= STUN - UNTOUCHED;
-            // Des piques, ou des bois en avant.
-            let armed = self.kind == Kind::Spiky || (self.kind == Kind::Stag && self.is_charging());
+            // Des piques, ou des bois ou des dents en avant.
+            let fierce = matches!(self.kind, Kind::Stag | Kind::Shark);
+            let armed = self.kind == Kind::Spiky || (fierce && self.is_charging());
             if above && ready && !armed {
                 return Some(Contact::Stomp);
             } else if self.stun <= 0.0 {
@@ -644,6 +757,9 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         };
         let anchor = ROVER_SIZE.y / 2.0 / ROVER_IMAGE.y - 0.5;
         (image(first), image(rover::LASER), anchor)
+    } else if enemy.kind == Kind::Shark {
+        let image = enemy.kind.sprite(art, theme);
+        (image.clone(), image, 0.0)
     } else if enemy.kind.night_row().is_some() {
         let image = |index| Sprite {
             custom_size: Some(NIGHT_IMAGE),
@@ -668,7 +784,7 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
             flat: first
                 + if is_rover {
                     rover::WRECK
-                } else if enemy.kind.night_row().is_some() {
+                } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
                     night::FLAT
                 } else {
                     foe::FLAT
@@ -768,6 +884,7 @@ pub fn enemy_movement(
         sfx.write_batch(enemy.noise(&before));
         transform.translation.x = enemy.position.x;
         transform.translation.y = enemy.position.y;
+        transform.rotation = Quat::from_rotation_z(enemy.tilt());
     }
 }
 
@@ -825,7 +942,9 @@ pub fn enemy_look(
                 (look.first + night::ATTACK, 4, 24.0)
             }
             Kind::Bat => prowl(28.0),
-            Kind::Snake | Kind::Stag if enemy.clock > 0.0 => {
+            // Il rentre chez lui.
+            Kind::Shark if enemy.clock > enemy.rush().rest => prowl(12.0),
+            Kind::Snake | Kind::Stag | Kind::Shark if enemy.clock > 0.0 => {
                 let rush = enemy.rush();
                 if enemy.clock < rush.start {
                     alert
@@ -835,7 +954,7 @@ pub fn enemy_look(
                     (look.first + night::REST, 4, 5.0)
                 }
             }
-            Kind::Snake | Kind::Stag => prowl(12.0),
+            Kind::Snake | Kind::Stag | Kind::Shark => prowl(12.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
         sprite.color = color;
@@ -896,7 +1015,8 @@ mod tests {
                         if enemy.kind.flies() {
                             let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
                             for (x, y) in corners {
-                                let corner = enemy.position + Vec2::new(x, y) * ENEMY_SIZE / 2.0;
+                                let corner =
+                                    enemy.position + Vec2::new(x, y) * (enemy.size() / 2.0 - 0.1);
                                 let cell = (corner / TILE).floor().as_ivec2();
                                 assert!(!level.is_solid(cell), "{what} vole dans un mur");
                             }
@@ -1029,6 +1149,50 @@ mod tests {
                 Contact::Stomp
             };
             assert_eq!(contact, Some(wanted));
+        }
+    }
+
+    /// Il previent, fonce, puis revient ; il ne quitte jamais l'eau, et ne voit
+    /// pas un heros au sec.
+    #[test]
+    fn the_shark_charges_and_never_leaves_the_water() {
+        let levels = Levels::load();
+        for (number, least) in [(11, 5), (14, 3)] {
+            let level = Level::new(levels.get(number).unwrap());
+            let sharks = level.enemies.iter().filter(|e| e.kind == Kind::Shark);
+            assert!(sharks.clone().count() >= least);
+            for start in sharks {
+                assert!(start.floats(start.home, &level), "{number} {}", start.home);
+                for (x, y) in [(-5.0, 0.0), (5.0, 1.0), (-4.0, -1.5), (1.0, 3.0)] {
+                    let mut shark = start.clone();
+                    let hero = start.home + Vec2::new(x, y) * TILE;
+                    let (mut warned, mut charged) = (0, 0);
+                    for _ in 0..60 * 12 {
+                        shark.act(hero, &level, DT);
+                        assert!(shark.floats(shark.position, &level));
+                        let above = shark.position + 14.0 * Vec2::Y;
+                        let contact = shark.contact(above, -200.0 * Vec2::Y);
+                        let wanted = if shark.is_charging() {
+                            charged += 1;
+                            Contact::Body
+                        } else {
+                            warned += usize::from(charged == 0 && shark.clock > 0.0);
+                            Contact::Stomp
+                        };
+                        assert_eq!(contact, Some(wanted));
+                    }
+                    let seen = level.swims(hero) && !level.is_ground(hero);
+                    assert!(charged == 0 || warned >= 38, "{warned}");
+                    assert!(charged > 0 || !seen || y != 0.0, "{number} {}", start.home);
+                }
+                // Au sec, au-dessus de la mer.
+                if number == 14 {
+                    let mut shark = start.clone();
+                    let hero = Vec2::new(start.home.x, 2.5 * TILE);
+                    (0..300).for_each(|_| shark.act(hero, &level, DT));
+                    assert!(shark.clock <= 0.0);
+                }
+            }
         }
     }
 

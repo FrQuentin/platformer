@@ -101,6 +101,11 @@ const TABS: [Tab; 8] = [
             ('V', "Volant", "Flyer"),
             ('j', "Rover", "Rover"),
             (
+                'u',
+                "Requin, seulement dans l'eau",
+                "Shark, only in the water",
+            ),
+            (
                 'x',
                 "Plante qui croque, sur un tuyau",
                 "Biting plant, on a pipe",
@@ -289,6 +294,7 @@ fn exists(symbol: char, level: &LevelFile) -> bool {
     match symbol {
         // Dans le noir, ce sont des lumieres.
         '!' if level.dark.is_some() => true,
+        'u' => level.water || theme == Theme::Island,
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
         _ => true,
     }
