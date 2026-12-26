@@ -7,7 +7,7 @@ use crate::{
     boss::Kind,
     clip::Area,
     lang::tr,
-    level::{HEIGHT, LevelFile, Tower},
+    level::{DOORS, HEIGHT, LevelFile, Tower},
 };
 
 /// Leurs outils. Ces symboles ne sont jamais ecrits dans un niveau.
@@ -271,6 +271,8 @@ impl LevelFile {
             'A' | 'a' | 'D' | 'd' if self.dark.is_some() => "AaDd",
             'A' | 'a' => "Aa",
             'D' | 'd' => "Dd",
+            '[' | ']' => "[]",
+            '{' | '}' => "{}",
             _ => "",
         }
     }
@@ -325,7 +327,14 @@ impl LevelFile {
             ));
         }
         self.split_dark();
-        let doors: Vec<_> = self.cells().filter(|(_, c)| "AaDd".contains(*c)).collect();
+        // Avec les portes dont l'autre bout etait dans le noir.
+        let mut gone = String::from("AaDd");
+        for (one, other) in DOORS {
+            if self.count(&[one, other]) == 1 {
+                gone.extend([one, other]);
+            }
+        }
+        let doors: Vec<_> = self.cells().filter(|(_, c)| gone.contains(*c)).collect();
         for (cell, _) in doors {
             self.write(cell, '.');
         }
@@ -388,6 +397,12 @@ impl LevelFile {
                 }
                 _ => {}
             }
+        }
+        if DOORS.iter().any(|&(a, b)| x(a).is_some() != x(b).is_some()) {
+            return Some(tr(
+                "Il manque l'autre bout d'une porte (onglet Zones)",
+                "A door is missing its other end (Areas tab)",
+            ));
         }
         if let (Some(left), Some(right)) = (x('('), x(')')) {
             if self.water {
@@ -566,6 +581,43 @@ mod tests {
         built.draw_mysteries();
         assert_eq!(built.gifts.len(), 10);
         assert_eq!(built.solid(IVec2::new(20, 5)), '?');
+    }
+
+    /// Une porte se pose dans n'importe quel niveau, et s'ouvre des deux cotes.
+    #[test]
+    fn doors_can_be_placed_anywhere() {
+        let at = IVec2::new;
+        for dark in [false, true] {
+            let mut level = LevelFile::blank("Essai".into());
+            if dark {
+                level.add_dark(40).unwrap();
+            }
+            for (one, other) in DOORS {
+                level.paint(at(20, 2), one).unwrap();
+                assert!(level.problem().is_some());
+                level.paint(at(60, 2), other).unwrap();
+                assert_eq!(level.problem(), None);
+                let built = Level::new(&level);
+                let (a, b) = built.doors[0];
+                assert_eq!(built.door_at(a), Some(b));
+                assert_eq!(built.door_at(b), Some(a));
+                assert_eq!(built.portals.len(), if dark { 2 } else { 0 });
+                // Effacer un bout enleve l'autre, et rien d'autre.
+                level.paint(at(60, 2), '.').unwrap();
+                assert_eq!(level.count(&[one, other]), 0);
+                assert_eq!(level.problem(), None);
+                assert_eq!(level.doors_work(), dark);
+            }
+            if dark {
+                // Vers le noir aussi ; elle part avec lui.
+                level.paint(at(20, 2), '[').unwrap();
+                level.paint(at(130, 2), ']').unwrap();
+                assert_eq!(level.problem(), None);
+                level.remove_dark().unwrap();
+                assert_eq!(level.count(&['[', ']']), 0);
+                assert_eq!(level.problem(), None);
+            }
+        }
     }
 
     /// Dans une copie du bateau ou du bois hante, on efface la porte qu'on veut.

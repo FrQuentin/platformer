@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     art::{Animated, Art, Swaying, light, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
-    dark::{glint, spawn_door, spawn_light},
+    dark::{door_sprite, glint, spawn_door, spawn_light},
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
@@ -84,6 +84,11 @@ impl Theme {
         (Self::Pirate, "pirate"),
     ];
 
+    /// Ses portes sont en metal, et coulissent.
+    pub fn has_airlocks(self) -> bool {
+        matches!(self, Self::Factory | Self::Space | Self::Neon)
+    }
+
     /// La mer remplit les trous.
     pub fn has_sea(self) -> bool {
         matches!(self, Self::Island | Self::Pirate)
@@ -110,6 +115,8 @@ impl Theme {
 
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq34567890&=";
+/// Les deux bouts de chaque porte.
+pub const DOORS: [(char, char); 2] = [('[', ']'), ('{', '}')];
 /// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
 const DOOR_REACH: Vec2 = Vec2::new(30.0, 40.0);
 /// Les limites d'un niveau : au-dela, le fichier est louche.
@@ -118,7 +125,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
+const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -158,6 +165,8 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 /// & gemme, = un bonus au hasard, different a chaque partie
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
+/// [ et ] une porte et son autre bout, { et } une deuxieme : a ouvrir avec une
+/// touche, dans les deux sens,
 /// ! decor du theme (palmier, mat, champignon qui brille, ou lanterne dans la cale)
 ///
 /// Boss : Z sa place, ( et ) les grilles a gauche et a droite de son arene.
@@ -356,6 +365,14 @@ impl LevelFile {
             if !closable && counts != (0, 0) && counts != (1, 1) {
                 return Err(format!(
                     "il faut un seul portail {entrance} et sa sortie {exit}"
+                ));
+            }
+        }
+        for (one, other) in DOORS {
+            let counts = (self.count(&[one]), self.count(&[other]));
+            if counts != (0, 0) && counts != (1, 1) {
+                return Err(format!(
+                    "il faut une seule porte {one} et une seule {other}"
                 ));
             }
         }
@@ -584,6 +601,8 @@ pub struct Level {
     pub shattered: Vec<(Vec2, f32)>,
     /// (entree, sortie)
     pub portals: Vec<(Vec2, Vec2)>,
+    /// Les deux bouts des portes a double sens.
+    pub doors: Vec<(Vec2, Vec2)>,
     pub items: Vec<(Item, Vec2)>,
     /// Les bonus caches dans des blocs "?", par la case du bloc.
     pub gifts: HashMap<IVec2, Item>,
@@ -652,6 +671,7 @@ impl Level {
             touched: Vec::new(),
             shattered: Vec::new(),
             portals: Vec::new(),
+            doors: Vec::new(),
             items: Vec::new(),
             pace: 1.0,
             gifts: HashMap::default(),
@@ -814,6 +834,12 @@ impl Level {
                 }
             }
             '1' | '2' => self.add_platform(Kind::Blink(symbol == '1'), home, 1.0),
+            '[' | '{' => {
+                let ends = DOORS.iter().find(|(one, _)| *one == symbol);
+                let other = ends.and_then(|(_, other)| file.cells().find(|(_, c)| c == other));
+                self.doors
+                    .extend(other.map(|(other, _)| (home, center(other))));
+            }
             'A' | 'D' if file.dark.is_some() && !file.doors_work() => {}
             'A' | 'D' => {
                 let exit = file
@@ -903,8 +929,10 @@ impl Level {
         let back = doors()
             .filter(|(_, exit)| self.is_dark(exit.x))
             .map(|(entrance, exit)| (exit, entrance));
+        let both = self.doors.iter().flat_map(|&(a, b)| [(a, b), (b, a)]);
         doors()
             .chain(back)
+            .chain(both)
             .find(|(door, _)| overlaps(hero, PLAYER_SIZE, *door, DOOR_REACH))
             .map(|(_, exit)| exit)
     }
@@ -1145,6 +1173,11 @@ pub fn spawn_level(
                 // platform_movement la place des la premiere image.
                 Transform::from_xyz(-TILE, 0.0, 0.5),
             ));
+        }
+    }
+    for (one, other) in &level.doors {
+        for place in [one, other] {
+            spawn_door(&mut commands, &art, file.theme, *place);
         }
     }
     for (entrance, exit) in &level.portals {
@@ -1395,6 +1428,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'Y' => geyser::sprite(art, theme),
         'P' => art.hero.sprite(0),
         'F' => art.flag.sprite(0),
+        '[' | ']' | '{' | '}' => door_sprite(art, theme),
         'A' | 'D' => art.objects.sprite(object::PORTAL_IN),
         'a' | 'd' => art.objects.sprite(object::PORTAL_OUT),
         '!' if theme == Theme::Pirate => scenery(theme, art.mast.sprite(0)),

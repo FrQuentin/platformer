@@ -2,7 +2,6 @@
 - assets/night.png : la chauve-souris, le serpent et le cerf, une ligne chacun.
   Dix images de 32x32 : voir `night` dans src/art.rs. Ils regardent a gauche.
 - assets/night_eyes.png : la meme chose, avec seulement ce qui brille ;
-- assets/door.png : la porte, eteinte puis allumee, puis celle du bateau ;
 - assets/night_lights.png : un champignon qui brille, l'etincelle d'une piece,
   la lanterne du bateau ;
 - assets/dark.png : le noir, avec un trou de lumiere au milieu."""
@@ -217,57 +216,6 @@ def sheet(rows, cell):
 animals = [bats(), snakes(), stags()]
 sheet([[img for img, _ in row] for row in animals], (SIZE, SIZE)).save("assets/night.png")
 sheet([[eyes for _, eyes in row] for row in animals], (SIZE, SIZE)).save("assets/night_eyes.png")
-
-# --- La porte ---
-def door(lit):
-    img = new((28, 36))
-    d = ImageDraw.Draw(img)
-    stone, stone_light, stone_dark = rgb("6c6488"), rgb("8e86ac"), rgb("4a4366")
-    d.ellipse((1, 1, 26, 26), fill=stone)
-    d.rectangle((1, 13, 26, 34), fill=stone)
-    for x, y in [(2, 16), (3, 24), (2, 31), (23, 14), (22, 21), (23, 29), (6, 6), (18, 4), (12, 2)]:
-        d.rectangle((x, y, x + 2, y + 1), fill=stone_light)
-        d.line((x, y + 3, x + 3, y + 3), fill=stone_dark)
-    d.ellipse((5, 5, 22, 22), fill=INK)
-    d.rectangle((5, 13, 22, 34), fill=INK)
-    wood, wood_dark = rgb("7a4a34"), rgb("5a3226")
-    d.ellipse((6, 6, 21, 21), fill=wood)
-    d.rectangle((6, 14, 21, 34), fill=wood)
-    for x in (9, 13, 17):
-        d.line((x, 7, x, 34), fill=wood_dark)
-    for y in (18, 29):  # ferrures
-        d.rectangle((6, y, 21, y + 1), fill=rgb("3c3650"))
-    # Une fenetre en croissant de lune, et la poignee.
-    shine = rgb("d2a0ff" if lit else "8a5ac8")
-    d.ellipse((10, 9, 17, 16), fill=INK)
-    d.ellipse((11, 10, 16, 15), fill=shine)
-    d.ellipse((13, 9, 17, 13), fill=INK)
-    d.rectangle((18, 24, 19, 25), fill=rgb("ffcd28"))
-    return outline(img)
-
-def ship_door(lit):
-    """Des planches, un cadre de laiton et un hublot."""
-    img = new((28, 36))
-    d = ImageDraw.Draw(img)
-    brass, brass_dark = rgb("e0a83c"), rgb("9a6a24")
-    d.rectangle((2, 2, 25, 34), fill=rgb("5f3b26"))
-    d.rectangle((3, 3, 24, 34), fill=rgb("a87048"))
-    d.rectangle((5, 5, 22, 34), fill=INK)
-    d.rectangle((6, 6, 21, 34), fill=rgb("8a5a38"))
-    for x in (9, 13, 17):
-        d.line((x, 6, x, 34), fill=rgb("5f3b26"))
-    for y in (22, 31):  # ferrures
-        d.rectangle((6, y, 21, y + 1), fill=brass_dark)
-        for x in (7, 20):
-            d.point((x, y), fill=brass)
-    d.ellipse((8, 8, 19, 19), fill=brass)
-    d.ellipse((9, 9, 19, 19), fill=brass_dark)
-    d.ellipse((10, 10, 17, 17), fill=rgb("ffd66e" if lit else "c8823c"))
-    d.line((11, 13, 13, 11), fill=rgb("fff6d2" if lit else "e8b064"))
-    d.rectangle((18, 26, 19, 27), fill=rgb("ffcd28"))
-    return outline(img)
-
-sheet([[door(False), door(True), ship_door(False), ship_door(True)]], (28, 36)).save("assets/door.png")
 
 # --- Le champignon et l'etincelle ---
 def mushroom(bright):

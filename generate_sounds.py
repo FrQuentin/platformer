@@ -301,9 +301,73 @@ save("power", bells([67, 71, 74, 79, 83], 0.07, 0.5, 0.3))
 save("fire", mix(tone(1, 1, 0.16, "noise", 0.12), tone(380, 950, 0.16, "triangle", 0.32)))
 save("medal", mix(bells([76, 83, 88, 95], 0.09, 0.8, 0.3), notes([64, 71, 76], 0.09, shape="triangle", volume=0.2)))
 
-# La foret sans lumiere : la porte grince puis claque, et ses animaux.
-save("door", tone(170, 260, 0.16, "square", 0.08) + tone(230, 340, 0.2, "square", 0.08)
-     + mix(tone(110, 50, 0.16, "square", 0.22), tone(1, 1, 0.1, "noise", 0.2)))
+# Une porte : la poignee, les gonds qui grincent, puis le battant qui se referme.
+def door(duration=0.8):
+    dice = random.Random(7)  # a part : les autres sons ne changent pas
+    n = int(RATE * duration)
+    out = [0.0] * n
+
+    def ring(start, volume, sounds):
+        """Un petit choc : des notes (hauteur, force, vitesse) qui s'eteignent."""
+        first = int(RATE * start)
+        for i in range(min(n - first, int(RATE * 0.16))):
+            t = i / RATE
+            v = sum(force * math.sin(2 * math.pi * f * t) * math.exp(-t * fall) for f, force, fall in sounds)
+            out[first + i] += v * volume * min(1.0, i / 20)
+
+    latch = [(1500, 1, 90), (2350, 0.7, 120), (3900, 0.4, 200)]
+    ring(0.0, 0.28, latch)
+    ring(0.05, 0.36, latch)
+    # Le bois accroche et lache, de plus en plus vite : c'est ca, un grincement.
+    t = 0.11
+    while t < 0.5:
+        way = (t - 0.11) / 0.39
+        swell = math.sin(math.pi * way) ** 0.6
+        pitch = 1 + 0.35 * way
+        ring(t, 0.34 * swell * dice.uniform(0.75, 1), [(520 * pitch, 1, 70), (1130 * pitch, 0.8, 110), (1900 * pitch, 0.35, 160)])
+        t += dice.uniform(0.9, 1.1) / (55 + 75 * way)
+    # Le battant : un coup sourd, puis le loquet.
+    low, first = 0.0, int(RATE * 0.53)
+    for i in range(n - first):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.12
+        thud = math.sin(2 * math.pi * (105 * t + 4 * (1 - math.exp(-t * 22)) / 2.2))
+        fade = min(1.0, i / 40) * min(1.0, (n - first - i) / (RATE * 0.05))
+        out[first + i] += (0.5 * thud * math.exp(-t * 17) + 0.9 * low * math.exp(-t * 32)) * fade
+    ring(0.56, 0.2, latch)
+    return out
+
+save("door", door())
+# Un sas en metal : l'air s'echappe, le panneau coulisse, puis se verrouille.
+def airlock(duration=0.8):
+    dice = random.Random(11)  # a part, comme pour la porte
+    n, out, slow, low, turn = int(RATE * duration), [], 0.0, 0.0, 0.0
+    lock = 0.5
+    for i in range(n):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        # Le pschitt : du bruit sans ses graves.
+        slow += (noise - slow) * 0.35
+        air = min(1.0, t / 0.012) * (math.exp(-t * 9) + 0.25 * math.exp(-((t - 0.62) / 0.06) ** 2))
+        v = (noise - slow) * air
+        # Le moteur du panneau, de plus en plus aigu.
+        way = (t - 0.1) / (lock - 0.1)
+        if 0 < way < 1:
+            low += (noise - low) * 0.06
+            turn += (150 + 170 * way) / RATE
+            hum = math.sin(2 * math.pi * turn) + 0.5 * math.sin(6 * math.pi * turn)
+            v += (0.16 * hum + 0.5 * low) * math.sin(math.pi * way) ** 0.5
+        # Le verrou : le metal resonne.
+        if t > lock:
+            u = t - lock
+            metal = ((210, 1, 20), (547, 0.7, 24), (1130, 0.6, 28), (1873, 0.45, 34), (2960, 0.3, 45))
+            v += 0.33 * min(1.0, u * 1500) * sum(
+                force * math.sin(2 * math.pi * f * u) * math.exp(-u * fall) for f, force, fall in metal)
+        out.append(v * min(1.0, (n - i) / (RATE * 0.06)))
+    return out
+
+save("airlock", airlock())
+# La foret sans lumiere : ses animaux.
 save("squeak", tone(2500, 3300, 0.06, "triangle", 0.22) + tone(3200, 2200, 0.09, "triangle", 0.22))
 save("hiss", tone(1, 1, 0.42, "noise", 0.13))
 save("bellow", mix(tone(165, 95, 0.7, "triangle", 0.45), tone(168, 92, 0.7, "square", 0.1)))

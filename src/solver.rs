@@ -194,7 +194,10 @@ fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
             .portals
             .iter()
             .filter(|(_, exit)| cell(*exit) == current);
-        for neighbor in around.into_iter().chain(portals.map(|(a, _)| cell(*a))) {
+        let doors = level.doors.iter().flat_map(|&(a, b)| [(a, b), (b, a)]);
+        let doors = doors.filter(|(_, exit)| cell(*exit) == current);
+        let entrances = portals.copied().chain(doors).map(|(a, _)| cell(a));
+        for neighbor in around.into_iter().chain(entrances) {
             if neighbor.y >= -DEPTH
                 && !level.is_solid(neighbor)
                 && distances[index(neighbor)] == u32::MAX
@@ -506,6 +509,16 @@ fn player_levels_are_judged() {
         skill(&judge(&|file| column(file, 40, 2..15, 'B'))),
         Some(Skill::Bricks)
     );
+    // Une porte de chaque cote du mur, dans un sens ou dans l'autre.
+    for ends in ["[]", "][", "{}"] {
+        let doors = judge(&|file| {
+            column(file, 40, 2..15, '#');
+            for (x, end) in [30, 50].into_iter().zip(ends.chars()) {
+                file.paint(IVec2::new(x, 2), end).unwrap();
+            }
+        });
+        assert_eq!(skill(&doors), Some(Skill::Basic), "{ends}");
+    }
     // Un mur jusqu'en haut : il s'arrete devant.
     let wall = judge(&|file| column(file, 40, 2..15, '#'));
     let Verdict::Stuck(path) = wall else {

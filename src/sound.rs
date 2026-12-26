@@ -57,8 +57,10 @@ pub enum Sfx {
     Achievement,
     /// Le long du mat du drapeau.
     Slide,
-    /// La porte du bois hante, et les animaux qui vivent derriere.
+    /// Les portes, puis les animaux du bois hante.
     Door,
+    /// Les portes en metal.
+    Airlock,
     Squeak,
     Hiss,
     Bellow,
@@ -67,7 +69,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 32] = [
+    const ALL: [(Self, &str); 33] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -96,6 +98,7 @@ impl Sfx {
         (Self::Achievement, "achievement"),
         (Self::Slide, "slide"),
         (Self::Door, "door"),
+        (Self::Airlock, "airlock"),
         (Self::Squeak, "squeak"),
         (Self::Hiss, "hiss"),
         (Self::Bellow, "bellow"),

@@ -249,6 +249,18 @@ const TABS: [Tab; 8] = [
             ),
             ('d', "Portail 2 : sortie", "Portal 2: exit"),
             (
+                '[',
+                "Porte 1 : elle s'ouvre avec une touche",
+                "Door 1: opens with a key press",
+            ),
+            (']', "Porte 1 : l'autre bout", "Door 1: the other end"),
+            (
+                '{',
+                "Porte 2 : elle s'ouvre avec une touche",
+                "Door 2: opens with a key press",
+            ),
+            ('}', "Porte 2 : l'autre bout", "Door 2: the other end"),
+            (
                 TOWER,
                 "Tour à grimper : clique encore pour l'agrandir",
                 "Tower to climb: click again to make it taller",
@@ -1020,8 +1032,8 @@ fn send(order: Order) -> impl Fn(On<PointerClick>, MessageWriter<Order>) {
 
 fn portal_number(symbol: char) -> Option<&'static str> {
     match symbol {
-        'A' | 'a' => Some("1"),
-        'D' | 'd' => Some("2"),
+        'A' | 'a' | '[' | ']' => Some("1"),
+        'D' | 'd' | '{' | '}' => Some("2"),
         _ => None,
     }
 }
@@ -1725,7 +1737,7 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
     // Ce que le jeu cache, mais qu'il faut voir ici.
     for (cell, symbol) in level.cells() {
         let (sprite, place) = match symbol {
-            'x' | 'y' | 'z' | '(' | ')' | 'A' | 'a' | 'D' | 'd' => {
+            'x' | 'y' | 'z' | '(' | ')' | 'A' | 'a' | 'D' | 'd' | '[' | ']' | '{' | '}' => {
                 if is_shown(level, symbol) {
                     continue;
                 }
@@ -1754,6 +1766,8 @@ fn is_shown(level: &LevelFile, symbol: char) -> bool {
     let pair = match symbol {
         'A' | 'a' => ['A', 'a'],
         'D' | 'd' => ['D', 'd'],
+        '[' | ']' => return level.count(&['[', ']']) == 2,
+        '{' | '}' => return level.count(&['{', '}']) == 2,
         _ => return false,
     };
     match level.dark {
@@ -1768,7 +1782,7 @@ fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let shift = match symbol {
         'x' | 'y' | 'z' => Vec2::new(TILE, size.y - TILE),
-        'S' | '!' => Vec2::new(0.0, size.y - TILE),
+        'S' | '!' | '[' | ']' | '{' | '}' => Vec2::new(0.0, size.y - TILE),
         'i' => Vec2::new(0.0, TILE - size.y),
         'Q' => Vec2::new(-TILE, 0.0),
         'q' => Vec2::new(TILE, 0.0),
@@ -1853,6 +1867,14 @@ fn show_grid(
     for &(entrance, exit) in &built.portals {
         gizmos
             .arrow_2d(entrance, exit, Color::srgb(0.6, 1.0, 1.0))
+            .with_tip_length(12.0);
+    }
+
+    // Une porte marche dans les deux sens.
+    for &(one, other) in &built.doors {
+        gizmos
+            .arrow_2d(one, other, Color::srgb(1.0, 0.75, 0.35))
+            .with_double_end()
             .with_tip_length(12.0);
     }
 

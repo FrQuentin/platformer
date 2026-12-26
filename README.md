@@ -76,7 +76,8 @@ niveau du jeu. Il s'enregistre tout seul.
 
 L'onglet **Surprises** pose des blocs `?` avec un bonus dedans. Le bloc
 violet en donne un au hasard, différent à chaque partie. L'onglet **Zones** pose
-les boss, les portails et les tours. **Réglages**
+les boss, les portails, les portes et les tours. Une porte a deux bouts, s'ouvre
+avec la touche des portes et marche dans les deux sens. **Réglages**
 change le nom, le monde et la longueur, fait avancer l'écran tout seul ou ajoute
 une zone sombre.
 

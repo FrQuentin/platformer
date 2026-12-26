@@ -306,6 +306,8 @@ pub struct Moved {
     pub glided: bool,
     /// Il vient de passer un portail.
     pub teleported: bool,
+    /// C'etait une porte.
+    pub opened: bool,
     pub ceiling: Option<IVec2>,
     /// L'attaque vers le bas s'est arretee sur quelque chose.
     pub landed: bool,
@@ -655,6 +657,7 @@ pub fn advance(
         *position = exit;
         player.riding = None;
         moved.teleported = true;
+        moved.opened = true;
     }
     // Les portails, eux, l'emportent des qu'il les touche.
     for (entrance, exit) in level.portals.iter().filter(|_| !level.has_doors()) {
@@ -791,10 +794,10 @@ pub fn player_movement(
         commands.entity(spring).insert(Spring::default());
     }
     if moved.teleported {
-        sfx.write(if level.has_doors() {
-            Sfx::Door
-        } else {
-            Sfx::Portal
+        sfx.write(match moved.opened {
+            true if level.theme.has_airlocks() => Sfx::Airlock,
+            true => Sfx::Door,
+            false => Sfx::Portal,
         });
         if level.has_doors() && !level.is_dark(position.x) {
             // Le succes est pour la porte du fond, pas pour un demi-tour.
@@ -803,9 +806,12 @@ pub fn player_movement(
                 Theme::Pirate => Feat::Hold,
                 _ => Feat::Night,
             }));
-            if let Some(scroll) = &mut level.scroll {
-                scroll.restart(position, level_time.seconds());
-            }
+        }
+        // L'ecran qui avance tout seul le suit.
+        if !level.is_dark(position.x)
+            && let Some(scroll) = &mut level.scroll
+        {
+            scroll.restart(position, level_time.seconds());
         }
     }
     if moved.dashed {

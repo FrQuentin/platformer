@@ -22,8 +22,8 @@ const FOLDER: &str = "levels";
 /// La longueur d'un niveau tout neuf.
 const LENGTH: usize = 120;
 
-/// Les portails et les boss : un seul de chaque.
-const LOCKED: &str = "AaDdZ()";
+/// Les portails, les portes et les boss : un seul de chaque.
+const LOCKED: &str = "AaDd[]{}Z()";
 
 /// Les longueurs possibles.
 const SHORTEST: i32 = 50;
@@ -260,7 +260,7 @@ impl LevelFile {
         moved.extend(flag.map(|(cell, x)| ('F', cell, x)));
         moved.extend(start.map(|(cell, x)| ('P', cell, x)));
         if width < old {
-            let portals = self.cells().filter(|(_, c)| "AaDd".contains(*c));
+            let portals = self.cells().filter(|(_, c)| "AaDd[]{}".contains(*c));
             let portals = portals.filter(|(cell, _)| cell.x >= edge);
             moved.extend(portals.map(|(cell, c)| (c, cell, (cell.x + width - old).max(1))));
         }

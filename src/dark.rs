@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, door, light},
+    art::{Animated, Art, light},
     level::{Level, LevelEntity, Theme},
     physics::TILE,
     player::Player,
@@ -186,17 +186,23 @@ pub fn fade_glows(
 /// La taille de la porte.
 const DOOR: Vec2 = Vec2::new(56.0, 72.0);
 
+/// Chaque monde a la sienne, eteinte puis allumee.
+fn first_image(theme: Theme) -> usize {
+    2 * theme.row()
+}
+
+pub fn door_sprite(art: &Art, theme: Theme) -> Sprite {
+    Sprite {
+        custom_size: Some(DOOR),
+        ..art.door.sprite(first_image(theme))
+    }
+}
+
 pub fn spawn_door(commands: &mut Commands, art: &Art, theme: Theme, place: Vec2) {
-    let first = match theme {
-        Theme::Pirate => door::SHIP,
-        _ => door::FOREST,
-    };
+    let first = first_image(theme);
     commands.spawn((
         LevelEntity,
-        Sprite {
-            custom_size: Some(DOOR),
-            ..art.door.sprite(first)
-        },
+        door_sprite(art, theme),
         Transform::from_translation((place + Vec2::Y * (DOOR.y - TILE) / 2.0).extend(0.4)),
         Animated {
             first,
@@ -209,7 +215,7 @@ pub fn spawn_door(commands: &mut Commands, art: &Art, theme: Theme, place: Vec2)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Levels;
+    use crate::{art::DOOR_IMAGES, level::Levels};
 
     /// La porte mene dans le noir, celle du fond en ramene, et le niveau ne se
     /// finit pas la-bas.
@@ -234,6 +240,21 @@ mod tests {
             let (outside, dark) = (level.bounds(level.flag.x), level.bounds(inside.x));
             assert!(outside.1 == dark.0 && dark.1 == level.width as f32 * TILE);
         }
+    }
+
+    /// Chaque monde a sa porte dans door.png.
+    #[test]
+    fn every_world_has_its_door() {
+        let mut themes = vec![Theme::Meadow, Theme::Cave];
+        themes.extend(Theme::DIMENSIONS.map(|(theme, _)| theme));
+        let mut images: Vec<_> = themes.into_iter().map(first_image).collect();
+        images.sort();
+        let wanted: Vec<_> = (0..DOOR_IMAGES).step_by(2).collect();
+        assert_eq!(images, wanted);
+        // La largeur est ecrite dans l'entete du PNG.
+        let png = std::fs::read("assets/door.png").unwrap();
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        assert_eq!(width as usize, 30 * DOOR_IMAGES);
     }
 
     /// Dans la cale, l'ecran attend le heros et le capitaine dort.
