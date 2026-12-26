@@ -260,20 +260,57 @@ impl LevelFile {
             line.push_str(&"#".repeat(length));
         }
         self.fill_under();
-        // Dehors, les portes sont un peu avant le drapeau, ou avant le boss.
+        self.place_doors();
+        Ok(true)
+    }
+
+    /// Les symboles des portails ouverts avec celui-ci : son autre bout, ou les
+    /// quatre portes de la zone sombre.
+    pub fn linked(&self, portal: char) -> &'static str {
+        match portal {
+            'A' | 'a' | 'D' | 'd' if self.dark.is_some() => "AaDd",
+            'A' | 'a' => "Aa",
+            'D' | 'd' => "Dd",
+            _ => "",
+        }
+    }
+
+    /// Sans ses quatre portes, la zone sombre est fermee : on pourrait y rester
+    /// coince.
+    pub fn doors_work(&self) -> bool {
+        self.count(&['A', 'a', 'D', 'd']) == 4
+    }
+
+    /// Pose celles qui manquent a la zone sombre.
+    pub fn place_doors(&mut self) {
+        let Some(dark) = self.dark.map(|dark| dark as i32) else {
+            return;
+        };
+        for (symbol, x) in [('a', dark + 4), ('D', self.width() - 5)] {
+            let place = self.landing(IVec2::new(x, 2));
+            if self.find(symbol).is_none() && place.x > dark {
+                self.write(place, symbol);
+            }
+        }
+        // Dehors, elles sont un peu avant le drapeau, ou avant le boss.
         let ends = [self.find('F'), self.find('(')];
         let end = ends.into_iter().flatten().map(|cell| cell.x).min();
         let mut x = end.map_or(20, |x| x - 5);
         for symbol in ['d', 'A'] {
+            if self.find(symbol).is_some() {
+                continue;
+            }
             let standing = |x: &i32| {
                 let place = self.landing(IVec2::new(*x, 2));
                 self.at(place) == '.' && self.at(place - IVec2::Y) == '#'
             };
             x = (1..=x).rev().find(standing).unwrap_or(x.max(1));
-            self.write(self.landing(IVec2::new(x, 2)), symbol);
+            let place = self.landing(IVec2::new(x, 2));
+            if place.x < dark {
+                self.write(place, symbol);
+            }
             x -= 4;
         }
-        Ok(true)
     }
 
     pub fn remove_dark(&mut self) -> Outcome {
@@ -336,11 +373,8 @@ impl LevelFile {
         let x = |symbol| self.find(symbol).map(|cell| cell.x);
         for (entrance, exit) in [('A', 'a'), ('D', 'd')] {
             let pair = (x(entrance).is_some(), x(exit).is_some());
-            if self.dark.is_some() && pair != (true, true) {
-                return Some(tr(
-                    "Il manque une porte de la zone sombre (onglet Zones)",
-                    "A door of the dark area is missing (Areas tab)",
-                ));
+            if self.dark.is_some() {
+                break; // une porte manque : la zone est juste fermee
             }
             match pair {
                 (true, false) => {
@@ -506,8 +540,16 @@ mod tests {
         for symbol in ['A', 'd', 'F', 'P'] {
             assert!(level.paint(IVec2::new(140, 5), symbol).is_err());
         }
+        // Sans une porte, la zone est fermee, mais on peut jouer.
         level.paint(level.find('A').unwrap(), '.').unwrap();
-        assert!(level.problem().is_some());
+        assert_eq!(level.count(&['A', 'a', 'D', 'd']), 0);
+        assert_eq!(level.problem(), None);
+        assert!(Level::new(&level).portals.is_empty());
+        // En reposer une ramene les autres.
+        level.paint(IVec2::new(50, 2), 'd').unwrap();
+        assert!(level.doors_work());
+        assert_eq!(level.find('d'), Some(IVec2::new(50, 2)));
+        assert_eq!(level.problem(), None);
         level.remove_dark().unwrap();
         assert!(level.cells().eq(before));
     }
@@ -524,6 +566,34 @@ mod tests {
         built.draw_mysteries();
         assert_eq!(built.gifts.len(), 10);
         assert_eq!(built.solid(IVec2::new(20, 5)), '?');
+    }
+
+    /// Dans une copie du bateau ou du bois hante, on efface la porte qu'on veut.
+    #[test]
+    fn doors_of_the_game_can_be_erased() {
+        let levels = Levels::load();
+        for number in [6, 15] {
+            for door in ['A', 'a', 'D', 'd'] {
+                let mut level = levels.get(number).unwrap().clone();
+                let place = level.find(door).unwrap();
+                // Un fichier d'avant, ou une seule porte manque.
+                level.write(place, '.');
+                assert_eq!(level.problem(), None, "{number} {door}");
+                assert!(Level::new(&level).portals.is_empty());
+                level.write(place, door);
+                level.paint(place, 'o').unwrap();
+                assert_eq!(level.problem(), None, "{number} {door}");
+                level.paint(place, door).unwrap();
+                assert!(level.doors_work(), "{number} {door}");
+                assert_eq!(level.problem(), None, "{number} {door}");
+                assert_eq!(Level::new(&level).portals.len(), 2);
+            }
+        }
+        // Dans la dimension neon, un portail part avec sa sortie.
+        let mut level = levels.get(12).unwrap().clone();
+        level.paint(level.find('a').unwrap(), '.').unwrap();
+        assert_eq!(level.count(&['A', 'a', 'D', 'd']), 2);
+        assert_eq!(level.problem(), None);
     }
 
     /// Tout melanger ne casse jamais un niveau : au pire, il dit pourquoi on ne

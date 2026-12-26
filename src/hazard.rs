@@ -140,7 +140,6 @@ impl Hazard {
 
     /// Plus loin que ca sur les cotes, il ne peut toucher personne. Pour le
     /// solveur.
-    #[cfg(test)]
     pub fn reach(&self) -> f32 {
         match self.trap {
             Trap::Cannon { range, .. } => range + 2.0 * TILE,

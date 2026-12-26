@@ -52,6 +52,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 | Dash | `E` | ▢ | X |
 | Attaque vers le bas (en l'air) | `S` ou `↓` | ◯ | B |
 | Lancer le feu (avec le pouvoir) | `F` | R1 | RB |
+| Prendre une porte | `Z` | △ | Y |
 | Recommencer le niveau | `R` | | |
 | Pause | `Échap` | Options | Menu |
 
@@ -78,6 +79,13 @@ violet en donne un au hasard, différent à chaque partie. L'onglet **Zones** po
 les boss, les portails et les tours. **Réglages**
 change le nom, le monde et la longueur, fait avancer l'écran tout seul ou ajoute
 une zone sombre.
+
+**Faisable ?** fait chercher un chemin jusqu'au drapeau par un joueur automatique,
+et le dessine. S'il n'en trouve pas, il montre où il bloque.
+
+**Partager** crée un fichier `.kitsu` dans Téléchargements. Pour jouer au niveau
+d'un ami, mets son fichier au même endroit puis choisis **Importer un niveau**, ou
+dépose-le sur la fenêtre du jeu.
 
 Ces niveaux ne rapportent ni pièces ni succès.
 

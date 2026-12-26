@@ -35,20 +35,29 @@ pub enum GameKey {
     Pound,
     /// Lancer un feu de renard.
     Throw,
+    /// Prendre une porte.
+    Enter,
 }
 
 impl GameKey {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Left,
         Self::Right,
         Self::Jump,
         Self::Dash,
         Self::Pound,
         Self::Throw,
+        Self::Enter,
     ];
 }
 
 impl Binding {
+    /// La touche des portes, si le clavier est en AZERTY : l'aide dirait
+    /// d'appuyer sur W, qui y est ailleurs.
+    fn is_misnamed(&self) -> bool {
+        self.code == KeyCode::KeyW && self.name == "W"
+    }
+
     /// Les touches sans caractere ont un nom dans chaque langue.
     fn label(&self) -> String {
         match self.code {
@@ -78,17 +87,19 @@ pub enum PadKey {
     Dash,
     Pound,
     Throw,
+    Enter,
     Pause,
 }
 
 impl PadKey {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Left,
         Self::Right,
         Self::Jump,
         Self::Dash,
         Self::Pound,
         Self::Throw,
+        Self::Enter,
         Self::Pause,
     ];
 }
@@ -136,6 +147,7 @@ pub struct PadBindings {
     pub dash: GamepadButton,
     pub pound: GamepadButton,
     pub throw: GamepadButton,
+    pub enter: GamepadButton,
     pub pause: GamepadButton,
 }
 
@@ -151,6 +163,8 @@ impl Default for PadBindings {
             pound: GamepadButton::East,
             // R1 ou RB : on peut lancer en courant et en sautant.
             throw: GamepadButton::RightTrigger,
+            // Triangle ou Y.
+            enter: GamepadButton::North,
             pause: GamepadButton::Start,
         }
     }
@@ -165,6 +179,7 @@ impl PadBindings {
             PadKey::Dash => &mut self.dash,
             PadKey::Pound => &mut self.pound,
             PadKey::Throw => &mut self.throw,
+            PadKey::Enter => &mut self.enter,
             PadKey::Pause => &mut self.pause,
         }
     }
@@ -218,6 +233,7 @@ pub struct Settings {
     dash: Binding,
     pound: Binding,
     throw: Binding,
+    enter: Binding,
     pub pad: PadBindings,
 }
 
@@ -247,6 +263,8 @@ impl Default for Settings {
             dash: binding(KeyCode::KeyE, "E"),
             pound: binding(KeyCode::KeyS, "S"),
             throw: binding(KeyCode::KeyF, "F"),
+            // Vers le haut : Z en AZERTY.
+            enter: binding(KeyCode::KeyW, "W"),
             pad: PadBindings::default(),
         }
     }
@@ -261,6 +279,7 @@ impl Settings {
             GameKey::Dash => &self.dash,
             GameKey::Pound => &self.pound,
             GameKey::Throw => &self.throw,
+            GameKey::Enter => &self.enter,
         }
     }
 
@@ -272,6 +291,7 @@ impl Settings {
             GameKey::Dash => &mut self.dash,
             GameKey::Pound => &mut self.pound,
             GameKey::Throw => &mut self.throw,
+            GameKey::Enter => &mut self.enter,
         }
     }
 
@@ -288,7 +308,8 @@ impl Settings {
             GameKey::Left => KeyCode::ArrowLeft,
             GameKey::Right => KeyCode::ArrowRight,
             GameKey::Jump => KeyCode::ArrowUp,
-            GameKey::Dash | GameKey::Throw => return [chosen; 2], // pas de fleche pour eux
+            // Pas de fleche pour eux : celle du haut fait sauter.
+            GameKey::Dash | GameKey::Throw | GameKey::Enter => return [chosen; 2],
             GameKey::Pound => KeyCode::ArrowDown,
         };
         let taken = GameKey::ALL
@@ -308,7 +329,7 @@ impl Settings {
         *self.binding_mut(key) = new;
     }
 
-    /// Un fichier d'avant le dash, l'attaque vers le bas ou le feu a pu donner
+    /// Un fichier d'avant le dash, l'attaque vers le bas, le feu ou les portes a pu donner
     /// leur touche a une autre action : ils en prennent alors une libre.
     fn free_new_keys(&mut self) {
         use GamepadButton::*;
@@ -320,6 +341,7 @@ impl Settings {
                 GameKey::Throw,
                 &[&old[..], &[GameKey::Dash, GameKey::Pound]].concat(),
             ),
+            (GameKey::Enter, &GameKey::ALL[..6]),
         ] {
             let code = |key: &GameKey| self.binding(*key).code;
             if !others.iter().any(|other| code(other) == code(&key)) {
@@ -348,6 +370,10 @@ impl Settings {
             (
                 PadKey::Throw,
                 &[&old[..], &[PadKey::Dash, PadKey::Pound]].concat(),
+            ),
+            (
+                PadKey::Enter,
+                &[&old[..], &[PadKey::Dash, PadKey::Pound, PadKey::Throw]].concat(),
             ),
         ] {
             let pad = &mut self.pad;
@@ -394,6 +420,9 @@ impl Settings {
             *volume = (*volume).min(100);
         }
         self.free_new_keys();
+        if is_azerty(self.left.code, &self.left.name) && self.enter.is_misnamed() {
+            self.enter.name = "Z".into();
+        }
         self.resolution = self.resolution.map(|side| side.clamp(360, 7680));
     }
 
@@ -646,11 +675,15 @@ fn learn_names(
         SuperLeft,
         SuperRight,
     ]);
+    let mut azerty = false;
     for event in events.read() {
         if modified || !event.state.is_pressed() {
             continue;
         }
         let name = key_name(event);
+        if is_azerty(event.key_code, &name) {
+            azerty = true;
+        }
         // Un caractere que la police ne connait pas : on garde l'ancien nom.
         if name == format!("{:?}", event.key_code) {
             continue;
@@ -663,6 +696,15 @@ fn learn_names(
             }
         }
     }
+    if azerty && settings.enter.is_misnamed() {
+        settings.enter.name = "Z".into();
+    }
+}
+
+/// Cette touche ne porte ce nom que sur un clavier AZERTY.
+fn is_azerty(code: KeyCode, name: &str) -> bool {
+    use KeyCode::*;
+    matches!((code, name), (KeyA, "Q") | (KeyQ, "A") | (KeyZ, "W"))
 }
 
 /// Le nom affiche, d'apres la disposition du clavier (AZERTY, QWERTY...).
@@ -732,6 +774,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) ->
                 GameKey::Dash => "Dash",
                 GameKey::Pound => tr("Attaque bas", "Ground pound"),
                 GameKey::Throw => tr("Lancer le feu", "Throw fire"),
+                GameKey::Enter => tr("Prendre une porte", "Use a door"),
             };
             (action, settings.binding(key).label())
         }
@@ -743,6 +786,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) ->
                 PadKey::Dash => "Dash",
                 PadKey::Pound => tr("Attaque bas", "Ground pound"),
                 PadKey::Throw => tr("Lancer le feu", "Throw fire"),
+                PadKey::Enter => tr("Prendre une porte", "Use a door"),
                 PadKey::Pause => "Pause",
             };
             let button = settings.pad.get(key);
@@ -768,6 +812,7 @@ fn caption_text(caption: Caption, settings: &Settings, rebinding: &Rebinding) ->
 }
 
 const ROW: Vec2 = Vec2::new(360.0, 44.0);
+const TIGHT_ROW: Vec2 = Vec2::new(360.0, 40.0);
 
 /// Les pages accessibles depuis la premiere, dans l'ordre des boutons.
 const PAGES: [Page; 4] = [Page::Display, Page::Sound, Page::Keyboard, Page::Gamepad];
@@ -939,13 +984,13 @@ fn rebind_rows<const N: usize>(
     panel
         .spawn(Node {
             flex_direction: FlexDirection::Column,
-            // Sept lignes doivent tenir a l'ecran.
-            row_gap: Val::Px(5.0),
+            // Huit lignes doivent tenir a l'ecran.
+            row_gap: Val::Px(4.0),
             ..default()
         })
         .with_children(|rows| {
             for (index, target) in targets.into_iter().enumerate() {
-                add_row(rows, art, index, Action::Rebind(target), ROW).with_children(|row| {
+                add_row(rows, art, index, Action::Rebind(target), TIGHT_ROW).with_children(|row| {
                     row.spawn((label("", MEDIUM, INK), Caption::Rebind(target)));
                     if let Target::Pad(key) = target {
                         row.spawn((BoundIcon(key), pad_icon(art, None)));
@@ -1278,6 +1323,8 @@ mod tests {
             world.run_system_once(learn_names).unwrap();
             let settings = world.resource::<Settings>();
             assert_eq!(settings.key_name(GameKey::Right), "D");
+            let door = if text == "q" { "Z" } else { "W" };
+            assert_eq!(settings.key_name(GameKey::Enter), door);
             settings.key_name(GameKey::Left)
         };
         assert_eq!(left("q", None), "Q"); // AZERTY
@@ -1318,6 +1365,28 @@ mod tests {
         settings.free_new_keys();
         assert_eq!(settings.dash.code, KeyCode::KeyF);
         assert_eq!(settings.throw.code, KeyCode::KeyE);
+        assert_eq!(settings.enter.code, KeyCode::KeyW);
+
+        // On sautait deja avec Z et Triangle avant de devoir ouvrir les portes.
+        let old = r#"{"jump":{"code":"KeyW","name":"Z"}}"#;
+        let mut settings: Settings = serde_json::from_str(old).unwrap();
+        settings.pad.jump = GamepadButton::North;
+        settings.free_new_keys();
+        assert_eq!(settings.jump.code, KeyCode::KeyW);
+        assert_eq!(settings.enter.code, KeyCode::KeyV);
+        assert_eq!(settings.pad.jump, GamepadButton::North);
+        assert_eq!(settings.pad.enter, GamepadButton::LeftTrigger);
+    }
+
+    /// Un fichier d'avant les portes sait deja si le clavier est en AZERTY.
+    #[test]
+    fn the_door_key_is_named_after_the_keyboard() {
+        for (left, door) in [("Q", "Z"), ("A", "W")] {
+            let old = format!(r#"{{"left":{{"code":"KeyA","name":"{left}"}}}}"#);
+            let mut settings: Settings = serde_json::from_str(&old).unwrap();
+            settings.repair();
+            assert_eq!(settings.key_name(GameKey::Enter), door);
+        }
     }
 
     /// Un fichier d'avant les nouvelles options garde ses valeurs.

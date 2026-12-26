@@ -1,28 +1,33 @@
-//! Verifie que chaque niveau peut etre fini : un petit joueur automatique
-//! cherche un chemin, avec les memes regles que le jeu et sans aucun bonus.
+//! Un petit joueur automatique cherche un chemin jusqu'au drapeau, avec les
+//! memes regles que le jeu et sans aucun bonus. Les tests s'en servent pour
+//! verifier les niveaux du jeu, et l'editeur pour ceux des joueurs.
 
+#[cfg(test)]
+use std::sync::{Mutex, atomic::AtomicUsize};
 use std::{
     cmp::Reverse,
     collections::{BinaryHeap, HashSet, VecDeque},
     sync::{
-        Mutex,
-        atomic::{AtomicUsize, Ordering::Relaxed},
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
     },
+    thread::{self, JoinHandle},
 };
 
 use bevy::prelude::*;
 
+#[cfg(test)]
+use crate::{difficulty::Difficulty, level::Levels};
 use crate::{
-    difficulty::Difficulty,
     enemy::{Contact, Enemy},
     game::STOMP_BOUNCE,
     icicle::Icicle,
     item::Item,
-    level::{BOTTOM, DEPTH, Level, Levels},
+    level::{BOTTOM, DEPTH, Level, LevelFile},
     mine::{self, Mine},
     physics::{TILE, overlaps},
     plant::Plant,
-    player::{Input, PLAYER_SIZE, Player, advance},
+    player::{Input, MAX_DASHES, PLAYER_SIZE, Player, advance},
 };
 
 const DT: f32 = 1.0 / 60.0;
@@ -30,6 +35,19 @@ const DT: f32 = 1.0 / 60.0;
 const HOLD: usize = 6;
 /// Au-dela, on considere que le niveau est infaisable.
 const MAX_STATES: usize = 600_000;
+/// Plus loin que toutes les cases d'ou l'on peut atteindre le but.
+const FAR: u32 = 5000;
+
+/// Vers ou il va, s'il saute, et ce qu'il fait d'autre.
+type Move = (i8, bool, Extra);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Extra {
+    Nothing,
+    Dash,
+    /// Prendre une porte.
+    Enter,
+}
 
 #[derive(Clone)]
 struct State {
@@ -42,12 +60,14 @@ struct State {
     icicles: Vec<Icicle>,
     plants: Vec<Plant>,
     mines: Vec<Mine>,
+    /// Les flammes deja prises.
+    flames: Vec<usize>,
     frame: usize,
 }
 
 impl State {
     /// Une image de plus. Faux s'il en meurt.
-    fn step(&mut self, level: &Level, (direction, jump): (i8, bool)) -> bool {
+    fn step(&mut self, level: &Level, (direction, jump, extra): Move) -> bool {
         self.frame += 1;
         let time = self.frame as f32 * DT;
         let input = Input {
@@ -55,7 +75,8 @@ impl State {
             jump_held: jump,
             jump_pressed: jump && !self.jump_held,
             pound_pressed: false,
-            dash_pressed: false, // chaque niveau doit etre faisable sans
+            dash_pressed: extra == Extra::Dash,
+            enter_pressed: extra == Extra::Enter,
         };
         self.jump_held = jump;
         advance(
@@ -85,12 +106,28 @@ impl State {
         self.enemies.retain_mut(|enemy| {
             let contact = enemy.contact(hero, self.velocity);
             let stomp = contact == Some(Contact::Stomp);
+            if self.player.is_charging() && contact == Some(Contact::Body) {
+                return false; // le dash le bat
+            }
             bounce |= stomp;
             dead |= contact.is_some() && !stomp;
             !(stomp && enemy.take_stomp())
         });
         if bounce {
             self.velocity.y = STOMP_BOUNCE;
+        }
+        // Sans dash, elles ne servent a rien.
+        if self.player.wall_jumps && self.player.dashes < MAX_DASHES {
+            let flames = level.items.iter().enumerate();
+            let touched = flames.filter(|(_, (item, place))| {
+                *item == Item::Flame && overlaps(hero, PLAYER_SIZE, *place, item.size())
+            });
+            for (index, _) in touched {
+                if self.player.dashes < MAX_DASHES && !self.flames.contains(&index) {
+                    self.flames.push(index);
+                    self.player.dashes += 1;
+                }
+            }
         }
         // Une marge : un humain n'est pas precis au pixel.
         let hero_size = PLAYER_SIZE + 4.0;
@@ -118,7 +155,7 @@ impl State {
     }
 
     /// Deux etats aussi proches sont consideres comme identiques.
-    fn key(&self) -> [i32; 7] {
+    fn key(&self) -> [i32; 8] {
         let round = |value: f32, step: f32| (value / step).round() as i32;
         [
             round(self.position.x, 10.0),
@@ -128,6 +165,7 @@ impl State {
             i32::from(self.player.grounded) * 2 + i32::from(self.jump_held),
             self.frame as i32 / 20,
             self.enemies.len() as i32,
+            self.player.dashes as i32 * 2 + i32::from(self.player.is_dashing()),
         ]
     }
 }
@@ -184,10 +222,12 @@ fn start(level: &Level, position: Vec2) -> State {
         icicles: level.icicles.clone(),
         plants: level.plants.clone(),
         mines: level.mines.clone(),
+        flames: Vec::new(),
         frame: 0,
     }
 }
 
+#[cfg(test)]
 /// Va de point de passage en point de passage, puis au drapeau. Donne l'etat
 /// au debut de chaque etape et a la fin, ou la case la plus proche atteinte.
 fn solve(level: &Level) -> Result<Vec<State>, IVec2> {
@@ -211,18 +251,44 @@ fn has_a_way_out(level: &Level, state: &State) -> bool {
     [1, 0, -1].into_iter().any(|direction| {
         [false, true].into_iter().any(|jump| {
             let mut state = state.clone();
-            (0..40).all(|_| state.step(level, (direction, jump)))
+            (0..40).all(|_| state.step(level, (direction, jump, Extra::Nothing)))
         })
     })
 }
 
 /// Cherche un chemin jusqu'a un objet, ou jusqu'au drapeau.
+#[cfg(test)]
 fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<State, IVec2> {
+    let search = search(level, from, target, false, &AtomicBool::new(false));
+    let place = |path: Vec<Vec2>| path.last().map_or(IVec2::ZERO, |place| cell(*place));
+    search.map(|(state, _)| state).map_err(place)
+}
+
+fn cell(position: Vec2) -> IVec2 {
+    (position / TILE).floor().as_ivec2()
+}
+
+/// L'etat final, et les endroits par ou il est passe ; ou le chemin qui s'est le
+/// plus approche. `dash` : peut-il s'en servir ?
+fn search(
+    level: &Level,
+    from: &State,
+    target: Option<(Item, Vec2)>,
+    dash: bool,
+    stop: &AtomicBool,
+) -> Result<(State, Vec<Vec2>), Vec<Vec2>> {
     let goal = target.map_or(level.flag, |(_, place)| place);
     let distances = distances(level, goal);
     let cost = |state: &State| {
         let cell = (state.position / TILE).floor().as_ivec2();
-        let distance = distances[index(level, cell)];
+        let distance = match distances[index(level, cell)] {
+            // Aucun passage : au moins, s'approcher.
+            u32::MAX => {
+                let gap = ((goal - state.position) / TILE).abs();
+                FAR + (gap.x + gap.y) as u32
+            }
+            distance => distance,
+        };
         (distance.min(9999) * 10 + state.frame as u32 / 8, distance)
     };
     let mut first = from.clone();
@@ -240,59 +306,228 @@ fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<St
             near.contains(&x)
         }
     });
-    let mut states = vec![first];
+    // Chaque etat est rendu des qu'on a essaye la suite : il pese lourd. Reste
+    // d'ou il venait, pour retrouver le chemin.
+    let mut trail = vec![(0, first.position)];
+    let mut states = vec![Some(first)];
     let mut queue = BinaryHeap::from([(Reverse(0), 0)]);
     let mut seen = HashSet::new();
-    let mut best = (u32::MAX, IVec2::ZERO);
+    let closed = distances[index(level, cell(from.position))] == u32::MAX;
+    let most = if closed { MAX_STATES / 6 } else { MAX_STATES };
+    let mut best = (u32::MAX, 0);
+    let back = |trail: &[(usize, Vec2)], mut at: usize| {
+        let mut path = vec![trail[at].1];
+        while at > 0 {
+            at = trail[at].0;
+            path.push(trail[at].1);
+        }
+        path.reverse();
+        path
+    };
 
     while let Some((_, current)) = queue.pop() {
-        for direction in [1, 0, -1] {
-            for jump in [false, true] {
-                let mut state = states[current].clone();
-                let mut alive = true;
-                for _ in 0..HOLD {
-                    alive = state.step(level, (direction, jump));
-                    // Meme si l'objet est de ceux que le solveur evite.
-                    let won = match target {
-                        // Une etape repart d'ici : il ne doit pas y etre coince
-                        // contre un ennemi.
-                        Some((Item::Checkpoint, place)) => {
-                            alive
-                                && overlaps(
-                                    state.position,
-                                    PLAYER_SIZE,
-                                    place,
-                                    Item::Checkpoint.size(),
-                                )
-                                && has_a_way_out(level, &state)
-                        }
-                        Some((item, place)) => {
-                            overlaps(state.position, PLAYER_SIZE, place, item.size())
-                        }
-                        None => alive && level.is_won(state.position),
-                    };
-                    if won {
-                        return Ok(state);
+        let Some(parent) = states[current].take() else {
+            continue;
+        };
+        let dash = (dash && parent.player.dashes > 0).then_some(Extra::Dash);
+        let door = level.door_at(parent.position).map(|_| Extra::Enter);
+        let extras = [Some(Extra::Nothing), dash, door].into_iter().flatten();
+        let moves = extras.flat_map(|extra| {
+            let sides = [1, 0, -1].into_iter();
+            sides.flat_map(move |side| [false, true].map(|jump| (side, jump, extra)))
+        });
+        for (direction, jump, extra) in moves {
+            let mut state = parent.clone();
+            let mut alive = true;
+            for frame in 0..HOLD {
+                let extra = if frame == 0 { extra } else { Extra::Nothing };
+                alive = state.step(level, (direction, jump, extra));
+                // Meme si l'objet est de ceux que le solveur evite.
+                let won = match target {
+                    // Une etape repart d'ici : il ne doit pas y etre coince
+                    // contre un ennemi.
+                    Some((Item::Checkpoint, place)) => {
+                        alive
+                            && overlaps(state.position, PLAYER_SIZE, place, Item::Checkpoint.size())
+                            && has_a_way_out(level, &state)
                     }
-                    if !alive {
-                        break;
+                    Some((item, place)) => {
+                        overlaps(state.position, PLAYER_SIZE, place, item.size())
                     }
+                    None => alive && level.is_won(state.position),
+                };
+                if won {
+                    let mut path = back(&trail, current);
+                    path.push(state.position);
+                    return Ok((state, path));
                 }
-                if alive && seen.insert(state.key()) {
-                    let (cost, distance) = cost(&state);
-                    if distance < best.0 {
-                        best = (distance, (state.position / TILE).floor().as_ivec2());
-                    }
-                    queue.push((Reverse(cost), states.len()));
-                    states.push(state);
+                if !alive {
+                    break;
                 }
             }
+            if alive && seen.insert(state.key()) {
+                let (cost, distance) = cost(&state);
+                if distance < best.0 {
+                    best = (distance, states.len());
+                }
+                queue.push((Reverse(cost), states.len()));
+                trail.push((current, state.position));
+                states.push(Some(state));
+            }
         }
-        if states.len() > MAX_STATES {
+        if states.len() > most || stop.load(Relaxed) {
             break;
         }
     }
-    Err(best.1)
+    Err(back(&trail, best.1))
+}
+
+/// Ce qu'il faut savoir faire pour finir un niveau.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Skill {
+    /// Courir et sauter.
+    Basic,
+    /// Le dash, ou les sauts contre les murs.
+    Moves,
+    /// Casser des briques, en plus.
+    Bricks,
+}
+
+/// Ce qu'a trouve le joueur automatique.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Verdict {
+    /// Le temps en secondes, et le chemin.
+    Done(Skill, f32, Vec<Vec2>),
+    /// Il n'y arrive pas : jusqu'ou il est alle.
+    Stuck(Vec<Vec2>),
+}
+
+/// Essaie de finir ce niveau, de plus en plus fort. Rien si on l'arrete.
+fn judge(file: &LevelFile, stop: &AtomicBool) -> Option<Verdict> {
+    let mut furthest = None;
+    for skill in [Skill::Basic, Skill::Moves, Skill::Bricks] {
+        let mut level = Level::new(file);
+        if skill == Skill::Bricks {
+            if file.count(&['B']) == 0 {
+                break;
+            }
+            break_all(&mut level);
+        }
+        // Un mur ferme tout : inutile de chercher longtemps.
+        let closed = distances(&level, level.flag)[index(&level, cell(level.spawn))] == u32::MAX;
+        if closed && furthest.is_some() {
+            continue;
+        }
+        let mut first = start(&level, level.spawn);
+        let strong = skill != Skill::Basic;
+        first.player.wall_jumps = strong;
+        let found = search(&level, &first, None, strong, stop);
+        if stop.load(Relaxed) {
+            return None;
+        }
+        match found {
+            Ok((state, path)) => {
+                return Some(Verdict::Done(skill, state.frame as f32 * DT, path));
+            }
+            Err(path) => {
+                // Le plus loin des essais, vers le drapeau.
+                let left = |path: &Vec<Vec2>| {
+                    path.last()
+                        .map_or(f32::MAX, |place| place.distance(level.flag))
+                };
+                if furthest.as_ref().is_none_or(|old| left(&path) < left(old)) {
+                    furthest = Some(path);
+                }
+            }
+        }
+    }
+    furthest.map(Verdict::Stuck)
+}
+
+/// Une recherche en cours, a cote du jeu. Elle s'arrete si on l'oublie.
+pub struct Search {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<Option<Verdict>>>,
+}
+
+impl Search {
+    pub fn new(level: LevelFile) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let seen = stop.clone();
+        let thread = Some(thread::spawn(move || judge(&level, &seen)));
+        Self { stop, thread }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Le resultat, une fois finie.
+    pub fn verdict(mut self) -> Option<Verdict> {
+        self.thread.take()?.join().ok().flatten()
+    }
+}
+
+impl Drop for Search {
+    fn drop(&mut self) {
+        self.stop.store(true, Relaxed);
+    }
+}
+
+#[test]
+fn player_levels_are_judged() {
+    let judge = |edit: &dyn Fn(&mut LevelFile)| {
+        let mut file = LevelFile::blank("Essai".into());
+        edit(&mut file);
+        assert_eq!(file.problem(), None);
+        judge(&file, &AtomicBool::new(false)).unwrap()
+    };
+    let column = |file: &mut LevelFile, x: i32, rows: std::ops::Range<i32>, symbol: char| {
+        for y in rows {
+            file.paint(IVec2::new(x, y), symbol).unwrap();
+        }
+    };
+    let skill = |verdict: &Verdict| match verdict {
+        Verdict::Done(skill, _, path) => {
+            // Du depart au drapeau.
+            assert!(path[0].x < 5.0 * TILE && path.last().unwrap().x > 111.0 * TILE);
+            Some(*skill)
+        }
+        Verdict::Stuck(_) => None,
+    };
+    assert_eq!(skill(&judge(&|_| {})), Some(Skill::Basic));
+    // Deux murs face a face, trop hauts pour un seul saut.
+    let chimney = judge(&|file| {
+        column(file, 40, 5..13, '#');
+        column(file, 44, 2..11, '#');
+    });
+    assert_eq!(skill(&chimney), Some(Skill::Moves));
+    assert_eq!(
+        skill(&judge(&|file| column(file, 40, 2..15, 'B'))),
+        Some(Skill::Bricks)
+    );
+    // Un mur jusqu'en haut : il s'arrete devant.
+    let wall = judge(&|file| column(file, 40, 2..15, '#'));
+    let Verdict::Stuck(path) = wall else {
+        panic!("mur traverse");
+    };
+    assert!(
+        (37.0..40.0).contains(&(path.last().unwrap().x / TILE)),
+        "{path:?}"
+    );
+}
+
+#[test]
+fn a_forgotten_search_stops() {
+    let mut file = LevelFile::blank("Essai".into());
+    for y in 2..15 {
+        file.paint(IVec2::new(60, y), '#').unwrap();
+    }
+    let search = Search::new(file);
+    let stop = search.stop.clone();
+    drop(search);
+    assert!(stop.load(Relaxed));
+    assert_eq!(judge(&LevelFile::blank("Essai".into()), &stop), None);
 }
 
 #[test]
@@ -333,6 +568,7 @@ fn break_all(level: &mut Level) {
     }
 }
 
+#[cfg(test)]
 fn finish_all(prepare: impl Fn(&mut Level)) {
     let levels = Levels::load();
     // Un niveau par fil d'execution, pour aller plus vite.
@@ -480,7 +716,7 @@ fn the_sea_leads_to_the_beach_but_not_up_the_cliffs() {
         let mut left = false;
         for frame in 0..1200 {
             // Il appuie sur sauter sans arret, dix images sur vingt.
-            state.step(&level, (direction, frame % 20 < 10));
+            state.step(&level, (direction, frame % 20 < 10, Extra::Nothing));
             left |= state.player.grounded && state.position.y > 2.0 * TILE;
         }
         assert_eq!(left, out, "colonne {column} : {}", state.position / TILE);

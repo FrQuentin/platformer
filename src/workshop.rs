@@ -1,6 +1,8 @@
 //! "Mes niveaux" : la liste des niveaux du joueur, et ce qu'on en fait.
 
-use bevy::prelude::*;
+use std::path::{Path, PathBuf};
+
+use bevy::{prelude::*, window::FileDragAndDrop};
 
 use crate::{
     draft::{self, Entry},
@@ -10,12 +12,13 @@ use crate::{
     level::{CUSTOM, LevelFile, Levels, spawn_level},
     menu::{Action, AppState, add_sized_button, spawn_screen},
     settings::Settings,
+    share,
     ui::{MEDIUM, UiArt, label},
 };
 
 /// Les niveaux par page.
-const PAGE: usize = 5;
-const ROW: Vec2 = Vec2::new(600.0, 48.0);
+const PAGE: usize = 4;
+const ROW: Vec2 = Vec2::new(600.0, 44.0);
 /// Les noms plus longs sont coupes.
 const LONGEST: usize = 34;
 
@@ -26,6 +29,9 @@ pub enum Shelf {
     List(usize),
     Originals(usize),
     New,
+    /// Les niveaux recus, dans le dossier Telechargements.
+    Received(usize),
+    Import(usize),
     /// Copie le niveau du jeu qui porte ce numero.
     Copy(usize),
     /// Ce qu'on peut faire d'un niveau.
@@ -33,6 +39,8 @@ pub enum Shelf {
     Edit(usize),
     Play(usize),
     Duplicate(usize),
+    /// En fait un fichier a envoyer.
+    Share(usize),
     AskDelete(usize),
     Delete(usize),
     /// Echap : l'ecran d'avant.
@@ -44,6 +52,8 @@ pub enum Shelf {
 #[derive(Resource)]
 pub struct Workshop {
     entries: Vec<Entry>,
+    /// Les fichiers recus.
+    received: Vec<PathBuf>,
     page: Shelf,
     /// D'ou l'on a lance le niveau : l'editeur, ou cette liste.
     from: AppState,
@@ -55,6 +65,7 @@ impl Default for Workshop {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            received: Vec::new(),
             page: Shelf::List(0),
             from: AppState::MyLevels,
             news: None,
@@ -97,6 +108,32 @@ impl Workshop {
         Some(self.entries.len() - 1)
     }
 
+    /// Ajoute un niveau recu, et ouvre sa page.
+    fn import(&mut self, path: &Path) {
+        match share::import(path) {
+            Ok(level) => {
+                let (_, file) = draft::new_file();
+                if let Some(i) = self.add(file, level) {
+                    self.page = Shelf::Open(i);
+                    self.news = Some(tr("Niveau ajouté !", "Level added!").into());
+                }
+            }
+            Err(reason) => self.news = Some(reason),
+        }
+    }
+
+    /// Relit le dossier Telechargements.
+    fn look_for_levels(&mut self) {
+        self.received = share::found().unwrap_or_else(|error| {
+            let text = tr(
+                "Le jeu ne peut pas lire le dossier Téléchargements :",
+                "The game can't read the Downloads folder:",
+            );
+            self.news = Some(format!("{text} {error}"));
+            Vec::new()
+        });
+    }
+
     fn duplicate(&mut self, level: &LevelFile) -> Option<usize> {
         let (_, file) = draft::new_file();
         let name = format!("{} ({})", level.name(), tr("copie", "copy"));
@@ -120,7 +157,22 @@ impl Plugin for WorkshopPlugin {
                 OnEnter(AppState::MyLevels),
                 (read_files, spawn_page).chain(),
             )
-            .add_systems(Update, apply_shelf.run_if(not(in_state(AppState::Playing))));
+            .add_systems(Update, apply_shelf.run_if(not(in_state(AppState::Playing))))
+            .add_systems(Update, drop_files.run_if(in_state(AppState::MyLevels)));
+    }
+}
+
+/// Un fichier depose sur la fenetre.
+fn drop_files(
+    mut files: MessageReader<FileDragAndDrop>,
+    mut workshop: ResMut<Workshop>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    for file in files.read() {
+        if let FileDragAndDrop::DroppedFile { path_buf, .. } = file {
+            workshop.import(path_buf);
+            next.set(AppState::MyLevels);
+        }
     }
 }
 
@@ -181,6 +233,21 @@ fn content(workshop: &Workshop, levels: &Levels) -> (Vec<String>, Vec<(String, S
             }
             buttons.extend(following(next, Shelf::Originals));
         }
+        Shelf::Received(page) => {
+            lines.push(tr(
+                "Les fichiers .kitsu du dossier Téléchargements".into(),
+                "The .kitsu files in your Downloads folder".into(),
+            ));
+            if workshop.received.is_empty() {
+                lines.push(tr("Il n'y en a pas encore".into(), "None yet".into()));
+            }
+            let (places, next) = turn(page, workshop.received.len());
+            for i in places {
+                let name = workshop.received[i].file_stem().unwrap_or_default();
+                buttons.push((shorten(&name.to_string_lossy()), Shelf::Import(i)));
+            }
+            buttons.extend(following(next, Shelf::Received));
+        }
         Shelf::Open(i) => {
             let level = &workshop.entries[i].level;
             lines.push(shorten(level.name()));
@@ -188,6 +255,7 @@ fn content(workshop: &Workshop, levels: &Levels) -> (Vec<String>, Vec<(String, S
             lines.extend(level.problem());
             buttons.push(button("Modifier", "Edit", Shelf::Edit(i)));
             buttons.push(button("Jouer", "Play", Shelf::Play(i)));
+            buttons.push(button("Partager", "Share", Shelf::Share(i)));
             buttons.push(button("Dupliquer", "Duplicate", Shelf::Duplicate(i)));
             buttons.push(button("Supprimer", "Delete", Shelf::AskDelete(i)));
         }
@@ -210,6 +278,8 @@ fn content(workshop: &Workshop, levels: &Levels) -> (Vec<String>, Vec<(String, S
             buttons.push(button("Nouveau niveau", "New level", Shelf::New));
             let copy = Shelf::Originals(0);
             buttons.push(button("Copier un niveau du jeu", "Copy a game level", copy));
+            let import = Shelf::Received(0);
+            buttons.push(button("Importer un niveau", "Import a level", import));
             let (places, next) = turn(page, workshop.entries.len());
             for i in places {
                 let name = shorten(workshop.entries[i].level.name());
@@ -241,7 +311,7 @@ fn spawn_page(
         panel
             .spawn(Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(8.0),
+                row_gap: Val::Px(6.0),
                 ..default()
             })
             .with_children(|list| {
@@ -271,6 +341,13 @@ fn apply_shelf(
     let mut edited = None;
     match shelf {
         Shelf::List(_) | Shelf::Originals(_) => {}
+        Shelf::Received(_) => workshop.look_for_levels(),
+        Shelf::Import(i) => {
+            if let Some(path) = workshop.received.get(i).cloned() {
+                workshop.import(&path);
+            }
+            page = workshop.page;
+        }
         Shelf::New => {
             let (number, file) = draft::new_file();
             let name = format!("{} {number}", tr("Mon niveau", "My level"));
@@ -300,6 +377,7 @@ fn apply_shelf(
         | Shelf::Edit(i)
         | Shelf::Play(i)
         | Shelf::Duplicate(i)
+        | Shelf::Share(i)
         | Shelf::AskDelete(i)
         | Shelf::Delete(i) => {
             let Some(entry) = workshop.entries.get(i).cloned() else {
@@ -325,6 +403,22 @@ fn apply_shelf(
                         .map_or(Shelf::Open(i), |_| {
                             Shelf::List((workshop.entries.len() - 1) / PAGE)
                         });
+                }
+                Shelf::Share(_) => {
+                    page = Shelf::Open(i);
+                    // Sinon, le probleme est deja ecrit sur la page.
+                    if entry.level.problem().is_none() {
+                        workshop.news = Some(match share::export(&entry.level) {
+                            Ok(file) => {
+                                let place = tr(
+                                    "Prêt à envoyer ! Dans Téléchargements :",
+                                    "Ready to send! In Downloads:",
+                                );
+                                format!("{place}\n{file}")
+                            }
+                            Err(error) => save_error(&error),
+                        });
+                    }
                 }
                 Shelf::Delete(_) => {
                     if let Err(error) = draft::delete(&entry.file) {
@@ -357,11 +451,11 @@ mod tests {
     #[test]
     fn long_lists_have_pages() {
         assert_eq!(turn(0, 0), (0..0, None));
-        assert_eq!(turn(0, 5), (0..5, None));
-        assert_eq!(turn(0, 6), (0..5, Some((1, 2))));
-        assert_eq!(turn(1, 6), (5..6, Some((0, 2))));
+        assert_eq!(turn(0, PAGE), (0..PAGE, None));
+        assert_eq!(turn(0, PAGE + 1), (0..PAGE, Some((1, 2))));
+        assert_eq!(turn(1, PAGE + 1), (PAGE..PAGE + 1, Some((0, 2))));
         // Le dernier de la page vient d'etre supprime.
-        assert_eq!(turn(1, 5), (0..5, None));
+        assert_eq!(turn(1, PAGE), (0..PAGE, None));
     }
 
     #[test]
@@ -377,10 +471,17 @@ mod tests {
         let mut workshop = Workshop::default();
         let level = LevelFile::blank("Essai".into());
         let file = "level_1.json".to_string();
-        workshop.entries.push(Entry { file, level });
+        for _ in 0..9 {
+            workshop.entries.push(Entry {
+                file: file.clone(),
+                level: level.clone(),
+            });
+            workshop.received.push("Kitsu.kitsu".into());
+        }
         for page in [
             Shelf::List(0),
             Shelf::Originals(2),
+            Shelf::Received(1),
             Shelf::Open(0),
             Shelf::AskDelete(0),
         ] {
@@ -393,7 +494,7 @@ mod tests {
                 "{page:?}"
             );
             // Tout tient dans l'ecran.
-            assert!(buttons.len() <= PAGE + 4, "{page:?}");
+            assert!(buttons.len() <= 9, "{page:?}");
         }
     }
 }

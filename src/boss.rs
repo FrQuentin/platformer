@@ -1235,6 +1235,7 @@ mod tests {
                 jump_pressed: jump && !self.jump_held,
                 dash_pressed: dash && self.dashes,
                 pound_pressed: pound,
+                enter_pressed: false,
             };
             self.jump_held = jump;
             advance(

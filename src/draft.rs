@@ -154,6 +154,14 @@ impl LevelFile {
                 "Three big coins at most",
             ));
         }
+        // Un portail efface emmene ceux qui vont avec.
+        let linked = self.linked(old);
+        if !linked.is_empty() {
+            let gone: Vec<_> = self.cells().filter(|(_, c)| linked.contains(*c)).collect();
+            for (cell, _) in gone {
+                self.write(cell, '.');
+            }
+        }
         // Un seul depart, un seul drapeau, une seule porte de chaque sorte : ils
         // se deplacent.
         if Self::is_unique(symbol) {
@@ -163,6 +171,9 @@ impl LevelFile {
             }
         }
         self.write(cell, symbol);
+        if !self.linked(symbol).is_empty() {
+            self.place_doors();
+        }
         if cell.y == 0 {
             self.fill_under();
         }
@@ -401,7 +412,7 @@ pub fn new_file() -> (usize, String) {
 }
 
 /// Ce qui est ecrit dans le fichier.
-fn stored(level: &LevelFile) -> LevelFile {
+pub fn stored(level: &LevelFile) -> LevelFile {
     let mut level = level.clone();
     if level.plain_under {
         level.under.clear();

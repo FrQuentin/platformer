@@ -34,6 +34,7 @@ use crate::{
     physics::TILE,
     plant,
     settings::Settings,
+    solver::{Search, Skill, Verdict},
     ui::{BIG, MEDIUM, SMALL, label},
     workshop::{Workshop, save_error},
 };
@@ -359,6 +360,8 @@ enum Order {
     /// Essayer a partir de la souris, ou du prochain clic.
     Begin,
     BeginAt(IVec2),
+    /// Cherche si on peut finir le niveau, ou arrete de chercher.
+    Judge,
     /// Ouvre ou ferme les reglages du niveau.
     Sheet,
     World(Theme),
@@ -425,6 +428,10 @@ pub struct Desk {
     unsaved: Option<f32>,
     /// Le dernier enregistrement a rate.
     failed: Option<String>,
+    /// Le joueur automatique cherche un chemin.
+    search: Option<Search>,
+    /// Ce qu'il a trouve, tant que le niveau ne change pas.
+    verdict: Option<Verdict>,
 }
 
 impl Desk {
@@ -448,6 +455,8 @@ impl Desk {
     fn changed(&mut self) {
         self.stale = true;
         self.unsaved = Some(SAVE_DELAY);
+        self.search = None;
+        self.verdict = None;
     }
 
     fn save(&mut self, levels: &Levels) {
@@ -643,11 +652,17 @@ impl Desk {
             self.close_sheet(level);
             return true;
         }
-        self.aim.take().is_some() || self.selection.take().is_some()
+        self.search.take().is_some()
+            || self.aim.take().is_some()
+            || self.selection.take().is_some()
+            || self.verdict.take().is_some()
     }
 
     /// Ce que fera le prochain clic.
     fn hint(&self) -> &'static str {
+        if self.search.is_some() && self.aim.is_none() {
+            return tr("Je cherche un chemin...", "Looking for a way...");
+        }
         match (self.aim, self.mode) {
             (Some(Aim::Begin), _) => tr(
                 "Clique là où commencer le test",
@@ -782,6 +797,7 @@ impl Plugin for EditorPlugin {
                 (
                     shortcuts,
                     apply_orders,
+                    hear_verdict,
                     move_view,
                     draw,
                     refresh,
@@ -905,6 +921,7 @@ fn enter(
             text_button(bar, tr("Réglages", "Settings"), Order::Sheet);
             text_button(bar, tr("Annuler", "Undo"), Order::Undo);
             text_button(bar, tr("Rétablir", "Redo"), Order::Redo);
+            text_button(bar, tr("Faisable ?", "Beatable?"), Order::Judge);
             text_button(bar, tr("Tester d'ici", "Test from here"), Order::Begin);
             text_button(bar, tr("Tester (Tab)", "Test (Tab)"), Order::Test);
         });
@@ -1209,6 +1226,7 @@ fn light_buttons(
             Order::Paste => desk.aim == Some(Aim::Paste),
             Order::Begin => desk.aim == Some(Aim::Begin),
             Order::Sheet => desk.name.is_some(),
+            Order::Judge => desk.search.is_some(),
             Order::World(world) => Some(*world) == theme,
             Order::Scroll(speed) => *speed == scroll,
             Order::Dark(length) => *length == dark,
@@ -1229,6 +1247,48 @@ fn light_buttons(
         };
         color.set_if_neq(BackgroundColor(wanted));
     }
+}
+
+/// Le temps de lire le resultat d'une recherche.
+const VERDICT_TIME: f32 = 12.0;
+
+/// Le joueur automatique a fini de chercher.
+fn hear_verdict(mut desk: ResMut<Desk>, levels: Res<Levels>) {
+    if !desk.search.as_ref().is_some_and(Search::is_finished) {
+        return;
+    }
+    let verdict = desk.search.take().and_then(Search::verdict);
+    let mut text = match &verdict {
+        Some(Verdict::Done(skill, seconds, _)) => {
+            let how = match skill {
+                Skill::Basic => tr("juste en sautant", "just by jumping"),
+                Skill::Moves => tr("avec le dash ou les murs", "with dashes or walls"),
+                Skill::Bricks => tr("en cassant des briques", "by breaking bricks"),
+            };
+            tr(
+                format!("Faisable {how}, en {seconds:.0} s !"),
+                format!("Beatable {how}, in {seconds:.0} s!"),
+            )
+        }
+        Some(Verdict::Stuck(path)) => {
+            // On va voir ou il s'arrete.
+            if let (Some(place), Some(view)) = (path.last(), &mut desk.view) {
+                view.center.x = place.x;
+                view.center.y += (place.y - view.center.y) * f32::from(place.y > view.height);
+            }
+            tr(
+                "Pas trouvé de chemin : je bloque au rond rouge".to_string(),
+                "No way found: I get stuck at the red circle".to_string(),
+            )
+        }
+        None => tr("La recherche a échoué".into(), "The search failed".into()),
+    };
+    let boss = levels.custom.as_ref().is_some_and(LevelFile::has_boss);
+    if boss && matches!(verdict, Some(Verdict::Done(..))) {
+        text += tr(" (sans le boss)", " (boss not included)");
+    }
+    desk.message = Some((text, VERDICT_TIME));
+    desk.verdict = verdict;
 }
 
 fn write_status(
@@ -1404,6 +1464,19 @@ fn apply_orders(
                 }
                 continue;
             }
+            Order::Judge => {
+                desk.finish_stroke();
+                desk.close_sheet(level);
+                desk.verdict = None;
+                desk.message = None;
+                if desk.search.take().is_none() {
+                    match level.problem() {
+                        Some(problem) => desk.say(problem),
+                        None => desk.search = Some(Search::new(level.clone())),
+                    }
+                }
+                continue;
+            }
             Order::Sheet => {
                 desk.finish_stroke();
                 if desk.name.is_some() {
@@ -1457,6 +1530,7 @@ fn apply_orders(
             Order::Escape if desk.step_out(level) => continue,
             Order::Escape | Order::Leave => {
                 desk.finish_stroke();
+                desk.search = None;
                 desk.close_sheet(level);
                 desk.save(&levels);
                 // Un echec se lit sur l'ecran suivant.
@@ -1493,6 +1567,7 @@ fn apply_orders(
             continue;
         }
         desk.aim = None;
+        desk.search = None;
         levels.custom_start = start;
         let from = AppState::Editor;
         workshop.play(from, &mut commands, &mut game, &settings, &mut next);
@@ -1681,7 +1756,10 @@ fn is_shown(level: &LevelFile, symbol: char) -> bool {
         'D' | 'd' => ['D', 'd'],
         _ => return false,
     };
-    level.count(&pair) == 2 && (symbol != 'd' || level.dark.is_none())
+    match level.dark {
+        Some(_) => level.doors_work() && symbol != 'd',
+        None => level.count(&pair) == 2,
+    }
 }
 
 /// Le milieu d'une image posee dans cette case : les grandes depassent vers le
@@ -1697,6 +1775,18 @@ fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
         _ => Vec2::ZERO,
     };
     center(cell) + shift / 2.0
+}
+
+fn draw_path(gizmos: &mut Gizmos, path: &[Vec2], color: Color) {
+    for steps in path.windows(2) {
+        // D'un portail a l'autre, il n'y a pas de trait.
+        if steps[0].distance(steps[1]) < 4.0 * TILE {
+            for shift in [0.0, 1.0, 2.0] {
+                let shift = Vec2::splat(shift);
+                gizmos.line_2d(steps[0] + shift, steps[1] + shift, color);
+            }
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1764,6 +1854,21 @@ fn show_grid(
         gizmos
             .arrow_2d(entrance, exit, Color::srgb(0.6, 1.0, 1.0))
             .with_tip_length(12.0);
+    }
+
+    // Le chemin du joueur automatique, et l'endroit ou il bloque.
+    match &desk.verdict {
+        Some(Verdict::Done(_, _, path)) => {
+            draw_path(&mut gizmos, path, Color::srgb(0.2, 1.0, 0.3));
+        }
+        Some(Verdict::Stuck(path)) => {
+            let red = Color::srgb(1.0, 0.15, 0.15);
+            draw_path(&mut gizmos, path, Color::srgb(1.0, 0.6, 0.1));
+            for radius in [28.0, 29.0, 30.0, 31.0] {
+                gizmos.circle_2d(*path.last().unwrap_or(&built.start), radius, red);
+            }
+        }
+        None => {}
     }
 
     let yellow = Color::srgb(1.0, 0.85, 0.25);

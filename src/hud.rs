@@ -515,19 +515,20 @@ pub fn update_hud(
     }
 }
 
-/// L'aide affichee sur une pente, jusqu'a la premiere glissade.
+/// L'aide affichee sur une pente, jusqu'a la premiere glissade, et devant une
+/// porte.
 #[derive(Component)]
-pub struct SlopeTag;
+pub struct HelpTag;
 
 /// La touche a appuyer.
 #[derive(Component)]
-pub struct SlopeKey;
+pub struct HelpKey;
 
 /// Ce qu'elle fait.
 #[derive(Component)]
-pub struct SlopeText;
+pub struct HelpText;
 
-pub fn spawn_slope_tag(mut commands: Commands, ui: Res<UiArt>) {
+pub fn spawn_help_tag(mut commands: Commands, ui: Res<UiArt>) {
     commands
         .spawn((
             Hud,
@@ -542,7 +543,7 @@ pub fn spawn_slope_tag(mut commands: Commands, ui: Res<UiArt>) {
         ))
         .with_children(|line| {
             line.spawn((
-                SlopeTag,
+                HelpTag,
                 Node {
                     display: Display::None,
                     align_items: AlignItems::Center,
@@ -555,31 +556,34 @@ pub fn spawn_slope_tag(mut commands: Commands, ui: Res<UiArt>) {
             ))
             .with_children(|tag| {
                 tag.spawn((
-                    SlopeKey,
+                    HelpKey,
                     ShownWithPad(false),
                     label("", MEDIUM, Color::srgb(1.0, 0.8, 0.25)),
                     Node::default(),
                 ));
                 tag.spawn((ShownWithPad(true), Node::default()))
                     .with_children(|pad| {
-                        pad.spawn((SlopeKey, pad_icon(&ui, None)));
+                        pad.spawn((HelpKey, pad_icon(&ui, None)));
                     });
-                tag.spawn((SlopeText, label("", MEDIUM, Color::WHITE)));
+                tag.spawn((HelpText, label("", MEDIUM, Color::WHITE)));
             });
         });
 }
 
-pub fn update_slope_tag(
+pub fn update_help_tag(
     time: Res<Time>,
     settings: Res<Settings>,
-    player: Single<&Player>,
+    level: Res<Level>,
+    player: Single<(&Player, &Transform)>,
     mut left: Local<f32>,
     mut learned: Local<bool>,
-    mut tag: Single<&mut Node, With<SlopeTag>>,
-    mut key: Single<&mut Text, With<SlopeKey>>,
-    mut text: Single<&mut Text, (With<SlopeText>, Without<SlopeKey>)>,
-    mut icon: Single<&mut PadIcon, With<SlopeKey>>,
+    mut tag: Single<&mut Node, With<HelpTag>>,
+    mut key: Single<&mut Text, With<HelpKey>>,
+    mut text: Single<&mut Text, (With<HelpText>, Without<HelpKey>)>,
+    mut icon: Single<&mut PadIcon, With<HelpKey>>,
 ) {
+    let (player, place) = player.into_inner();
+    let door = level.door_at(place.translation.truncate()).is_some();
     *learned |= player.gliding;
     // Elle reste un instant, pour avoir le temps de la lire.
     *left = if player.downhill != 0.0 {
@@ -587,7 +591,7 @@ pub fn update_slope_tag(
     } else {
         *left - step(&time)
     };
-    let display = if *left > 0.0 && !*learned {
+    let display = if door || (*left > 0.0 && !*learned) {
         Display::Flex
     } else {
         Display::None
@@ -595,15 +599,19 @@ pub fn update_slope_tag(
     if tag.display != display {
         tag.display = display;
     }
-    key.set_if_neq(Text(settings.key_name(GameKey::Pound)));
-    text.set_if_neq(Text(
-        tr(
+    let (name, button, help) = if door {
+        let help = tr("Prendre la porte", "Use the door");
+        (GameKey::Enter, settings.pad.enter, help)
+    } else {
+        let help = tr(
             "Glisser dans la pente, et renverser les ennemis !",
             "Slide down the slope and bowl enemies over!",
-        )
-        .into(),
-    ));
-    let button = icon_index(settings.pad.pound);
+        );
+        (GameKey::Pound, settings.pad.pound, help)
+    };
+    key.set_if_neq(Text(settings.key_name(name)));
+    text.set_if_neq(Text(help.into()));
+    let button = icon_index(button);
     if icon.0 != button {
         icon.0 = button;
     }

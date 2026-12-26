@@ -287,6 +287,8 @@ pub struct Input {
     pub jump_pressed: bool,
     pub dash_pressed: bool,
     pub pound_pressed: bool,
+    /// Prendre la porte devant laquelle il est.
+    pub enter_pressed: bool,
 }
 
 /// Ce qui vient de se passer, pour les sons et les blocs.
@@ -648,7 +650,14 @@ pub fn advance(
         moved.bounced = Some((below / TILE).floor().as_ivec2());
     }
 
-    for (entrance, exit) in &level.portals {
+    let door = level.door_at(*position).filter(|_| input.enter_pressed);
+    if let Some(exit) = door {
+        *position = exit;
+        player.riding = None;
+        moved.teleported = true;
+    }
+    // Les portails, eux, l'emportent des qu'il les touche.
+    for (entrance, exit) in level.portals.iter().filter(|_| !level.has_doors()) {
         if overlaps(*position, PLAYER_SIZE, *entrance, Vec2::new(12.0, 28.0)) {
             *position = *exit;
             player.riding = None;
@@ -708,6 +717,7 @@ pub fn player_movement(
         jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed,
         dash_pressed: keys.any_just_pressed(settings.keys(GameKey::Dash)) || pad.dash_pressed,
         pound_pressed: keys.any_just_pressed(settings.keys(GameKey::Pound)) || pad.pound_pressed,
+        enter_pressed: keys.any_just_pressed(settings.keys(GameKey::Enter)) || pad.enter_pressed,
     };
 
     let mut position = transform.translation.truncate();
@@ -786,12 +796,13 @@ pub fn player_movement(
         } else {
             Sfx::Portal
         });
-        // On ne ressort du noir que par la porte du fond.
         if level.has_doors() && !level.is_dark(position.x) {
-            feats.write(match level.theme {
+            // Le succes est pour la porte du fond, pas pour un demi-tour.
+            let crossed = level.portals.iter().any(|(_, exit)| *exit == position);
+            feats.write_batch(crossed.then_some(match level.theme {
                 Theme::Pirate => Feat::Hold,
                 _ => Feat::Night,
-            });
+            }));
             if let Some(scroll) = &mut level.scroll {
                 scroll.restart(position, level_time.seconds());
             }
@@ -853,6 +864,45 @@ pub fn player_movement(
 mod tests {
     use super::*;
     use crate::level::{LevelFile, Levels, Theme};
+
+    /// Devant une porte, il ne se passe rien tant qu'on n'appuie pas ; un
+    /// portail, lui, n'attend pas.
+    #[test]
+    fn doors_wait_for_a_key() {
+        let levels = Levels::load();
+        for (number, waits) in [(6, true), (15, true), (12, false)] {
+            let level = Level::new(levels.get(number).unwrap());
+            for &(entrance, exit) in &level.portals {
+                let enter = |from: Vec2, enter_pressed| {
+                    let mut position = from;
+                    let mut velocity = Vec2::ZERO;
+                    let input = Input {
+                        enter_pressed,
+                        ..default()
+                    };
+                    advance(
+                        &mut Player::default(),
+                        &mut position,
+                        &mut velocity,
+                        input,
+                        &level,
+                        &mut level.touched.clone(),
+                        0.0,
+                        1.0 / 60.0,
+                    )
+                    .teleported
+                };
+                assert_eq!(enter(entrance, false), !waits, "niveau {number}");
+                assert!(enter(entrance, true), "niveau {number}");
+                assert_eq!(level.door_at(entrance), waits.then_some(exit));
+                assert!(!enter(entrance - Vec2::X * 2.0 * TILE, true));
+                // Du noir, on peut faire demi-tour ; dehors, rien a rouvrir.
+                let back = (waits && level.is_dark(exit.x)).then_some(entrance);
+                assert_eq!(level.door_at(exit), back, "niveau {number}");
+                assert!(!enter(exit, false), "niveau {number}");
+            }
+        }
+    }
 
     /// On traverse un nuage par en dessous, on s'y pose, on s'y enfonce, puis
     /// on tombe ; en sautant a temps, on repart.

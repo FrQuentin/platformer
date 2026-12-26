@@ -26,9 +26,9 @@ use crate::{
     medal::{Medals, PER_LEVEL},
     mine::{self, Mine, spawn_mines},
     particles::spawn_weather,
-    physics::TILE,
+    physics::{TILE, overlaps},
     plant::{self, Plant, Species, spawn_plants},
-    player::spawn_player,
+    player::{PLAYER_SIZE, spawn_player},
     scroll::Scroll,
     times::LevelTime,
 };
@@ -110,6 +110,11 @@ impl Theme {
 
 /// Les symboles des cases solides.
 const SOLID: &str = "#B?TIS<>()Qq34567890&=";
+/// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
+const DOOR_REACH: Vec2 = Vec2::new(30.0, 40.0);
+/// Les limites d'un niveau : au-dela, le fichier est louche.
+const WIDEST: usize = 1200;
+const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
@@ -282,6 +287,9 @@ impl LevelFile {
             ));
         }
         let width = self.tiles[0].len();
+        if width > WIDEST {
+            return Err(format!("{width} colonnes, plus de {WIDEST}"));
+        }
         for (i, line) in self.lines().enumerate() {
             let number = i + 1;
             if let Some(symbol) = line
@@ -299,6 +307,9 @@ impl LevelFile {
         }
         let mut end = 0;
         for tower in &self.towers {
+            if tower.x >= width || tower.tiles.len() > HIGHEST {
+                return Err(format!("tour en colonne {} mal placee", tower.x));
+            }
             let columns = tower.columns();
             let uneven = tower.tiles.iter().any(|line| line.len() != columns.len());
             // De gauche a droite, sans se toucher.
@@ -315,6 +326,9 @@ impl LevelFile {
         }
         if self.count(&['U']) > PER_LEVEL {
             return Err(format!("plus de {PER_LEVEL} grosses pieces U"));
+        }
+        if self.dark.is_some_and(|dark| dark == 0 || dark >= width) {
+            return Err("endroit sombre hors du niveau".into());
         }
         if !(0.1..=3.0).contains(&self.gravity) {
             return Err(format!("gravite {} hors de 0.1 a 3", self.gravity));
@@ -338,22 +352,21 @@ impl LevelFile {
         }
         for (entrance, exit) in [('A', 'a'), ('D', 'd')] {
             let counts = (self.count(&[entrance]), self.count(&[exit]));
-            if counts != (0, 0) && counts != (1, 1) {
+            let closable = self.dark.is_some() && counts.0 <= 1 && counts.1 <= 1;
+            if !closable && counts != (0, 0) && counts != (1, 1) {
                 return Err(format!(
                     "il faut un seul portail {entrance} et sa sortie {exit}"
                 ));
             }
         }
         if let Some(dark) = self.dark {
-            let within = |symbol| {
-                self.cells()
-                    .find(|(_, c)| *c == symbol)
-                    .map(|(cell, _)| cell.x)
+            // Celles qui sont la : sans les quatre, il est ferme.
+            let inside = |symbol| matches!(symbol, 'a' | 'D');
+            let misplaced = |(cell, c): (IVec2, char)| {
+                "AaDdF".contains(c) && inside(c) != (cell.x as usize >= dark)
             };
-            let inside = ['A', 'a', 'D', 'd', 'F']
-                .map(|symbol| within(symbol).is_some_and(|x| x as usize >= dark));
             let walled = (0..HEIGHT as i32).all(|y| self.at(IVec2::new(dark as i32, y)) == '#');
-            if inside != [false, true, true, false, false] || !walled {
+            if self.cells().any(misplaced) || !walled {
                 return Err("l'endroit sombre a besoin d'un mur a gauche, et de ses portes".into());
             }
         }
@@ -430,6 +443,24 @@ impl LevelFile {
     pub fn total_coins(&self) -> u32 {
         let gems = self.count(&['$', '&']) as u32 + self.count(&['Z']) as u32 * BOSS_GEMS;
         self.count(&['o', '?']) as u32 + gems * GEM_VALUE
+    }
+
+    /// Raccourcit les textes d'un niveau recu, pour qu'ils tiennent a l'ecran.
+    pub fn tidy(&mut self) {
+        let texts = [
+            (&mut self.name, 30),
+            (&mut self.name_en, 30),
+            (&mut self.hint, 120),
+            (&mut self.hint_en, 120),
+        ];
+        for (text, longest) in texts {
+            // Les lettres que la police sait dessiner.
+            let shown = text.chars().filter(|c| !c.is_control() && *c < '\u{180}');
+            *text = shown.take(longest).collect();
+        }
+        if self.name.trim().is_empty() {
+            self.name = "Kitsu".into();
+        }
     }
 
     /// Change de monde, avec sa pesanteur et son eau.
@@ -783,6 +814,7 @@ impl Level {
                 }
             }
             '1' | '2' => self.add_platform(Kind::Blink(symbol == '1'), home, 1.0),
+            'A' | 'D' if file.dark.is_some() && !file.doors_work() => {}
             'A' | 'D' => {
                 let exit = file
                     .cells()
@@ -862,6 +894,19 @@ impl Level {
     /// Ses portails sont des portes.
     pub fn has_doors(&self) -> bool {
         self.dark.is_some()
+    }
+
+    /// S'il est devant une porte : l'endroit ou elle mene.
+    pub fn door_at(&self, hero: Vec2) -> Option<Vec2> {
+        let doors = || self.portals.iter().filter(|_| self.has_doors()).copied();
+        // Celle par ou il est entre dans le noir s'ouvre aussi dans l'autre sens.
+        let back = doors()
+            .filter(|(_, exit)| self.is_dark(exit.x))
+            .map(|(entrance, exit)| (exit, entrance));
+        doors()
+            .chain(back)
+            .find(|(door, _)| overlaps(hero, PLAYER_SIZE, *door, DOOR_REACH))
+            .map(|(_, exit)| exit)
     }
 
     /// Les bords de ce que la camera peut montrer d'ici.
@@ -1104,10 +1149,10 @@ pub fn spawn_level(
     }
     for (entrance, exit) in &level.portals {
         if level.has_doors() {
-            spawn_door(&mut commands, &art, file.theme, *entrance, true);
+            spawn_door(&mut commands, &art, file.theme, *entrance);
             // Dehors, il ressort a cote de la premiere porte.
             if level.is_dark(exit.x) {
-                spawn_door(&mut commands, &art, file.theme, *exit, false);
+                spawn_door(&mut commands, &art, file.theme, *exit);
             }
             continue;
         }

@@ -183,29 +183,27 @@ pub fn fade_glows(
     }
 }
 
-/// La taille de la porte, et son image : allumee, elle s'ouvre.
+/// La taille de la porte.
 const DOOR: Vec2 = Vec2::new(56.0, 72.0);
 
-pub fn spawn_door(commands: &mut Commands, art: &Art, theme: Theme, place: Vec2, lit: bool) {
+pub fn spawn_door(commands: &mut Commands, art: &Art, theme: Theme, place: Vec2) {
     let first = match theme {
         Theme::Pirate => door::SHIP,
         _ => door::FOREST,
     };
-    let mut door = commands.spawn((
+    commands.spawn((
         LevelEntity,
         Sprite {
             custom_size: Some(DOOR),
             ..art.door.sprite(first)
         },
         Transform::from_translation((place + Vec2::Y * (DOOR.y - TILE) / 2.0).extend(0.4)),
-    ));
-    if lit {
-        door.insert(Animated {
+        Animated {
             first,
             frames: 2,
             fps: 2.0,
-        });
-    }
+        },
+    ));
 }
 
 #[cfg(test)]

@@ -42,9 +42,9 @@ mod save;
 mod scroll;
 mod select;
 mod settings;
+mod share;
 mod shop;
 mod smash;
-#[cfg(test)]
 mod solver;
 mod sound;
 mod stats;
@@ -79,9 +79,8 @@ use crate::{
     },
     hero::{animate_hero, dash_trail, play_death},
     hud::{
-        spawn_developer_tag, spawn_hud, spawn_progress, spawn_slope_tag, spawn_timer,
-        update_dashes, update_developer_tag, update_hud, update_progress, update_slope_tag,
-        update_timer,
+        spawn_developer_tag, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer, update_dashes,
+        update_developer_tag, update_help_tag, update_hud, update_progress, update_timer,
     },
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
@@ -140,7 +139,7 @@ fn main() {
                 spawn_background,
                 spawn_hud,
                 spawn_timer,
-                (spawn_progress, spawn_slope_tag),
+                (spawn_progress, spawn_help_tag),
                 spawn_developer_tag,
                 spawn_darkness.after(load_art),
                 load_roar,
@@ -221,7 +220,7 @@ fn main() {
                     update_progress,
                     update_head,
                     update_power_tag,
-                    update_slope_tag,
+                    update_help_tag,
                     update_medals,
                 ),
                 update_developer_tag,
