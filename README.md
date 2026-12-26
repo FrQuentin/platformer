@@ -108,8 +108,9 @@ La première fois, la compilation prend plusieurs minutes : Bevy est un gros mot
 ./make_app.sh
 ```
 
-Le script fabrique `target/Kitsu.app`, avec son icône. Glisse-la dans
-**Applications** et c'est prêt.
+Le script fabrique `target/Kitsu.app`, avec son icône, pour les Mac Apple (M1 et
+après) et Intel. Glisse-la dans **Applications** et c'est prêt. Il fabrique aussi
+`target/Kitsu-Mac.zip`, à mettre en ligne.
 
 ### La version Windows
 

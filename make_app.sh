@@ -1,15 +1,22 @@
 #!/bin/sh
-# Fabrique target/Kitsu.app, l'application pour macOS, avec son icone.
+# Fabrique target/Kitsu.app, l'application pour macOS, avec son icone, et
+# target/Kitsu-Mac.zip, a mettre en ligne. Elle marche sur les Mac Apple
+# (M1 et apres) et sur les Mac Intel.
 set -e
 cd "$(dirname "$0")"
 
-cargo build --release --locked
+arm=aarch64-apple-darwin
+intel=x86_64-apple-darwin
+rustup target add $arm $intel
+cargo build --release --locked --target $arm --target $intel
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 app=target/Kitsu.app
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/kitsu "$app/Contents/MacOS/"
+# Les deux versions du jeu dans un seul fichier.
+lipo -create -output "$app/Contents/MacOS/kitsu" \
+    target/$arm/release/kitsu target/$intel/release/kitsu
 # Sans les noms de fonctions, il pese bien moins lourd.
 strip "$app/Contents/MacOS/kitsu"
 cp icon/Kitsu.icns "$app/Contents/Resources/"
@@ -40,4 +47,8 @@ PLIST
 
 # Une signature locale, sans compte developpeur Apple.
 codesign --force --sign - "$app"
-echo "Application prete : $app"
+
+zip=target/Kitsu-Mac.zip
+rm -f "$zip"
+ditto -c -k --keepParent "$app" "$zip"
+echo "Application prete : $app et $zip"
