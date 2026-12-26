@@ -702,6 +702,8 @@ fn check_end(
         let mut found = false;
         let total = levels.get(game.level).map(LevelFile::total_coins);
         feats.write(Feat::Finish {
+            level: game.level,
+            hard: game.difficulty == Difficulty::Hard,
             coins: game.level_coins(),
             unhurt: game.unhurt,
             complete: total.is_some_and(|total| game.found_coins() >= total),

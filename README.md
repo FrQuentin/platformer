@@ -31,7 +31,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🛠️ **Un éditeur de niveaux** : dessine les tiens avec tout ce que contient le jeu, et essaie-les d'une touche.
 - 🗼 **Des tours à grimper**, jusqu'à cinq écrans de haut, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
-- 🏆 **30 succès** et un chrono pour battre tes records.
+- 🏆 **31 succès** et un chrono pour battre tes records.
 - 📊 **Une page de statistiques** : temps de jeu, sauts, ennemis battus, morts, et bien plus.
 - 🎵 **Une musique différente** dans chaque niveau.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.

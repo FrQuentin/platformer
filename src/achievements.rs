@@ -64,6 +64,9 @@ pub enum Feat {
     },
     /// Un niveau fini.
     Finish {
+        level: usize,
+        /// En difficile, du debut a la fin.
+        hard: bool,
         coins: u32,
         /// Sans perdre une vie.
         unhurt: bool,
@@ -98,6 +101,8 @@ pub struct Progress {
     pub bosses: [u32; 4],
     /// Arrive apres : a part, pour lire les anciennes sauvegardes.
     pub captain: u32,
+    /// Les niveaux finis en difficile.
+    hard: BTreeSet<usize>,
 }
 
 impl Progress {
@@ -137,10 +142,15 @@ impl Progress {
             Feat::Boss(Kind::Captain) => self.captain += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
+                level,
+                hard,
                 coins,
                 unhurt,
                 complete,
             } => {
+                if hard {
+                    self.hard.insert(level);
+                }
                 self.coins += coins;
                 self.unhurt += u32::from(unhurt);
                 self.complete += u32::from(complete);
@@ -200,7 +210,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 30;
+const COUNT: usize = 31;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -252,6 +262,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         texts: ("Finir les 15 niveaux", "Finish all 15 levels"),
         goal: 15,
         value: |facts| facts.finished(),
+    },
+    Achievement {
+        id: "hard",
+        names: ("Dur à cuire", "Tough as nails"),
+        texts: (
+            "Finir les 15 niveaux en difficile",
+            "Finish all 15 levels on Hard",
+        ),
+        goal: 15,
+        value: |facts| facts.progress.hard.len() as u32,
     },
     Achievement {
         id: "unhurt",
@@ -899,11 +919,15 @@ mod tests {
         ] {
             (0..times).for_each(|_| progress.count(feat));
         }
-        progress.count(Feat::Finish {
-            coins: 1000,
-            unhurt: true,
-            complete: true,
-        });
+        for level in 1..=LEVELS {
+            progress.count(Feat::Finish {
+                level,
+                hard: true,
+                coins: 100,
+                unhurt: true,
+                complete: true,
+            });
+        }
         progress.secrets = 1;
         (1..=LEVELS).for_each(|level| {
             best.improve(level, FAST);
@@ -920,6 +944,29 @@ mod tests {
         // Deja obtenus : ils ne reviennent pas, meme sans la tenue.
         progress.unlocked.insert("legend".into());
         assert!(reached(&progress, &best, 0, 0, 0).is_empty());
+    }
+
+    /// Les 15 niveaux, dans n'importe quel ordre ; ni les autres difficultes,
+    /// ni le meme niveau deux fois.
+    #[test]
+    fn hard_needs_every_level_on_hard() {
+        let finish = |level, hard| Feat::Finish {
+            level,
+            hard,
+            coins: 0,
+            unhurt: false,
+            complete: false,
+        };
+        let (mut progress, best) = (Progress::default(), BestTimes::default());
+        (2..=LEVELS).for_each(|level| progress.count(finish(level, true)));
+        progress.count(finish(2, true));
+        progress.count(finish(1, false));
+        assert!(reached(&progress, &best, 0, 0, 0).is_empty());
+        // La sauvegarde les garde.
+        let text = serde_json::to_string(&progress).unwrap();
+        let mut progress: Progress = serde_json::from_str(&text).unwrap();
+        progress.count(finish(1, true));
+        assert_eq!(reached(&progress, &best, 0, 0, 0), ["hard"]);
     }
 
     #[test]

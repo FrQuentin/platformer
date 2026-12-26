@@ -77,6 +77,12 @@ def lantern():
     img.alpha_composite(look.crop((left + 4, look.height - 25, left + 28, look.height - 1)))
     return img.resize((48, 48), Image.NEAREST)
 
+def face(difficulty):
+    """Le visage d'une difficulte, agrandi quatre fois."""
+    # FACES dans src/difficulty.rs : 63 ; des cases de 12 pixels, avec une marge.
+    x = (63 + difficulty) * 14 + 1
+    return load("ui/editor_icons").crop((x, 1, x + 12, 13)).resize((48, 48), Image.NEAREST)
+
 def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
@@ -85,6 +91,7 @@ def small(name):
 ICONS = [
     flag(), boss(0), boss(1), boss(2), boss(3), boss(4),
     small("background/space_orb"),
+    face(2),                             # difficile
     small("ui/heart_full"),
     bonus(4),                            # gemme
     small("ui/clock"),
