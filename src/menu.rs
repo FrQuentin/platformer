@@ -13,13 +13,15 @@ use crate::{
     editor::{self, icon_image},
     game::{Game, Status},
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
+    graphics::Choice as _,
     hud::spawn_time,
     lang::tr,
     level::{CUSTOM, LevelFile, Levels, spawn_level},
     medal::{self, Medals, PER_LEVEL},
+    options::{Field, Page},
     save::Save,
     select::Journey,
-    settings::{Field, Page, Rebinding, Settings, Target, capture_key},
+    settings::{Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
     story::{self, Chapter, Story},
     times::{BestTimes, LevelTime, format_time},
@@ -707,13 +709,19 @@ fn check_end(
         time.record = false;
         if !game.developer {
             wardrobe.earn(game.level_coins());
-            time.record = best.improve(game.level, time.tenths());
+            // Au ralenti, le niveau est fini mais le temps ne compte pas.
+            time.record = if time.slowed {
+                best.finish(game.level);
+                false
+            } else {
+                best.improve(game.level, time.tenths())
+            };
             if medals.keep(game.level, game.medals) {
                 medals.store();
                 found = true;
             }
         }
-        if time.record {
+        if time.record || time.slowed && !game.developer {
             best.store();
         }
         // La fin secrete : des la derniere grosse piece trouvee, puis a chaque
@@ -750,6 +758,7 @@ fn menu_navigation(
     pad: Res<Pad>,
     buttons: Query<&MenuButton>,
     tab: Res<shop::Tab>,
+    page: Res<Page>,
     mut hovered: MessageReader<Hovered>,
     mut selection: ResMut<Selection>,
     mut actions: MessageWriter<Action>,
@@ -781,10 +790,15 @@ fn menu_navigation(
     // Clavier et manette ensemble ne font qu'un pas.
     let down = (down + pad.step.y).signum();
     let right = (right + pad.step.x).signum();
+    // Tab, Maj + Tab, ou L1 et R1 : l'onglet d'a cote.
+    let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let next = i32::from(keys.just_pressed(KeyCode::Tab)) * if back { -1 } else { 1 };
+    let turn = (next + pad.turn).signum();
+    if *state.get() == AppState::Settings && turn != 0 {
+        actions.write(Action::OpenPage(page.turned(turn as i8)));
+        return;
+    }
     if *state.get() == AppState::Shop {
-        let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
-        let next = i32::from(keys.just_pressed(KeyCode::Tab)) * if back { -1 } else { 1 };
-        let turn = (next + pad.turn).signum();
         let (index, open) = shop::navigate(selection.index, tab.0, right, down, turn);
         selection.index = index;
         if open != tab.0 {
@@ -922,13 +936,12 @@ fn apply_action(
             exit.write(AppExit::Success);
         }
         Action::OpenSettings => {
-            *page = Page::Home;
+            *page = Page::default();
             return_to.0 = state.get().clone();
             next.set(AppState::Settings);
         }
-        Action::OpenPage(target) => *page = target,
-        Action::Back if *page != Page::Home => {
-            *page = Page::Home;
+        Action::OpenPage(target) => {
+            *page = target;
             rebinding.target = None;
         }
         Action::Back => next.set(return_to.0.clone()),

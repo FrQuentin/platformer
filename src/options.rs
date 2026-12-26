@@ -1,0 +1,1243 @@
+//! L'ecran des reglages : des onglets, une liste d'options, et a droite une
+//! fiche qui explique celle qui est choisie.
+
+use bevy::{
+    prelude::*,
+    ui_widgets::{
+        Slider, SliderDragState, SliderPrecision, SliderRange, SliderThumb, SliderValue,
+        TrackClick, ValueChange,
+    },
+    window::PrimaryWindow,
+};
+
+use crate::{
+    editor::{self, icon_image},
+    gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_pad_entries},
+    graphics::{Choice, ColorFilter, Preset, Upscaler, render_size},
+    lang::{Language, tr},
+    menu::{Action, AppState, Hovered, Selection, add_image},
+    settings::{GameKey, PadKey, Rebinding, Settings, Target},
+    sound::Sfx,
+    ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
+};
+
+/// Un reglage qu'on change avec gauche / droite.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Field {
+    Language,
+    Difficulty,
+    PauseAway,
+    Timer,
+    Progress,
+    Fullscreen,
+    Resolution,
+    Vsync,
+    FpsLimit,
+    Fps,
+    Preset,
+    Upscaler,
+    Quality,
+    Sharpness,
+    AntiAliasing,
+    Glow,
+    Particles,
+    Brightness,
+    Contrast,
+    Saturation,
+    Crt,
+    Vignette,
+    Aberration,
+    Grain,
+    /// Le volume de tout le jeu.
+    General,
+    Music,
+    Sfx,
+    MuteAway,
+    GameSpeed,
+    Shake,
+    Vibration,
+    ColorFilter,
+    ColorStrength,
+}
+
+/// Les onglets de l'ecran des reglages.
+#[derive(Resource, Clone, Copy, PartialEq, Debug, Default)]
+pub enum Page {
+    #[default]
+    Game,
+    Display,
+    Graphics,
+    Image,
+    Sound,
+    Keyboard,
+    Gamepad,
+    Comfort,
+}
+
+impl Choice for Page {
+    const ALL: &'static [Self] = &[
+        Self::Game,
+        Self::Display,
+        Self::Graphics,
+        Self::Image,
+        Self::Sound,
+        Self::Keyboard,
+        Self::Gamepad,
+        Self::Comfort,
+    ];
+}
+
+impl Page {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Game => tr("Jeu", "Game"),
+            Self::Display => tr("Écran", "Display"),
+            Self::Graphics => tr("Graphismes", "Graphics"),
+            Self::Image => "Image",
+            Self::Sound => tr("Son", "Sound"),
+            Self::Keyboard => tr("Clavier", "Keyboard"),
+            Self::Gamepad => tr("Manette", "Controller"),
+            Self::Comfort => tr("Confort", "Comfort"),
+        }
+    }
+
+    fn icon(self) -> usize {
+        match self {
+            Self::Game => editor::GEAR,
+            Self::Display => editor::SCREEN,
+            Self::Graphics => GAUGE,
+            Self::Image => editor::BRUSH,
+            Self::Sound => SPEAKER,
+            Self::Keyboard => KEYBOARD,
+            Self::Gamepad => GAMEPAD,
+            Self::Comfort => editor::CHECK,
+        }
+    }
+
+    /// Ses reglages, dans l'ordre. Le clavier et la manette ont des touches.
+    fn fields(self) -> &'static [Field] {
+        use Field::*;
+        match self {
+            Self::Game => &[Language, Difficulty, PauseAway, Timer, Progress],
+            Self::Display => &[Fullscreen, Resolution, Vsync, FpsLimit, Fps],
+            Self::Graphics => &[
+                Preset,
+                Upscaler,
+                Quality,
+                Sharpness,
+                AntiAliasing,
+                Glow,
+                Particles,
+            ],
+            Self::Image => &[
+                Brightness, Contrast, Saturation, Crt, Vignette, Aberration, Grain,
+            ],
+            Self::Sound => &[General, Music, Sfx, MuteAway],
+            Self::Keyboard | Self::Gamepad => &[],
+            Self::Comfort => &[GameSpeed, Shake, Vibration, ColorFilter, ColorStrength],
+        }
+    }
+
+    fn targets(self) -> Vec<Target> {
+        match self {
+            Self::Keyboard => GameKey::ALL.map(Target::Key).to_vec(),
+            Self::Gamepad => PadKey::ALL.map(Target::Pad).to_vec(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+// Les places de leurs icones dans editor_icons.png, apres celles des menus.
+pub const KEYBOARD: usize = 46;
+const GAMEPAD: usize = 47;
+const SPEAKER: usize = 48;
+const BUBBLE: usize = 49;
+const SKULL: usize = 50;
+const CORNERS: usize = 51;
+const VSYNC: usize = 52;
+const GAUGE: usize = 53;
+const NOTE: usize = 54;
+const BELL: usize = 55;
+const LEFT: usize = 56;
+const RIGHT: usize = 57;
+const JUMP: usize = 58;
+const POUND: usize = 59;
+const FIRE: usize = 60;
+const DOOR: usize = 61;
+const PAUSE: usize = 62;
+
+impl Field {
+    /// Regle avec une barre, de 0 a 100 %.
+    fn is_slider(self) -> bool {
+        Settings::default().slider_mut(self).is_some()
+    }
+
+    /// Sur la fiche : la sienne, ou celle de son onglet.
+    fn icon(self) -> usize {
+        match self {
+            Self::Difficulty => SKULL,
+            Self::Language => BUBBLE,
+            Self::Fullscreen => CORNERS,
+            Self::Resolution => editor::RULER,
+            Self::Vsync => VSYNC,
+            Self::Fps | Self::FpsLimit => GAUGE,
+            Self::General => SPEAKER,
+            Self::Music => NOTE,
+            Self::Sfx => BELL,
+            Self::PauseAway => PAUSE,
+            Self::Vibration => GAMEPAD,
+            _ => Page::ALL
+                .iter()
+                .find(|page| page.fields().contains(&self))
+                .map_or(editor::GEAR, |page| page.icon()),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Language => tr("Langue", "Language"),
+            Self::Difficulty => tr("Difficulté", "Difficulty"),
+            Self::PauseAway => tr("Pause en arrière-plan", "Pause in background"),
+            Self::Timer => tr("Chronomètre", "Timer"),
+            Self::Progress => tr("Barre d'avancement", "Progress bar"),
+            Self::Fullscreen => tr("Plein écran", "Fullscreen"),
+            Self::Resolution => tr("Taille de la fenêtre", "Window size"),
+            Self::Vsync => tr("Synchro verticale", "V-Sync"),
+            Self::FpsLimit => tr("Limite de FPS", "FPS limit"),
+            Self::Fps => tr("Compteur de FPS", "FPS counter"),
+            Self::Preset => tr("Qualité générale", "Overall quality"),
+            Self::Upscaler => tr("Mise à l'échelle", "Upscaling"),
+            Self::Quality => tr("Mode de l'échelle", "Upscaling mode"),
+            Self::Sharpness => tr("Netteté FSR", "FSR sharpness"),
+            Self::AntiAliasing => tr("Anticrénelage", "Anti-aliasing"),
+            Self::Glow => tr("Lueurs (bloom)", "Bloom"),
+            Self::Particles => tr("Particules", "Particles"),
+            Self::Brightness => tr("Luminosité", "Brightness"),
+            Self::Contrast => tr("Contraste", "Contrast"),
+            Self::Saturation => "Saturation",
+            Self::Crt => tr("Écran cathodique", "CRT screen"),
+            Self::Vignette => tr("Vignettage", "Vignette"),
+            Self::Aberration => tr("Aberration chromatique", "Chromatic aberration"),
+            Self::Grain => tr("Grain de film", "Film grain"),
+            Self::General => tr("Volume général", "Master volume"),
+            Self::Music => tr("Musique", "Music"),
+            Self::Sfx => tr("Bruitages", "Sounds"),
+            Self::MuteAway => tr("Muet en arrière-plan", "Mute in background"),
+            Self::GameSpeed => tr("Vitesse du jeu", "Game speed"),
+            Self::Shake => tr("Secousses de l'écran", "Screen shake"),
+            Self::Vibration => tr("Vibrations", "Vibration"),
+            Self::ColorFilter => tr("Filtre daltonien", "Color-blind filter"),
+            Self::ColorStrength => tr("Force du filtre", "Filter strength"),
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Language => tr(
+                "La langue de tout le jeu.",
+                "The language of the whole game.",
+            ),
+            Self::Difficulty => tr(
+                "Le nombre de vies et la force des pièges. Compte à partir du prochain niveau.",
+                "Lives and how nasty the traps are. Applies from the next level.",
+            ),
+            Self::PauseAway => tr(
+                "Met le jeu en pause quand tu passes à une autre fenêtre.",
+                "Pauses the game when you switch to another window.",
+            ),
+            Self::Timer => tr(
+                "Affiche ton temps en haut à droite. Il est compté même caché.",
+                "Shows your time in the top right corner. It still runs when hidden.",
+            ),
+            Self::Progress => tr(
+                "Affiche où tu en es dans le niveau, en haut de l'écran.",
+                "Shows how far you are in the level, at the top of the screen.",
+            ),
+            Self::Fullscreen => tr(
+                "Remplit tout l'écran, ou joue dans une fenêtre.",
+                "Fills the whole screen, or plays in a window.",
+            ),
+            Self::Resolution => tr(
+                "La taille de la fenêtre. Sans effet en plein écran.",
+                "The size of the window. No effect in fullscreen.",
+            ),
+            Self::Vsync => tr(
+                "Attend l'écran avant chaque image : pas de déchirures, mais un tout petit retard des touches.",
+                "Waits for the screen before each frame: no tearing, but slightly slower controls.",
+            ),
+            Self::FpsLimit => tr(
+                "Limite le nombre d'images par seconde, pour moins chauffer et économiser la batterie.",
+                "Caps the frames per second, to run cooler and save battery.",
+            ),
+            Self::Fps => tr(
+                "Affiche le nombre d'images par seconde en bas à droite.",
+                "Shows the frames per second in the bottom right corner.",
+            ),
+            Self::Preset => tr(
+                "Règle tout cet onglet d'un coup.",
+                "Sets this whole tab at once.",
+            ),
+            Self::Upscaler => tr(
+                "Dessine le jeu en plus petit, puis l'agrandit : plus d'images par seconde. FSR 1 garde des bords nets, Simple est plus flou.",
+                "Draws the game smaller, then enlarges it for more frames per second. FSR 1 keeps edges crisp, Simple is blurrier.",
+            ),
+            Self::Quality => tr(
+                "La taille du rendu avant agrandissement. Performance est le plus rapide, Ultra qualité le plus beau.",
+                "The render size before upscaling. Performance is the fastest, Ultra quality looks best.",
+            ),
+            Self::Sharpness => tr(
+                "Renforce les détails après l'agrandissement par FSR.",
+                "Brings details back after FSR upscaling.",
+            ),
+            Self::AntiAliasing => tr(
+                "Adoucit les bords en escalier. MSAA garde le pixel art net ; FXAA et SMAA lissent toute l'image.",
+                "Smooths jagged edges. MSAA keeps pixel art crisp; FXAA and SMAA smooth the whole image.",
+            ),
+            Self::Glow => tr(
+                "Un halo autour de ce qui brille : lave, flammes, néons.",
+                "A halo around bright things: lava, flames, neon.",
+            ),
+            Self::Particles => tr(
+                "La quantité de neige, de feuilles, de poussière et d'éclats.",
+                "The amount of snow, leaves, dust and debris.",
+            ),
+            Self::Brightness => tr(
+                "Éclaircit ou assombrit le jeu. 50 % : normal.",
+                "Makes the game lighter or darker. 50%: normal.",
+            ),
+            Self::Contrast => tr(
+                "L'écart entre les couleurs claires et sombres. 50 % : normal.",
+                "The gap between light and dark colors. 50%: normal.",
+            ),
+            Self::Saturation => tr(
+                "0 % : noir et blanc. 50 % : normal. 100 % : très vif.",
+                "0%: black and white. 50%: normal. 100%: very vivid.",
+            ),
+            Self::Crt => tr(
+                "Les lignes d'une vieille télé, pour jouer comme en 1990.",
+                "The scanlines of an old TV, to play like it's 1990.",
+            ),
+            Self::Vignette => tr(
+                "Assombrit les coins de l'image, comme au cinéma.",
+                "Darkens the corners of the image, like in movies.",
+            ),
+            Self::Aberration => tr(
+                "Décale le rouge et le bleu vers les bords, comme un vieil objectif.",
+                "Splits red and blue near the edges, like an old lens.",
+            ),
+            Self::Grain => tr(
+                "Un léger bruit animé, comme sur une pellicule.",
+                "A light moving noise, like on film.",
+            ),
+            Self::General => tr("Le volume de tout le jeu.", "The volume of the whole game."),
+            Self::Music => tr("Le volume de la musique.", "The volume of the music."),
+            Self::Sfx => tr(
+                "Le volume des sauts, des pièces et de tout le reste.",
+                "The volume of jumps, coins and everything else.",
+            ),
+            Self::MuteAway => tr(
+                "Coupe le son quand tu passes à une autre fenêtre.",
+                "Turns the sound off when you switch to another window.",
+            ),
+            Self::GameSpeed => tr(
+                "Ralentit tout le jeu, pour prendre son temps. En dessous de 100 %, ton temps ne compte pas pour les records.",
+                "Slows the whole game down. Below 100%, your time does not count as a record.",
+            ),
+            Self::Shake => tr(
+                "La force des tremblements de l'écran. À baisser s'ils te gênent.",
+                "How strongly the screen shakes. Lower it if it bothers you.",
+            ),
+            Self::Vibration => tr(
+                "La manette vibre quand tu es touché, et quand ça cogne. Selon la manette.",
+                "The controller rumbles on hits and impacts. Depends on the controller.",
+            ),
+            Self::ColorFilter => tr(
+                "Décale les couleurs difficiles à distinguer. Protanopie et deutéranopie : rouge et vert. Tritanopie : bleu et jaune.",
+                "Shifts colors that are hard to tell apart. Protanopia and deuteranopia: red and green. Tritanopia: blue and yellow.",
+            ),
+            Self::ColorStrength => tr(
+                "À quel point le filtre change les couleurs.",
+                "How much the filter changes colors.",
+            ),
+        }
+    }
+
+    /// Sans effet pour l'instant : il s'affiche en gris.
+    fn is_idle(self, settings: &Settings) -> bool {
+        match self {
+            Self::Resolution => settings.fullscreen,
+            Self::Quality => settings.upscaler == Upscaler::Off,
+            Self::Sharpness => settings.upscaler != Upscaler::Fsr,
+            Self::ColorStrength => settings.color_filter == ColorFilter::Off,
+            _ => false,
+        }
+    }
+
+    fn value(self, settings: &Settings) -> String {
+        let on_off = |on| {
+            if on {
+                tr("Oui", "Yes")
+            } else {
+                tr("Non", "No")
+            }
+        };
+        match self {
+            Self::Language => tr("Français", "English").into(),
+            Self::Difficulty => settings.difficulty.name().into(),
+            Self::PauseAway => on_off(settings.pause_away).into(),
+            Self::Timer => on_off(settings.show_timer).into(),
+            Self::Progress => on_off(settings.show_progress).into(),
+            Self::Fullscreen => on_off(settings.fullscreen).into(),
+            Self::Resolution if settings.fullscreen => tr("Écran entier", "Full screen").into(),
+            Self::Resolution => {
+                let [width, height] = settings.resolution;
+                format!("{width} x {height}")
+            }
+            Self::Vsync => on_off(settings.vsync).into(),
+            Self::FpsLimit if settings.fps_limit == 0 => tr("Aucune", "None").into(),
+            Self::FpsLimit => format!("{} FPS", settings.fps_limit),
+            Self::Fps => on_off(settings.show_fps).into(),
+            Self::Preset => match Preset::of(settings) {
+                Some(preset) => preset.name().into(),
+                None => tr("Personnalisé", "Custom").into(),
+            },
+            Self::Upscaler => settings.upscaler.name().into(),
+            Self::Quality => settings.quality.name().into(),
+            Self::AntiAliasing => settings.antialiasing.name().into(),
+            Self::Glow => settings.glow.name().into(),
+            Self::Particles => settings.particles.name().into(),
+            Self::Crt => on_off(settings.crt).into(),
+            Self::MuteAway => on_off(settings.mute_away).into(),
+            Self::GameSpeed => format!("{}%", settings.game_speed),
+            Self::ColorFilter => settings.color_filter.name().into(),
+            _ => format!("{}%", settings.slider(self)),
+        }
+    }
+
+    /// Une ligne de plus sur la fiche.
+    fn note(self, settings: &Settings, screen: UVec2) -> String {
+        match self {
+            Self::Upscaler | Self::Quality | Self::Preset => {
+                let size = render_size(settings, screen);
+                tr(
+                    format!(
+                        "Rendu : {} x {}\nÉcran : {} x {}",
+                        size.x, size.y, screen.x, screen.y
+                    ),
+                    format!(
+                        "Render: {} x {}\nScreen: {} x {}",
+                        size.x, size.y, screen.x, screen.y
+                    ),
+                )
+            }
+            Self::Brightness
+            | Self::Contrast
+            | Self::Saturation
+            | Self::Crt
+            | Self::Vignette
+            | Self::Aberration
+            | Self::Grain
+            | Self::ColorFilter
+            | Self::ColorStrength => tr(
+                "Ne change pas les menus ni le bandeau du haut.",
+                "Menus and the top bar are not affected.",
+            )
+            .into(),
+            _ => String::new(),
+        }
+    }
+}
+
+impl Target {
+    fn icon(self) -> usize {
+        match self {
+            Self::Key(GameKey::Left) | Self::Pad(PadKey::Left) => LEFT,
+            Self::Key(GameKey::Right) | Self::Pad(PadKey::Right) => RIGHT,
+            Self::Key(GameKey::Jump) | Self::Pad(PadKey::Jump) => JUMP,
+            Self::Key(GameKey::Dash) | Self::Pad(PadKey::Dash) => editor::FAST,
+            Self::Key(GameKey::Pound) | Self::Pad(PadKey::Pound) => POUND,
+            Self::Key(GameKey::Throw) | Self::Pad(PadKey::Throw) => FIRE,
+            Self::Key(GameKey::Enter) | Self::Pad(PadKey::Enter) => DOOR,
+            Self::Pad(PadKey::Pause) => PAUSE,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Key(GameKey::Left) | Self::Pad(PadKey::Left) => tr("Gauche", "Left"),
+            Self::Key(GameKey::Right) | Self::Pad(PadKey::Right) => tr("Droite", "Right"),
+            Self::Key(GameKey::Jump) | Self::Pad(PadKey::Jump) => tr("Sauter", "Jump"),
+            Self::Key(GameKey::Dash) | Self::Pad(PadKey::Dash) => "Dash",
+            Self::Key(GameKey::Pound) | Self::Pad(PadKey::Pound) => {
+                tr("Attaque bas", "Ground pound")
+            }
+            Self::Key(GameKey::Throw) | Self::Pad(PadKey::Throw) => {
+                tr("Lancer le feu", "Throw fire")
+            }
+            Self::Key(GameKey::Enter) | Self::Pad(PadKey::Enter) => {
+                tr("Prendre une porte", "Use a door")
+            }
+            Self::Pad(PadKey::Pause) => "Pause",
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Key(_) => tr(
+                "Valide, puis appuie sur la nouvelle touche. Échap annule. Les flèches restent toujours actives.",
+                "Confirm, then press the new key. Esc cancels. The arrow keys always work.",
+            ),
+            Self::Pad(_) => tr(
+                "Valide, puis appuie sur le nouveau bouton. Le stick gauche déplace toujours le héros.",
+                "Confirm, then press the new button. The left stick always moves the hero.",
+            ),
+        }
+    }
+
+    fn value(self, settings: &Settings, rebinding: &Rebinding) -> String {
+        if rebinding.target == Some(self) {
+            return tr("Appuie...", "Press...").into();
+        }
+        match self {
+            Self::Key(key) => settings.key_name(key),
+            Self::Pad(key) => {
+                let button = settings.pad.get(key);
+                // L'icone suffit ; sans icone, le nom donne par Bevy.
+                match icon_index(button) {
+                    Some(_) => String::new(),
+                    None => format!("{button:?}"),
+                }
+            }
+        }
+    }
+}
+
+/// Un texte qui affiche la valeur d'un reglage.
+#[derive(Component, Clone, Copy)]
+enum Caption {
+    Field(Field),
+    Rebind(Target),
+}
+
+/// Le nom d'un reglage, gris quand il est sans effet.
+#[derive(Component)]
+struct FieldName(Field);
+
+/// L'icone du bouton choisi pour une action.
+#[derive(Component)]
+struct BoundIcon(PadKey);
+
+/// Les parties de la fiche.
+#[derive(Component, Clone, Copy)]
+enum Detail {
+    Title,
+    Text,
+    Note,
+}
+
+#[derive(Component)]
+struct DetailIcon;
+
+pub struct OptionsPlugin;
+
+impl Plugin for OptionsPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Page>()
+            .add_systems(OnExit(AppState::Settings), cancel_rebinding)
+            .add_systems(
+                Update,
+                (
+                    show_page,
+                    slide_held,
+                    update_captions,
+                    update_names,
+                    update_bound_icons,
+                    update_sliders,
+                    update_details,
+                )
+                    .chain()
+                    .run_if(in_state(AppState::Settings)),
+            );
+    }
+}
+
+fn cancel_rebinding(mut rebinding: ResMut<Rebinding>) {
+    rebinding.target = None;
+}
+
+const INK: Color = Color::srgb(0.14, 0.10, 0.16);
+const FADED: Color = Color::srgb(0.55, 0.50, 0.52);
+const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
+const DARK: Color = Color::srgb(0.14, 0.10, 0.20);
+
+const WIDTH: f32 = 1152.0;
+/// La hauteur d'un onglet.
+const TAB: f32 = 44.0;
+const ROW: Vec2 = Vec2::new(700.0, 42.0);
+/// Huit lignes : le panneau garde sa taille d'un onglet a l'autre.
+const BODY: f32 = 8.0 * ROW.y + 7.0 * GAP;
+const GAP: f32 = 4.0;
+/// La place des valeurs, a droite des lignes.
+const VALUE: f32 = 320.0;
+const TRACK: Vec2 = Vec2::new(236.0, 22.0);
+const THUMB: f32 = 16.0;
+
+/// La page actuellement a l'ecran, et sa langue.
+#[derive(Component, PartialEq)]
+struct ShownPage(Page, Language);
+
+/// Affiche la page demandee a la place de la precedente, ou la meme quand la
+/// langue change.
+fn show_page(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    page: Res<Page>,
+    shown: Query<(Entity, &ShownPage)>,
+) {
+    let previous = shown.iter().next();
+    let wanted = ShownPage(*page, Language::current());
+    if previous.is_some_and(|(_, shown)| *shown == wanted) {
+        return;
+    }
+    if let Some((entity, _)) = previous {
+        commands.entity(entity).despawn();
+    }
+    // La langue est la premiere ligne de son onglet : on y reste.
+    commands.insert_resource(Selection::at(0));
+    commands
+        .spawn((
+            wanted,
+            DespawnOnExit(AppState::Settings),
+            GlobalZIndex(1),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            // Plus clair que les autres ecrans : on voit l'effet des reglages.
+            BackgroundColor(Color::srgba(0.05, 0.05, 0.12, 0.35)),
+        ))
+        .with_children(|screen| {
+            // Le cadre et le padding sont sur deux noeuds (voir spawn_screen).
+            screen
+                .spawn((framed(art.panel.clone()), Node::default()))
+                .with_children(|frame| {
+                    frame
+                        .spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            align_items: AlignItems::Center,
+                            row_gap: Val::Px(12.0),
+                            padding: UiRect::new(
+                                Val::Px(24.0),
+                                Val::Px(24.0),
+                                Val::Px(22.0),
+                                // La place du rappel des boutons.
+                                Val::Px(52.0),
+                            ),
+                            ..default()
+                        })
+                        .with_children(|panel| {
+                            panel.spawn(ImageNode::new(art.title_settings.image().clone()));
+                            spawn_tabs(panel, &art, *page);
+                            spawn_body(panel, &art, *page);
+                            spawn_footer(panel, &art, *page);
+                        });
+                    spawn_help(frame, &art);
+                });
+        });
+}
+
+fn spawn_tabs(panel: &mut ChildSpawnerCommands, art: &UiArt, open: Page) {
+    panel
+        .spawn(Node {
+            width: Val::Px(WIDTH),
+            column_gap: Val::Px(GAP),
+            ..default()
+        })
+        .with_children(|tabs| {
+            for &page in Page::ALL {
+                let image = if page == open {
+                    art.button_selected.clone()
+                } else {
+                    art.button.clone()
+                };
+                tabs.spawn((
+                    framed(image),
+                    Node {
+                        // Les noms longs prennent plus de place que les courts.
+                        flex_grow: 1.0,
+                        height: Val::Px(TAB),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        column_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                ))
+                .with_children(|tab| {
+                    tab.spawn(icon_image(art, page.icon(), 24.0));
+                    tab.spawn(label(page.name(), MEDIUM, INK));
+                })
+                .observe(
+                    move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                        actions.write(Action::OpenPage(page));
+                    },
+                );
+            }
+        });
+}
+
+/// La liste a gauche, la fiche a droite.
+fn spawn_body(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
+    panel
+        .spawn(Node {
+            width: Val::Px(WIDTH),
+            height: Val::Px(BODY),
+            column_gap: Val::Px(16.0),
+            ..default()
+        })
+        .with_children(|body| {
+            body.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(GAP),
+                ..default()
+            })
+            .with_children(|list| {
+                for (index, &field) in page.fields().iter().enumerate() {
+                    field_row(list, art, index, field);
+                }
+                for (index, target) in page.targets().into_iter().enumerate() {
+                    rebind_row(list, art, index, target);
+                }
+            });
+            spawn_details(body, art);
+        });
+}
+
+fn spawn_details(body: &mut ChildSpawnerCommands, art: &UiArt) {
+    body.spawn((
+        Node {
+            flex_grow: 1.0,
+            flex_basis: Val::Px(0.0),
+            height: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(14.0),
+            padding: UiRect::all(Val::Px(22.0)),
+            ..default()
+        },
+        BackgroundColor(DARK),
+    ))
+    .with_children(|sheet| {
+        sheet
+            .spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(12.0),
+                ..default()
+            })
+            .with_children(|top| {
+                top.spawn((DetailIcon, icon_image(art, editor::GEAR, 48.0)));
+                top.spawn((Detail::Title, label("", BIG, GOLD)));
+            });
+        sheet.spawn((Detail::Text, label("", MEDIUM, Color::WHITE)));
+        let gray = Color::srgb(0.75, 0.70, 0.85);
+        sheet.spawn((Detail::Note, label("", MEDIUM, gray)));
+    });
+}
+
+fn spawn_footer(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
+    let first = page.fields().len() + page.targets().len();
+    panel
+        .spawn(Node {
+            column_gap: Val::Px(16.0),
+            ..default()
+        })
+        .with_children(|footer| {
+            for (index, text, action, icon) in [
+                (
+                    first,
+                    tr("Tout par défaut", "Reset all"),
+                    Action::ResetSettings,
+                    editor::RESTART,
+                ),
+                (first + 1, tr("Retour", "Back"), Action::Back, editor::BACK),
+            ] {
+                let size = Vec2::new(300.0, 44.0);
+                let mut button = add_row(footer, art, index, action, size, true);
+                button.with_child(label(text, MEDIUM, INK));
+                add_image(&mut button, icon_image(art, icon, 24.0));
+            }
+        });
+}
+
+/// En bas du panneau : les boutons de la manette, ou les touches.
+fn spawn_help(frame: &mut ChildSpawnerCommands, art: &UiArt) {
+    let entries = [
+        (
+            icon_index(GamepadButton::LeftTrigger),
+            tr("Onglet précédent", "Previous tab"),
+        ),
+        (
+            icon_index(GamepadButton::RightTrigger),
+            tr("Onglet suivant", "Next tab"),
+        ),
+        (icon_index(GamepadButton::South), tr("Valider", "Confirm")),
+        (icon_index(GamepadButton::East), tr("Retour", "Back")),
+    ];
+    spawn_pad_entries(frame, art, &entries, Color::NONE);
+    let text = tr(
+        "Tab : onglet suivant     Haut / bas : choisir     Gauche / droite : changer     Échap : retour",
+        "Tab: next tab     Up / down: select     Left / right: change     Esc: back",
+    );
+    frame.spawn((
+        ShownWithPad(false),
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            right: Val::Px(0.0),
+            bottom: Val::Px(18.0),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![label(text, SMALL, Color::srgb(0.75, 0.70, 0.85))],
+    ));
+}
+
+/// Un bouton vide ; `clicks` : cliquer dessus declenche son action.
+fn add_row<'a>(
+    list: &'a mut ChildSpawnerCommands,
+    art: &UiArt,
+    index: usize,
+    action: Action,
+    size: Vec2,
+    clicks: bool,
+) -> EntityCommands<'a> {
+    let mut row = list.spawn(button(art, index, action, size));
+    row.observe(
+        move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
+            hovered.write(Hovered(index));
+        },
+    );
+    if clicks {
+        row.observe(
+            move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                actions.write(action);
+            },
+        );
+    }
+    row
+}
+
+/// Le nom a gauche ; `value` ajoute ce qu'il y a a droite.
+fn fill_row(
+    row: &mut EntityCommands,
+    name: impl Bundle,
+    value: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    // Bevy dessine l'image a l'interieur du padding : il est sur un autre noeud.
+    row.with_children(|row| {
+        row.spawn(Node {
+            width: Val::Percent(100.0),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            padding: UiRect::axes(Val::Px(18.0), Val::Px(0.0)),
+            ..default()
+        })
+        .with_children(|line| {
+            line.spawn(name);
+            line.spawn(Node {
+                width: Val::Px(VALUE),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            })
+            .with_children(value);
+        });
+    });
+}
+
+fn field_row(list: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field: Field) {
+    let slides = field.is_slider();
+    let mut row = add_row(list, art, index, Action::Adjust(field, 1), ROW, !slides);
+    let name = (FieldName(field), label(field.name(), MEDIUM, INK));
+    fill_row(&mut row, name, |value| {
+        let text = (label("", MEDIUM, INK), Caption::Field(field));
+        if slides {
+            value
+                .spawn(slider(field))
+                .observe(slide)
+                .observe(click_slider);
+            value.spawn(text);
+        } else {
+            arrow(value, "<", Action::Adjust(field, -1));
+            value.spawn(text);
+            arrow(value, ">", Action::Adjust(field, 1));
+        }
+    });
+}
+
+fn arrow(value: &mut ChildSpawnerCommands, text: &str, action: Action) {
+    value
+        .spawn((
+            Node {
+                width: Val::Px(40.0),
+                height: Val::Px(30.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(DARK),
+            children![label(text, MEDIUM, GOLD)],
+        ))
+        .observe(
+            move |mut click: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                // Sinon la ligne, dessous, avancerait aussi.
+                click.propagate(false);
+                actions.write(action);
+            },
+        );
+}
+
+fn rebind_row(list: &mut ChildSpawnerCommands, art: &UiArt, index: usize, target: Target) {
+    let mut row = add_row(list, art, index, Action::Rebind(target), ROW, true);
+    fill_row(&mut row, label(target.name(), MEDIUM, INK), |value| {
+        value
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            })
+            .with_children(|value| {
+                value.spawn((label("", MEDIUM, INK), Caption::Rebind(target)));
+                if let Target::Pad(key) = target {
+                    value.spawn((BoundIcon(key), pad_icon(art, None)));
+                }
+            });
+    });
+}
+
+/// La barre d'un reglage.
+#[derive(Component)]
+struct FieldSlider(Field);
+
+/// Sa partie remplie.
+#[derive(Component)]
+struct FieldFill(Field);
+
+/// Sa poignee.
+#[derive(Component)]
+struct FieldThumb(Field);
+
+fn slider(field: Field) -> impl Bundle {
+    let part = |width: f32, height: f32| Node {
+        position_type: PositionType::Absolute,
+        width: Val::Px(width),
+        height: Val::Px(height),
+        ..default()
+    };
+    (
+        FieldSlider(field),
+        Slider {
+            // Cliquer sur la barre y amene la poignee.
+            track_click: TrackClick::Snap,
+            ..default()
+        },
+        SliderRange::new(0.0, 100.0),
+        SliderPrecision(0),
+        Node {
+            width: Val::Px(TRACK.x),
+            height: Val::Px(TRACK.y),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        children![
+            (part(TRACK.x, 10.0), BackgroundColor(DARK)),
+            (
+                FieldFill(field),
+                part(0.0, 10.0),
+                BackgroundColor(Color::srgb(0.92, 0.49, 0.14)),
+            ),
+            (
+                FieldThumb(field),
+                SliderThumb,
+                Node {
+                    border: UiRect::all(Val::Px(3.0)),
+                    ..part(THUMB, TRACK.y)
+                },
+                BackgroundColor(Color::srgb(1.0, 0.96, 0.85)),
+                BorderColor::all(INK),
+            ),
+        ],
+    )
+}
+
+/// Les volumes jouent un son, pour en juger ; la musique s'entend deja.
+fn is_heard(field: Field) -> bool {
+    matches!(field, Field::General | Field::Sfx)
+}
+
+/// La souris a glisse la poignee ou touche la barre.
+fn slide(
+    change: On<ValueChange<f32>>,
+    sliders: Query<&FieldSlider>,
+    mut settings: ResMut<Settings>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Ok(&FieldSlider(field)) = sliders.get(change.source) else {
+        return;
+    };
+    set_slider(&mut settings, field, change.value.round() as u8);
+    if change.is_final && is_heard(field) {
+        sfx.write(Sfx::Coin);
+    }
+}
+
+/// N'enregistre rien si la valeur est la meme.
+fn set_slider(settings: &mut ResMut<Settings>, field: Field, wanted: u8) {
+    if settings.slider(field) != wanted
+        && let Some(value) = settings.slider_mut(field)
+    {
+        *value = wanted;
+    }
+}
+
+/// Un simple clic sur la barre : meme essai qu'en relachant la poignee.
+fn click_slider(
+    click: On<PointerClick>,
+    sliders: Query<(&FieldSlider, &SliderDragState)>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    if let Ok((slider, drag)) = sliders.get(click.entity)
+        && !drag.dragging
+        && is_heard(slider.0)
+    {
+        sfx.write(Sfx::Coin);
+    }
+}
+
+/// Attente avant le defilement, puis % par seconde.
+const HOLD_DELAY: f32 = 0.35;
+const HOLD_SPEED: f32 = 45.0;
+
+/// Gauche ou droite maintenu : la barre defile. Le premier pas de 1 % est
+/// fait par les menus.
+fn slide_held(
+    time: Res<Time<Real>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    selection: Res<Selection>,
+    buttons: Query<&MenuButton>,
+    mut held: Local<f32>,
+    mut settings: ResMut<Settings>,
+) {
+    let pressed = |pair: [KeyCode; 2]| i32::from(keys.any_pressed(pair));
+    let side = pressed([KeyCode::ArrowRight, KeyCode::KeyD])
+        - pressed([KeyCode::ArrowLeft, KeyCode::KeyA])
+        + pad.held.x;
+    let selected = buttons.iter().find(|b| b.index == selection.index);
+    let field = match selected.map(|b| b.action) {
+        Some(Action::Adjust(field, _)) if side != 0 && field.is_slider() => field,
+        _ => {
+            *held = 0.0;
+            return;
+        }
+    };
+    let steps = |held: f32| ((held - HOLD_DELAY).max(0.0) * HOLD_SPEED) as i32;
+    let before = steps(*held);
+    *held += time.delta_secs();
+    let change = (steps(*held) - before) * side.signum();
+    let wanted = (i32::from(settings.slider(field)) + change).clamp(0, 100) as u8;
+    set_slider(&mut settings, field, wanted);
+}
+
+/// Place les poignees, quelle que soit la facon dont la valeur a change.
+fn update_sliders(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    sliders: Query<(Entity, &FieldSlider, &SliderValue)>,
+    mut fills: Query<(&FieldFill, &mut Node), Without<FieldThumb>>,
+    mut thumbs: Query<(&FieldThumb, &mut Node), Without<FieldFill>>,
+) {
+    for (entity, slider, value) in &sliders {
+        let wanted = SliderValue(settings.slider(slider.0).into());
+        if *value != wanted {
+            commands.entity(entity).insert(wanted);
+        }
+    }
+    let left = |field| f32::from(settings.slider(field)) / 100.0 * (TRACK.x - THUMB);
+    for (thumb, mut node) in &mut thumbs {
+        let wanted = Val::Px(left(thumb.0));
+        if node.left != wanted {
+            node.left = wanted;
+        }
+    }
+    for (fill, mut node) in &mut fills {
+        let wanted = Val::Px(left(fill.0) + THUMB / 2.0);
+        if node.width != wanted {
+            node.width = wanted;
+        }
+    }
+}
+
+/// Pas d'icone tant qu'on attend le nouveau bouton.
+fn update_bound_icons(
+    settings: Res<Settings>,
+    rebinding: Res<Rebinding>,
+    mut icons: Query<(&BoundIcon, &mut PadIcon)>,
+) {
+    for (&BoundIcon(key), mut icon) in &mut icons {
+        let waiting = rebinding.target == Some(Target::Pad(key));
+        let wanted = icon_index(settings.pad.get(key)).filter(|_| !waiting);
+        if icon.0 != wanted {
+            icon.0 = wanted;
+        }
+    }
+}
+
+fn ink(field: Field, settings: &Settings) -> TextColor {
+    TextColor(if field.is_idle(settings) { FADED } else { INK })
+}
+
+/// Ecrit (et remet a jour) les valeurs.
+fn update_captions(
+    settings: Res<Settings>,
+    rebinding: Res<Rebinding>,
+    mut captions: Query<(&Caption, &mut Text, &mut TextColor)>,
+) {
+    for (&caption, mut text, mut color) in &mut captions {
+        let wanted = match caption {
+            Caption::Field(field) => {
+                color.set_if_neq(ink(field, &settings));
+                field.value(&settings)
+            }
+            Caption::Rebind(target) => target.value(&settings, &rebinding),
+        };
+        if text.0 != wanted {
+            text.0 = wanted;
+        }
+    }
+}
+
+fn update_names(settings: Res<Settings>, mut names: Query<(&FieldName, &mut TextColor)>) {
+    for (name, mut color) in &mut names {
+        color.set_if_neq(ink(name.0, &settings));
+    }
+}
+
+/// Remplit la fiche d'apres la ligne choisie.
+fn update_details(
+    settings: Res<Settings>,
+    selection: Res<Selection>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    buttons: Query<&MenuButton>,
+    mut icon: Query<&mut ImageNode, With<DetailIcon>>,
+    mut texts: Query<(&Detail, &mut Text)>,
+) {
+    let selected = buttons.iter().find(|b| b.index == selection.index);
+    let (index, title, text, note) = match selected.map(|b| b.action) {
+        Some(Action::Adjust(field, _)) => (
+            field.icon(),
+            field.name(),
+            field.description(),
+            field.note(&settings, window.physical_size()),
+        ),
+        Some(Action::Rebind(target)) => (
+            target.icon(),
+            target.name(),
+            target.description(),
+            String::new(),
+        ),
+        Some(Action::ResetSettings) => (
+            editor::RESTART,
+            tr("Tout par défaut", "Reset all"),
+            tr(
+                "Remet tous les réglages de tous les onglets comme au premier jour, sauf la langue.",
+                "Puts every setting of every tab back to its first value, except the language.",
+            ),
+            String::new(),
+        ),
+        Some(Action::Back) => (
+            editor::BACK,
+            tr("Retour", "Back"),
+            tr(
+                "Tes réglages sont enregistrés tout seuls.",
+                "Your settings are saved automatically.",
+            ),
+            String::new(),
+        ),
+        _ => return,
+    };
+    for mut image in &mut icon {
+        if image.texture_atlas.as_ref().map(|atlas| atlas.index) != Some(index)
+            && let Some(atlas) = &mut image.texture_atlas
+        {
+            atlas.index = index;
+        }
+    }
+    for (detail, mut shown) in &mut texts {
+        let wanted = match detail {
+            Detail::Title => title,
+            Detail::Text => text,
+            Detail::Note => &note,
+        };
+        if shown.0 != wanted {
+            shown.0 = wanted.into();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_drawing_is_used() {
+        let fields = Page::ALL.iter().flat_map(|page| page.fields());
+        let targets = Page::ALL.iter().flat_map(|page| page.targets());
+        let used: Vec<_> = Page::ALL
+            .iter()
+            .map(|page| page.icon())
+            .chain(fields.map(|field| field.icon()))
+            .chain(targets.map(|target| target.icon()))
+            .collect();
+        // Aucun dessin ne manque, ni ne reste sans servir.
+        let end = crate::difficulty::FACES;
+        assert!((KEYBOARD..end).all(|icon| used.contains(&icon)));
+        assert!(used.iter().all(|&icon| icon < end));
+    }
+
+    #[test]
+    fn pages_fit_and_have_no_double() {
+        let mut seen: Vec<Field> = Vec::new();
+        for page in Page::ALL {
+            assert!(page.fields().len() + page.targets().len() <= 8, "{page:?}");
+            for &field in page.fields() {
+                assert!(!seen.contains(&field), "{field:?}");
+                seen.push(field);
+            }
+        }
+        // Le dernier de la liste des reglages : aucun n'est oublie.
+        assert_eq!(seen.len(), Field::ColorStrength as usize + 1);
+    }
+
+    /// Chaque reglage a choix change de valeur, puis y revient.
+    #[test]
+    fn every_choice_goes_around() {
+        let screen = Vec2::new(3000.0, 2000.0);
+        for &field in Page::ALL.iter().flat_map(|page| page.fields()) {
+            // La langue est commune a tous les tests ; Personnalise ne se choisit pas.
+            if field.is_slider() || field == Field::Language {
+                continue;
+            }
+            let mut settings = Settings::default();
+            settings.fullscreen = false;
+            let start = field.value(&settings);
+            settings.adjust(field, 1, screen);
+            assert_ne!(field.value(&settings), start, "{field:?}");
+            settings.adjust(field, -1, screen);
+            assert_eq!(field.value(&settings), start, "{field:?}");
+        }
+    }
+}

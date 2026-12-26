@@ -8,9 +8,10 @@ use serde::{Deserialize, Serialize};
 use crate::{
     game::{Game, Status},
     lang::tr,
+    menu::AppState,
     physics::step,
     save::write_json,
-    settings::data_path,
+    settings::{Settings, data_path},
 };
 
 const FILE: &str = "records.json";
@@ -25,6 +26,8 @@ pub struct LevelTime {
     seconds: f32,
     /// Le niveau vient d'etre fini en battant le record.
     pub record: bool,
+    /// Le jeu a ete ralenti pendant ce niveau : ce temps ne compte pas.
+    pub slowed: bool,
 }
 
 impl LevelTime {
@@ -52,9 +55,31 @@ impl LevelTime {
     }
 }
 
+/// Le ralenti choisi dans les reglages ne concerne que le jeu, pas les menus.
+pub fn set_speed(
+    settings: Res<Settings>,
+    state: Res<State<AppState>>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    let speed = if *state.get() == AppState::Playing {
+        f32::from(settings.game_speed) / 100.0
+    } else {
+        1.0
+    };
+    if time.relative_speed() != speed {
+        time.set_relative_speed(speed);
+    }
+}
+
 /// Ne tourne qu'en jeu : la pause arrete aussi le chronometre.
-pub fn tick_time(time: Res<Time>, game: Res<Game>, mut level_time: ResMut<LevelTime>) {
+pub fn tick_time(
+    time: Res<Time>,
+    settings: Res<Settings>,
+    game: Res<Game>,
+    mut level_time: ResMut<LevelTime>,
+) {
     if game.status == Status::Playing {
+        level_time.slowed |= settings.game_speed < 100;
         level_time.seconds += step(&time);
     }
 }
@@ -96,6 +121,11 @@ impl BestTimes {
         self.0.contains_key(&level)
     }
 
+    /// Niveau fini, sans temps valable.
+    pub fn finish(&mut self, level: usize) {
+        self.0.entry(level).or_insert(NO_TIME);
+    }
+
     /// Garde ce temps s'il est meilleur, et dit si c'est le cas.
     pub fn improve(&mut self, level: usize, tenths: u32) -> bool {
         let better = self.get(level).is_none_or(|best| tenths < best);
@@ -130,6 +160,11 @@ mod tests {
         assert!(!best.is_finished(2));
         assert!(best.improve(1, 900));
         assert_eq!(best.get(1), Some(900));
+        // Un niveau fini au ralenti s'ouvre sans toucher au record.
+        best.finish(1);
+        best.finish(3);
+        assert_eq!(best.get(1), Some(900));
+        assert!(best.is_finished(3) && best.get(3).is_none());
         assert!(!BestTimes::from_old("").is_finished(1));
     }
 

@@ -3,8 +3,10 @@
 use bevy::prelude::*;
 
 use crate::{
+    graphics::Amount,
     level::LevelEntity,
     physics::{GRAVITY, TILE, step},
+    settings::Settings,
 };
 
 /// Une brique vient de casser, ou un bloc "?" de s'ouvrir, dans cette case.
@@ -12,7 +14,7 @@ use crate::{
 pub struct Knocked(pub IVec2);
 
 /// Un petit carre qui vole puis s'efface.
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct Debris {
     pub velocity: Vec2,
     pub gravity: f32,
@@ -67,6 +69,31 @@ pub fn raise_dust(commands: &mut Commands, feet: Vec2) {
             let place = feet + Vec2::new(side * (8.0 + 3.0 * i), 4.0);
             let sprite = Sprite::from_color(Color::WHITE, Vec2::splat(10.0 - 1.5 * i));
             spawn(commands, place, sprite, debris);
+        }
+    }
+}
+
+/// Un debris en plus, demande dans les reglages.
+#[derive(Component)]
+pub struct Extra;
+
+/// Enleve un nouveau debris sur deux, ou les double.
+#[allow(clippy::type_complexity)]
+pub fn adjust_debris(
+    mut commands: Commands,
+    settings: Res<Settings>,
+    new: Query<(Entity, &Debris, &Sprite, &Transform), (Added<Debris>, Without<Extra>)>,
+) {
+    for (index, (entity, debris, sprite, transform)) in new.iter().enumerate() {
+        match settings.particles {
+            Amount::Few if index % 2 == 1 => commands.entity(entity).despawn(),
+            Amount::Many => {
+                let mut debris = debris.clone();
+                // Un peu a cote du premier, sinon on ne le verrait pas.
+                debris.velocity = Vec2::from_angle(0.35).rotate(debris.velocity) * 0.75;
+                commands.spawn((LevelEntity, Extra, debris, sprite.clone(), *transform));
+            }
+            _ => {}
         }
     }
 }

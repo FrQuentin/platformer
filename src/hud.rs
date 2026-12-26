@@ -50,6 +50,25 @@ pub struct Flame(u32);
 #[derive(Component)]
 pub struct TimeGlyph(usize);
 
+/// Le chronometre, sans les grosses pieces a cote.
+#[derive(Component)]
+pub struct TimerLine;
+
+/// Cache ce que le joueur ne veut pas voir.
+#[allow(clippy::type_complexity)]
+pub fn choose_hud(
+    settings: Res<Settings>,
+    mut timer: Single<&mut Node, (With<TimerLine>, Without<ProgressLine>)>,
+    mut progress: Single<&mut Node, (With<ProgressLine>, Without<TimerLine>)>,
+) {
+    if !settings.is_changed() {
+        return;
+    }
+    let display = |shown| if shown { Display::Flex } else { Display::None };
+    timer.display = display(settings.show_timer);
+    progress.display = display(settings.show_progress);
+}
+
 pub fn spawn_hud(mut commands: Commands, art: Res<UiArt>) {
     // Le cadre et le padding sont sur deux noeuds (voir spawn_screen).
     commands
@@ -140,16 +159,23 @@ pub fn spawn_timer(mut commands: Commands, art: Res<UiArt>) {
                             },
                         ))
                         .with_children(|row| medal::spawn_slots(row, &art));
-                    panel.spawn((
+                    let clock = (
                         ImageNode::new(art.clock.clone()),
                         Node {
                             margin: UiRect::right(Val::Px(9.0)),
                             ..default()
                         },
-                    ));
-                    for i in 0..TIME_LENGTH {
-                        panel.spawn((TimeGlyph(i), glyph(&art, '0')));
-                    }
+                    );
+                    let line = Node {
+                        align_items: AlignItems::Center,
+                        ..default()
+                    };
+                    panel.spawn((TimerLine, line)).with_children(|line| {
+                        line.spawn(clock);
+                        for i in 0..TIME_LENGTH {
+                            line.spawn((TimeGlyph(i), glyph(&art, '0')));
+                        }
+                    });
                 });
         });
 }
@@ -421,7 +447,8 @@ fn glyph_rect(c: char) -> Rect {
     }
 }
 
-/// En rouge si le mode developpeur a servi : ce temps ne comptera pas.
+/// En rouge si le mode developpeur ou le ralenti a servi : ce temps ne comptera
+/// pas.
 pub fn update_timer(
     time: Res<LevelTime>,
     game: Res<Game>,
@@ -429,12 +456,13 @@ pub fn update_timer(
     mut glyphs: Query<(&TimeGlyph, &mut ImageNode, &mut Node)>,
 ) {
     // Dix fois par seconde suffisent.
-    let wanted = Some((time.tenths(), game.developer));
+    let void = game.developer || time.slowed;
+    let wanted = Some((time.tenths(), void));
     if *shown == wanted {
         return;
     }
     *shown = wanted;
-    let color = if game.developer {
+    let color = if void {
         Color::srgb(1.0, 0.25, 0.3)
     } else {
         Color::WHITE

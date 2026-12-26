@@ -34,6 +34,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 📊 **Une page de statistiques** : temps de jeu, sauts, ennemis battus, morts, et bien plus.
 - 🎵 **Une musique différente** dans chaque niveau.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
+- ⚙️ **Des réglages très complets** : FSR 1, anticrénelage, lueurs, filtre écran cathodique, limite de FPS, ralenti, filtres pour daltoniens…
 - 🌍 En **français** et en **anglais**.
 
 ## En images
@@ -61,7 +62,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 | Pause | `Échap` | Options | Menu |
 
 Pour sauter contre un mur, laisse-toi glisser dessus et saute. Les actions se
-changent dans **Réglages**.
+changent dans **Réglages**, dont les onglets se parcourent avec `Tab` (ou L1 et R1).
 
 ## L'éditeur de niveaux
 
@@ -151,5 +152,7 @@ peut être fini, et que toutes les pièces peuvent être ramassées.
 ## Crédits
 
 - Moteur : [Bevy](https://bevy.org)
+- Mise à l'échelle : [AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR),
+  sous licence MIT (traduit dans `assets/shaders/screen.wgsl`)
 - Police : [Jersey 10](https://fonts.google.com/specimen/Jersey+10), sous
   [licence OFL](assets/fonts/Jersey10-OFL.txt)

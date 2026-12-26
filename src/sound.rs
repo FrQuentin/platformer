@@ -1,10 +1,13 @@
 //! Musique et bruitages.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use bevy::{
     asset::io::file::FileAssetReader,
     audio::{PlaybackMode, Volume},
     platform::collections::HashMap,
     prelude::*,
+    window::WindowFocused,
 };
 
 use crate::{
@@ -145,7 +148,12 @@ impl Plugin for SoundPlugin {
             .add_systems(OnEnter(AppState::Lost), play_lose)
             .add_systems(
                 Update,
-                (play_sfx, play_clicks, (choose_music, update_music).chain()),
+                (
+                    watch_focus,
+                    play_sfx,
+                    play_clicks,
+                    (choose_music, update_music).chain(),
+                ),
             );
     }
 }
@@ -247,8 +255,33 @@ fn choose_music(
     ));
 }
 
+/// Une autre fenetre est devant celle du jeu.
+static AWAY: AtomicBool = AtomicBool::new(false);
+
+/// Coupe le son, ou met en pause, quand on quitte la fenetre.
+fn watch_focus(
+    settings: Res<Settings>,
+    state: Res<State<AppState>>,
+    game: Res<Game>,
+    mut events: MessageReader<WindowFocused>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    let Some(event) = events.read().last() else {
+        return;
+    };
+    AWAY.store(!event.focused, Ordering::Relaxed);
+    // Comme avec Echap : pas pendant la scene de fin.
+    let playing = *state.get() == AppState::Playing && game.status == Status::Playing;
+    if !event.focused && playing && settings.pause_away {
+        next.set(AppState::Paused);
+    }
+}
+
 /// Un volume des reglages (en %) vers celui de Bevy, volume general compris.
 pub fn volume(settings: &Settings, level: u8) -> Volume {
+    if AWAY.load(Ordering::Relaxed) && settings.mute_away {
+        return Volume::Linear(0.0);
+    }
     Volume::Linear(f32::from(settings.general) / 100.0 * f32::from(level) / 100.0)
 }
 

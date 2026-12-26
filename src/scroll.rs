@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     boss::Boss,
-    camera::view_width,
+    camera::{GameCamera, view_width},
     level::Level,
     physics::{TILE, is_stuck},
     player::PLAYER_SIZE,
@@ -85,7 +85,7 @@ impl Scroll {
     }
 }
 
-pub fn measure_view(mut level: ResMut<Level>, camera: Single<&Projection, With<Camera2d>>) {
+pub fn measure_view(mut level: ResMut<Level>, camera: Single<&Projection, With<GameCamera>>) {
     // Lu d'abord, pour ne pas marquer le niveau comme change a chaque image.
     let width = view_width(&camera).max(NARROWEST);
     if level.scroll.is_some_and(|scroll| scroll.view != width)

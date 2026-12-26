@@ -1,15 +1,22 @@
 //! Manettes (PS5, Xbox...). Les autres systemes lisent `Pad`, sans savoir
 //! combien de manettes sont branchees ni lesquelles.
 
+use std::time::Duration;
+
 use bevy::{
-    input::{InputSystems, gamepad::GamepadConnectionEvent},
+    input::{
+        InputSystems,
+        gamepad::{GamepadConnectionEvent, GamepadRumbleIntensity, GamepadRumbleRequest},
+    },
     prelude::*,
     ui_widgets::ScrollArea,
 };
 
 use crate::{
+    camera::{SHAKE_TIME, Shake},
     lang::tr,
     menu::AppState,
+    player::Player,
     settings::Settings,
     ui::{MEDIUM, UiArt, label},
 };
@@ -77,9 +84,77 @@ impl Plugin for GamepadPlugin {
                     show_with_pad,
                     update_icons,
                     scroll_lists,
+                    rumble.run_if(in_state(AppState::Playing)),
+                    try_vibration.run_if(in_state(AppState::Settings)),
                     pause_when_unplugged.run_if(in_state(AppState::Playing)),
                 ),
             );
+    }
+}
+
+/// Fait vibrer les manettes : un choc quand l'ecran tremble, plus fort quand
+/// le heros est touche.
+fn rumble(
+    settings: Res<Settings>,
+    shake: Res<Shake>,
+    player: Single<&Player>,
+    pads: Query<Entity, With<Gamepad>>,
+    mut before: Local<(f32, f32, bool)>,
+    mut requests: MessageWriter<GamepadRumbleRequest>,
+) {
+    let (shaken, invincible, dead) = *before;
+    let dying = player.death.is_some();
+    *before = (shake.0, player.invincible, dying);
+    // Il devient invincible en perdant sa bulle, mais aussi en repartant.
+    let hurt = (dying && !dead) || (player.invincible > invincible && !dead);
+    let (strength, seconds) = if hurt {
+        (1.0, 0.3)
+    } else if shake.0 > shaken + 0.01 {
+        (0.6 * shake.0 / SHAKE_TIME, 0.15)
+    } else {
+        return;
+    };
+    let strength = strength.min(1.0) * f32::from(settings.vibration) / 100.0;
+    requests.write_batch(buzz(&pads, strength, seconds));
+}
+
+/// Une vibration de toutes les manettes ; aucune si `strength` est nul.
+fn buzz(
+    pads: &Query<Entity, With<Gamepad>>,
+    strength: f32,
+    seconds: f32,
+) -> impl Iterator<Item = GamepadRumbleRequest> {
+    pads.iter()
+        .filter(move |_| strength > 0.0)
+        .map(move |gamepad| GamepadRumbleRequest::Add {
+            gamepad,
+            duration: Duration::from_secs_f32(seconds),
+            intensity: GamepadRumbleIntensity {
+                strong_motor: strength,
+                weak_motor: 0.6 * strength,
+            },
+        })
+}
+
+/// Dans les reglages, fait sentir la force choisie des qu'elle ne bouge plus.
+fn try_vibration(
+    time: Res<Time<Real>>,
+    settings: Res<Settings>,
+    pads: Query<Entity, With<Gamepad>>,
+    mut last: Local<Option<u8>>,
+    mut wait: Local<Option<f32>>,
+    mut requests: MessageWriter<GamepadRumbleRequest>,
+) {
+    let before = last.replace(settings.vibration);
+    if before.is_some_and(|before| before != settings.vibration) {
+        *wait = Some(0.2);
+    }
+    let Some(left) = &mut *wait else { return };
+    *left -= time.delta_secs();
+    if *left <= 0.0 {
+        *wait = None;
+        let strength = f32::from(settings.vibration) / 100.0;
+        requests.write_batch(buzz(&pads, strength, 0.3));
     }
 }
 

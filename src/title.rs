@@ -6,7 +6,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     art::{Animated, Art, animate, load_art},
     background::{Stroll, scroll_background, show_theme},
-    camera::camera_follow,
+    camera::{GameCamera, camera_follow},
     hero::pose,
     hud::Hud,
     level::LevelEntity,
@@ -154,9 +154,12 @@ fn show_title(
 fn stroll(
     time: Res<Time>,
     mut stroll: ResMut<Stroll>,
-    camera: Single<&Transform, With<Camera2d>>,
-    mut scene: Single<&mut Transform, (With<TitleScene>, Without<Camera2d>)>,
-    mut ground: Single<&mut Transform, (With<TitleGround>, Without<TitleScene>, Without<Camera2d>)>,
+    camera: Single<&Transform, With<GameCamera>>,
+    mut scene: Single<&mut Transform, (With<TitleScene>, Without<GameCamera>)>,
+    mut ground: Single<
+        &mut Transform,
+        (With<TitleGround>, Without<TitleScene>, Without<GameCamera>),
+    >,
 ) {
     stroll.0 += SPEED * time.delta_secs();
     scene.translation.x = camera.translation.x;

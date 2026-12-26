@@ -18,7 +18,7 @@ use crate::{
     art::{Art, object},
     background::scroll_background,
     boss::BossArt,
-    camera::camera_follow,
+    camera::{GameCamera, camera_follow},
     clip::{Area, Clip},
     draft,
     game::Game,
@@ -1804,7 +1804,7 @@ fn move_view(
     scale: Res<UiScale>,
     levels: Res<Levels>,
     mut desk: ResMut<Desk>,
-    camera: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
+    camera: Single<(&mut Transform, &mut Projection), With<GameCamera>>,
 ) {
     let size = window.size();
     let Some(level) = levels.custom.as_ref().filter(|_| size.min_element() > 0.0) else {
@@ -2581,8 +2581,8 @@ mod tests {
         icons.dedup(); // "Non" et la lune servent deux fois
         let count = crate::ui::EDITOR_ICONS;
         assert_eq!(TALL + 1, count as usize);
-        // Les suivantes sont celles des reglages : voir le test de settings.rs.
-        let last = crate::settings::KEYBOARD;
+        // Les suivantes sont celles des reglages : voir le test de options.rs.
+        let last = crate::options::KEYBOARD;
         assert_eq!(icons, (0..last).collect::<Vec<_>>());
         // La largeur est ecrite dans l'entete du PNG.
         let png = std::fs::read("assets/ui/editor_icons.png").unwrap();

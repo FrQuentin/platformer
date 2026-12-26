@@ -5,9 +5,12 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
+    camera::GameCamera,
+    graphics::Amount,
     item::Item,
     level::{LevelEntity, Theme},
     physics::step,
+    settings::Settings,
     smash::{Debris, spawn},
     ui::LARGE,
 };
@@ -272,6 +275,8 @@ fn picture(art: &Art, index: usize) -> Sprite {
 pub struct Drifting {
     /// Sa place de depart, de 0 a 1.
     seed: Vec2,
+    /// Montre si les particules demandees depassent ce nombre ; 1 : le normal.
+    rank: f32,
     /// Vitesse, en unites par seconde.
     speed: Vec2,
     /// Largeur du balancement.
@@ -355,7 +360,8 @@ pub fn spawn_weather(commands: &mut Commands, art: &Art, theme: Theme) {
     let Some(weather) = weather(theme) else {
         return;
     };
-    for i in 0..weather.count {
+    // Toutes sont la ; `drift` cache celles que le joueur ne veut pas.
+    for i in 0..(weather.count as f32 * Amount::Many.ratio()) as usize {
         // Bien reparties, sans alignement visible.
         let n = i as f32 + 0.5;
         let seed = Vec2::new((n * 0.754_877_7).fract(), (n * 0.569_840_3).fract());
@@ -364,6 +370,7 @@ pub fn spawn_weather(commands: &mut Commands, art: &Art, theme: Theme) {
             LevelEntity,
             Drifting {
                 seed,
+                rank: i as f32 / weather.count as f32,
                 speed: weather.speed + weather.vary * (n * 0.618_034).fract(),
                 sway: weather.sway,
                 tilt: weather.tilt,
@@ -378,9 +385,10 @@ pub fn spawn_weather(commands: &mut Commands, art: &Art, theme: Theme) {
 
 pub fn drift(
     time: Res<Time>,
+    settings: Res<Settings>,
     mut clock: Local<f32>,
-    camera: Single<(&Transform, &Projection), With<Camera2d>>,
-    mut drifting: Query<(&Drifting, &mut Transform, &mut Sprite), Without<Camera2d>>,
+    camera: Single<(&Transform, &Projection), With<GameCamera>>,
+    mut drifting: Query<(&Drifting, &mut Transform, &mut Sprite), Without<GameCamera>>,
 ) {
     *clock += step(&time);
     let (camera, projection) = camera.into_inner();
@@ -393,7 +401,8 @@ pub fn drift(
         transform.translation.y = place.y;
         transform.rotation = Quat::from_rotation_z(particle.tilt * particle.swing(*clock));
         // Rien sous terre : les salles secretes sont fermees.
-        let visible = place.y > 0.0;
+        let wanted = particle.rank < settings.particles.ratio();
+        let visible = wanted && place.y > 0.0;
         sprite
             .color
             .set_alpha(if visible { particle.alpha(*clock) } else { 0.0 });
@@ -406,6 +415,7 @@ mod tests {
 
     const FLAKE: Drifting = Drifting {
         seed: Vec2::new(0.3, 0.9),
+        rank: 0.0,
         speed: Vec2::new(-14.0, -60.0),
         sway: 8.0,
         tilt: 0.0,

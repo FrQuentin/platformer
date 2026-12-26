@@ -22,6 +22,9 @@ mod finish;
 mod game;
 mod gamepad;
 mod geyser;
+mod graphics;
+#[cfg(target_os = "macos")]
+mod haptics;
 mod hazard;
 mod hero;
 mod hud;
@@ -32,6 +35,7 @@ mod level;
 mod medal;
 mod menu;
 mod mine;
+mod options;
 mod particles;
 mod pet;
 mod physics;
@@ -74,14 +78,16 @@ use crate::{
     game::{Game, interactions, mark_developer, restart},
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
+    graphics::GraphicsPlugin,
     hazard::{
         animate_springs, cloud_movement, gun_movement, hazard_movement, platform_movement,
         press_movement, whale_movement,
     },
     hero::{animate_hero, dash_trail, play_death},
     hud::{
-        spawn_developer_tag, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer, update_dashes,
-        update_developer_tag, update_help_tag, update_hud, update_progress, update_timer,
+        choose_hud, spawn_developer_tag, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer,
+        update_dashes, update_developer_tag, update_help_tag, update_hud, update_progress,
+        update_timer,
     },
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
@@ -89,6 +95,7 @@ use crate::{
     medal::{Medals, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
+    options::OptionsPlugin,
     particles::drift,
     pet::{pet_movement, update_title_pet},
     plant::{load_growls, plant_movement},
@@ -98,17 +105,27 @@ use crate::{
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shop::{ShopPlugin, update_head},
-    smash::{Knocked, move_debris},
+    smash::{Knocked, adjust_debris, move_debris},
     sound::SoundPlugin,
     splash::SplashPlugin,
     stats::StatsPlugin,
     story::StoryPlugin,
-    times::{BestTimes, LevelTime, tick_time},
+    times::{BestTimes, LevelTime, set_speed, tick_time},
     title::TitlePlugin,
     transition::TransitionPlugin,
     ui::FontPlugin,
     workshop::WorkshopPlugin,
 };
+
+/// Ce que Bevy ne fait pas sur Mac.
+struct MacPlugins;
+
+impl Plugin for MacPlugins {
+    fn build(&self, _app: &mut App) {
+        #[cfg(target_os = "macos")]
+        _app.add_plugins(haptics::HapticsPlugin);
+    }
+}
 
 fn main() {
     // Lus en premier : ils decident de la fenetre.
@@ -149,6 +166,7 @@ fn main() {
                 load_alarms,
             ),
         )
+        .add_plugins(MacPlugins)
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,
@@ -158,7 +176,7 @@ fn main() {
             GamepadPlugin,
             SelectPlugin,
             (ShopPlugin, AchievementsPlugin, StatsPlugin),
-            SettingsPlugin,
+            (SettingsPlugin, OptionsPlugin, GraphicsPlugin),
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin),
             (TransitionPlugin, StoryPlugin, DifficultyPlugin),
@@ -198,7 +216,7 @@ fn main() {
                     animate_hero,
                     pet_movement,
                     dash_trail,
-                    (move_debris, particles::move_gains),
+                    ((adjust_debris, move_debris).chain(), particles::move_gains),
                     animate_springs,
                     (animate, sway),
                 )
@@ -213,7 +231,7 @@ fn main() {
                 (update_darkness, update_eyes, twinkle, fade_glows),
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
-                scroll_background,
+                (scroll_background, set_speed),
                 update_hud,
                 update_dashes,
                 update_timer,
@@ -223,6 +241,7 @@ fn main() {
                     update_power_tag,
                     update_help_tag,
                     update_medals,
+                    choose_hud,
                 ),
                 update_developer_tag,
             )

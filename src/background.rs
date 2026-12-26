@@ -4,6 +4,7 @@
 use bevy::{camera::ScalingMode, prelude::*};
 
 use crate::{
+    camera::GameCamera,
     game::Game,
     level::{HEIGHT, Levels, Theme},
     physics::TILE,
@@ -130,8 +131,8 @@ pub fn show_theme(
 pub fn scroll_background(
     time: Res<Time>,
     stroll: Res<Stroll>,
-    camera: Single<(&Transform, &Projection), With<Camera2d>>,
-    mut layers: Query<(&Theme, &Parallax, &mut Transform), Without<Camera2d>>,
+    camera: Single<(&Transform, &Projection), With<GameCamera>>,
+    mut layers: Query<(&Theme, &Parallax, &mut Transform), Without<GameCamera>>,
 ) {
     let (camera, projection) = camera.into_inner();
     // Si la camera recule, le decor grandit pour couvrir tout l'ecran.

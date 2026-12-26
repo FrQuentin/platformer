@@ -6,6 +6,7 @@ use crate::{
     level::{DEPTH, HEIGHT, Level},
     physics::TILE,
     player::Player,
+    settings::Settings,
     times::LevelTime,
     title::OnTitle,
 };
@@ -31,8 +32,13 @@ pub fn view_width(projection: &Projection) -> f32 {
     }
 }
 
+/// La camera qui filme le jeu. Une autre peut afficher son image (graphics.rs).
+#[derive(Component)]
+pub struct GameCamera;
+
 pub fn spawn_camera(mut commands: Commands) {
     commands.spawn((
+        GameCamera,
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
             scaling_mode: ScalingMode::FixedVertical {
@@ -53,6 +59,7 @@ pub const SHAKE_TIME: f32 = 0.18;
 #[allow(clippy::too_many_arguments)]
 pub fn camera_follow(
     time: Res<Time>,
+    settings: Res<Settings>,
     mut shake: ResMut<Shake>,
     mut lock: Local<f32>,
     mut lift: Local<f32>,
@@ -60,7 +67,7 @@ pub fn camera_follow(
     level: Res<Level>,
     level_time: Res<LevelTime>,
     player: Single<&Transform, With<Player>>,
-    camera: Single<(&mut Transform, &mut Projection), (With<Camera2d>, Without<Player>)>,
+    camera: Single<(&mut Transform, &mut Projection), (With<GameCamera>, Without<Player>)>,
 ) {
     let (mut transform, mut projection) = camera.into_inner();
     let Projection::Orthographic(ortho) = &mut *projection else {
@@ -129,7 +136,8 @@ pub fn camera_follow(
         *lift + gap * (1.0 - (-LIFT_PACE * time.delta_secs()).exp())
     };
     shake.0 = (shake.0 - time.delta_secs()).max(0.0);
-    let jolt = (shake.0 * 90.0).sin() * 7.0 * shake.0 / SHAKE_TIME;
+    let strength = 7.0 * f32::from(settings.shake) / 100.0;
+    let jolt = (shake.0 * 90.0).sin() * strength * shake.0 / SHAKE_TIME;
     // Le haut de l'ecran reste en haut du niveau : on voit plus de sol.
     transform.translation.y = VIEW - view / 2.0 + *lift + dive + jolt.round() + roll;
 }
@@ -149,13 +157,14 @@ mod tests {
         world.insert_resource(OnTitle(false));
         world.init_resource::<Time>();
         world.init_resource::<Shake>();
+        world.insert_resource(Settings::default());
         world.init_resource::<LevelTime>();
         world.spawn((Player::default(), Transform::from_xyz(400.0, -100.0, 0.0)));
         world.run_system_once(spawn_camera).unwrap();
         let mut look = |on_title| {
             world.insert_resource(OnTitle(on_title));
             world.run_system_once(camera_follow).unwrap();
-            let mut camera = world.query_filtered::<&Transform, With<Camera2d>>();
+            let mut camera = world.query_filtered::<&Transform, With<GameCamera>>();
             camera.single(&world).unwrap().translation.y
         };
         assert!(look(false) < 0.0);
@@ -179,6 +188,7 @@ mod tests {
             world.insert_resource(OnTitle(false));
             world.init_resource::<Time>();
             world.init_resource::<Shake>();
+            world.insert_resource(Settings::default());
             world.init_resource::<LevelTime>();
             world.run_system_once(spawn_camera).unwrap();
             for place in places {
@@ -189,7 +199,7 @@ mod tests {
                 let hero = world.spawn(hero).id();
                 world.run_system_once(camera_follow).unwrap();
                 world.despawn(hero);
-                let mut camera = world.query_filtered::<&Transform, With<Camera2d>>();
+                let mut camera = world.query_filtered::<&Transform, With<GameCamera>>();
                 let y = camera.single(&world).unwrap().translation.y;
                 assert!(
                     (y - place.y).abs() < VIEW / 2.0 - TILE,
