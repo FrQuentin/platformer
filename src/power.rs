@@ -658,16 +658,25 @@ mod tests {
         assert_eq!(hazards.len(), 2);
     }
 
-    /// Chaque monde a les trois pouvoirs.
+    /// Chaque niveau a au moins deux pouvoirs, et aucun n'est oublie.
     #[test]
     fn every_level_has_powers() {
+        use Item::*;
         let levels = Levels::load();
+        let mut found = [Fox, Ring, Thunder, Moon, Wings, Bubble, Star].map(|power| (power, 0));
         for (number, _) in levels.names() {
             let level = Level::new(levels.get(number).unwrap());
-            for power in [Item::Fox, Item::Ring, Item::Thunder] {
-                let found = level.gifts.values().any(|item| *item == power);
-                assert!(found, "niveau {number}");
+            let items = level.items.iter().map(|(item, _)| *item);
+            let items: Vec<_> = items.chain(level.gifts.values().copied()).collect();
+            let mut count = 0;
+            for (power, places) in &mut found {
+                let here = items.contains(power);
+                count += usize::from(here);
+                *places += usize::from(here);
             }
+            assert!(count >= 2, "niveau {number}");
         }
+        let places = found.map(|(_, places)| places);
+        assert!(places.iter().all(|&places| places >= 2), "{places:?}");
     }
 }

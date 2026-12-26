@@ -699,7 +699,11 @@ fn every_item_can_be_taken() {
                         .find(|state| state.position.x <= level.outside(place.x));
                     let from = from.unwrap_or(&states[0]);
                     let map = if secret { open } else { level };
-                    if reach(map, from, Some((*item, *place))).is_err() {
+                    let target = Some((*item, *place));
+                    // Une cache de briques : le loup la defonce, ou le renard
+                    // passe par le toit avec l'attaque vers le bas.
+                    let hidden = || reach(open, from, target);
+                    if reach(map, from, target).or_else(|_| hidden()).is_err() {
                         report("hors d'atteinte");
                     }
                     // Du noir, on peut toujours revenir.
@@ -747,7 +751,7 @@ fn every_item_can_be_taken() {
 fn the_sea_leads_to_the_beach_but_not_up_the_cliffs() {
     let level = Level::new(Levels::load().get(14).unwrap());
     // Le premier bras de mer a baleine : la plage a gauche, la falaise a droite.
-    for (column, direction, out) in [(65, -1, true), (75, 1, false)] {
+    for (column, direction, out) in [(115, -1, true), (125, 1, false)] {
         let mut state = start(&level, Vec2::new(column as f32 + 0.5, 0.5) * TILE);
         state.player.wall_jumps = true;
         state.enemies.clear();

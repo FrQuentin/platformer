@@ -5,7 +5,7 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 28, 2: 52, 3: 94, 4: 60, 5: 170, 6: 68, 7: 24, 8: 13, 9: 24, 10: 38, 11: 50, 12: 60, 13: 25, 14: 60, 15: 60}
+PLACES = {1: 144, 2: 124, 3: 192, 4: 106, 5: 100, 6: 194, 7: 49, 8: 108, 9: 62, 10: 20, 11: 60, 12: 104, 13: 122, 14: 110, 15: 153}
 COLUMNS, ROWS, FIRST = 19, 10, 5
 W, H = COLUMNS * 16, ROWS * 16
 

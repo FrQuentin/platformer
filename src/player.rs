@@ -1260,7 +1260,7 @@ mod tests {
     fn hills_are_smooth() {
         let level = Level::new(Levels::load().get(1).unwrap());
         for dt in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 144.0] {
-            for (start, direction) in [(77.0, 1.0), (93.0, -1.0), (58.0, 1.0), (67.0, -1.0)] {
+            for (start, direction) in [(84.0, 1.0), (102.0, -1.0), (349.0, 1.0), (370.0, -1.0)] {
                 let path = cross(&level, start, direction, false, dt);
                 let mut high = 0.0_f32;
                 for pair in path[2..].windows(2) {
@@ -1271,7 +1271,7 @@ mod tests {
                     assert!(step.x * direction >= 0.0);
                     high = high.max(now.y);
                 }
-                let wanted = if start > 70.0 { 7.0 } else { 4.0 } * TILE;
+                let wanted = if start > 200.0 { 8.0 } else { 7.0 } * TILE;
                 assert!(high > wanted + PLAYER_SIZE.y / 2.0 - 10.0, "{high}");
                 let end = path.last().unwrap().0;
                 assert!((end.x / TILE - start).abs() > 9.0, "{end}");
@@ -1349,7 +1349,7 @@ mod tests {
     #[test]
     fn he_slides_down_then_gets_up() {
         let level = Level::new(Levels::load().get(1).unwrap());
-        for (start, side) in [(86.0, 1.0), (61.7, -1.0)] {
+        for (start, side) in [(95.6, 1.0), (92.3, -1.0)] {
             for dt in [1.0 / 30.0, 1.0 / 144.0] {
                 let path = cross(&level, start, 0.0, true, dt);
                 assert!(path.iter().all(|(_, player)| player.grounded));
@@ -1369,7 +1369,7 @@ mod tests {
             }
         }
         // Sur du plat, rien ne se passe.
-        let path = cross(&level, 92.0, 0.0, true, 1.0 / 60.0);
+        let path = cross(&level, 82.0, 0.0, true, 1.0 / 60.0);
         assert!(path.iter().all(|(_, player)| !player.gliding));
     }
 
