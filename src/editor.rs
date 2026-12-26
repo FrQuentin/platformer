@@ -1945,7 +1945,7 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
                 };
                 // Le bonus, en petit sur son bloc.
                 let mut sprite = symbol_sprite(&art, level.theme, item);
-                sprite.custom_size = Some(Vec2::splat(0.75 * TILE));
+                sprite.custom_size = sprite.custom_size.map(|size| 0.75 * size);
                 (sprite, center(cell))
             }
         };

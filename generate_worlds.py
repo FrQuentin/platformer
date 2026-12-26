@@ -442,15 +442,45 @@ def belt(phase):
         d.ellipse([x - 3, 7, x + 2, 12], fill=rgb("8a94a8"), outline=INK)
     return img
 
-def saw(phase):
-    img, d = blank()
-    for k in range(8):
-        a = (k + phase / 2) * math.pi / 4
-        points = [(7.5 + math.cos(a + o) * r, 7.5 + math.sin(a + o) * r) for o, r in ((-0.3, 5), (0.05, 8), (0.3, 5))]
-        d.polygon(points, fill=rgb("dfe6f2"))
-    d.ellipse([2, 2, 13, 13], fill=rgb("a4adbe"))
-    d.ellipse([5, 5, 10, 10], fill=rgb("dc323c"), outline=INK)
-    return img
+SAW_FRAMES = 8
+def saw(frame):
+    """Une lame de 20x20. Elle tourne d'un quart de tour en huit images, ses
+    dents en avant ; la lumiere, elle, reste en haut a gauche."""
+    img = Image.new("RGBA", (20, 20))
+    turn = frame / SAW_FRAMES * math.pi / 2
+    steel = [rgb(c) for c in ("6b7594", "929cb8", "bcc5d9", "e6ecf7")]
+    for y in range(20):
+        for x in range(20):
+            dx, dy = x - 9.5, y - 9.5
+            far, angle = math.hypot(dx, dy), math.atan2(dy, dx) - turn
+            tooth = angle / (math.pi / 4) % 1  # huit dents en crochet
+            edge = 6.1 + 2.9 * tooth ** 1.5
+            if far > edge:
+                continue
+            light = -(dx + dy) / max(far, 1) / 1.42  # de -1 a 1
+            if far > 6.1:
+                color = steel[3] if light > -0.3 else steel[2]
+            elif far > 5.2:
+                color = steel[0]  # la gorge, au pied des dents
+            else:
+                color = steel[2 if light > 0.5 else 1 if light > -0.5 else 0]
+                # Deux reflets opposes, comme sur du metal brosse.
+                if abs(math.sin(math.atan2(dy, dx) + math.pi / 4)) > 0.93:
+                    color = steel[3]
+            img.putpixel((x, y), color)
+    d = ImageDraw.Draw(img)
+    d.ellipse([6, 6, 13, 13], fill=rgb("dc323c"), outline=INK)
+    d.arc([7, 7, 12, 12], 170, 280, fill=rgb("ff8c82"))
+    d.arc([7, 7, 12, 12], 0, 90, fill=rgb("8c1e32"))
+    for side in (-1, 1):  # la vis du milieu tourne avec elle
+        d.point((round(9.5 + side * 1.3 * math.cos(turn * 2)), round(9.5 + side * 1.3 * math.sin(turn * 2))), fill=rgb("fff8e8"))
+    d.rectangle([9, 9, 10, 10], fill=INK)
+    out = Image.new("RGBA", (22, 22))
+    for dx, dy in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        shadow = Image.new("RGBA", (20, 20), INK)
+        out.paste(shadow, (dx, dy), img.getchannel("A"))
+    out.alpha_composite(img, (1, 1))
+    return out
 
 def crusher(mood="repos"):
     """Une presse, et son humeur : voir `press_look` dans src/hazard.rs."""
@@ -489,26 +519,6 @@ def meteor(phase):
     d.rectangle([9, 11, 10, 12], fill=INK)
     return img
 
-def ghost(phase):
-    img, d = blank()
-    white = rgb("eef0ff")
-    d.ellipse([2, 1, 13, 12], fill=white)
-    d.rectangle([2, 7, 13, 12], fill=white)
-    for x in range(2, 14, 4):
-        d.rectangle([x + phase * 2, 13, x + 1 + phase * 2, 14], fill=white)
-    d.rectangle([4, 5, 5, 7], fill=INK)
-    d.rectangle([9, 5, 10, 7], fill=INK)
-    d.ellipse([6, 9, 9, 11], fill=rgb("9a5ad8"))
-    return img
-
-def jelly(phase):
-    img, d = blank()
-    d.pieslice([2, 1 + phase, 13, 14 - phase], 180, 360, fill=rgb("f58be0"), outline=rgb("b04aa8"))
-    d.line([5, 4, 7, 3], fill=rgb("ffe0fa"))
-    for x in (3, 6, 9, 12):
-        d.line([x, 8, x + (1 if phase else -1), 11, x, 15], fill=rgb("ffb4ec"))
-    return img
-
 def emitter():
     img, d = blank()
     d.rectangle([3, 0, 12, 7], fill=rgb("454b57"), outline=INK)
@@ -536,40 +546,6 @@ def pixels(rows, colors):
         for x, c in enumerate(row):
             if c != ".":
                 img.putpixel((x + left, y + top), rgb(colors[c]))
-    return img
-
-HEART = pixels(["..KKK.KKK..", ".KRRRKRRRK.", "KRWWRRRRRDK", "KRWRRRRRRDK", "KRRRRRRRRDK", ".KRRRRRRDK.",
-                "..KRRRRDK..", "...KRRDK...", "....KDK....", ".....K....."],
-               {"K": "231928", "R": "dc323c", "W": "ffbebe", "D": "961e32"})
-
-def star():
-    img, d = blank()
-    pts = [(8, 0), (10, 5), (15, 6), (11, 9), (13, 15), (8, 12), (3, 15), (5, 9), (0, 6), (6, 5)]
-    d.polygon(pts, fill=rgb("ffe95a"), outline=INK)
-    d.line([7, 7, 7, 9], fill=INK)
-    d.line([9, 7, 9, 9], fill=INK)
-    return img
-
-WINGS = pixels(["W.........W", "WW.......WW", "WWW.....WWW", "WWWW.K.WWWW", ".WWWWKWWWW.", "..BWWKWWB..", "...BWKWB...", "....BKB...."],
-               {"W": "ffffff", "B": "8fc4f0", "K": "ffcd28"})
-
-def bubble(size):
-    img, d = blank()
-    a, b = 8 - size, 7 + size
-    d.ellipse([a, a, b, b], fill=(140, 220, 255, 70), outline=(190, 240, 255, 255))
-    d.line([a + 3, a + 4, a + 5, a + 2], fill=(255, 255, 255, 255))
-    return img
-
-def shield():
-    img = bubble(7)
-    ImageDraw.Draw(img).polygon([(5, 5), (10, 5), (10, 9), (7.5, 12), (5, 9)], fill=rgb("3c8ce8"), outline=(255, 255, 255, 255))
-    return img
-
-def gem():
-    img, d = blank()
-    d.polygon([(4, 2), (11, 2), (15, 6), (8, 14), (7, 14), (0, 6)], fill=rgb("38c8b0"), outline=INK)
-    d.polygon([(5, 3), (10, 3), (8, 6), (7, 6)], fill=rgb("c8fff0"))
-    d.polygon([(4, 7), (7, 7), (7, 12)], fill=rgb("7ce8d4"))
     return img
 
 def cactus():
@@ -620,34 +596,6 @@ def tall_cactus():
 
 # La flamme qui recharge le dash : bleue, pour ne pas la confondre avec
 # les boules de feu (la premiere image est aussi dans generate_ui.py).
-FLAME = {"K": "231928", "R": "2850d2", "O": "32a0ff", "Y": "96ebff", "W": "ffffff"}
-FLAME_1 = [
-    "....K....",
-    "...KRK...",
-    "...KRRK..",
-    "K.KRORK..",
-    "KKROORRK.",
-    "KRROYORRK",
-    "KROYYOORK",
-    "KROYWYORK",
-    ".KROWWORK",
-    "..KRRRRK.",
-    "...KKKK..",
-]
-FLAME_2 = [
-    "....K....",
-    "...KRK...",
-    "..KRRK...",
-    "..KRORK.K",
-    ".KRROORKK",
-    "KRROYORRK",
-    "KROOYYORK",
-    "KROYWYORK",
-    "KROWWORK.",
-    ".KRRRRK..",
-    "..KKKK...",
-]
-
 def sea_top(phase):
     """La surface de la mer, un peu transparente."""
     img, d = blank()
@@ -702,13 +650,16 @@ def crate():
 padded_sheet("objects", [
     moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(),
     spring().crop((0, 16, 16, 32)),
-    belt(0), belt(4), saw(0), saw(1), crusher(), meteor(0), meteor(2), ghost(0), ghost(1),
-    jelly(0), jelly(1), emitter(), beam(),
+    belt(0), belt(4), crusher(), meteor(0), meteor(2), emitter(), beam(),
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
-    HEART, star(), WINGS, shield(), gem(), blank()[0], blank()[0], bubble(8), cactus(),
-    pixels(FLAME_1, FLAME), pixels(FLAME_2, FLAME),
+    cactus(),
     sea_top(0), sea_top(1), sea_body(), cannon(), cannonball(), shell(0), shell(2), crate(),
 ])
+# La scie : voir `SAW_SIZE` dans src/art.rs.
+sheet = Image.new("RGBA", (24 * SAW_FRAMES, 24))
+for i in range(SAW_FRAMES):
+    sheet.paste(saw(i), (24 * i + 1, 1))
+sheet.save("assets/saw.png")
 # Ses etapes quand il lance le heros : voir `Spring` dans src/hazard.rs.
 springs = [spring(height) for height in (16, 28, 9, 22, 13)]
 sheet = Image.new("RGBA", (18 * len(springs), 34))
@@ -1180,42 +1131,6 @@ def rod():
 strip("crusher", [crusher(mood) for mood in ("repos", "alerte", "alerte2", "chute", "choc", "fatigue")] + [rod()])
 print("Dimensions generees dans assets/")
 
-# --- Les pouvoirs : voir `power` dans src/art.rs ---
-VIOLET = {"V": "5a1ea8", "P": "a04cf0", "L": "e6c0ff", "W": "ffffff", "K": "241433"}
-def fox_flame(tips):
-    """Une flamme a tete de renard, dont les oreilles dansent."""
-    return pixels([tips, "...VVV...VVV...", "...VPVV.VVPV...", "..VVPPVVVPPVV..", "..VPPPPPPPPPV..", ".VVPPLLLLLPPVV.",
-                   ".VPPLKLLLKLPPV.", ".VPPLKLLLKLPPV.", ".VVPLLWKWLLPVV.", "..VPPLWWWLPPV..", "..VVPPLLLPPVV..",
-                   "....VVPPPVV....", "......VVV......"], VIOLET)
-
-def fire_ball(turn):
-    img, d = blank()
-    d.pieslice([1, 1, 14, 14], 200, 330, fill=rgb("5a1ea8"))
-    d.pieslice([1, 1, 14, 14], 20, 150, fill=rgb("5a1ea8"))
-    d.ellipse([3, 3, 12, 12], fill=rgb("a04cf0"), outline=rgb("5a1ea8"))
-    d.ellipse([5, 5, 10, 10], fill=rgb("e6c0ff"))
-    d.rectangle([7, 6, 8, 8], fill=rgb("ffffff"))
-    return img.rotate(-90 * turn)
-
-def fire_ring():
-    img, d = blank()
-    d.ellipse([3, 3, 12, 12], outline=rgb("a04cf0"))
-    for x, y in ((8, 3), (3, 11), (12, 11)):
-        d.ellipse([x - 3, y - 3, x + 2, y + 3], fill=rgb("a04cf0"), outline=rgb("5a1ea8"))
-        d.rectangle([x - 1, y - 1, x, y + 1], fill=rgb("f4e4ff"))
-    return img
-
-def storm():
-    img, d = blank()
-    for box in ([1, 3, 7, 9], [5, 1, 12, 9], [9, 3, 14, 9]):
-        d.ellipse(box, fill=rgb("5c6c98"), outline=INK)
-    d.rectangle([4, 4, 11, 8], fill=rgb("5c6c98"))
-    d.line([6, 3, 9, 3], fill=rgb("9cacd4"))
-    d.polygon([(8, 6), (4, 11), (7, 11), (6, 15), (12, 9), (9, 9), (11, 6)], fill=rgb("ffe040"), outline=INK)
-    return img
-
-strip("power", [fox_flame("....V.....V...."), fox_flame("...V.......V..."), fire_ring(), storm()] + [fire_ball(k) for k in range(4)])
-
 def bolt(seed, width):
     """Un eclair de 24x96, qui frappe en bas au milieu."""
     dice = random.Random(seed)
@@ -1230,23 +1145,3 @@ def bolt(seed, width):
 
 strip("bolt", [bolt(3, 3), bolt(8, 2), bolt(5, 0)])
 
-# --- Les grosses pieces : voir src/medal.rs ---
-def medal(half):
-    """Une piece de 24x24 a tete de renard, vue de plus en plus de cote."""
-    img = Image.new("RGBA", (24, 24))
-    d = ImageDraw.Draw(img)
-    d.ellipse([12 - half, 1, 11 + half, 22], fill=rgb("ffcd28"), outline=INK)
-    if half > 3:
-        d.ellipse([13 - half, 2, 10 + half, 21], outline=rgb("c88c14"))
-        d.arc([13 - half, 2, 10 + half, 21], 170, 290, fill=rgb("fff5aa"))
-        face = pixels(["O.......O", "OO.....OO", "OLO...OLO", "OOOOOOOOO", "OOKOOOKOO", "OOOOOOOOO", ".WWWKWWW.", "..WWWWW..", "...WWW..."],
-                      {"O": "e87820", "L": "ffb870", "K": "241433", "W": "fff8e8"})
-        face = face.crop(face.getbbox())
-        width = max(2, round(face.width * half / 11))
-        face = face.resize((width, face.height), Image.NEAREST)
-        img.alpha_composite(face, (12 - (width + 1) // 2, 7))
-    else:
-        d.line([12, 3, 12, 20], fill=rgb("fff5aa"))
-    return img
-
-strip("medal", [medal(half) for half in (11, 9, 5, 2, 5, 9)])

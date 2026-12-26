@@ -14,6 +14,10 @@ def boss(kind):
     # Une ligne de poses de 48x48 par boss, avec une marge d'un pixel.
     return load("bosses").crop((1, kind * 50 + 1, 49, kind * 50 + 49))
 
+def bonus(row):
+    """La premiere image d'un bonus, agrandie deux fois."""
+    return load("bonus").crop((1, 26 * row + 1, 25, 26 * row + 25)).resize((48, 48), Image.NEAREST)
+
 def flag():
     """Le drapeau, avec un mat blanc."""
     img = Image.new("RGBA", (48, 48))
@@ -82,7 +86,7 @@ ICONS = [
     flag(), boss(0), boss(1), boss(2), boss(3), boss(4),
     small("background/space_orb"),
     small("ui/heart_full"),
-    cell("objects", 27 * 18 + 1, y=1),   # gemme
+    bonus(4),                            # gemme
     small("ui/clock"),
     cell("slime", 0),
     cell("tiles", 2 * 18 + 1, y=1),      # brique
@@ -96,13 +100,13 @@ ICONS = [
     cell("pets", 6 * 18 + 1, y=7 * 18 + 1),       # dragon
     geyser(),
     mine(),
-    cell("power", 1, y=1),               # feu de renard
+    bonus(6),                            # feu de renard
     rover(),
     load("icicle").crop((1, 1, 17, 25)).resize((32, 48), Image.NEAREST),
     slide(),
     stag(),
     lantern(),
-    load("medal").crop((0, 0, 24, 24)).resize((48, 48), Image.NEAREST),
+    load("medal").crop((1, 1, 25, 25)).resize((48, 48), Image.NEAREST),
     small("ui/trophy"),
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))

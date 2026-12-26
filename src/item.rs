@@ -5,7 +5,7 @@ use std::hash::{BuildHasher, RandomState};
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, MEDAL_FRAMES, object, power},
+    art::{Animated, Art, COIN_FRAMES, MEDAL_FRAMES, bonus},
     checkpoint,
     level::{LevelEntity, Theme},
     physics::{TILE, step},
@@ -163,6 +163,8 @@ pub fn raise_gifts(
         gift.age += step(&time);
         let part = (gift.age / EMERGE).min(1.0);
         transform.translation.y = gift.block.y + TILE * part;
+        // Plus large que le bloc : il grandit en sortant.
+        transform.scale = Vec3::splat(0.5 + 0.5 * part);
         if part == 1.0 {
             transform.translation.z = 1.0;
             commands.entity(entity).remove::<Emerging>();
@@ -174,19 +176,19 @@ impl Item {
     pub fn sprite(self, art: &Art, theme: Theme) -> Sprite {
         match self {
             Item::Coin => art.coin.sprite(0),
-            Item::Gem => art.objects.sprite(object::GEM),
+            Item::Gem => art.bonus.looped(bonus::GEM),
             Item::Medal(_) => Sprite {
                 custom_size: Some(Vec2::splat(1.5 * TILE)),
                 ..art.medal.sprite(0)
             },
-            Item::Heart => art.objects.sprite(object::HEART),
-            Item::Star => art.objects.sprite(object::STAR),
-            Item::Wings => art.objects.sprite(object::WINGS),
-            Item::Bubble => art.objects.sprite(object::SHIELD),
-            Item::Flame => art.objects.sprite(object::FLAME),
-            Item::Fox => art.power.sprite(power::FOX),
-            Item::Ring => art.power.sprite(power::RING),
-            Item::Thunder => art.power.sprite(power::THUNDER),
+            Item::Heart => art.bonus.looped(bonus::HEART),
+            Item::Star => art.bonus.looped(bonus::STAR),
+            Item::Wings => art.bonus.looped(bonus::WINGS),
+            Item::Bubble => art.bonus.looped(bonus::SHIELD),
+            Item::Flame => art.bonus.looped(bonus::FLAME),
+            Item::Fox => art.bonus.looped(bonus::FOX),
+            Item::Ring => art.bonus.looped(bonus::RING),
+            Item::Thunder => art.bonus.looped(bonus::THUNDER),
             Item::Checkpoint => checkpoint::sprite(art, theme),
         }
     }
@@ -200,14 +202,29 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         Transform::from_translation(center.extend(1.0)),
     ));
     let animation = match item {
-        Item::Coin => (0, 4, 8.0),
-        Item::Medal(_) => (0, MEDAL_FRAMES, 7.0),
-        Item::Flame => (object::FLAME, 2, 6.0),
-        Item::Fox => (power::FOX, 2, 5.0),
-        _ => return entity.id(),
+        Item::Coin => Animated {
+            first: 0,
+            frames: COIN_FRAMES,
+            fps: 14.0,
+        },
+        Item::Medal(_) => Animated {
+            first: 0,
+            frames: MEDAL_FRAMES,
+            fps: 10.0,
+        },
+        Item::Gem => Animated::looped(bonus::GEM, 8.0),
+        Item::Heart => Animated::looped(bonus::HEART, 9.0),
+        Item::Star => Animated::looped(bonus::STAR, 9.0),
+        Item::Wings => Animated::looped(bonus::WINGS, 10.0),
+        Item::Bubble => Animated::looped(bonus::SHIELD, 8.0),
+        Item::Flame => Animated::looped(bonus::FLAME, 11.0),
+        Item::Fox => Animated::looped(bonus::FOX, 10.0),
+        Item::Ring => Animated::looped(bonus::RING, 11.0),
+        Item::Thunder => Animated::looped(bonus::THUNDER, 9.0),
+        // Il a sa propre animation (voir checkpoint.rs).
+        Item::Checkpoint => return entity.id(),
     };
-    let (first, frames, fps) = animation;
-    entity.insert(Animated { first, frames, fps }).id()
+    entity.insert(animation).id()
 }
 
 /// Ce que porte le heros, dessine sur lui.
@@ -218,16 +235,24 @@ pub enum Aura {
 }
 
 pub fn spawn_auras(player: &mut ChildSpawnerCommands, art: &Art) {
-    for (aura, index, size, position) in [
-        (Aura::Wings, object::WINGS, 1.3, Vec3::new(0.0, 4.0, -0.5)),
-        (Aura::Bubble, object::BUBBLE, 1.4, Vec3::new(0.0, 0.0, 0.5)),
+    for (aura, row, fps, position) in [
+        (
+            Aura::Wings,
+            bonus::WORN_WINGS,
+            12.0,
+            Vec3::new(0.0, 9.0, -0.5),
+        ),
+        (
+            Aura::Bubble,
+            bonus::WORN_BUBBLE,
+            8.0,
+            Vec3::new(0.0, 0.0, 0.5),
+        ),
     ] {
         player.spawn((
             aura,
-            Sprite {
-                custom_size: Some(Vec2::splat(TILE * size)),
-                ..art.objects.sprite(index)
-            },
+            art.bonus.looped(row),
+            Animated::looped(row, fps),
             Transform::from_translation(position),
             Visibility::Hidden,
         ));

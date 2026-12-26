@@ -5,7 +5,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 
 use crate::{
     achievements::Feat,
-    art::{Art, power},
+    art::{Art, LOOP, bonus, power},
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
@@ -472,15 +472,17 @@ pub fn spawn_power_tag(mut commands: Commands, ui: Res<UiArt>, art: Res<Art>) {
                 .with_children(|panel| {
                     panel.spawn((
                         ImageNode::from_atlas_image(
-                            art.power.image.clone(),
+                            art.bonus.image.clone(),
                             TextureAtlas {
-                                layout: art.power.layout.clone(),
-                                index: power::FOX,
+                                layout: art.bonus.layout.clone(),
+                                index: bonus::FOX * LOOP,
                             },
                         ),
                         Node {
-                            width: Val::Px(32.0),
-                            height: Val::Px(32.0),
+                            width: Val::Px(48.0),
+                            height: Val::Px(48.0),
+                            // L'image a une marge : le cadre garde sa taille.
+                            margin: UiRect::all(Val::Px(-8.0)),
                             ..default()
                         },
                     ));

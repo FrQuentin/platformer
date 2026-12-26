@@ -32,6 +32,16 @@ impl Sheet {
     }
 }
 
+impl Sheet {
+    /// Une ligne de bonus.png ou drifters.png.
+    pub fn looped(&self, row: usize) -> Sprite {
+        Sprite {
+            custom_size: Some(LOOP_SIZE),
+            ..self.sprite(row * LOOP)
+        }
+    }
+}
+
 #[derive(Resource)]
 pub struct Art {
     /// Voir `pose` dans hero.rs.
@@ -63,6 +73,10 @@ pub struct Art {
     pub grounds: Sheet,
     /// Pieges et bonus (voir `object`).
     pub objects: Sheet,
+    pub saw: Sheet,
+    /// Voir `bonus` et `drifter`.
+    pub bonus: Sheet,
+    pub drifters: Sheet,
     /// Un ressort au repos, puis pendant son rebond (voir `Spring`).
     pub springs: Sheet,
     /// Les compagnons (voir pet.rs).
@@ -113,30 +127,19 @@ pub mod object {
     pub const BLINK: usize = 2; // deux couleurs
     pub const ICE: usize = 4;
     pub const BELT: usize = 6; // deux images
-    pub const SAW: usize = 8;
-    pub const METEOR: usize = 11;
-    pub const GHOST: usize = 13;
-    pub const JELLY: usize = 15;
-    pub const EMITTER: usize = 17;
-    pub const BEAM: usize = 18;
-    pub const PORTAL_IN: usize = 19;
-    pub const PORTAL_OUT: usize = 21;
-    pub const HEART: usize = 23;
-    pub const STAR: usize = 24;
-    pub const WINGS: usize = 25;
-    pub const SHIELD: usize = 26;
-    pub const GEM: usize = 27;
-    // 28 et 29 : libres
-    pub const BUBBLE: usize = 30;
-    pub const CACTUS: usize = 31;
-    pub const FLAME: usize = 32; // deux images
-    pub const SEA: usize = 34; // deux images
-    pub const SEA_BODY: usize = 36;
+    pub const METEOR: usize = 9;
+    pub const EMITTER: usize = 11;
+    pub const BEAM: usize = 12;
+    pub const PORTAL_IN: usize = 13;
+    pub const PORTAL_OUT: usize = 15;
+    pub const CACTUS: usize = 17;
+    pub const SEA: usize = 18; // deux images
+    pub const SEA_BODY: usize = 20;
     /// Le canon des mini images et de l'editeur (en jeu, c'est cannon.png).
-    pub const GUN: usize = 37;
-    pub const CANNONBALL: usize = 38;
-    pub const SHELL: usize = 39; // deux images
-    pub const CRATE: usize = 41;
+    pub const GUN: usize = 21;
+    pub const CANNONBALL: usize = 22;
+    pub const SHELL: usize = 23; // deux images
+    pub const CRATE: usize = 25;
 }
 
 /// checkpoints.png : une ligne par niveau (voir generate_checkpoints.py).
@@ -154,14 +157,46 @@ pub mod checkpoint {
     pub const ROWS: usize = Theme::DIMENSIONS.len() + 3;
 }
 
-pub const MEDAL_FRAMES: usize = 6;
+/// saw.png : un quart de tour. Les dents depassent un peu de sa case.
+pub const SAW_FRAMES: usize = 8;
+pub const SAW_SIZE: Vec2 = Vec2::splat(44.0);
+
+/// coin.png et medal.png : un demi-tour.
+pub const COIN_FRAMES: usize = 8;
+pub const MEDAL_FRAMES: usize = 8;
+
+/// bonus.png et drifters.png : huit images par ligne (voir generate_bonus.py),
+/// dessinees dans une case et demie.
+pub const LOOP: usize = 8;
+pub const LOOP_SIZE: Vec2 = Vec2::splat(48.0);
+
+/// Les lignes de bonus.png.
+pub mod bonus {
+    pub const HEART: usize = 0;
+    pub const STAR: usize = 1;
+    pub const WINGS: usize = 2;
+    pub const SHIELD: usize = 3;
+    pub const GEM: usize = 4;
+    pub const FLAME: usize = 5;
+    pub const FOX: usize = 6;
+    pub const RING: usize = 7;
+    pub const THUNDER: usize = 8;
+    /// Sur le heros.
+    pub const WORN_BUBBLE: usize = 9;
+    pub const WORN_WINGS: usize = 10;
+    pub const ROWS: usize = 11;
+}
+
+/// Les lignes de drifters.png.
+pub mod drifter {
+    pub const GHOST: usize = 0;
+    pub const JELLY: usize = 1;
+    pub const ROWS: usize = 2;
+}
 
 /// power.png
 pub mod power {
-    pub const FOX: usize = 0; // deux images
-    pub const RING: usize = 2;
-    pub const THUNDER: usize = 3;
-    pub const FIRE: usize = 4;
+    pub const FIRE: usize = 0;
     pub const FIRE_FRAMES: usize = 4;
     /// Dans bolt.png.
     pub const BOLT_FRAMES: usize = 3;
@@ -192,27 +227,31 @@ pub mod foe {
 /// rover.png, dans l'ordre de generate_foes.py. L'epave est a la place
 /// `WRECK`.
 pub mod rover {
-    pub const WRECK: usize = 5;
-    pub const FIRE: usize = 4;
-    pub const AIM: usize = 6; // deux images
+    pub const ROLL: usize = 0;
+    pub const ROLLS: usize = 8;
+    pub const AIM: usize = 8;
+    pub const AIMS: usize = 4;
+    pub const FIRE: usize = 12;
+    pub const WRECK: usize = 13;
     /// Abime : il roule, vise, tire.
-    pub const HURT: usize = 8; // quatre images
-    pub const HURT_AIM: usize = 12; // deux images
-    pub const HURT_FIRE: usize = 14;
-    pub const STUNNED: usize = 15; // deux images
-    pub const LASER: usize = 17;
-    pub const COUNT: usize = 18;
+    pub const HURT: usize = 14; // `ROLLS` images
+    pub const HURT_AIM: usize = 22; // `AIMS` images
+    pub const HURT_FIRE: usize = 26;
+    pub const STUNNED: usize = 27; // quatre images
+    pub const LASER: usize = 31;
+    pub const COUNT: usize = 32;
 }
 
-/// night.png : une ligne par animal, dans l'ordre de generate_night.py. Les
-/// quatre premieres images pour bouger ; ecrase est a la place `FLAT`.
+/// night.png : une ligne par animal, dans l'ordre de generate_night.py.
+/// D'abord huit images pour bouger.
 pub mod night {
-    pub const FLAT: usize = 5;
-    pub const READY: usize = 4;
-    pub const ATTACK: usize = 6; // deux images
+    pub const MOVES: usize = 8;
+    pub const READY: usize = 8; // deux images
+    pub const ATTACK: usize = 10; // quatre images
     /// La chauve-souris dort, les autres soufflent.
-    pub const REST: usize = 8; // deux images
-    pub const COLUMNS: usize = 10;
+    pub const REST: usize = 14; // quatre images
+    pub const FLAT: usize = 18; // ecrase
+    pub const COLUMNS: usize = 19;
     pub const ROWS: usize = 3;
 }
 
@@ -346,6 +385,18 @@ pub fn load_art(
         )),
     };
     let (night, night_eyes) = (animals("night.png"), animals("night_eyes.png"));
+    let mut loops = |path: &'static str, rows: usize| Sheet {
+        image: assets.load(path),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(24),
+            LOOP as u32,
+            rows as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
+    let bonus = loops("bonus.png", bonus::ROWS);
+    let drifters = loops("drifters.png", drifter::ROWS);
     let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -360,6 +411,7 @@ pub fn load_art(
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
+    let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
     let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
     let powers = strip(
@@ -394,13 +446,13 @@ pub fn load_art(
     let mystery = grid("mystery.png", 16, 1);
     let slopes = grid("slopes.png", 28, 1);
     let grounds = grid("grounds.png", 24, 1);
-    let objects = grid("objects.png", 42, 1);
+    let objects = grid("objects.png", object::CRATE as u32 + 1, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero,
         effects,
         slime: sheet("slime.png", 3),
-        coin: sheet("coin.png", 4),
+        coin: sheet("coin.png", COIN_FRAMES as u32),
         tiles,
         mystery,
         flag: sheet("flag.png", 2),
@@ -413,6 +465,9 @@ pub fn load_art(
         rover,
         grounds,
         objects,
+        saw,
+        bonus,
+        drifters,
         springs,
         pets,
         geyser,
@@ -479,11 +534,52 @@ pub struct Animated {
     pub fps: f32,
 }
 
+impl Animated {
+    /// Une ligne de bonus.png ou drifters.png.
+    pub fn looped(row: usize, fps: f32) -> Self {
+        Self {
+            first: row * LOOP,
+            frames: LOOP,
+            fps,
+        }
+    }
+}
+
 pub fn animate(time: Res<Time>, mut sprites: Query<(&Animated, &mut Sprite)>) {
     for (animation, mut sprite) in &mut sprites {
         let frame = (time.elapsed_secs() * animation.fps) as usize % animation.frames;
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = animation.first + frame;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une planche regeneree sans changer ses constantes ici, ou l'inverse.
+    #[test]
+    fn sheets_match_their_constants() {
+        for (name, width, height) in [
+            ("night", 34 * night::COLUMNS, 34 * night::ROWS),
+            ("night_eyes", 34 * night::COLUMNS, 34 * night::ROWS),
+            ("rover", 30 * rover::COUNT, 42),
+            ("saw", 24 * SAW_FRAMES, 24),
+            ("coin", 16 * COIN_FRAMES, 16),
+            ("medal", 26 * MEDAL_FRAMES, 26),
+            ("bonus", 26 * LOOP, 26 * bonus::ROWS),
+            ("drifters", 26 * LOOP, 26 * drifter::ROWS),
+            ("power", 18 * power::FIRE_FRAMES, 18),
+            ("objects", 18 * (object::CRATE + 1), 18),
+        ] {
+            let png = std::fs::read(format!("assets/{name}.png")).unwrap();
+            let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+            assert_eq!(
+                (side(16), side(20)),
+                (width as u32, height as u32),
+                "{name}"
+            );
         }
     }
 }

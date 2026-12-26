@@ -8,7 +8,10 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    art::{Animated, Art, FLAG_FRAMES, FLAG_SIZE, Swaying, light, object},
+    art::{
+        Animated, Art, FLAG_FRAMES, FLAG_SIZE, SAW_FRAMES, SAW_SIZE, Swaying, drifter, light,
+        object,
+    },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     checkpoint,
     dark::{door_sprite, glint, spawn_door, spawn_light},
@@ -1358,6 +1361,13 @@ fn ground_sprite(art: &Art, theme: Theme, inside: bool) -> Sprite {
     }
 }
 
+fn saw_sprite(art: &Art) -> Sprite {
+    Sprite {
+        custom_size: Some(SAW_SIZE),
+        ..art.saw.sprite(0)
+    }
+}
+
 /// Deux images en alternance.
 fn animated(first: usize, fps: f32) -> Animated {
     Animated {
@@ -1432,12 +1442,12 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
             flip_y: true,
             ..art.tiles.sprite(15)
         },
-        'X' => art.objects.sprite(object::SAW),
+        'X' => saw_sprite(art),
         'C' => art.crusher.sprite(0),
         'M' if theme == Theme::Pirate => art.objects.sprite(object::SHELL),
         'M' => art.objects.sprite(object::METEOR),
-        'G' => art.objects.sprite(object::GHOST),
-        'J' => art.objects.sprite(object::JELLY),
+        'G' => art.drifters.looped(drifter::GHOST),
+        'J' => art.drifters.looped(drifter::JELLY),
         'l' => art.objects.sprite(object::EMITTER),
         'i' => icicle::sprite(art, theme, 0),
         'e' => mine::sprite(art),
@@ -1540,7 +1550,14 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Cactus => (art.cactus.clone(), None),
         Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(15), None),
         Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
-        Trap::Saw => (objects(object::SAW), Some(animated(object::SAW, 12.0))),
+        Trap::Saw => (
+            saw_sprite(art),
+            Some(Animated {
+                first: 0,
+                frames: SAW_FRAMES,
+                fps: 24.0,
+            }),
+        ),
         Trap::Crusher { .. } => (art.crusher.sprite(0), None),
         Trap::Meteor { .. } if file.theme == Theme::Pirate => {
             (objects(object::SHELL), Some(animated(object::SHELL, 8.0)))
@@ -1548,8 +1565,14 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Cannon { ice: true, .. } => (art.ice_block.sprite(0), Some(animated(0, 4.0))),
         Trap::Cannon { .. } => (objects(object::CANNONBALL), None),
         Trap::Meteor { .. } => (objects(object::METEOR), Some(animated(object::METEOR, 8.0))),
-        Trap::Ghost => (objects(object::GHOST), Some(animated(object::GHOST, 3.0))),
-        Trap::Jelly => (objects(object::JELLY), Some(animated(object::JELLY, 3.0))),
+        Trap::Ghost => (
+            art.drifters.looped(drifter::GHOST),
+            Some(Animated::looped(drifter::GHOST, 9.0)),
+        ),
+        Trap::Jelly => (
+            art.drifters.looped(drifter::JELLY),
+            Some(Animated::looped(drifter::JELLY, 8.0)),
+        ),
         Trap::Laser { .. } => (objects(object::BEAM), None),
     };
     let mut anchor = Anchor::CENTER;

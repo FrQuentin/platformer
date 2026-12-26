@@ -44,17 +44,7 @@ def padded_sheet(name, frames):
 
 # Les ennemis sont dessines par generate_foes.py.
 
-# --- Piece qui tourne ---
-def coin(width):
-    img = Image.new("RGBA", (16, 16))
-    d = ImageDraw.Draw(img)
-    x0, x1 = 8 - width // 2, 7 + width // 2
-    d.ellipse([x0, 2, x1, 13], fill=PAL["y"], outline=PAL["Y"])
-    if width > 4:
-        d.line([7, 5, 7, 10], fill=PAL["h"], width=2)
-    return img
-
-sheet("coin", [coin(12), coin(8), coin(2), coin(8)])
+# Les pieces sont dessinees par generate_bonus.py.
 
 # --- Tuiles ---
 def tile(color):

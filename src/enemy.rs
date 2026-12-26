@@ -578,15 +578,17 @@ impl Enemy {
         let (drive, aim, fire) = if self.hurt {
             (rover::HURT, rover::HURT_AIM, rover::HURT_FIRE)
         } else {
-            (0, rover::AIM, rover::FIRE)
+            (rover::ROLL, rover::AIM, rover::FIRE)
         };
         let mood = self.mood();
         if self.stun > 0.0 {
-            (rover::STUNNED, 2, 12.0)
+            (rover::STUNNED, 4, 12.0)
         } else if self.clock == 0.0 || self.clock > mood.aim + 2.0 * RECOIL {
-            (drive, 4, mood.speed / 6.0)
+            (drive, rover::ROLLS, mood.speed / 3.0)
         } else if self.clock < mood.aim {
-            (aim, 2, 10.0)
+            // Son canon se charge jusqu'au tir.
+            let charge = (self.clock / mood.aim * rover::AIMS as f32) as usize;
+            (aim + charge.min(rover::AIMS - 1), 1, 1.0)
         } else {
             (fire, 1, 1.0)
         }
@@ -771,7 +773,8 @@ pub fn enemy_look(
         let ready = |fps: f32| (look.first + foe::READY, 2, fps);
         let walk = |fps: f32| (look.first, foe::MOVES, fps);
         // Les animaux de la nuit ont leurs propres images.
-        let prowl = |fps: f32| (look.first, 4, fps);
+        let prowl = |fps: f32| (look.first, night::MOVES, fps);
+        let alert = (look.first + night::READY, 2, 8.0);
         let mut color = Color::WHITE;
         let (first, frames, fps) = match enemy.kind {
             Kind::Walker | Kind::Spiky => walk(12.0),
@@ -806,23 +809,23 @@ pub fn enemy_look(
             Kind::Charger => walk(12.0),
             Kind::Flyer => walk(20.0),
             Kind::Rover => enemy.rover_look(),
-            Kind::Bat if enemy.clock <= 0.0 => still(night::REST),
-            Kind::Bat if enemy.clock < BAT_WAKE => still(night::READY),
+            Kind::Bat if enemy.clock <= 0.0 => (look.first + night::REST, 4, 2.5),
+            Kind::Bat if enemy.clock < BAT_WAKE => alert,
             Kind::Bat if enemy.clock < BAT_WAKE + BAT_DIVE / 2.0 => {
-                (look.first + night::ATTACK, 2, 12.0)
+                (look.first + night::ATTACK, 4, 24.0)
             }
-            Kind::Bat => prowl(16.0),
+            Kind::Bat => prowl(28.0),
             Kind::Snake | Kind::Stag if enemy.clock > 0.0 => {
                 let rush = enemy.rush();
                 if enemy.clock < rush.start {
-                    still(night::READY)
+                    alert
                 } else if enemy.clock < rush.end {
-                    (look.first + night::ATTACK, 2, 9.0)
+                    (look.first + night::ATTACK, 4, 16.0)
                 } else {
-                    (look.first + night::REST, 2, 3.0)
+                    (look.first + night::REST, 4, 5.0)
                 }
             }
-            Kind::Snake | Kind::Stag => prowl(6.0),
+            Kind::Snake | Kind::Stag => prowl(12.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
         sprite.color = color;

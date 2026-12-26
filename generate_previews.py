@@ -29,9 +29,11 @@ PALM, MAST = PALM.crop((1, 1, 61, 81)), MAST.crop((1, 1, 97, 145))
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 # Les cases de objects.png : voir src/art.rs.
-OBJECT = {"I": 4, "<": 6, ">": 6, "X": 8, "C": 10, "M": 11, "G": 13, "J": 15, "m": 0, "w": 0, "~": 1,
-          "1": 2, "2": 3, "A": 19, "D": 19, "a": 21, "d": 21, "h": 23, "s": 24, "W": 25, "b": 26,
-          "$": 27, "*": 32, "Q": 37, "q": 37}
+OBJECT = {"I": 4, "<": 6, ">": 6, "C": 8, "M": 9, "m": 0, "w": 0, "~": 1,
+          "1": 2, "2": 3, "A": 13, "D": 13, "a": 15, "d": 15, "Q": 21, "q": 21}
+# Une ligne de bonus.png, ou de drifters.png.
+BONUS = {"h": 0, "s": 1, "W": 2, "b": 3, "$": 4, "*": 5, "r": 6, "n": 7, "t": 8}
+DRIFTERS = {"G": 0, "J": 1}
 # foes.png : une ligne par monde, quinze images par ennemi (voir generate_foes.py).
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
@@ -91,21 +93,18 @@ def preview(number):
             c = "?"
         simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "o": COIN[0]}
         if c == "B" and theme in ("island", "pirate"):
-            return OBJECTS[41]
+            return OBJECTS[25]
         if c in "Qq" and theme == "ice":
             gun = load("ice_cannon").crop((21, 1, 37, 17))
             return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
         if c == "q":
-            return OBJECTS[37].transpose(Image.FLIP_LEFT_RIGHT)
+            return OBJECTS[21].transpose(Image.FLIP_LEFT_RIGHT)
         if c == "M" and theme == "pirate":
-            return OBJECTS[39]
+            return OBJECTS[23]
         if c in simple:
             return simple[c]
         if c in "EHRNKV":
             return foe(theme, c)
-        if c in "rnt":  # les pouvoirs
-            left = 18 * {"r": 0, "n": 2, "t": 3}[c] + 1
-            return load("power").crop((left, 1, left + 16, 17))
         return OBJECTS[OBJECT[c]] if c in OBJECT else None
 
     for y in range(15):  # les grands decors, derriere tout
@@ -122,9 +121,9 @@ def preview(number):
             px, py = (x - first) * 16, (y - FIRST) * 16
             if c == "l":  # l'emetteur, et son rayon jusqu'au sol
                 end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>"), 15)
-                beam = OBJECTS[18].resize((16, (end - y - 1) * 16))
+                beam = OBJECTS[12].resize((16, (end - y - 1) * 16))
                 img.alpha_composite(beam, (px, max(py + 16, 0)))
-                img.alpha_composite(OBJECTS[17], (px, max(py, 0)))
+                img.alpha_composite(OBJECTS[11], (px, max(py, 0)))
                 continue
             if c == "O":
                 layer = Image.new("RGBA", img.size)
@@ -165,6 +164,17 @@ def preview(number):
                 layer.paste(load("checkpoints").crop((141, 32 * row + 1, 167, 32 * row + 31)), (px + 1, py - 14))
                 img.alpha_composite(layer)
                 continue
+            if c in BONUS or c in DRIFTERS:
+                name, row = ("bonus", BONUS[c]) if c in BONUS else ("drifters", DRIFTERS[c])
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load(name).crop((1, 26 * row + 1, 25, 26 * row + 25)), (px - 4, py - 4))
+                img.alpha_composite(layer)
+                continue
+            if c == "X":
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("saw").crop((1, 1, 23, 23)), (px - 3, py - 3))
+                img.alpha_composite(layer)
+                continue
             if c == "i":
                 layer = Image.new("RGBA", img.size)
                 layer.paste(load("icicle").crop((37, 1, 53, 25) if theme == "cave" else (1, 1, 17, 25)), (px, py))
@@ -187,7 +197,7 @@ def preview(number):
         for x in range(first, first + COLUMNS):
             if theme == "pirate" or at(x, 14) == ".":
                 for y in (13, 14):
-                    img.alpha_composite(OBJECTS[34 if y == 13 else 36], ((x - first) * 16, (y - FIRST) * 16))
+                    img.alpha_composite(OBJECTS[18 if y == 13 else 20], ((x - first) * 16, (y - FIRST) * 16))
     img.convert("RGB").save(f"assets/previews/{number}.png")
 
 os.makedirs("assets/previews", exist_ok=True)

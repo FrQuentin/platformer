@@ -377,11 +377,11 @@ def scene_king(t):
     coins = []
     for k in range(10):
         a = 2 * math.pi * (k + t) / 10
-        coins.append((math.sin(a), 102 + 48 * math.cos(a), 34 + 13 * math.sin(a), (k + int(t * 8)) % 6))
+        coins.append((math.sin(a), 102 + 48 * math.cos(a), 34 + 13 * math.sin(a), (k + int(t * 8)) % 8))
     def draw(front):
         for depth, x, y, i in sorted(coins):
             if (depth > 0) == front:
-                size = MEDAL.width // 6
+                size = MEDAL.width // 8
                 coin = MEDAL.crop((i * size, 0, (i + 1) * size, MEDAL.height))
                 paste(img, coin.resize((round(size * 0.5), MEDAL.height // 2), Image.NEAREST), x, y + 6)
     draw(False)

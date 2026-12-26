@@ -5,6 +5,8 @@ comportement, dans l'ordre de `Kind` (src/enemy.rs), en quinze images : voir
 `frames`. La derniere ligne contient le reste : la graine, et le pingouin qui
 glisse. Apres un changement, relancer aussi generate_previews.py et
 generate_achievements.py."""
+import math
+
 from PIL import Image, ImageDraw, ImageOps
 
 def rgb(text):
@@ -443,102 +445,182 @@ sheet.save("assets/slime.png")
 # rover.png : le rover perdu sur la lune. Ses images : voir `rover` dans
 # src/art.rs. Lui aussi regarde a gauche.
 INK, WHITE = rgb("231928"), rgb("fff8e8")
-METAL, SHADE, DARK = rgb("d2dae6"), rgb("8c96b4"), rgb("50587a")
-GOLD, GOLD_DARK, PANEL, SHINE = rgb("f0b43c"), rgb("b4782d"), rgb("3c64c8"), rgb("78aaff")
-RED, BRIGHT, SMOKE = rgb("ff3c46"), rgb("ffd2be"), rgb("787882")
+METAL, SHADE, DARK = rgb("e1e8f2"), rgb("9aa5c3"), rgb("555d80")
+GOLD, GOLD_LIGHT, GOLD_DARK = rgb("f0b43c"), rgb("ffe08c"), rgb("b06e2d")
+PANEL, PANEL_DARK, SHINE = rgb("3c6ed2"), rgb("28468c"), rgb("a0d2ff")
+RED, RED_DARK, BRIGHT, SMOKE = rgb("ff3c46"), rgb("96142d"), rgb("ffd2be"), rgb("8c8c9b")
+SPARK = rgb("ffe65a")
 SEA, LAND = rgb("46a0ff"), rgb("64c864")
 
-def bubble(draw, alert):
+def bubble(draw, alert, step):
     """Ce qu'il pense : la Terre ne repond plus, ou il a vu quelqu'un."""
     draw.rounded_rectangle((13, 0, 26, 12), 4, WHITE, INK)
-    draw.line((13, 14, 14, 13), INK)
+    draw.point([(12, 13), (13, 13)], INK)
     if alert:
-        draw.rectangle((19, 3, 20, 7), RED)
+        draw.rectangle((19, 3 - step % 2, 20, 7), RED)
         draw.rectangle((19, 9, 20, 10), RED)
     else:
         draw.ellipse((16, 2, 23, 9), SEA, INK)
-        draw.point([(18, 4), (19, 4), (18, 5), (21, 6), (20, 7), (21, 7)], LAND)
-        draw.line((16, 9, 23, 2), RED)
+        turn = step // 2 % 4  # la Terre tourne
+        for x, y in ((18, 4), (19, 4), (18, 5), (21, 6), (20, 7), (21, 7)):
+            draw.point((17 + (x - 17 + turn) % 6, y), LAND)
+        draw.line((16, 10, 23, 1), RED)
 
-def rover(step=0, eye=RED, alert=False, talk=True, back=0, hurt=False, flash=False, sparks=0):
+def wheel(draw, x, y, turn):
+    """Une roue et ses rayons, qui tournent."""
+    draw.ellipse((x - 3, y - 3, x + 3, y + 3), DARK, INK)
+    draw.arc((x - 2, y - 2, x + 2, y + 2), 200, 290, rgb("7882a5"))
+    a = turn * math.pi / 8
+    for side in (-1, 1):
+        draw.point((round(x + side * 1.8 * math.cos(a)), round(y - side * 1.8 * math.sin(a))), METAL)
+        draw.point((round(x + side * math.cos(a)), round(y - side * math.sin(a))), METAL)
+        draw.point((round(x + side * 1.8 * math.sin(a)), round(y + side * 1.8 * math.cos(a))), INK)
+    draw.point((x, y), WHITE)
+
+def smoke(draw, x, base, step, count=3):
+    """Une fumee qui monte et s'etale."""
+    for i in range(count):
+        age = (step / 8 + i / count) % 1
+        r = 1 + round(age * 1.5)
+        cx, cy = x + round(math.sin(age * 6 + i) * 2), base - round(age * 13)
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), SMOKE if age > 0.4 else rgb("5f5f6e"))
+        draw.point((cx - 1, cy - r), rgb("bebecd"))
+
+def head(draw, x, y, look):
+    """Sa camera, un gros oeil. `look` : ouvert, mi-clos, ferme, fache, sonne."""
+    draw.rounded_rectangle((x, y, x + 10, y + 8), 2, METAL, INK)
+    draw.line((x + 2, y + 1, x + 8, y + 1), WHITE)
+    draw.line((x + 2, y + 7, x + 9, y + 7), SHADE)
+    draw.rectangle((x + 8, y + 3, x + 9, y + 6), SHADE)
+    draw.point((x + 9, y + 4), DARK)
+    lens = (x + 1, y + 1, x + 7, y + 7)
+    if look == "sonne":
+        draw.ellipse(lens, DARK, INK)
+        for i in range(3):
+            draw.point([(x + 3 + i, y + 3 + i), (x + 5 - i, y + 3 + i)], WHITE)
+        return
+    draw.ellipse(lens, RED_DARK, INK)
+    draw.rectangle((x + 3, y + 3, x + 5, y + 5), RED)
+    draw.point((x + 3, y + 3), WHITE)
+    if look == "charge":
+        draw.rectangle((x + 3, y + 3, x + 5, y + 5), BRIGHT)
+    if look in ("fache", "charge"):  # la paupiere penche vers l'avant
+        draw.line((x + 1, y + 3, x + 7, y + 1), INK)
+        draw.line((x + 2, y + 1, x + 5, y + 1), METAL)
+    if look == "mi-clos":
+        draw.rectangle((x + 3, y + 4, x + 5, y + 6), RED)
+        draw.point((x + 3, y + 4), WHITE)
+        draw.rectangle((x + 2, y + 2, x + 6, y + 3), METAL)
+    if look == "ferme":
+        draw.rectangle((x + 2, y + 2, x + 6, y + 6), METAL)
+        draw.line((x + 2, y + 5, x + 6, y + 5), INK)
+
+def rover(step=0, look="ouvert", alert=False, talk=True, back=0, hurt=False, flash=False, charge=0, sparks=0):
+    """`step` : un demi-tour de roue en huit images."""
     img = Image.new("RGBA", (28, 40))
     draw = ImageDraw.Draw(img)
-    bounce = step % 2
+    if hurt:
+        smoke(draw, 19, 19, step, 2 if talk else 3)
     if talk:
-        bubble(draw, alert)
-    x, y = back, bounce
+        bubble(draw, alert, step)
+    x, y = back, (0, 0, 1, 1)[step % 4]  # le corps rebondit
+    late = (0, 1, 1, 0)[step % 4]  # la tete suit un peu apres
     # L'antenne qui cherche la Terre, puis cassee.
     if hurt:
-        draw.line((21 + x, 23 + y, 24 + x, 20 + y), INK)
-        draw.line((24 + x, 20 + y, 26 + x, 22 + y), INK)
+        draw.line([(23 + x, 22 + y), (24 + x, 19 + y), (26 + x, 20 + y), (26 + x, 22 + y)], SHADE)
+        draw.point((26 + x, 23 + y), RED if step % 4 < 2 else DARK)
     else:
-        lean = (0, 1, 0, -1)[step % 4]
-        draw.line((21 + x, 23 + y, 21 + x + lean, 18 + y), INK)
-        draw.polygon([(18 + x + lean, 15 + y), (24 + x + lean, 15 + y), (21 + x + lean, 19 + y)], METAL, INK)
-    # Le mat et sa camera.
-    draw.rectangle((7 + x, 19 + y, 8 + x, 26 + y), SHADE)
-    low = y + (2 if hurt else 0)
-    draw.rectangle((3 + x, 14 + low, 11 + x, 20 + low), METAL, INK)
-    draw.rectangle((9 + x, 15 + low, 10 + x, 19 + low), SHADE)
-    draw.rectangle((4 + x, 16 + low, 6 + x, 18 + low), eye)
-    draw.point((4 + x, 16 + low), BRIGHT)
-    # Le corps dore, et son panneau solaire.
-    draw.rectangle((4 + x, 25 + y, 24 + x, 33 + y), GOLD, INK)
-    draw.rectangle((5 + x, 31 + y, 23 + x, 32 + y), GOLD_DARK)
-    draw.point([(8 + x, 28 + y), (13 + x, 29 + y), (18 + x, 28 + y)], WHITE)
-    draw.rectangle((11 + x, 22 + y, 26 + x, 25 + y), PANEL, INK)
-    draw.point([(13 + x, 23 + y), (17 + x, 23 + y), (21 + x, 23 + y), (14 + x, 24 + y), (18 + x, 24 + y)], SHINE)
+        lean = round(1.4 * math.sin(step * math.pi / 4))
+        draw.line((22 + x, 22 + y, 22 + x + lean, 17 + y), INK, 3)
+        draw.line((22 + x, 22 + y, 22 + x + lean, 17 + y), SHADE)
+        draw.polygon([(18 + x + lean, 14 + y), (25 + x + lean, 14 + y), (23 + x + lean, 18 + y), (20 + x + lean, 18 + y)], METAL, INK)
+        draw.line((20 + x + lean, 15 + y, 21 + x + lean, 16 + y), WHITE)
+        draw.point((23 + x + lean, 16 + y), SHADE)
+    # Les bras des roues.
+    for a, b in (((8, 31), (5, 36)), ((8, 31), (14, 36)), ((20, 31), (14, 36)), ((20, 31), (23, 36))):
+        draw.line((a[0], a[1] + y, *b), INK, 3)
+        draw.line((a[0], a[1] + y, *b), SHADE)
+    # Le cou, en accordeon.
+    low = late + (3 if hurt else 0)
+    draw.rectangle((6 + x, 20 + low, 9 + x, 26 + y), DARK, INK)
+    for row in range(22 + low, 26 + y, 2):
+        draw.line((7 + x, row, 8 + x, row), SHADE)
+    # Le corps, dans sa feuille d'or froissee.
+    draw.rounded_rectangle((3 + x, 24 + y, 25 + x, 32 + y), 2, GOLD, INK)
+    draw.line((5 + x, 25 + y, 23 + x, 25 + y), GOLD_LIGHT)
+    draw.rectangle((4 + x, 30 + y, 24 + x, 31 + y), GOLD_DARK)
+    for i in range(5, 23, 5):
+        draw.line((i + x, 29 + y, i + 2 + x, 27 + y), GOLD_LIGHT)
+        draw.line((i + 1 + x, 29 + y, i + 3 + x, 27 + y), GOLD_DARK)
+    draw.rectangle((19 + x, 27 + y, 22 + x, 29 + y), WHITE)  # un petit drapeau, rouge comme les notres
+    draw.rectangle((21 + x, 27 + y, 22 + x, 29 + y), RED)
+    # Le panneau solaire, ou passe un reflet.
+    draw.polygon([(12 + x, 20 + y), (27, 20 + y), (26, 24 + y), (11 + x, 24 + y)], PANEL, INK)
+    for column in range(15, 27, 4):
+        draw.line((column + x, 21 + y, column + x, 23 + y), PANEL_DARK)
+    shine = 12 + step * 2
+    for i in range(3):
+        place = (shine + x + 2 - i, 21 + y + i)
+        if 13 + x <= place[0] <= 25:
+            draw.point(place, SHINE)
     if hurt:
-        draw.line([(15 + x, 26 + y), (17 + x, 28 + y), (15 + x, 30 + y), (18 + x, 32 + y)], INK)
-        draw.point([(20 + x, 23 + y), (21 + x, 24 + y), (22 + x, 22 + y)], (0, 0, 0, 0))
-        puff = 14 - 3 * (step % 4)
-        draw.ellipse((17, puff, 20 + step % 2, puff + 3), SMOKE)
-    # Le petit canon de l'avant.
-    draw.rectangle((max(0, 1 + x), 28 + y, 5 + x, 30 + y), DARK, INK)
+        draw.line([(17 + x, 20 + y), (19 + x, 22 + y), (18 + x, 23 + y), (20 + x, 24 + y)], INK)
+        draw.point([(22 + x, 21 + y), (23 + x, 22 + y), (22 + x, 22 + y)], INK)
+        draw.line([(12 + x, 25 + y), (14 + x, 27 + y), (12 + x, 29 + y), (15 + x, 31 + y)], INK)
+        draw.point([(13 + x, 26 + y), (13 + x, 29 + y)], GOLD_DARK)
+    head(draw, 1 + x, 13 + low, look)
+    # Le petit canon de l'avant, qui se charge.
+    draw.rectangle((max(0, 1 + x), 28 + y, 6 + x, 31 + y), DARK, INK)
+    draw.line((2 + x, 29 + y, 5 + x, 29 + y), SHADE)
+    if charge:
+        r = (charge + 1) // 2
+        draw.ellipse((1 + x - r, 29 + y - r, 2 + x + r, 30 + y + r), RED)
+        draw.rectangle((1 + x, 29 + y, 2 + x, 30 + y), WHITE if charge % 2 else BRIGHT)
     if flash:
-        draw.polygon([(0, 26), (3, 29), (0, 32)], BRIGHT, RED)
-    # Les roues, dont les rayons tournent.
-    for middle in (6, 14, 22):
-        draw.ellipse((middle - 3, 33, middle + 3, 39), DARK, INK)
-        turn = [(0, -1), (1, -1), (1, 0), (1, 1)][step % 4]
-        for side in (-1, 1):
-            draw.point((middle + side * turn[0], 36 + side * turn[1]), METAL)
-        draw.point((middle, 36), WHITE)
+        draw.polygon([(0, 24), (2, 28), (4, 29), (2, 31), (0, 35)], RED)
+        draw.polygon([(0, 27), (3, 29), (0, 32)], WHITE)
+    for middle in (5, 14, 23):
+        wheel(draw, middle, 36, step)
     for i in range(sparks):
-        px, py = [(2, 11), (12, 12), (26, 17), (1, 23), (16, 17), (25, 29)][i * 2 % 6 + i // 3]
-        draw.line((px - 1, py, px + 1, py), rgb("ffe65a"))
-        draw.line((px, py - 1, px, py + 1), rgb("ffe65a"))
+        px, py = [(2, 11), (13, 12), (25, 16), (1, 24), (16, 17), (25, 29)][(i * 2 + step) % 6]
+        draw.line((px - 1, py, px + 1, py), SPARK)
+        draw.line((px, py - 1, px, py + 1), SPARK)
+        draw.point((px, py), WHITE)
     return img
 
 def wreck():
     img = Image.new("RGBA", (28, 40))
     draw = ImageDraw.Draw(img)
-    draw.ellipse((8, 16, 14, 22), SMOKE)
-    draw.ellipse((13, 11, 17, 15), SMOKE)
-    draw.polygon([(3, 34), (22, 30), (24, 37), (5, 38)], GOLD_DARK, INK)
-    draw.line((12, 31, 25, 27), PANEL, 2)
-    draw.rectangle((1, 33, 7, 38), SHADE, INK)
-    draw.rectangle((2, 35, 4, 36), INK)
-    for middle in (12, 23):
-        draw.ellipse((middle - 3, 33, middle + 3, 39), DARK, INK)
-        draw.point((middle, 36), WHITE)
+    smoke(draw, 17, 28, 3)
+    draw.polygon([(8, 30), (24, 27), (26, 36), (9, 38)], GOLD, INK)
+    draw.line((10, 31, 23, 28), GOLD_LIGHT)
+    draw.line((11, 36, 24, 34), GOLD_DARK, 2)
+    draw.line([(15, 30), (17, 32), (15, 34), (18, 36)], INK)
+    draw.polygon([(13, 25), (26, 22), (27, 25), (14, 28)], PANEL, INK)
+    draw.line((18, 24, 19, 27), PANEL_DARK)
+    draw.line((22, 23, 23, 26), INK)
+    head(draw, 0, 31, "sonne")
+    wheel(draw, 14, 36, 1)
+    wheel(draw, 24, 36, 3)
     return img
 
 def laser():
     img = Image.new("RGBA", (28, 40))
     draw = ImageDraw.Draw(img)
-    draw.rounded_rectangle((8, 18, 19, 21), 1, RED)
-    draw.line((9, 19, 18, 19), BRIGHT)
-    draw.line((9, 20, 16, 20), WHITE)
+    draw.rounded_rectangle((6, 17, 21, 22), 2, RED[:3] + (90,))
+    draw.rounded_rectangle((7, 18, 20, 21), 1, RED)
+    draw.rectangle((8, 19, 18, 20), BRIGHT)
+    draw.line((8, 19, 15, 19), WHITE)
     return img
 
-AIM = [dict(alert=True), dict(alert=True, eye=BRIGHT)]
-looks = ([rover(i) for i in range(4)] + [rover(alert=True, back=1, flash=True), wreck()]
-         + [rover(**aim) for aim in AIM]
-         + [rover(i, hurt=True, talk=False) for i in range(4)]
-         + [rover(hurt=True, **aim) for aim in AIM]
-         + [rover(hurt=True, alert=True, back=1, flash=True)]
-         + [rover(hurt=True, talk=False, eye=INK, step=i, sparks=3 + 3 * i) for i in range(2)]
+# Meme ordre que `rover` dans src/art.rs.
+ROLL = ["ouvert"] * 6 + ["mi-clos", "ferme"]
+def aims(**more):
+    return [rover(look="charge" if i % 2 else "fache", alert=True, charge=i + 1, step=i % 2, **more) for i in range(4)]
+looks = ([rover(i, ROLL[i]) for i in range(8)] + aims() + [rover(look="fache", alert=True, back=1, flash=True), wreck()]
+         + [rover(i, "mi-clos", hurt=True, talk=False) for i in range(8)] + aims(hurt=True)
+         + [rover(look="fache", hurt=True, alert=True, back=1, flash=True)]
+         + [rover(i * 2, "sonne", hurt=True, talk=False, sparks=2 + i % 2) for i in range(4)]
          + [laser()])
 sheet = Image.new("RGBA", (30 * len(looks), 42))
 for x, look in enumerate(looks):
