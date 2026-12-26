@@ -570,6 +570,12 @@ def shots():
             points.append((7.5 + r * math.cos(angle), 7.5 + r * math.sin(angle)))
         d.polygon(points, rgb("ff9628"))
         d.ellipse((7.5 - size / 2, 7.5 - size / 2, 7.5 + size / 2, 7.5 + size / 2), rgb("fff5b4"))
+    d = new()  # une boule d'encre
+    d.ellipse((2, 3, 13, 13), rgb("3c2864"))
+    d.ellipse((1, 7, 5, 11), rgb("3c2864"))
+    d.ellipse((9, 1, 14, 6), rgb("3c2864"))
+    d.ellipse((5, 5, 8, 7), rgb("a082e6"))
+    frames[-1] = outlined(relief(frames[-1]))
     return frames
 
 def sheet(path, rows):

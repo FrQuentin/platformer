@@ -200,7 +200,7 @@ fn sections(
         level.map_or("-", |level| level.name()).to_string()
     };
     let (unlocked, achievements) = progress.unlocked();
-    let bosses = progress.bosses.iter().sum::<u32>() + progress.captain;
+    let bosses = progress.bosses.iter().sum::<u32>() + progress.captain + progress.kraken;
     let left = vec![
         Section {
             title: tr("Aventure", "Adventure"),

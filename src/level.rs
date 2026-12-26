@@ -746,7 +746,10 @@ impl Level {
                     let left = (left.x + 1) as f32 * TILE;
                     let right = right.x as f32 * TILE;
                     let floor = home.y - TILE / 2.0;
-                    self.boss = Some(Boss::new(kind, left, right, floor, home.x));
+                    let mut above = cell.y..HEIGHT as i32;
+                    let roof = above.find(|&y| file.at(IVec2::new(cell.x, y)) == '#');
+                    let roof = roof.unwrap_or(HEIGHT as i32) as f32 * TILE;
+                    self.boss = Some(Boss::new(kind, left, right, floor, home.x).under(roof));
                 }
             }
             'F' => self.flag = home,
@@ -1090,13 +1093,13 @@ pub fn spawn_level(
     if let Some(cell) = levels.custom_start.filter(|_| game.level == CUSTOM) {
         level.begin_at(cell);
     }
-    if level.boss.is_some() {
+    if let Some(boss) = &level.boss {
         let gates: Vec<_> = file
             .cells()
             .filter(|(_, c)| matches!(c, '(' | ')'))
             .map(|(cell, c)| (center(cell), c == ')'))
             .collect();
-        spawn_boss(&mut commands, &boss_art, &gates);
+        spawn_boss(&mut commands, &boss_art, boss.kind, &gates);
     }
 
     for (cell, symbol) in file.cells().filter(|(_, c)| {

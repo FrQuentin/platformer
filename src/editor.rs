@@ -14,7 +14,7 @@ use bevy::{
 };
 
 use crate::{
-    areas::{self, CAPTAIN, JELLY, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
+    areas::{self, CAPTAIN, JELLY, KRAKEN, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
     art::{Art, LOOP, gadget},
     background::scroll_background,
     boss::BossArt,
@@ -248,6 +248,11 @@ const TABS: [Tab; 8] = [
                 "Boss: the captain and the arena",
             ),
             (
+                KRAKEN,
+                "Boss : le calmar géant et son arène",
+                "Boss: the giant squid and its arena",
+            ),
+            (
                 'A',
                 "Portail 1 : entrée (ou porte vers le noir)",
                 "Portal 1: entrance (or door to the dark)",
@@ -294,6 +299,8 @@ fn exists(symbol: char, level: &LevelFile) -> bool {
     match symbol {
         // Dans le noir, ce sont des lumieres.
         '!' if level.dark.is_some() => true,
+        KRAKEN => level.water,
+        SCARAB..=CAPTAIN => !level.water,
         'u' => level.water || theme == Theme::Island,
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
         _ => true,

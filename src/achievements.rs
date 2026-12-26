@@ -101,6 +101,7 @@ pub struct Progress {
     pub bosses: [u32; 4],
     /// Arrive apres : a part, pour lire les anciennes sauvegardes.
     pub captain: u32,
+    pub kraken: u32,
     /// Les niveaux finis en difficile.
     hard: BTreeSet<usize>,
 }
@@ -140,6 +141,7 @@ impl Progress {
             Feat::Night => self.nights += 1,
             Feat::Hold => self.holds += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
+            Feat::Boss(Kind::Kraken) => self.kraken += 1,
             Feat::Boss(kind) => self.bosses[kind as usize] += 1,
             Feat::Finish {
                 level,
@@ -210,7 +212,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 31;
+const COUNT: usize = 32;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -255,6 +257,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         texts: ("Battre le capitaine Croc-Salé", "Beat Captain Saltfang"),
         goal: 1,
         value: |facts| facts.progress.captain,
+    },
+    Achievement {
+        id: "kraken",
+        names: ("Fruits de mer", "Seafood platter"),
+        texts: (
+            "Battre Tentaclor, le calmar géant",
+            "Beat Tentaclor, the Giant Squid",
+        ),
+        goal: 1,
+        value: |facts| facts.progress.kraken,
     },
     Achievement {
         id: "all_levels",
@@ -916,6 +928,7 @@ mod tests {
             (Feat::Boss(Kind::Jelly), 1),
             (Feat::Boss(Kind::Kuro), 1),
             (Feat::Boss(Kind::Captain), 1),
+            (Feat::Boss(Kind::Kraken), 1),
         ] {
             (0..times).for_each(|_| progress.count(feat));
         }

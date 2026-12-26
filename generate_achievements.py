@@ -90,6 +90,7 @@ def small(name):
 # Meme ordre que ACHIEVEMENTS dans src/achievements.rs.
 ICONS = [
     flag(), boss(0), boss(1), boss(2), boss(3), boss(4),
+    load("kraken").crop((1, 1, 97, 97)).resize((48, 48), Image.LANCZOS),
     small("background/space_orb"),
     face(2),                             # difficile
     small("ui/heart_full"),

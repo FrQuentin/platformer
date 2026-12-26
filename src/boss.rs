@@ -36,6 +36,9 @@ pub enum Kind {
     Jelly,
     Kuro,
     Captain,
+    /// Le calmar geant : seulement dans l'eau. Il a ses propres images
+    /// (generate_kraken.py).
+    Kraken,
 }
 
 /// Une facon d'attaquer, et donc un point faible quand il est sonne.
@@ -50,7 +53,29 @@ pub enum Style {
     /// Tire une salve depuis un coin, puis son canon surchauffe : on lui saute
     /// dessus.
     Barrage,
+    /// Ses tentacules jaillissent du sol ou du plafond ; l'un d'eux reste
+    /// coince : on le frappe.
+    Grab,
+    /// Il fonce sur le heros et s'assomme : on lui frappe la tete.
+    Ram,
 }
+
+/// Un tentacule du calmar.
+#[derive(Clone, Copy)]
+struct Arm {
+    x: f32,
+    /// Il sort du plafond.
+    down: bool,
+}
+
+/// Leur longueur dehors : deploye, coince, ou juste le bout qui previent.
+const ARM: f32 = 196.0;
+const ARM_STUCK: f32 = 88.0;
+const ARM_TIP: f32 = 24.0;
+/// Une attaque des tentacules : ils sont dehors, ils rentrent, c'est fini.
+const ARM_OUT: f32 = 0.16;
+const ARM_BACK: f32 = 0.9;
+const ARM_END: f32 = 1.15;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Mood {
@@ -87,6 +112,8 @@ pub enum ShotKind {
     Ball,
     /// Boulet enflamme qui tombe du ciel.
     Shell,
+    /// Une boule d'encre.
+    Ink,
 }
 
 #[derive(Clone, Copy)]
@@ -102,7 +129,7 @@ impl Shot {
             ShotKind::Sting => Vec2::new(14.0, 10.0),
             ShotKind::Wave => Vec2::new(16.0, 20.0),
             ShotKind::Rock => Vec2::splat(20.0),
-            ShotKind::Fire => Vec2::splat(14.0),
+            ShotKind::Fire | ShotKind::Ink => Vec2::splat(14.0),
             ShotKind::Ball | ShotKind::Shell => Vec2::splat(18.0),
         }
     }
@@ -116,6 +143,7 @@ impl Shot {
         match self.kind {
             ShotKind::Ball => BARS + 1,
             ShotKind::Shell => BARS + 2,
+            ShotKind::Ink => INK,
             kind => kind as usize,
         }
     }
@@ -148,6 +176,8 @@ pub struct Cue {
     cannon: Option<Vec2>,
     /// Il vient de disparaitre.
     beaten: bool,
+    /// Des tentacules jaillissent d'ici.
+    bursts: Vec<Vec2>,
 }
 
 #[derive(Clone)]
@@ -157,6 +187,7 @@ pub struct Boss {
     left: f32,
     right: f32,
     floor: f32,
+    roof: f32,
     home: Vec2,
     pub position: Vec2,
     velocity: Vec2,
@@ -171,6 +202,9 @@ pub struct Boss {
     /// Nombre d'attaques deja faites.
     attacks: u32,
     shots: Vec<Shot>,
+    /// Ses tentacules dehors, et celui qui restera coince.
+    arms: Vec<Arm>,
+    stuck: usize,
     /// Le temps depuis son dernier tir, et sa place : pour l'affichage.
     fired: (f32, Vec2),
     /// Le heros l'a frappe de la mauvaise facon : on lui donne l'indice.
@@ -185,6 +219,7 @@ impl Boss {
             left,
             right,
             floor,
+            roof: floor + 12.0 * TILE,
             home,
             position: home,
             velocity: Vec2::ZERO,
@@ -197,9 +232,26 @@ impl Boss {
             aim: home,
             attacks: 0,
             shots: Vec::new(),
+            arms: Vec::new(),
+            stuck: 0,
             fired: (RECOIL, home),
             puzzling: false,
         }
+        .under(floor + 12.0 * TILE)
+    }
+
+    /// Le plafond de son arene. Le calmar flotte entre les deux.
+    pub fn under(mut self, roof: f32) -> Self {
+        self.roof = roof;
+        if self.kind == Kind::Kraken {
+            self.home.y = self.hover();
+            self.position = self.home;
+        }
+        self
+    }
+
+    fn hover(&self) -> f32 {
+        self.floor + 0.66 * (self.roof - self.floor)
     }
 
     /// Avant le combat.
@@ -235,6 +287,7 @@ impl Boss {
     /// Battu d'un coup. S'il dort, il disparait sans combattre.
     pub fn give_up(&mut self) {
         self.shots.clear();
+        self.arms.clear();
         match self.state {
             Mood::Dying | Mood::Gone => {}
             Mood::Asleep => self.enter(Mood::Gone),
@@ -252,7 +305,10 @@ impl Boss {
         let there = !matches!(self.state, Mood::Dying | Mood::Gone);
         let body = there.then(|| (self.position, size(self.kind)));
         let shots = self.shots.iter().map(|shot| (shot.position, shot.size()));
-        body.into_iter().chain(shots).collect()
+        let whips = there && self.state == Mood::Attack;
+        let arms = (0..self.arms.len()).filter(|_| whips);
+        let arms = arms.map(|i| self.arm_area(i));
+        body.into_iter().chain(shots).chain(arms).collect()
     }
 
     /// Largeur de l'arene, sans les grilles.
@@ -274,6 +330,15 @@ impl Boss {
             // Au milieu du combat, il charge une fois avec son crochet.
             Kind::Captain if self.hp == 3 => Style::Charge,
             Kind::Captain => Style::Barrage,
+            // Deux tentacules, puis la tete ; et la tete pour finir.
+            Kind::Kraken => {
+                let taken = self.max_hp - self.hp;
+                if self.hp <= 1 || (taken % 3 == 2 && self.hp > 2) {
+                    Style::Ram
+                } else {
+                    Style::Grab
+                }
+            }
         }
     }
 
@@ -293,6 +358,7 @@ impl Boss {
         self.velocity = Vec2::ZERO;
         self.facing_left = true;
         self.shots.clear();
+        self.arms.clear();
         self.enter(Mood::Asleep);
     }
 
@@ -310,6 +376,11 @@ impl Boss {
         let rage = self.rage();
         let kuro = self.kind == Kind::Kuro;
         match self.state {
+            Mood::Idle | Mood::Warn | Mood::Attack | Mood::Stunned | Mood::Hurt
+                if self.kind == Kind::Kraken =>
+            {
+                self.writhe(hero, old_clock, dt, &mut cue);
+            }
             Mood::Asleep => {
                 // Les grilles se ferment quand il est bien entre.
                 // Au-dela de l'arene, il est dans la cale (voir dark.rs).
@@ -337,7 +408,8 @@ impl Boss {
                             cue.shoot = true;
                         }
                     }
-                    Style::Leap => {}
+                    // Le calmar a ses propres regles : voir `writhe`.
+                    Style::Leap | Style::Grab | Style::Ram => {}
                     Style::Barrage => {
                         // Il bondit par-dessus le heros, vers le coin oppose.
                         if old_clock == 0.0 {
@@ -404,7 +476,7 @@ impl Boss {
                         let up = LEAP_GRAVITY * LEAP_TIME / 2.0;
                         (0.45, Vec2::new(gap / LEAP_TIME, up))
                     }
-                    Style::Barrage => (0.6, Vec2::ZERO),
+                    Style::Barrage | Style::Grab | Style::Ram => (0.6, Vec2::ZERO),
                 };
                 if self.clock > length {
                     self.velocity = velocity;
@@ -476,7 +548,7 @@ impl Boss {
                     (Style::Charge | Style::Fly, true) => 2.1,
                     (Style::Leap, _) => 1.6,
                     // Le temps de traverser l'arene.
-                    (Style::Barrage, _) => 3.4,
+                    (Style::Barrage | Style::Grab | Style::Ram, _) => 3.4,
                 };
                 if self.clock > length {
                     self.enter(Mood::Idle);
@@ -501,6 +573,175 @@ impl Boss {
             .x
             .clamp(self.left + half.x, self.right - half.x);
         cue
+    }
+
+    /// Le combat du calmar. Il flotte, hors de portee, pendant que ses
+    /// tentacules attaquent ; quand il en a perdu deux, il fonce lui-meme.
+    fn writhe(&mut self, hero: Vec2, old_clock: f32, dt: f32, cue: &mut Cue) {
+        let crossed = |moment: f32| (old_clock..old_clock + dt).contains(&moment);
+        let half = size(self.kind) / 2.0;
+        let ground = self.floor + half.y;
+        let rage = self.rage();
+        let rams = self.style() == Style::Ram;
+        // Il regagne sa place, sauf quand il fonce ou qu'il est assomme.
+        if self.state != Mood::Hurt && (!rams || matches!(self.state, Mood::Idle | Mood::Warn)) {
+            let x = if rams { hero.x } else { self.center() };
+            let wave = 10.0 * (self.clock * 2.5).sin();
+            let target = Vec2::new(x, self.hover() + wave);
+            self.position += (target - self.position) * (2.4 * dt).min(1.0);
+        }
+        match self.state {
+            Mood::Idle => {
+                self.arms.clear();
+                self.facing_left = hero.x < self.position.x;
+                let rest = if rams { 1.5 } else { 1.3 - 0.4 * rage };
+                if !rams && rage > 0.4 && crossed(0.4) {
+                    self.shoot_at(hero, 3, ShotKind::Ink, 165.0);
+                    cue.shoot = true;
+                }
+                if self.clock > rest {
+                    self.enter(Mood::Warn);
+                    if !rams {
+                        // Blesse, il attaque d'abord depuis le plafond.
+                        self.raise_arms(hero, rage > 0.4);
+                    }
+                }
+            }
+            Mood::Warn if self.clock > 0.8 => {
+                self.attacks += 1;
+                self.enter(Mood::Attack);
+                if rams {
+                    let way = (hero - self.position).normalize_or(Vec2::NEG_Y);
+                    self.velocity = way * (350.0 + 60.0 * rage);
+                } else {
+                    let base = |arm: &Arm| if arm.down { self.roof } else { self.floor };
+                    let places = self.arms.iter().map(|arm| Vec2::new(arm.x, base(arm)));
+                    cue.bursts = places.collect();
+                }
+            }
+            Mood::Attack if rams => {
+                self.position += self.velocity * dt;
+                let min = Vec2::new(self.left + half.x, ground);
+                let max = Vec2::new(self.right - half.x, self.roof - half.y);
+                let inside = self.position.clamp(min, max);
+                if inside != self.position {
+                    self.position = inside;
+                    self.velocity = Vec2::ZERO;
+                    cue.slam = true;
+                    self.enter(Mood::Stunned);
+                }
+            }
+            Mood::Attack if self.clock > ARM_END => {
+                if self.arms.iter().any(|arm| arm.down) {
+                    self.enter(Mood::Warn);
+                    self.raise_arms(hero, false);
+                } else {
+                    self.enter(Mood::Stunned);
+                }
+            }
+            Mood::Stunned => {
+                if rams {
+                    // Il coule jusqu'au fond.
+                    self.position.y = (self.position.y - 420.0 * dt).max(ground);
+                }
+                if self.clock > 3.6 {
+                    self.enter(Mood::Idle);
+                }
+            }
+            Mood::Hurt if self.clock > HURT => self.enter(Mood::Idle),
+            _ => {}
+        }
+    }
+
+    /// Un tentacule sous le heros (ou au-dessus), les autres a distance egale :
+    /// il y a toujours la place de passer.
+    fn raise_arms(&mut self, hero: Vec2, down: bool) {
+        let count = if self.rage() > 0.4 { 4 } else { 3 };
+        let (left, width) = (self.left + 32.0, self.width() - 64.0);
+        let first = (hero.x - left).clamp(0.0, width);
+        self.arms = (0..count)
+            .map(|i| Arm {
+                x: left + (first + i as f32 * width / count as f32) % width,
+                down,
+            })
+            .collect();
+        self.stuck = (1 + self.attacks as usize) % count;
+    }
+
+    /// Sa longueur hors du sol, ou du plafond.
+    fn arm_length(&self, i: usize) -> f32 {
+        let long = ARM.min(0.52 * (self.roof - self.floor));
+        // Celui qui restera coince ne rentre pas tout a fait.
+        let sticks = i == self.stuck && !self.arms[i].down;
+        let rest = if sticks { ARM_STUCK } else { 0.0 };
+        match self.state {
+            Mood::Warn => ARM_TIP * (self.clock / 0.25).min(1.0),
+            Mood::Attack if self.clock < ARM_OUT => {
+                ARM_TIP + (long - ARM_TIP) * self.clock / ARM_OUT
+            }
+            Mood::Attack => {
+                let back = (self.clock - ARM_BACK) / (ARM_END - ARM_BACK);
+                long + (rest - long) * back.clamp(0.0, 1.0)
+            }
+            Mood::Stunned => rest,
+            Mood::Hurt => rest * (1.0 - self.clock / 0.35).max(0.0),
+            _ => 0.0,
+        }
+    }
+
+    /// La zone d'un tentacule. Celui qui est coince est replie : plus large.
+    fn arm_area(&self, i: usize) -> (Vec2, Vec2) {
+        let long = self.arm_length(i);
+        let width = if self.state == Mood::Stunned {
+            60.0
+        } else {
+            24.0
+        };
+        let y = if self.arms[i].down {
+            self.roof - long / 2.0
+        } else {
+            self.floor + long / 2.0
+        };
+        (Vec2::new(self.arms[i].x, y), Vec2::new(width, long))
+    }
+
+    /// Le tentacule qu'on peut frapper maintenant.
+    fn stuck_arm(&self) -> Option<(Vec2, Vec2)> {
+        let there = self.state == Mood::Stunned && self.stuck < self.arms.len();
+        there.then(|| self.arm_area(self.stuck))
+    }
+
+    fn touch_kraken(&mut self, hero: Vec2, velocity: Vec2, blow: Blow) -> Option<Touch> {
+        let body = size(self.kind);
+        let harmless = matches!(self.state, Mood::Asleep | Mood::Intro | Mood::Hurt);
+        let falling = velocity.y < 0.0;
+        let hits = |center: Vec2, high: f32| blow.dash || (falling && hero.y > center.y + high);
+        if !harmless && overlaps(hero, PLAYER_SIZE, self.position, body) {
+            let above = falling && hero.y > self.position.y + body.y * 0.25;
+            let stunned = self.state == Mood::Stunned;
+            if stunned && self.style() == Style::Ram && hits(self.position, body.y * 0.2) {
+                return Some(self.wound());
+            }
+            // Pendant qu'il tire sur son tentacule, il ne fait pas de mal.
+            if above {
+                return Some(Touch::Bounce);
+            } else if !stunned {
+                return Some(Touch::Hurt);
+            }
+        }
+        if let Some((center, reach)) = self.stuck_arm()
+            && overlaps(hero, PLAYER_SIZE, center, reach)
+            && hits(center, 4.0)
+        {
+            return Some(self.wound());
+        }
+        let whips = self.state == Mood::Attack;
+        (0..self.arms.len())
+            .filter(|_| whips)
+            .map(|i| self.arm_area(i))
+            .chain(self.shots.iter().map(|shot| (shot.position, shot.size())))
+            .any(|(center, reach)| overlaps(hero, PLAYER_SIZE, center, reach))
+            .then_some(Touch::Hurt)
     }
 
     /// Tombe du haut de l'arene.
@@ -564,27 +805,22 @@ impl Boss {
         if matches!(self.state, Mood::Dying | Mood::Gone) {
             return None;
         }
+        if self.kind == Kind::Kraken {
+            return self.touch_kraken(hero, velocity, blow);
+        }
         let body = size(self.kind);
         let harmless = matches!(self.state, Mood::Asleep | Mood::Intro | Mood::Hurt);
         if !harmless && overlaps(hero, PLAYER_SIZE, self.position, body) {
             let above = velocity.y < 0.0 && hero.y > self.position.y + body.y * 0.25;
             let stunned = self.state == Mood::Stunned;
             let right_blow = match self.style() {
-                Style::Charge | Style::Barrage => above,
+                Style::Charge | Style::Barrage | Style::Grab | Style::Ram => above,
                 // Kuro vient de changer de style : lui sauter dessus marche encore.
                 Style::Fly => blow.dash || (above && self.kind == Kind::Kuro),
                 Style::Leap => blow.pound && above,
             };
             if stunned && right_blow {
-                self.hp -= 1;
-                self.shots.clear();
-                self.attacks = 0;
-                self.enter(if self.hp == 0 {
-                    Mood::Dying
-                } else {
-                    Mood::Hurt
-                });
-                return Some(Touch::Hit);
+                return Some(self.wound());
             }
             if above {
                 self.puzzling |= stunned;
@@ -598,6 +834,19 @@ impl Boss {
             .iter()
             .any(|shot| overlaps(hero, PLAYER_SIZE, shot.position, shot.size()))
             .then_some(Touch::Hurt)
+    }
+
+    /// Il perd un point de vie.
+    fn wound(&mut self) -> Touch {
+        self.hp -= 1;
+        self.shots.clear();
+        self.attacks = 0;
+        self.enter(if self.hp == 0 {
+            Mood::Dying
+        } else {
+            Mood::Hurt
+        });
+        Touch::Hit
     }
 
     /// Applique le contact au heros : rebond, attaque arretee. Vrai s'il est
@@ -641,6 +890,7 @@ impl Boss {
             Kind::Jelly => tr("Le Géant de gelée", "The Jelly Giant"),
             Kind::Kuro => tr("Kuro, le renard noir", "Kuro, the Black Fox"),
             Kind::Captain => tr("Le capitaine Croc-Salé", "Captain Saltfang"),
+            Kind::Kraken => tr("Tentaclor, le calmar géant", "Tentaclor, the Giant Squid"),
         }
     }
 
@@ -662,6 +912,14 @@ impl Boss {
                 "Son canon fume ? Saute-lui sur la tête !",
                 "Is his cannon smoking? Jump on his head!",
             ),
+            Style::Grab => tr(
+                "Un tentacule reste coincé ? Tombe dessus, ou fonce avec le dash !",
+                "Is a tentacle stuck? Drop onto it, or dash right in!",
+            ),
+            Style::Ram => tr(
+                "Sonné au fond ? Tombe-lui sur la tête, ou fonce avec le dash !",
+                "Dazed at the bottom? Drop onto its head, or dash right in!",
+            ),
             Style::Leap => tr(
                 "Sonné après son bond ? Attaque vers le bas !",
                 "Dazed after its leap? Ground pound it!",
@@ -675,7 +933,7 @@ fn max_hp(kind: Kind) -> u32 {
         Kind::Scarab | Kind::Queen => 3,
         Kind::Jelly => 4,
         Kind::Captain => 5,
-        Kind::Kuro => 6,
+        Kind::Kuro | Kind::Kraken => 6,
     }
 }
 
@@ -687,6 +945,8 @@ fn size(kind: Kind) -> Vec2 {
         Kind::Jelly => Vec2::new(72.0, 60.0),
         Kind::Kuro => Vec2::new(62.0, 60.0),
         Kind::Captain => Vec2::new(56.0, 66.0),
+        // Son manteau et sa tete, sans les bras.
+        Kind::Kraken => Vec2::new(78.0, 104.0),
     }
 }
 
@@ -705,6 +965,7 @@ mod pose {
     pub const DAZED: usize = 16; // quatre images
     pub const OUCH: usize = 20; // deux images
     pub const ROAR: usize = 22; // deux images : il crie, ou tire
+    pub const PAIN: usize = 24; // quatre images : le calmar a mal, en pleine eau
 }
 /// L'etoile et la grille dans boss_shots.png. Voir `Shot::image`.
 const STAR: usize = 4;
@@ -714,6 +975,19 @@ const SHOTS: usize = 16;
 const STARS: usize = 3;
 /// L'eclair du canon, dans boss_shots.png : deux images.
 const FLASH: usize = BARS + 3;
+const INK: usize = FLASH + 2;
+
+/// Une image de kraken.png, et une de kraken_arm.png.
+const KRAKEN: u32 = 96;
+const KRAKEN_POSES: usize = POSES + 4;
+const TENTACLE: UVec2 = UVec2::new(48, 104);
+/// Huit images ou il fouette, puis quatre ou il est coince.
+const WHIPS: usize = 8;
+const STUCKS: usize = 4;
+/// Jamais plus de tentacules a la fois.
+const ARMS: usize = 4;
+/// Ses bras, sous sa tete, quand il flotte.
+const HANG: f32 = 74.0;
 
 #[derive(Resource)]
 pub struct BossArt {
@@ -721,28 +995,38 @@ pub struct BossArt {
     boss_layout: Handle<TextureAtlasLayout>,
     shots: Handle<Image>,
     shot_layout: Handle<TextureAtlasLayout>,
+    kraken: Handle<Image>,
+    kraken_layout: Handle<TextureAtlasLayout>,
+    arm: Handle<Image>,
+    arm_layout: Handle<TextureAtlasLayout>,
 }
 
 impl FromWorld for BossArt {
     fn from_world(world: &mut World) -> Self {
         let mut layouts = world.resource_mut::<Assets<TextureAtlasLayout>>();
-        let mut grid = |side: u32, count: u32, rows: u32| {
+        let mut grid = |size: UVec2, count: u32, rows: u32| {
             layouts.add(TextureAtlasLayout::from_grid(
-                UVec2::splat(side),
+                size,
                 count,
                 rows,
                 Some(UVec2::splat(2)),
                 Some(UVec2::splat(1)),
             ))
         };
-        let boss_layout = grid(IMAGE, POSES as u32, Kind::Captain as u32 + 1);
-        let shot_layout = grid(16, FLASH as u32 + 2, 1);
+        let boss_layout = grid(UVec2::splat(IMAGE), POSES as u32, Kind::Captain as u32 + 1);
+        let shot_layout = grid(UVec2::splat(16), INK as u32 + 1, 1);
+        let kraken_layout = grid(UVec2::splat(KRAKEN), KRAKEN_POSES as u32, 1);
+        let arm_layout = grid(TENTACLE, (WHIPS + STUCKS) as u32, 1);
         let assets = world.resource::<AssetServer>();
         Self {
             bosses: assets.load("bosses.png"),
             boss_layout,
             shots: assets.load("boss_shots.png"),
             shot_layout,
+            kraken: assets.load("kraken.png"),
+            kraken_layout,
+            arm: assets.load("kraken_arm.png"),
+            arm_layout,
         }
     }
 }
@@ -750,11 +1034,15 @@ impl FromWorld for BossArt {
 impl BossArt {
     /// Son portrait, pour l'editeur.
     pub fn portrait(&self, kind: Kind) -> Sprite {
-        let atlas = TextureAtlas {
-            layout: self.boss_layout.clone(),
-            index: kind as usize * POSES + pose::MOVE,
+        let (image, layout) = match kind {
+            Kind::Kraken => (&self.kraken, &self.kraken_layout),
+            _ => (&self.bosses, &self.boss_layout),
         };
-        Sprite::from_atlas_image(self.bosses.clone(), atlas)
+        let atlas = TextureAtlas {
+            layout: layout.clone(),
+            index: first_image(kind) + pose::MOVE,
+        };
+        Sprite::from_atlas_image(image.clone(), atlas)
     }
 
     fn small(&self, index: usize) -> Sprite {
@@ -769,8 +1057,27 @@ impl BossArt {
     }
 }
 
+/// Le debut de sa ligne, dans ses images.
+fn first_image(kind: Kind) -> usize {
+    match kind {
+        Kind::Kraken => 0,
+        kind => kind as usize * POSES,
+    }
+}
+
+/// Le cote de son image, a l'ecran.
+fn image_size(kind: Kind) -> f32 {
+    2.0 * match kind {
+        Kind::Kraken => KRAKEN,
+        _ => IMAGE,
+    } as f32
+}
+
 #[derive(Component)]
 struct BossSprite;
+
+#[derive(Component)]
+struct ArmSprite(usize);
 
 /// Un tir, ou une etoile a partir de `SHOTS`, puis l'eclair du canon.
 #[derive(Component)]
@@ -809,7 +1116,8 @@ impl Plugin for BossPlugin {
                 PostUpdate,
                 (
                     // A l'accueil, tout le niveau reste cache (voir title.rs).
-                    (show_boss, show_shots, show_gates).run_if(resource_equals(OnTitle(false))),
+                    (show_boss, show_arms, show_shots, show_gates)
+                        .run_if(resource_equals(OnTitle(false))),
                     show_bar,
                 ),
             );
@@ -817,18 +1125,32 @@ impl Plugin for BossPlugin {
 }
 
 /// Appele par `spawn_level`. `gates` : les cases des grilles.
-pub fn spawn_boss(commands: &mut Commands, art: &BossArt, gates: &[(Vec2, bool)]) {
+pub fn spawn_boss(commands: &mut Commands, art: &BossArt, kind: Kind, gates: &[(Vec2, bool)]) {
     commands.insert_resource(Tries::default());
-    let atlas = TextureAtlas {
-        layout: art.boss_layout.clone(),
-        index: 0,
-    };
+    let arms = if kind == Kind::Kraken { ARMS } else { 0 };
+    for i in 0..arms {
+        let atlas = TextureAtlas {
+            layout: art.arm_layout.clone(),
+            index: 0,
+        };
+        commands.spawn((
+            LevelEntity,
+            ArmSprite(i),
+            Sprite {
+                custom_size: Some(2.0 * TENTACLE.as_vec2()),
+                ..Sprite::from_atlas_image(art.arm.clone(), atlas)
+            },
+            // Derriere le sol, d'ou ils sortent.
+            Transform::from_xyz(0.0, 0.0, -0.1),
+            Visibility::Hidden,
+        ));
+    }
     commands.spawn((
         LevelEntity,
         BossSprite,
         Sprite {
-            custom_size: Some(Vec2::splat(2.0 * IMAGE as f32)),
-            ..Sprite::from_atlas_image(art.bosses.clone(), atlas)
+            custom_size: Some(Vec2::splat(image_size(kind))),
+            ..art.portrait(kind)
         },
         Transform::from_xyz(0.0, 0.0, 2.5),
     ));
@@ -891,6 +1213,13 @@ pub fn boss_fight(
             raise_dust(&mut commands, feet);
         }
     }
+    if !cue.bursts.is_empty() {
+        shake.0 = SHAKE_TIME;
+        sfx.write(Sfx::Splash);
+        for &place in &cue.bursts {
+            raise_dust(&mut commands, place);
+        }
+    }
     if cue.shoot {
         sfx.write(Sfx::Dash);
     }
@@ -927,6 +1256,12 @@ struct Shape {
 }
 
 impl Boss {
+    /// Le calmar, loin du fond.
+    fn afloat(&self) -> bool {
+        let ground = self.floor + size(self.kind).y / 2.0;
+        self.kind == Kind::Kraken && self.position.y > ground + 4.0
+    }
+
     fn image(&self, time: f32) -> usize {
         let step = |fps: f32, count: usize| (time * fps) as usize % count;
         let style = self.style();
@@ -935,6 +1270,12 @@ impl Boss {
         let roar = pose::ROAR + step(10.0, 2);
         let leap = pose::ATTACK + 2 * usize::from(self.velocity.y < 0.0) + step(8.0, 2);
         match self.state {
+            // Il tire sur son tentacule coince.
+            Mood::Stunned if style == Style::Grab => pose::WARN + step(8.0, 4),
+            Mood::Idle if self.kind == Kind::Kraken && !fires => pose::MOVE + step(9.0, 8),
+            Mood::Attack if style == Style::Grab => pose::WARN + step(10.0, 4),
+            // Affale, il lui faut le sol sous lui.
+            Mood::Stunned | Mood::Hurt | Mood::Dying if self.afloat() => pose::PAIN + step(9.0, 4),
             Mood::Asleep | Mood::Gone => pose::MOVE + 2 * step(1.2, 2),
             // Il se ramasse, puis pousse un cri.
             Mood::Intro if self.clock < 0.4 => pose::WARN + step(12.0, 4),
@@ -996,8 +1337,10 @@ impl Boss {
                     shape.scale = stretch(0.06);
                 }
                 Style::Leap => shape.scale = flight,
-                Style::Barrage => {}
+                Style::Ram => shape.scale = stretch(0.1),
+                Style::Barrage | Style::Grab => {}
             },
+            Mood::Stunned if style == Style::Grab => {}
             Mood::Stunned => {
                 shape.scale = stretch(wobble(0.24));
                 shape.lean = 0.05 * (time * 3.0).sin();
@@ -1033,8 +1376,9 @@ fn show_boss(
     let (mut transform, mut sprite, mut visibility) = sprite.into_inner();
     let clock = time.elapsed_secs();
     let blink = (clock * 16.0) as usize % 2 == 0;
+    let image = boss.image(clock);
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = boss.kind as usize * POSES + boss.image(clock);
+        atlas.index = first_image(boss.kind) + image;
     }
     sprite.flip_x = !boss.facing_left;
     sprite.color = match boss.state {
@@ -1054,7 +1398,12 @@ fn show_boss(
     // Ses pieds restent en place : le dessin a deux pixels de marge en bas.
     let feet = boss.position - Vec2::Y * size(boss.kind).y / 2.0;
     let turn = Quat::from_rotation_z(-forward * shape.lean);
-    let middle = turn * Vec3::Y * (IMAGE as f32 - 2.0) * shape.scale.y;
+    let mut height = image_size(boss.kind) / 2.0 - 2.0;
+    // Affale, le calmar est au bas de son image ; sinon, ses bras pendent.
+    if boss.kind == Kind::Kraken && !(pose::DAZED..pose::ROAR).contains(&image) {
+        height -= HANG;
+    }
+    let middle = turn * Vec3::Y * height * shape.scale.y;
     transform.translation.x = feet.x + middle.x + shift - forward * shape.back;
     transform.translation.y = feet.y + middle.y;
     transform.rotation = turn;
@@ -1064,6 +1413,51 @@ fn show_boss(
     } else {
         Visibility::Inherited
     });
+}
+
+fn show_arms(
+    time: Res<Time>,
+    level: Res<Level>,
+    mut sprites: Query<(&ArmSprite, &mut Transform, &mut Sprite, &mut Visibility)>,
+) {
+    let Some(boss) = &level.boss else {
+        return;
+    };
+    let clock = time.elapsed_secs();
+    for (&ArmSprite(i), mut transform, mut sprite, mut visibility) in &mut sprites {
+        let long = boss.arms.get(i).map_or(0.0, |_| boss.arm_length(i));
+        if long <= 0.0 {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        }
+        visibility.set_if_neq(Visibility::Inherited);
+        let arm = boss.arms[i];
+        let limp = matches!(boss.state, Mood::Stunned | Mood::Hurt);
+        // Ce qui depasse du sol. Replie, il fait la moitie de l'image.
+        let tall = 2.0 * TENTACLE.y as f32;
+        let hidden = if limp {
+            (1.0 - long / ARM_STUCK) * tall / 2.0
+        } else {
+            tall - 6.0 - long
+        };
+        let shift = tall / 2.0 - hidden;
+        transform.translation.x = arm.x;
+        transform.translation.y = if arm.down {
+            boss.roof - shift
+        } else {
+            boss.floor + shift
+        };
+        sprite.flip_y = arm.down;
+        sprite.flip_x = i % 2 == 1;
+        let image = if limp {
+            WHIPS + (clock * 7.0) as usize % STUCKS
+        } else {
+            (clock * 15.0 + 3.0 * i as f32) as usize % WHIPS
+        };
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = image;
+        }
+    }
 }
 
 fn show_shots(
@@ -1080,11 +1474,13 @@ fn show_shots(
             let angle = match shot.kind {
                 ShotKind::Sting => shot.velocity.to_angle(),
                 ShotKind::Wave | ShotKind::Shell => 0.0,
-                ShotKind::Rock | ShotKind::Fire | ShotKind::Ball => clock * 7.0,
+                ShotKind::Rock | ShotKind::Fire | ShotKind::Ball | ShotKind::Ink => clock * 7.0,
             };
             // Le feu et les ondes palpitent.
             let scale = match shot.kind {
-                ShotKind::Wave | ShotKind::Fire => 1.0 + 0.15 * (clock * 18.0 + i as f32).sin(),
+                ShotKind::Wave | ShotKind::Fire | ShotKind::Ink => {
+                    1.0 + 0.15 * (clock * 18.0 + i as f32).sin()
+                }
                 _ => 1.0,
             };
             Some((shot.image(), shot.position, angle, scale))
@@ -1096,8 +1492,10 @@ fn show_shots(
         } else if i >= SHOTS && boss.state == Mood::Stunned {
             // Des etoiles tournent au-dessus de sa tete.
             let turn = clock * 5.0 + (i - SHOTS) as f32 * std::f32::consts::TAU / STARS as f32;
-            let top = size(boss.kind).y / 2.0 + 26.0;
-            let place = boss.position + Vec2::new(turn.cos() * 34.0, top + turn.sin() * 8.0);
+            // Ou du tentacule a frapper.
+            let (center, reach) = boss.stuck_arm().unwrap_or((boss.position, size(boss.kind)));
+            let top = reach.y / 2.0 + 26.0;
+            let place = center + Vec2::new(turn.cos() * 34.0, top + turn.sin() * 8.0);
             Some((STAR, place, 0.0, 0.6))
         } else {
             None
@@ -1374,7 +1772,9 @@ mod tests {
                     let hits = now.boss.hp - duel.boss.hp;
                     score += 1000.0 * hits as f32;
                     if duel.boss.state == Mood::Stunned {
-                        score -= duel.position.distance(duel.boss.position) / 100.0;
+                        let arm = duel.boss.stuck_arm();
+                        let target = arm.map_or(duel.boss.position, |(center, _)| center);
+                        score -= duel.position.distance(target) / 100.0;
                     }
                     if let Some(flame) = duel.flame {
                         score -= duel.position.distance(flame) / 100.0;
@@ -1421,6 +1821,8 @@ mod tests {
                 (4, true),
                 (7, true),
                 (10, true),
+                (11, true),
+                (11, false),
                 (13, true),
                 (15, true),
                 (13, false),
@@ -1454,6 +1856,7 @@ mod tests {
             Kind::Jelly,
             Kind::Kuro,
             Kind::Captain,
+            Kind::Kraken,
         ] {
             let mut wolf = Player::default();
             (wolf.wolf, wolf.rampage) = (true, true);
@@ -1476,6 +1879,57 @@ mod tests {
         let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
         let wanted = [POSES, Kind::Captain as usize + 1].map(|cells| (IMAGE + 2) * cells as u32);
         assert_eq!([side(16), side(20)], wanted);
+        let size = |name: &str| {
+            let png = std::fs::read(format!("assets/{name}.png")).unwrap();
+            [16, 20].map(|at| u32::from_be_bytes(png[at..at + 4].try_into().unwrap()))
+        };
+        let kraken = KRAKEN + 2;
+        assert_eq!(size("kraken"), [kraken * KRAKEN_POSES as u32, kraken]);
+        let arm = TENTACLE + 2;
+        assert_eq!(size("kraken_arm"), [arm.x * (WHIPS + STUCKS) as u32, arm.y]);
+        assert_eq!(size("boss_shots"), [18 * (INK as u32 + 1), 18]);
+    }
+
+    /// Deux tentacules, puis la tete, a toutes les difficultes. Un tentacule
+    /// ne blesse que deploye, et on ne frappe que celui qui est coince.
+    #[test]
+    fn the_squid_loses_its_arms_then_its_head() {
+        for (difficulty, order) in [
+            (Difficulty::Easy, "AAHAH"),
+            (Difficulty::Medium, "AAHAAH"),
+            (Difficulty::Hard, "AAHAAAH"),
+        ] {
+            let mut boss = Boss::new(Kind::Kraken, 0.0, 768.0, 64.0, 400.0);
+            boss.adapt(difficulty);
+            let hero = Vec2::new(100.0, 80.0);
+            boss.act(hero, DT);
+            for part in order.chars() {
+                let mut whipped = false;
+                while boss.state != Mood::Stunned {
+                    boss.act(hero, DT);
+                    if boss.state == Mood::Attack && part == 'A' && boss.clock > ARM_OUT {
+                        whipped = true;
+                        let (center, _) = boss.arm_area(0);
+                        let touch = boss.clone().touch(center, Vec2::X, Blow::default());
+                        assert!(boss.arm_length(0) < 40.0 || touch == Some(Touch::Hurt));
+                    }
+                }
+                assert_eq!(whipped, part == 'A');
+                (0..60).for_each(|_| _ = boss.act(hero, DT));
+                let arm = boss.stuck_arm();
+                assert_eq!(arm.is_some(), part == 'A', "{difficulty:?}");
+                let (center, reach) = arm.unwrap_or((boss.position, size(boss.kind)));
+                // En nageant contre lui, rien ; en tombant dessus, touche.
+                let beside = boss.touch(center, Vec2::X, Blow::default());
+                assert_eq!(beside, None);
+                let above = center + Vec2::Y * reach.y / 2.0;
+                let hit = boss.touch(above, Vec2::NEG_Y, Blow::default());
+                assert_eq!(hit, Some(Touch::Hit));
+                // Affale seulement s'il est au fond.
+                assert_eq!(boss.image(0.0) >= pose::PAIN, part == 'A');
+            }
+            assert_eq!(boss.state, Mood::Dying);
+        }
     }
 
     #[test]

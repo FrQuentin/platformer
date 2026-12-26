@@ -19,10 +19,12 @@ pub const CAPTAIN: char = '\u{E004}';
 pub const TOWER: char = '\u{E005}';
 /// Enleve une tour.
 pub const RAZE: char = '\u{E006}';
+/// Le calmar geant, pour les niveaux sous l'eau.
+pub const KRAKEN: char = '\u{E007}';
 
 /// Se pose-t-il d'un seul clic ?
 pub fn is_area(tool: char) -> bool {
-    (SCARAB..=RAZE).contains(&tool)
+    (SCARAB..=KRAKEN).contains(&tool)
 }
 
 pub fn boss(tool: char) -> Option<Kind> {
@@ -32,6 +34,7 @@ pub fn boss(tool: char) -> Option<Kind> {
         JELLY => Kind::Jelly,
         KURO => Kind::Kuro,
         CAPTAIN => Kind::Captain,
+        KRAKEN => Kind::Kraken,
         _ => return None,
     })
 }
@@ -218,8 +221,8 @@ impl LevelFile {
     }
 
     fn place_boss(&mut self, kind: Kind, area: Area) -> Outcome {
-        if self.water {
-            return Err(no_boss_in_water());
+        if let Some(problem) = self.wrong_boss(kind) {
+            return Err(problem);
         }
         let columns = |other: Area| other.min.x <= area.max.x && area.min.x <= other.max.x;
         if !self.is_tall() && self.towers.iter().any(|tower| columns(tower.area())) {
@@ -261,6 +264,21 @@ impl LevelFile {
         self.fill_above_arena('#');
         self.fill_under();
         Ok(true)
+    }
+
+    /// Le calmar vit dans l'eau, et les autres n'y vont pas.
+    fn wrong_boss(&self, kind: Kind) -> Option<&'static str> {
+        match (self.water, kind == Kind::Kraken) {
+            (true, false) => Some(tr(
+                "Sous l'eau, le seul boss est le calmar géant",
+                "Underwater, the only boss is the giant squid",
+            )),
+            (false, true) => Some(tr(
+                "Le calmar géant ne vit que sous l'eau",
+                "The giant squid only lives underwater",
+            )),
+            _ => None,
+        }
     }
 
     /// Lui et ses grilles. L'arene reste.
@@ -505,8 +523,8 @@ impl LevelFile {
             ));
         }
         if let (Some(left), Some(right)) = (x('('), x(')')) {
-            if self.water {
-                return Some(no_boss_in_water());
+            if let Some(problem) = self.boss.and_then(|kind| self.wrong_boss(kind)) {
+                return Some(problem);
             }
             if x('P').is_some_and(|start| start >= left) {
                 return Some(tr(
@@ -528,10 +546,6 @@ impl LevelFile {
             )
         })
     }
-}
-
-fn no_boss_in_water() -> &'static str {
-    tr("Pas de boss sous l'eau", "No boss underwater")
 }
 
 /// Deux murs, et la place de grimper.
@@ -648,8 +662,12 @@ mod tests {
     /// Sur un sol plein de trous, le boss a quand meme son arene.
     #[test]
     fn a_boss_brings_its_arena() {
-        for tool in [SCARAB, QUEEN, JELLY, KURO, CAPTAIN] {
+        for tool in [SCARAB, QUEEN, JELLY, KURO, CAPTAIN, KRAKEN] {
             let mut level = blank();
+            if tool == KRAKEN {
+                assert!(level.paint(IVec2::new(55, 7), tool).is_err());
+                level.set_theme(crate::level::Theme::Ocean);
+            }
             level.resize(80).unwrap();
             for x in 45..52 {
                 level.paint(IVec2::new(x, 1), '.').unwrap();

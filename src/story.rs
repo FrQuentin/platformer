@@ -578,6 +578,7 @@ fn credits(worlds: usize) -> Vec<(String, f32, Color, f32)> {
             tr("Le Roi Scarabée", "The Scarab King"),
             tr("La Reine des abeilles", "The Queen Bee"),
             tr("Le Géant de gelée", "The Jelly Giant"),
+            tr("Tentaclor, le calmar géant", "Tentaclor, the Giant Squid"),
             tr("Le capitaine Croc-Salé", "Captain Saltfang"),
         ],
     );
