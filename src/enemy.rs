@@ -599,6 +599,10 @@ impl Enemy {
         (rush.start..rush.end).contains(&self.clock)
     }
 
+    pub fn seed_area(&self) -> Option<(Vec2, Vec2)> {
+        self.seed.map(|seed| (seed.position, SEED_SIZE))
+    }
+
     pub fn contact(&self, hero: Vec2, hero_velocity: Vec2) -> Option<Contact> {
         if overlaps(hero, PLAYER_SIZE, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;

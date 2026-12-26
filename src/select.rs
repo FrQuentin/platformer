@@ -10,6 +10,7 @@ use serde::Deserialize;
 
 use crate::{
     art::Art,
+    debug::Debug,
     game::Game,
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
     hero::pose,
@@ -19,7 +20,6 @@ use crate::{
     menu::{Action, AppState, Hovered, Selection, add_back},
     pet,
     save::Save,
-    settings::Settings,
     shop::{Doll, OutfitArt, Wardrobe, spawn_doll},
     sound::Sfx,
     times::{BestTimes, format_time},
@@ -282,14 +282,14 @@ fn spawn_map(
     assets: Res<AssetServer>,
     levels: Res<Levels>,
     (best, medals): (Res<BestTimes>, Res<Medals>),
-    settings: Res<Settings>,
+    debug: Res<Debug>,
     trail: Res<Trail>,
     picture: Res<MapPicture>,
     mut journey: ResMut<Journey>,
     wardrobe: Res<Wardrobe>,
 ) {
     let count = levels.names().count().min(trail.places.len());
-    let open = if settings.developer {
+    let open = if debug.opens_map() {
         count
     } else {
         unlocked(&levels, &best, Save::load(&levels).as_ref()).min(count)

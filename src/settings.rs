@@ -4,10 +4,7 @@
 use std::{env, fs, path::PathBuf};
 
 use bevy::{
-    input::{
-        InputSystems,
-        keyboard::{Key, KeyboardInput},
-    },
+    input::keyboard::{Key, KeyboardInput},
     prelude::*,
     window::{MonitorSelection, PresentMode, WindowMode},
 };
@@ -21,7 +18,6 @@ use crate::{
         Amount, AntiAliasing, Choice, ColorFilter, FPS_LIMITS, Glow, Preset, Quality, Upscaler,
     },
     lang::{Language, tr},
-    menu::AppState,
     options::Field,
 };
 
@@ -211,10 +207,6 @@ pub struct Settings {
     pub vibration: u8,
     pub color_filter: ColorFilter,
     pub color_strength: u8,
-    /// Invincible, et tous les niveaux ouverts, mais rien n'est enregistre.
-    /// Voir `toggle_developer` ; coupe a chaque lancement.
-    #[serde(skip)]
-    pub developer: bool,
     /// Volumes, de 0 a 100 %.
     #[serde(rename = "general_volume")]
     pub general: u8,
@@ -273,7 +265,6 @@ impl Default for Settings {
             vibration: 100,
             color_filter: ColorFilter::default(),
             color_strength: 100,
-            developer: false,
             general: 100,
             music: 40,
             sfx: 70,
@@ -652,43 +643,9 @@ pub struct SettingsPlugin;
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Rebinding>()
-            .add_systems(PreUpdate, toggle_developer.after(InputSystems))
             .add_systems(Update, learn_names)
             // En dernier, pour voir aussi la fermeture de la fenetre.
             .add_systems(Last, save_settings);
-    }
-}
-
-/// Le mode developpeur n'est dans aucun menu : Cmd + D sur Mac, Ctrl + Maj + D
-/// ailleurs (Ctrl seul peut servir a sauter en courant vers la droite).
-fn toggle_developer(
-    mut events: MessageReader<KeyboardInput>,
-    mut keys: ResMut<ButtonInput<KeyCode>>,
-    rebinding: Res<Rebinding>,
-    state: Res<State<AppState>>,
-    mut next: ResMut<NextState<AppState>>,
-    mut settings: ResMut<Settings>,
-) {
-    let asked = events
-        .read()
-        .any(|event| event.key_code == KeyCode::KeyD && event.state.is_pressed() && !event.repeat);
-    let combination = if cfg!(target_os = "macos") {
-        keys.any_pressed([KeyCode::SuperLeft, KeyCode::SuperRight])
-    } else {
-        keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])
-            && keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight])
-    };
-    if !combination || rebinding.target.is_some() {
-        return;
-    }
-    // Ce D ne doit ni deplacer le heros, ni changer un reglage.
-    keys.reset(KeyCode::KeyD);
-    if asked {
-        settings.developer = !settings.developer;
-        // Les niveaux s'ouvrent ou se referment tout de suite.
-        if *state.get() == AppState::LevelSelect {
-            next.set(AppState::LevelSelect);
-        }
     }
 }
 
@@ -890,7 +847,6 @@ mod tests {
         assert_eq!((settings.music, settings.sfx), (20, 30));
         assert_eq!(settings.general, 100);
         assert_eq!(settings.difficulty, Difficulty::Medium);
-        assert!(!settings.developer);
         assert!(settings.jump.code == KeyCode::KeyJ);
         assert_eq!(settings.resolution, [1280, 720]);
         // Et les boutons de manette survivent a l'enregistrement.

@@ -14,6 +14,7 @@ mod camera;
 mod checkpoint;
 mod clip;
 mod dark;
+mod debug;
 mod difficulty;
 mod display;
 mod draft;
@@ -71,12 +72,13 @@ use crate::{
     boss::{BossPlugin, boss_fight},
     camera::{Shake, camera_follow, spawn_camera},
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
+    debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     difficulty::DifficultyPlugin,
     display::DisplayPlugin,
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying},
     finish::play_finale,
-    game::{Game, interactions, mark_developer, restart},
+    game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
     graphics::GraphicsPlugin,
@@ -86,9 +88,8 @@ use crate::{
     },
     hero::{animate_hero, dash_trail, play_death},
     hud::{
-        choose_hud, spawn_developer_tag, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer,
-        update_dashes, update_developer_tag, update_help_tag, update_hud, update_progress,
-        update_timer,
+        choose_hud, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer, update_dashes,
+        update_help_tag, update_hud, update_progress, update_timer,
     },
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
@@ -106,7 +107,7 @@ use crate::{
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shop::{ShopPlugin, update_head},
-    smash::{Knocked, adjust_debris, move_debris},
+    smash::{Knocked, adjust_debris, bump_blocks, move_debris},
     sound::SoundPlugin,
     splash::SplashPlugin,
     stats::StatsPlugin,
@@ -159,7 +160,6 @@ fn main() {
                 spawn_hud,
                 spawn_timer,
                 (spawn_progress, spawn_help_tag),
-                spawn_developer_tag,
                 spawn_darkness.after(load_art),
                 load_roar,
                 load_cracks,
@@ -181,18 +181,18 @@ fn main() {
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin),
             (TransitionPlugin, StoryPlugin, DifficultyPlugin),
-            (WorkshopPlugin, EditorPlugin),
+            (WorkshopPlugin, EditorPlugin, DebugPlugin),
         ))
         .add_systems(
             Update,
             (
                 // La logique du jeu s'arrete dans les menus.
                 (
-                    (restart, mark_developer).chain(),
+                    restart,
                     tick_time,
                     measure_view,
-                    (player_movement, knock_off).chain(),
-                    enemy_movement,
+                    (player_movement.run_if(is_on_foot), knock_off).chain(),
+                    enemy_movement.run_if(foes_move),
                     boss_fight,
                     (
                         ((hazard_movement, press_movement).chain(), gun_movement),
@@ -211,14 +211,16 @@ fn main() {
                     remove_dying,
                 )
                     .chain()
-                    .run_if(in_state(AppState::Playing)),
+                    .run_if(in_state(AppState::Playing))
+                    // Le menu de debug fige le jeu.
+                    .run_if(time_flows),
                 // Il fete sa victoire pendant le fondu.
                 (
                     animate_hero,
                     pet_movement,
                     dash_trail,
                     ((adjust_debris, move_debris).chain(), particles::move_gains),
-                    animate_springs,
+                    (animate_springs, bump_blocks),
                     (animate, sway, checkpoint::wave),
                 )
                     .chain()
@@ -244,7 +246,6 @@ fn main() {
                     update_medals,
                     choose_hud,
                 ),
-                update_developer_tag,
             )
                 .chain(),
         )

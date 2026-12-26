@@ -4,7 +4,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     achievements::Feat,
-    art::{Animated, Art},
+    art::{Animated, Art, LOOP, block},
     camera::{SHAKE_TIME, Shake},
     finish::Finale,
     game::{Game, Status},
@@ -15,13 +15,13 @@ use crate::{
     item::Item,
     item::spawn_auras,
     item::spawn_gift,
-    level::{Level, LevelEntity, SEA_LEVEL, Theme},
+    level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
     particles::{blow_bubbles, puff, sparkle, splash},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, is_stuck, move_and_collide, overlaps, step},
     power::spawn_glows,
     settings::{GameKey, Settings},
     shop::Dressed,
-    smash::{Knocked, break_apart, raise_dust},
+    smash::{Bump, Knocked, raise_dust, shatter},
     sound::Sfx,
     times::LevelTime,
 };
@@ -48,7 +48,7 @@ const PLUNGE: f32 = 250.0;
 /// Sur la glace, on accelere et on freine mal.
 const ICE_ACCEL: f32 = 420.0;
 pub const SPRING_SPEED: f32 = 1020.0;
-const BELT_SPEED: f32 = 130.0;
+pub const BELT_SPEED: f32 = 130.0;
 
 /// L'attaque vers le bas : un tour sur lui-meme, puis il fonce.
 pub const POUND_SPIN: f32 = 0.16;
@@ -219,6 +219,18 @@ impl Player {
     /// Les ennemis et les pieges (sauf la lave) ne peuvent rien contre lui.
     pub fn is_safe(&self) -> bool {
         self.invincible > 0.0 || self.star > 0.0
+    }
+
+    /// Toutes les charges, et de quoi repartir meme en l'air (voir debug.rs).
+    pub fn refill_dashes(&mut self) {
+        (self.dashes, self.air_dash) = (MAX_DASHES, true);
+    }
+
+    /// Il vole dans le menu de debug : ni sol, ni mur, ni attaque.
+    pub fn float(&mut self) {
+        (self.grounded, self.sliding, self.gliding) = (false, false, false);
+        (self.dash, self.pound, self.riding) = (0.0, None, None);
+        (self.crushed, self.launched) = (false, false);
     }
 
     /// Il fonce : les ennemis qu'il touche sont assommes.
@@ -831,7 +843,8 @@ pub fn player_movement(
     for &cell in &moved.smashed {
         if let Some(brick) = level.break_brick(cell) {
             commands.entity(brick).despawn();
-            break_apart(&mut commands, (cell.as_vec2() + 0.5) * TILE);
+            let look = brick_sprite(&art, level.theme);
+            shatter(&mut commands, (cell.as_vec2() + 0.5) * TILE, &look);
             sfx.write(Sfx::Smash);
             feats.write(Feat::Brick);
             knocked.write(Knocked(cell));
@@ -855,13 +868,20 @@ pub fn player_movement(
             sparkle(&mut commands, above, Item::Coin);
             sfx.write(Sfx::Coin);
         }
-        if let Some(&block) = level.blocks.get(&cell) {
-            if let Ok(mut sprite) = sprites.get_mut(block)
+        if let Some(&bumped) = level.blocks.get(&cell) {
+            if let Ok(mut sprite) = sprites.get_mut(bumped)
                 && let Some(atlas) = &mut sprite.texture_atlas
             {
-                atlas.index = 5;
+                atlas.index = match atlas.index / LOOP * LOOP {
+                    block::MYSTERY => block::USED_MYSTERY,
+                    _ => block::USED,
+                };
             }
-            commands.entity(block).remove::<Animated>();
+            let home = (cell.y as f32 + 0.5) * TILE;
+            commands
+                .entity(bumped)
+                .remove::<Animated>()
+                .insert(Bump::new(home));
         }
     }
 }

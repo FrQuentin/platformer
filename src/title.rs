@@ -65,7 +65,7 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                 .spawn((TitleGround, Transform::default(), Visibility::Inherited))
                 .with_children(|ground| {
                     for col in -HALF_GROUND..=HALF_GROUND {
-                        // Tuile 0 = herbe, tuile 1 = terre.
+                        // L'herbe, puis la terre.
                         for (tile, y) in [(0, 1.5), (1, 0.5)] {
                             ground.spawn((
                                 art.tiles.sprite(tile),

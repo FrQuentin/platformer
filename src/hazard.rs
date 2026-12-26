@@ -5,7 +5,11 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use crate::{physics::TILE, times::LevelTime};
+use crate::{
+    art::{LOOP, platform},
+    physics::TILE,
+    times::LevelTime,
+};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Trap {
@@ -361,7 +365,7 @@ impl Platform {
         match self.kind {
             Kind::Slide | Kind::Lift | Kind::Whale | Kind::Cloud => true,
             Kind::Crumble => !(CRUMBLE_DELAY..CRUMBLE_BACK).contains(&(time - touched)),
-            Kind::Blink(first) => ((time / BLINK) as u32).is_multiple_of(2) == first,
+            Kind::Blink(first) => kind_present(first, time),
         }
     }
 
@@ -405,6 +409,104 @@ pub fn animate_springs(
 pub struct PlatformTile {
     pub index: usize,
     pub offset: f32,
+    /// Voir `platform_part`.
+    pub part: usize,
+}
+
+/// Le bout gauche, le milieu ou le bout droit d'une plateforme de `count`
+/// cases ; ou les deux bouts a la fois.
+pub fn platform_part(i: usize, count: usize) -> usize {
+    match i {
+        _ if count == 1 => platform::ALONE,
+        0 => 0,
+        i if i + 1 == count => 2,
+        _ => 1,
+    }
+}
+
+/// Une plateforme clignotante ne fait qu'une case : elle se colle a ses
+/// voisines de la meme couleur. Une dalle, elle, tombe toute seule.
+pub fn blink_part(platforms: &[Platform], one: &Platform) -> usize {
+    let near = |side: f32| {
+        let place = one.home + Vec2::X * side * TILE;
+        let mut others = platforms.iter();
+        others.any(|other| other.kind == one.kind && other.home.distance(place) < 1.0)
+    };
+    match (near(-1.0), near(1.0)) {
+        (false, true) => 0,
+        (true, true) => 1,
+        (true, false) => 2,
+        (false, false) => platform::ALONE,
+    }
+}
+
+/// Le temps que met une dalle a tomber, puis a revenir.
+const FALL_TIME: f32 = 0.6;
+const RETURN_TIME: f32 = 0.35;
+
+/// L'aspect d'une plateforme a cet instant.
+#[derive(Debug, PartialEq)]
+struct PlatformLook {
+    /// Sa premiere ligne dans platforms.png, et sa colonne.
+    row: usize,
+    frame: usize,
+    alpha: f32,
+    /// De combien elle est decalee.
+    shift: Vec2,
+}
+
+fn platform_look(kind: Kind, time: f32, touched: f32) -> PlatformLook {
+    let turn = |fps: f32| (time * fps) as usize % LOOP;
+    let look = |row, frame| PlatformLook {
+        row,
+        frame,
+        alpha: 1.0,
+        shift: Vec2::ZERO,
+    };
+    match kind {
+        Kind::Slide | Kind::Whale | Kind::Cloud => look(platform::SLIDE, turn(12.0)),
+        Kind::Lift => look(platform::LIFT, turn(14.0)),
+        Kind::Crumble => {
+            let since = time - touched;
+            let back = since - CRUMBLE_BACK;
+            let last = platform::CRACKS - 1;
+            if (0.0..CRUMBLE_DELAY).contains(&since) {
+                // Elle tremble et se fend de plus en plus.
+                let crack = 1 + (since / CRUMBLE_DELAY * last as f32) as usize;
+                PlatformLook {
+                    shift: Vec2::X * (time * 70.0).sin() * 2.0,
+                    ..look(platform::CRUMBLE, crack.min(last))
+                }
+            } else if (CRUMBLE_DELAY..CRUMBLE_BACK).contains(&since) {
+                let fall = since - CRUMBLE_DELAY;
+                PlatformLook {
+                    alpha: (2.0 * (1.0 - fall / FALL_TIME)).clamp(0.0, 1.0),
+                    shift: Vec2::NEG_Y * 450.0 * fall.min(FALL_TIME).powi(2),
+                    ..look(platform::CRUMBLE, last)
+                }
+            } else {
+                PlatformLook {
+                    alpha: (0.4 + 0.6 * back / RETURN_TIME).clamp(0.4, 1.0),
+                    ..look(platform::CRUMBLE, 0)
+                }
+            }
+        }
+        Kind::Blink(first) => {
+            // Elle vacille juste avant de s'eteindre ; ses bornes restent.
+            let ends = time % BLINK > BLINK - 0.5 && time % 0.16 < 0.08;
+            if kind_present(first, time) && !ends {
+                let color = usize::from(!first) * platform::PARTS;
+                look(platform::BLINK + color, turn(12.0))
+            } else {
+                look(platform::CRUMBLE, platform::GHOST + usize::from(!first))
+            }
+        }
+    }
+}
+
+/// Est-ce le tour de cette moitie des plateformes clignotantes ?
+fn kind_present(first: bool, time: f32) -> bool {
+    ((time / BLINK) as u32).is_multiple_of(2) == first
 }
 
 /// L'image d'un canon, avec son piege.
@@ -568,28 +670,14 @@ pub fn platform_movement(
             continue; // voir cloud_movement
         }
         let touched = level.touched[tile.index];
-        let mut top = platform.top(time);
-        let present = platform.present(time, touched);
-        let alpha = match platform.kind {
-            Kind::Crumble if present && time - touched < CRUMBLE_DELAY => {
-                top.x += (time * 70.0).sin() * 2.0; // tremble
-                1.0
-            }
-            Kind::Crumble if !present => 0.0,
-            // Clignote juste avant de disparaitre ; reste visible en fantome.
-            Kind::Blink(_) if present && time % BLINK > BLINK - 0.5 => {
-                if time % 0.16 < 0.08 {
-                    0.5
-                } else {
-                    1.0
-                }
-            }
-            Kind::Blink(_) if !present => 0.15,
-            _ => 1.0,
-        };
+        let look = platform_look(platform.kind, time, touched);
+        let top = platform.top(time) + look.shift;
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = (look.row + tile.part) * LOOP + look.frame;
+        }
         transform.translation.x = top.x + tile.offset;
         transform.translation.y = top.y - TILE / 2.0;
-        sprite.color.set_alpha(alpha);
+        sprite.color.set_alpha(look.alpha);
     }
 }
 
@@ -602,8 +690,8 @@ pub struct CloudPuff {
 }
 
 /// Les images de cloud.png : bout gauche, milieux (deux), bout droit, puis le
-/// visage content et le visage inquiet.
-pub const CLOUD_FRAMES: usize = 6;
+/// visage calme, les yeux fermes, ravi d'etre monte, et inquiet.
+pub const CLOUD_FRAMES: usize = 8;
 pub const CLOUD_FACE: usize = 4;
 pub const CLOUD: Vec2 = Vec2::new(TILE, 48.0);
 /// Du haut ou l'on se pose au milieu de l'image : ses bosses depassent.
@@ -650,7 +738,14 @@ pub fn cloud_movement(
         if puff.face
             && let Some(atlas) = &mut sprite.texture_atlas
         {
-            atlas.index = CLOUD_FACE + usize::from(ridden && player.sunk > 9.0);
+            // Ils ne clignent pas tous des yeux en meme temps.
+            let blinks = (now + top.x / TILE * 0.7) % 3.3 < 0.13;
+            let mood = match ridden {
+                true if player.sunk > 9.0 => 3,
+                true => 2,
+                false => usize::from(blinks),
+            };
+            atlas.index = CLOUD_FACE + mood;
         }
     }
 }
@@ -658,6 +753,57 @@ pub fn cloud_movement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une dalle se fend, tombe, puis revient entiere ; intacte, elle ne bouge
+    /// pas.
+    #[test]
+    fn a_slab_cracks_then_falls_then_returns() {
+        let look = |since: f32| platform_look(Kind::Crumble, 10.0 + since, 10.0);
+        let cracks: Vec<usize> = [0.01, 0.2, 0.4].map(|t| look(t).frame).into();
+        assert_eq!(cracks, [1, 2, 3]);
+        assert!(look(0.8).shift.y < -20.0);
+        assert_eq!(look(2.0).alpha, 0.0);
+        assert_eq!((look(3.5).frame, look(3.5).alpha), (0, 1.0));
+        let intact = platform_look(Kind::Crumble, 0.0, INTACT);
+        assert_eq!(
+            (intact.frame, intact.alpha, intact.shift),
+            (0, 1.0, Vec2::ZERO)
+        );
+    }
+
+    /// Eteinte, on ne voit que ses bornes ; et on ne la voit allumee que
+    /// quand elle porte.
+    #[test]
+    fn a_blinking_platform_looks_solid_only_when_it_is() {
+        for step in 0..400 {
+            let time = step as f32 * 0.013;
+            for first in [true, false] {
+                let lit = platform_look(Kind::Blink(first), time, INTACT).row != platform::CRUMBLE;
+                assert!(!lit || kind_present(first, time));
+            }
+        }
+    }
+
+    #[test]
+    fn a_platform_has_two_ends() {
+        let parts = |count| -> Vec<usize> { (0..count).map(|i| platform_part(i, count)).collect() };
+        assert_eq!(
+            (parts(1), parts(2), parts(4)),
+            (vec![3], vec![0, 2], vec![0, 1, 1, 2])
+        );
+    }
+
+    #[test]
+    fn blinking_neighbors_join_up() {
+        let at = |x: f32, first| Platform {
+            kind: Kind::Blink(first),
+            home: Vec2::new(x * TILE, 0.0),
+            width: TILE,
+        };
+        let all = [at(0.0, true), at(1.0, true), at(2.0, true), at(3.0, false)];
+        let parts = all.map(|one| blink_part(&all, &one));
+        assert_eq!(parts, [0, 1, 2, platform::ALONE]);
+    }
 
     /// Il recule au moment exact ou le boulet part, puis revient a sa place.
     #[test]

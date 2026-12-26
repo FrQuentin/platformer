@@ -55,10 +55,10 @@ fn spawn_curtain(
         .get(number + 1)
         .map_or(("", ""), |level| (level.name(), level.hint()));
     let following = format!("{} {name}", tr("À suivre :", "Up next:"));
-    let gain = if game.developer {
+    let gain = if game.debugged {
         tr(
-            "Mode développeur : rien n'est enregistré",
-            "Developer mode: nothing is saved",
+            "Menu de debug : rien n'est enregistré",
+            "Debug menu: nothing is saved",
         )
         .into()
     } else {
@@ -132,7 +132,7 @@ fn move_curtain(
         curtain.saved = true;
         let level = game.level + 1;
         let further = Save::load(&levels).is_none_or(|save| level > save.level);
-        if !game.developer && (!game.free || further) {
+        if !game.debugged && (!game.free || further) {
             let coins = game.coins;
             Save { level, coins }.store();
         }

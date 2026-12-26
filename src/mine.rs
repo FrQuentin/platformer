@@ -107,6 +107,11 @@ impl Mine {
         self.fuse.is_some_and(explodes) && hero.distance(self.place()) < BLAST_REACH + margin
     }
 
+    /// Le centre et la portee de son explosion.
+    pub fn blast(&self) -> (Vec2, f32) {
+        (self.place(), BLAST_REACH)
+    }
+
     /// Entre un bip et la moitie du temps jusqu'au suivant.
     fn is_lit(&self) -> bool {
         self.fuse.is_some_and(|fuse| {

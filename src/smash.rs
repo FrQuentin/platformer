@@ -33,7 +33,7 @@ pub fn spawn(commands: &mut Commands, place: Vec2, sprite: Sprite, debris: Debri
     ));
 }
 
-/// Les morceaux d'une brique cassee.
+/// Un boss vaincu vole en eclats.
 pub fn break_apart(commands: &mut Commands, center: Vec2) {
     for (x, y) in [(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
         for (shift, size, color) in [
@@ -50,6 +50,65 @@ pub fn break_apart(commands: &mut Commands, center: Vec2) {
             let place = center + Vec2::new(x, y) * TILE * shift;
             let sprite = Sprite::from_color(color, Vec2::splat(size));
             spawn(commands, place, sprite, debris);
+        }
+    }
+}
+
+/// Les eclats d'une brique : quatre morceaux de son image, et des miettes.
+pub fn shatter(commands: &mut Commands, center: Vec2, brick: &Sprite) {
+    for (x, y) in [(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+        // `side` : en pixels de l'image, affichee deux fois plus grande.
+        for (shift, side, speed) in [(0.25, 8.0, 140.0), (0.4, 3.0, 230.0)] {
+            let middle = Vec2::splat(8.0) + Vec2::new(x, -y) * 16.0 * shift;
+            let piece = Sprite {
+                rect: Some(Rect::from_center_size(middle, Vec2::splat(side))),
+                custom_size: Some(Vec2::splat(2.0 * side)),
+                ..brick.clone()
+            };
+            let debris = Debris {
+                velocity: Vec2::new(x * speed, 260.0 + y * 90.0),
+                gravity: GRAVITY,
+                spin: 8.0,
+                life: 0.8,
+                age: 0.0,
+            };
+            spawn(
+                commands,
+                center + Vec2::new(x, y) * TILE * shift,
+                piece,
+                debris,
+            );
+        }
+    }
+}
+
+/// Un bloc frappe : il saute, puis retombe a sa place.
+#[derive(Component)]
+pub struct Bump {
+    home: f32,
+    age: f32,
+}
+
+const BUMP_TIME: f32 = 0.2;
+
+impl Bump {
+    pub fn new(home: f32) -> Self {
+        Self { home, age: 0.0 }
+    }
+}
+
+pub fn bump_blocks(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut blocks: Query<(Entity, &mut Bump, &mut Transform)>,
+) {
+    for (entity, mut bump, mut transform) in &mut blocks {
+        bump.age += time.delta_secs();
+        let part = (bump.age / BUMP_TIME).min(1.0);
+        transform.translation.y = bump.home + 9.0 * (part * std::f32::consts::PI).sin();
+        if part == 1.0 {
+            transform.translation.y = bump.home;
+            commands.entity(entity).remove::<Bump>();
         }
     }
 }

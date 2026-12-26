@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     art::{
-        Animated, Art, FLAG_FRAMES, FLAG_SIZE, SAW_FRAMES, SAW_SIZE, Swaying, drifter, light,
-        object,
+        Animated, Art, FLAG_FRAMES, FLAG_SIZE, LOOP, SAW_FRAMES, SAW_SIZE, Swaying, block, drifter,
+        light, object, platform, tile,
     },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     checkpoint,
@@ -22,7 +22,7 @@ use crate::{
     geyser::{self, Geyser, spawn_geysers},
     hazard::{
         CLOUD, CLOUD_FACE, CloudPuff, GUN, Gun, Hazard, INTACT, Kind, PRESS_FRAMES, Platform,
-        PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, cloud_image,
+        PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part, cloud_image, platform_part,
     },
     hero,
     icicle::{self, Icicle, spawn_icicles},
@@ -33,7 +33,7 @@ use crate::{
     particles::spawn_weather,
     physics::{TILE, overlaps},
     plant::{self, Plant, Species, spawn_plants},
-    player::{PLAYER_SIZE, spawn_player},
+    player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
     scroll::Scroll,
     times::LevelTime,
 };
@@ -1116,7 +1116,11 @@ pub fn spawn_level(
         ));
         match symbol {
             _ if level.solid(cell) == '?' => {
-                entity.insert(animated(3, 3.0));
+                entity.insert(Animated {
+                    first: lucky_image(symbol),
+                    frames: LOOP,
+                    fps: 8.0,
+                });
                 level.blocks.insert(cell, entity.id());
             }
             'B' => {
@@ -1136,8 +1140,20 @@ pub fn spawn_level(
                     entity.insert((Gun(*hazard), Transform::from_translation(home.extend(0.3))));
                 }
             }
+            'I' => {
+                entity.insert(Animated {
+                    first: block::ICE,
+                    frames: LOOP,
+                    fps: 5.0,
+                });
+            }
             '<' | '>' => {
-                entity.insert(animated(object::BELT, 6.0));
+                entity.insert(Animated {
+                    first: block::BELT,
+                    frames: LOOP,
+                    // Un pixel par image, a la vitesse ou il porte le heros.
+                    fps: BELT_SPEED / 2.0,
+                });
             }
             _ => {}
         }
@@ -1173,18 +1189,17 @@ pub fn spawn_level(
             continue;
         }
         for i in 0..count {
-            let image = match platform.kind {
-                Kind::Blink(first) => object::BLINK + usize::from(!first),
-                Kind::Crumble => object::CRUMBLE,
-                _ => object::MOVING,
-            };
             commands.spawn((
                 LevelEntity,
                 PlatformTile {
                     index,
                     offset: (i as f32 - (count as f32 - 1.0) / 2.0) * TILE,
+                    part: match platform.kind {
+                        Kind::Blink(_) => blink_part(&level.platforms, platform),
+                        _ => platform_part(i, count),
+                    },
                 },
-                art.objects.sprite(image),
+                art.platforms.sprite(0),
                 // platform_movement la place des la premiere image.
                 Transform::from_xyz(-TILE, 0.0, 0.5),
             ));
@@ -1355,8 +1370,8 @@ fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2)
 fn ground_sprite(art: &Art, theme: Theme, inside: bool) -> Sprite {
     let inside = usize::from(inside);
     match theme {
-        Theme::Meadow => art.tiles.sprite(inside),
-        Theme::Cave => art.tiles.sprite(10 + inside),
+        Theme::Meadow => art.tiles.sprite(tile::MEADOW + inside),
+        Theme::Cave => art.tiles.sprite(tile::CAVE + inside),
         theme => art.grounds.sprite(theme.ground() + inside),
     }
 }
@@ -1397,17 +1412,16 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
     match symbol {
         _ if is_lucky(symbol) => lucky_sprite(art, symbol),
         '#' => ground_sprite(art, theme, false),
-        'B' if theme.has_sea() => art.objects.sprite(object::CRATE),
-        'B' => art.tiles.sprite(2),
+        'B' => brick_sprite(art, theme),
         'T' => art.pipes.sprite(4 * theme.row()),
-        'I' => art.objects.sprite(object::ICE),
+        'I' => art.blocks.sprite(block::ICE),
         'S' => Sprite {
             custom_size: Some(Vec2::new(TILE, 2.0 * TILE)),
             ..art.springs.sprite(0)
         },
         '<' | '>' => Sprite {
             flip_x: symbol == '<',
-            ..art.objects.sprite(object::BELT)
+            ..art.blocks.sprite(block::BELT)
         },
         'Q' | 'q' => {
             let sheet = match theme {
@@ -1421,26 +1435,26 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
             }
         }
         '/' | '|' => slope_sprite(art, theme, 0, symbol),
-        '~' => art.objects.sprite(object::CRUMBLE),
-        '1' | '2' => art
-            .objects
-            .sprite(object::BLINK + usize::from(symbol == '2')),
+        '~' => platform_sprite(art, platform::CRUMBLE),
+        '1' => platform_sprite(art, platform::BLINK),
+        '2' => platform_sprite(art, platform::BLINK + platform::PARTS),
         '%' => Sprite {
             custom_size: Some(CLOUD),
             ..art.cloud.sprite(1)
         },
-        'm' | 'w' => art.objects.sprite(object::MOVING),
+        'm' => platform_sprite(art, platform::SLIDE),
+        'w' => platform_sprite(art, platform::LIFT),
         'O' => Sprite {
             custom_size: Some(WHALE),
             ..art.whale.sprite(1)
         },
-        'L' => art.tiles.sprite(12),
+        'L' => art.tiles.sprite(tile::LAVA),
         'f' => art.fireball.sprite(0),
         '^' if desert => art.objects.sprite(object::CACTUS),
-        '^' => art.tiles.sprite(15),
+        '^' => art.tiles.sprite(tile::SPIKES),
         'v' => Sprite {
             flip_y: true,
-            ..art.tiles.sprite(15)
+            ..art.tiles.sprite(tile::SPIKES)
         },
         'X' => saw_sprite(art),
         'C' => art.crusher.sprite(0),
@@ -1478,20 +1492,33 @@ fn scenery(theme: Theme, sprite: Sprite) -> Sprite {
     }
 }
 
+/// La brique de ce monde, ou une caisse.
+pub fn brick_sprite(art: &Art, theme: Theme) -> Sprite {
+    art.blocks.sprite(block::BRICKS + theme.row())
+}
+
+/// Une plateforme d'une seule case. `kind` : sa premiere ligne.
+fn platform_sprite(art: &Art, kind: usize) -> Sprite {
+    art.platforms.sprite((kind + platform::ALONE) * LOOP)
+}
+
 /// Un bloc surprise, violet s'il contient n'importe quoi.
-fn lucky_sprite(art: &Art, symbol: char) -> Sprite {
-    let sheet = if symbol == '=' {
-        &art.mystery
+fn lucky_image(symbol: char) -> usize {
+    if symbol == '=' {
+        block::MYSTERY
     } else {
-        &art.tiles
-    };
-    sheet.sprite(3)
+        block::LUCKY
+    }
+}
+
+fn lucky_sprite(art: &Art, symbol: char) -> Sprite {
+    art.blocks.sprite(lucky_image(symbol))
 }
 
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let above = file.at(cell + IVec2::Y);
-    let index = match symbol {
-        _ if is_lucky(symbol) => return lucky_sprite(art, symbol),
+    match symbol {
+        _ if is_lucky(symbol) => lucky_sprite(art, symbol),
         // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
         // rebord clair au plafond des grottes.
         '#' => {
@@ -1501,11 +1528,10 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
             if SLOPES.contains(above) {
                 return slope_sprite(art, file.theme, 1, above);
             }
-            return ground_sprite(art, file.theme, inside);
+            ground_sprite(art, file.theme, inside)
         }
-        '/' | '|' => return slope_sprite(art, file.theme, 0, symbol),
-        'B' if file.theme.has_sea() => return art.objects.sprite(object::CRATE),
-        'B' => 2,
+        '/' | '|' => slope_sprite(art, file.theme, 0, symbol),
+        'B' => brick_sprite(art, file.theme),
         'Q' | 'q' => {
             let sheet = match file.theme {
                 Theme::Ice => &art.ice_cannon,
@@ -1514,28 +1540,27 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
             let mut sprite = sheet.sprite(0);
             sprite.custom_size = Some(GUN);
             sprite.flip_x = symbol == 'q';
-            return sprite;
+            sprite
         }
-        'I' => return art.objects.sprite(object::ICE),
+        'I' => art.blocks.sprite(block::ICE),
         'S' => {
             let mut sprite = art.springs.sprite(0);
             sprite.custom_size = Some(Vec2::new(TILE, 2.0 * TILE));
-            return sprite;
+            sprite
         }
         '<' | '>' => {
-            let mut sprite = art.objects.sprite(object::BELT);
+            let mut sprite = art.blocks.sprite(block::BELT);
             sprite.flip_x = symbol == '<';
-            return sprite;
+            sprite
         }
         // Un des quatre morceaux de tuyau.
         _ => {
             let top = above != 'T';
             let left = file.at(cell - IVec2::X) != 'T';
             let part = 2 * usize::from(!top) + usize::from(!left);
-            return art.pipes.sprite(4 * file.theme.row() + part);
+            art.pipes.sprite(4 * file.theme.row() + part)
         }
-    };
-    art.tiles.sprite(index)
+    }
 }
 
 fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &Hazard) {
@@ -1544,11 +1569,14 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     let surface = !matches!(above, 'L' | 'f');
     let objects = |index| art.objects.sprite(index);
     let (mut sprite, animation) = match hazard.trap {
-        Trap::Lava if surface => (art.tiles.sprite(12), Some(animated(12, 2.0))),
-        Trap::Lava => (art.tiles.sprite(14), None),
+        Trap::Lava if surface => (
+            art.tiles.sprite(tile::LAVA),
+            Some(animated(tile::LAVA, 2.0)),
+        ),
+        Trap::Lava => (art.tiles.sprite(tile::DEEP_LAVA), None),
         Trap::FloorSpikes if file.theme == Theme::Desert => (objects(object::CACTUS), None),
         Trap::Cactus => (art.cactus.clone(), None),
-        Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(15), None),
+        Trap::FloorSpikes | Trap::CeilingSpikes => (art.tiles.sprite(tile::SPIKES), None),
         Trap::Fireball => (art.fireball.sprite(0), Some(animated(0, 8.0))),
         Trap::Saw => (
             saw_sprite(art),

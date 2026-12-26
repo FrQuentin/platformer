@@ -89,10 +89,10 @@ ICONS = [
     bonus(4),                            # gemme
     small("ui/clock"),
     cell("slime", 0),
-    cell("tiles", 2 * 18 + 1, y=1),      # brique
+    cell("blocks", 1, y=4 * 18 + 1),      # brique
     cell("hero", FIRST["mur"] * WIDTH + 6),               # contre un mur
     cell("springs", 1, y=17),
-    cell("tiles", 3 * 18 + 1, y=1),      # bloc "?"
+    cell("blocks", 1, y=1),               # bloc "?"
     cell("fireball", 0),
     cell("coin", 0),
     cell("outfit_icons", 4 * 18 + 1, y=1),  # couronne

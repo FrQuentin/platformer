@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use crate::{
     achievements::Feat,
     checkpoint::Banner,
+    debug::Debug,
     difficulty::Difficulty,
     enemy::{Contact, Enemy, Look, squash},
     finish::Finale,
@@ -54,9 +55,9 @@ pub struct Game {
     /// Niveau rejoue depuis la carte : il ne doit pas faire reculer la
     /// sauvegarde.
     pub free: bool,
-    /// Le mode developpeur a servi dans ce niveau, meme un instant : ni temps,
+    /// Le menu de debug a triche dans ce niveau, meme un instant : ni temps,
     /// ni pieces, ni succes, ni sauvegarde.
-    pub developer: bool,
+    pub debugged: bool,
     pub status: Status,
 }
 
@@ -79,7 +80,7 @@ impl Game {
             medals: Taken::default(),
             unhurt: true,
             free: false,
-            developer: false,
+            debugged: false,
             status: Status::Playing,
         }
     }
@@ -114,14 +115,16 @@ impl Game {
     pub fn restart_level(&mut self, difficulty: Difficulty) {
         *self = Self {
             free: self.free,
+            // Le niveau a pu etre lance depuis le menu de debug.
+            debugged: self.debugged,
             ..Self::at_level(self.level, self.start_coins).on(difficulty)
         };
     }
 
-    /// Compte-t-il pour les succes et les statistiques ? Ni avec le mode
-    /// developpeur, ni dans un niveau du joueur : ce serait trop facile.
+    /// Compte-t-il pour les succes et les statistiques ? Ni avec le menu
+    /// de debug, ni dans un niveau du joueur : ce serait trop facile.
     pub fn counts(&self) -> bool {
-        !self.developer && self.level != CUSTOM
+        !self.debugged && self.level != CUSTOM
     }
 
     fn add_bonus(&mut self, coins: u32) {
@@ -140,14 +143,7 @@ impl Game {
     }
 }
 
-/// Couper le mode en cours de niveau ne suffit pas a l'effacer.
-pub fn mark_developer(settings: Res<Settings>, mut game: ResMut<Game>) {
-    if settings.developer && !game.developer {
-        game.developer = true;
-    }
-}
-
-/// Mode developpeur : le heros ressort du trou d'un grand bond, ou passe
+/// Invincible (voir debug.rs) : le heros ressort du trou d'un grand bond, ou passe
 /// au-dessus du mur qui l'ecrase.
 fn leap_out(level: &Level, position: &mut Vec3, velocity: &mut Vec2, player: &mut Player) {
     let column = (position.x / TILE).floor() as i32;
@@ -186,7 +182,7 @@ pub fn interactions(
     mut commands: Commands,
     mut game: ResMut<Game>,
     time: Res<LevelTime>,
-    settings: Res<Settings>,
+    debug: Res<Debug>,
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut items: Query<
@@ -351,7 +347,7 @@ pub fn interactions(
         }
     }
 
-    if settings.developer {
+    if debug.is_untouchable() {
         (hurt, dead) = (false, false);
         if fell || player.crushed {
             player.crushed = false;
@@ -399,7 +395,7 @@ pub fn interactions(
             respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
             player.bubble = game.difficulty.gives_bubble();
         }
-    } else if level.is_won(position) {
+    } else if !debug.is_flying() && level.is_won(position) {
         game.status = Status::Finale;
         // Plus rien ne le gene pendant la scene.
         (player.dash, player.pound, player.sliding) = (0.0, None, false);
@@ -430,6 +426,16 @@ mod tests {
         assert!(!game.counts());
         game.restart_level(Difficulty::Easy);
         assert!(!game.counts());
+    }
+
+    /// Recommencer n'efface pas la triche : le niveau a pu etre ouvert avec.
+    #[test]
+    fn a_debugged_level_never_counts() {
+        let mut game = Game::at_level(9, 0);
+        game.debugged = true;
+        game.restart_level(Difficulty::Easy);
+        assert!(!game.counts());
+        assert!(Game::at_level(9, 0).counts());
     }
 
     /// Le combo ne remplace pas une piece oubliee dans le niveau.

@@ -16,7 +16,6 @@ use crate::{
     settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
     times::{LevelTime, format_time},
-    title::OnTitle,
     ui::{MEDIUM, UiArt, framed, label},
 };
 
@@ -349,70 +348,6 @@ pub fn update_progress(
     }
 }
 
-/// Le bandeau du mode developpeur : sous la barre d'avancement pendant le jeu, dans un
-/// coin sur l'accueil et ses menus.
-#[derive(Component)]
-pub struct DeveloperTag;
-
-pub fn spawn_developer_tag(mut commands: Commands) {
-    commands.spawn((
-        DeveloperTag,
-        GlobalZIndex(2),
-        Node {
-            // Montre par `update_developer_tag`.
-            display: Display::None,
-            position_type: PositionType::Absolute,
-            width: Val::Percent(100.0),
-            ..default()
-        },
-        children![(
-            Node {
-                padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgb(0.75, 0.12, 0.18)),
-            children![(label("", MEDIUM, Color::WHITE), Pickable::IGNORE)],
-            Pickable::IGNORE,
-        )],
-        Pickable::IGNORE,
-    ));
-}
-
-/// Affiche tant que le mode est actif. Une fois coupe, la partie ne compte
-/// toujours pas (voir `mark_developer`) : le chrono reste rouge, et l'ecran de
-/// fin le dit.
-pub fn update_developer_tag(
-    settings: Res<Settings>,
-    on_title: Res<OnTitle>,
-    tag: Single<(Entity, &mut Node), With<DeveloperTag>>,
-    children: Query<&Children>,
-    mut texts: Query<&mut Text>,
-) {
-    let (entity, mut node) = tag.into_inner();
-    let shown = settings.developer;
-    let (top, bottom, justify_content) = if on_title.0 {
-        (Val::Auto, Val::Px(12.0), JustifyContent::FlexStart)
-    } else {
-        (Val::Px(88.0), Val::Auto, JustifyContent::Center)
-    };
-    node.set_if_neq(Node {
-        display: if shown { Display::Flex } else { Display::None },
-        top,
-        bottom,
-        justify_content,
-        padding: UiRect::left(Val::Px(if on_title.0 { 12.0 } else { 0.0 })),
-        ..node.clone()
-    });
-    let text = tr("MODE DÉVELOPPEUR", "DEVELOPER MODE");
-    for child in children.iter_descendants(entity) {
-        if let Ok(mut shown) = texts.get_mut(child)
-            && shown.0 != text
-        {
-            shown.0 = text.into();
-        }
-    }
-}
-
 /// Ecrit un temps avec les chiffres en pixel art.
 pub fn spawn_time(parent: &mut ChildSpawnerCommands, art: &UiArt, tenths: u32) {
     parent.spawn(Node::default()).with_children(|row| {
@@ -447,7 +382,7 @@ fn glyph_rect(c: char) -> Rect {
     }
 }
 
-/// En rouge si le mode developpeur ou le ralenti a servi : ce temps ne comptera
+/// En rouge si le menu de debug ou le ralenti a servi : ce temps ne comptera
 /// pas.
 pub fn update_timer(
     time: Res<LevelTime>,
@@ -456,7 +391,7 @@ pub fn update_timer(
     mut glyphs: Query<(&TimeGlyph, &mut ImageNode, &mut Node)>,
 ) {
     // Dix fois par seconde suffisent.
-    let void = game.developer || time.slowed;
+    let void = game.debugged || time.slowed;
     let wanted = Some((time.tenths(), void));
     if *shown == wanted {
         return;
@@ -649,7 +584,6 @@ pub fn update_help_tag(
 mod tests {
     use super::*;
     use crate::level::Levels;
-    use bevy::ecs::system::RunSystemOnce;
 
     /// Du depart au drapeau, avec tous les points de controle entre les deux.
     #[test]
@@ -663,21 +597,6 @@ mod tests {
             let places: Vec<f32> = marks.map(|(_, at)| progress(&level, at.x)).collect();
             assert!(places.len() <= MARKS, "niveau {number}");
             assert!(places.iter().all(|at| (0.01..0.99).contains(at)));
-        }
-    }
-
-    #[test]
-    fn the_developer_tag_follows_the_mode() {
-        let mut world = World::new();
-        world.insert_resource(Settings::default());
-        world.insert_resource(OnTitle(false));
-        world.run_system_once(spawn_developer_tag).unwrap();
-        for on in [false, true, false] {
-            world.resource_mut::<Settings>().developer = on;
-            world.run_system_once(update_developer_tag).unwrap();
-            let mut tags = world.query_filtered::<&Node, With<DeveloperTag>>();
-            let shown = tags.single(&world).unwrap().display != Display::None;
-            assert_eq!(shown, on);
         }
     }
 }

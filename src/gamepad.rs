@@ -158,7 +158,7 @@ fn try_vibration(
     }
 }
 
-fn read_pads(
+pub fn read_pads(
     time: Res<Time>,
     settings: Res<Settings>,
     pads: Query<&Gamepad>,
@@ -351,6 +351,17 @@ pub fn spawn_pad_entries(
 }
 
 impl Pad {
+    /// Oublie tout ce qui vient d'etre demande : un autre menu s'en est servi.
+    pub fn silence(&mut self) {
+        *self = Self {
+            connected: self.connected,
+            playstation: self.playstation,
+            held: self.held,
+            repeat: self.repeat,
+            ..default()
+        };
+    }
+
     fn menu_step(&mut self, held: IVec2, dt: f32) {
         self.step = IVec2::ZERO;
         self.repeat -= dt;

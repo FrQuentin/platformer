@@ -400,7 +400,7 @@ SCENES = {name[6:]: draw for name, draw in list(globals().items()) if name.start
 
 def grounds():
     """Une ligne par monde : prairie, grotte, puis l'ordre de WORLDS."""
-    strips = [(TILES, 0), (TILES, 10)] + [(GROUNDS, 2 * i) for i in range(len(WORLDS))]
+    strips = [(TILES, 0), (TILES, 2)] + [(GROUNDS, 2 * i) for i in range(len(WORLDS))]
     img = Image.new("RGBA", (448, 32 * len(strips)))
     for row, (sheet, first) in enumerate(strips):
         for x in range(0, img.width, 16):

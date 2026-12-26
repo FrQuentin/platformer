@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    debug::Debug,
     game::{Game, Status},
     lang::tr,
     menu::AppState,
@@ -58,11 +59,12 @@ impl LevelTime {
 /// Le ralenti choisi dans les reglages ne concerne que le jeu, pas les menus.
 pub fn set_speed(
     settings: Res<Settings>,
+    debug: Res<Debug>,
     state: Res<State<AppState>>,
     mut time: ResMut<Time<Virtual>>,
 ) {
     let speed = if *state.get() == AppState::Playing {
-        f32::from(settings.game_speed) / 100.0
+        f32::from(settings.game_speed) / 100.0 * debug.speed()
     } else {
         1.0
     };

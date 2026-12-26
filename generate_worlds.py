@@ -348,100 +348,7 @@ padded_sheet("grounds", sum([
 ], []))
 
 # ---------------------------------------------------------------- Objets
-def moving():
-    img, d = blank()
-    d.rectangle([0, 0, 15, 7], fill=rgb("8a94a8"), outline=INK)
-    d.line([1, 1, 14, 1], fill=rgb("dfe6f2"))
-    d.rectangle([5, 3, 10, 5], fill=rgb("ffcd28"))
-    return img
-
-def crumble():
-    img, d = blank()
-    d.rectangle([0, 0, 15, 8], fill=rgb("b98a5c"), outline=rgb("6e4a30"))
-    d.line([1, 1, 14, 1], fill=rgb("e0b888"))
-    d.line([4, 1, 6, 4, 4, 8], fill=rgb("6e4a30"))
-    d.line([11, 1, 9, 5, 12, 8], fill=rgb("6e4a30"))
-    return img
-
-def soft_cloud(tiles):
-    """Un nuage ou l'on s'enfonce, large de `tiles` cases et haut de 24. Les
-    bords des cases sont tous pareils : on peut les mettre dans tout ordre."""
-    w = 16 * tiles
-    shape = Image.new("L", (w, 24))
-    d = ImageDraw.Draw(shape)
-    d.rounded_rectangle([1, 9, w - 2, 19], 5, fill=255)
-    for k in range(tiles):
-        x, r = 16 * k + 8, 7 if k % 2 else 6
-        d.ellipse([x - r, 9 - r, x + r - 1, 9 + r], fill=255)
-        d.ellipse([x - 6, 13, x + 5, 21], fill=255)
-        if k:
-            d.ellipse([x - 13, 5, x - 4, 16], fill=255)
-    solid = lambda x, y: 0 <= x < w and 0 <= y < 24 and shape.getpixel((x, y)) > 0
-    img = Image.new("RGBA", (w, 24))
-    for y in range(24):
-        for x in range(w):
-            if solid(x, y):
-                edge = not all(solid(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                color = "7f9fcf" if edge else "c3d8f3" if not solid(x, y + 4) else "ffffff"
-                img.putpixel((x, y), rgb(color))
-    return img
-
-def cloud_face(worried):
-    img = Image.new("RGBA", (16, 24))
-    d = ImageDraw.Draw(img)
-    for x in (4, 10):
-        d.rectangle([x, 10, x + 1, 12 if not worried else 11], fill=INK)
-    d.point([(2, 14), (13, 14)], fill=rgb("ffb0c0"))
-    if worried:
-        d.rectangle([7, 14, 8, 15], fill=INK)
-    else:
-        d.line([6, 14, 7, 15, 8, 15, 9, 14], fill=INK)
-    return img
-
-def blink(color):
-    img, d = blank()
-    d.rectangle([0, 0, 15, 9], fill=rgb(color), outline=(255, 255, 255, 255))
-    d.line([3, 6, 12, 6], fill=mix(rgb(color), INK, 0.4))
-    return img
-
-def ice():
-    img, d = blank(rgb("a8e0f8"))
-    d.rectangle([0, 0, 15, 15], outline=rgb("6cbce4"))
-    d.line([0, 0, 15, 0], fill=rgb("ffffff"))
-    d.line([3, 9, 8, 4], fill=rgb("ffffff"))
-    d.line([8, 12, 12, 8], fill=rgb("e4f8ff"))
-    return img
-
-def spring(height=16):
-    """Un ressort plus ou moins etire, dans une image de deux cases de haut."""
-    img = Image.new("RGBA", (16, 32))
-    d = ImageDraw.Draw(img)
-    top = 32 - height
-    # Trois spires, reparties entre le plateau et le socle.
-    turn = (height - 6) / 3
-    for front in (False, True):
-        for i in range(3):
-            y = top + 4 + i * turn
-            a, b = (3, round(y)), (12, round(y + turn / 2))
-            if front:
-                d.line([a, b], fill=rgb("e4e8f0"), width=2)
-            else:
-                d.line([b, (3, round(y + turn))], fill=rgb("7c8494"), width=2)
-    d.rectangle([1, 29, 14, 31], fill=rgb("5b6270"), outline=INK)
-    d.rectangle([0, top, 15, top + 4], fill=rgb("dc323c"), outline=INK)
-    d.line([1, top + 1, 14, top + 1], fill=rgb("ff8278"))
-    return img
-
-def belt(phase):
-    img, d = blank(rgb("3a3f4a"))
-    d.rectangle([0, 0, 15, 4], fill=rgb("22252c"))
-    for x in range(-8, 16, 8):
-        k = x + phase
-        d.polygon([(k, 1), (k + 3, 1), (k + 5, 2), (k + 3, 4), (k, 4), (k + 2, 2)], fill=rgb("ffcd28"))
-    for x in (4, 12):
-        d.ellipse([x - 3, 7, x + 2, 12], fill=rgb("8a94a8"), outline=INK)
-    return img
-
+# Les blocs et les plateformes sont dessines par generate_blocks.py.
 SAW_FRAMES = 8
 def saw(frame):
     """Une lame de 20x20. Elle tourne d'un quart de tour en huit images, ses
@@ -638,34 +545,18 @@ def shell(phase):
     d.rectangle([5, 8, 6, 9], fill=rgb("c2cae0"))
     return img
 
-def crate():
-    img, d = blank(rgb("b57d4c"))
-    d.line([1, 14, 14, 1], fill=rgb("7a4c30"), width=2)
-    d.line([1, 1, 14, 14], fill=rgb("7a4c30"), width=2)
-    d.rectangle([0, 0, 15, 15], outline=INK)
-    d.rectangle([1, 1, 14, 14], outline=rgb("deab72"))
-    return img
-
 # L'ordre correspond aux constantes de art.rs.
 padded_sheet("objects", [
-    moving(), crumble(), blink("38d8e8"), blink("ff4f9a"), ice(),
-    spring().crop((0, 16, 16, 32)),
-    belt(0), belt(4), crusher(), meteor(0), meteor(2), emitter(), beam(),
+    crusher(), meteor(0), meteor(2), emitter(), beam(),
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
     cactus(),
-    sea_top(0), sea_top(1), sea_body(), cannon(), cannonball(), shell(0), shell(2), crate(),
+    sea_top(0), sea_top(1), sea_body(), cannon(), cannonball(), shell(0), shell(2),
 ])
 # La scie : voir `SAW_SIZE` dans src/art.rs.
 sheet = Image.new("RGBA", (24 * SAW_FRAMES, 24))
 for i in range(SAW_FRAMES):
     sheet.paste(saw(i), (24 * i + 1, 1))
 sheet.save("assets/saw.png")
-# Ses etapes quand il lance le heros : voir `Spring` dans src/hazard.rs.
-springs = [spring(height) for height in (16, 28, 9, 22, 13)]
-sheet = Image.new("RGBA", (18 * len(springs), 34))
-for i, frame in enumerate(springs):
-    sheet.paste(frame, (18 * i + 1, 1))
-sheet.save("assets/springs.png")
 def particle(rows):
     """Un flocon, une bulle... au milieu d'une image de 8x8."""
     img = Image.new("RGBA", (8, 8))
@@ -1109,11 +1000,6 @@ ImageDraw.Draw(link).rectangle([1, 0, 4, 4], outline=rgb("8d97ae"))
 ImageDraw.Draw(link).line([2, 5, 2, 7], fill=rgb("565f78"))
 ImageDraw.Draw(link).line([3, 5, 3, 7], fill=rgb("565f78"))
 link.save("assets/chain.png")
-
-# Le bout gauche, deux milieux, le bout droit, puis le visage : voir
-# `cloud_image` dans src/hazard.rs.
-whole = soft_cloud(4)
-strip("cloud", [whole.crop((16 * k, 0, 16 * k + 16, 24)) for k in range(4)] + [cloud_face(False), cloud_face(True)], joined=True)
 
 # Un palmier et un mat dans le vent, en boucle.
 strip("palm", [palm(i / 8) for i in range(8)])

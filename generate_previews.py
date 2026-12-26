@@ -29,8 +29,10 @@ PALM, MAST = PALM.crop((1, 1, 61, 81)), MAST.crop((1, 1, 97, 145))
 SPRING = load("springs").crop((1, 17, 17, 33))
 WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 # Les cases de objects.png : voir src/art.rs.
-OBJECT = {"I": 4, "<": 6, ">": 6, "C": 8, "M": 9, "m": 0, "w": 0, "~": 1,
-          "1": 2, "2": 3, "A": 13, "D": 13, "a": 15, "d": 15, "Q": 21, "q": 21}
+OBJECT = {"C": 0, "M": 1, "A": 5, "D": 5, "a": 7, "d": 7, "Q": 13, "q": 13}
+# Une ligne de blocks.png, et la premiere ligne de chaque plateforme.
+BLOCK = {"?": 0, "=": 1, "I": 2, "<": 3, ">": 3}
+PLATFORM = {"m": 0, "w": 4, "1": 8, "2": 12, "~": 16}
 # Une ligne de bonus.png, ou de drifters.png.
 BONUS = {"h": 0, "s": 1, "W": 2, "b": 3, "$": 4, "*": 5, "r": 6, "n": 7, "t": 8}
 DRIFTERS = {"G": 0, "J": 1}
@@ -40,6 +42,9 @@ FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "
 def foe(theme, symbol):
     x, y = "EHRNKV".index(symbol) * 15 * 18 + 1, FOE_ROWS.index(theme) * 18 + 1
     return FOES.crop((x, y, x + 16, y + 16))
+
+def cell(name, column, row):
+    return load(name).crop((18 * column + 1, 18 * row + 1, 18 * column + 17, 18 * row + 17))
 
 def backdrop(theme):
     if theme == "meadow":
@@ -74,16 +79,16 @@ def preview(number):
         if c == "#":
             inside = above in "#Lf"
             if theme in ("meadow", "cave"):
-                return TILES[(10 if theme == "cave" else 0) + inside]
+                return TILES[(2 if theme == "cave" else 0) + inside]
             return GROUNDS[2 * WORLDS.index(theme) + inside]
         if c == "T":
             part = 2 * (above == "T") + (at(x - 1, y) == "T")
             row = FOE_ROWS.index(theme)
             return load("pipes").crop((18 * part + 1, 18 * row + 1, 18 * part + 17, 18 * row + 17))
         if c in "Lf":
-            return TILES[14 if above in "Lf" else 12]
+            return TILES[6 if above in "Lf" else 4]
         if c in "^v":
-            spikes = TILES[15]
+            spikes = TILES[7]
             if theme in ("ice", "clouds", "candy"):
                 tint = Image.new("RGBA", (16, 16), (97, 82, 158, 255))
                 tint.putalpha(spikes.getchannel("A"))
@@ -91,16 +96,25 @@ def preview(number):
             return spikes.transpose(Image.FLIP_TOP_BOTTOM) if c == "v" else spikes
         if c in "34567890&":  # un bloc surprise
             c = "?"
-        simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "o": COIN[0]}
-        if c == "B" and theme in ("island", "pirate"):
-            return OBJECTS[25]
+        simple = {"S": SPRING, "o": COIN[0]}
+        if c == "B":
+            row = FOE_ROWS.index(theme)
+            return cell("blocks", row % 8, 4 + row // 8)
+        if c in BLOCK:
+            block = cell("blocks", 0, BLOCK[c])
+            return block.transpose(Image.FLIP_LEFT_RIGHT) if c == "<" else block
+        if c in PLATFORM:
+            # Une dalle tombe toute seule : elle a toujours ses deux bouts.
+            left, right = (at(x + k, y) == c != "~" for k in (-1, 1))
+            part = 1 if left and right else 2 if left else 0 if right else 3
+            return cell("platforms", 0, PLATFORM[c] + part)
         if c in "Qq" and theme == "ice":
             gun = load("ice_cannon").crop((21, 1, 37, 17))
             return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
         if c == "q":
-            return OBJECTS[21].transpose(Image.FLIP_LEFT_RIGHT)
+            return OBJECTS[13].transpose(Image.FLIP_LEFT_RIGHT)
         if c == "M" and theme == "pirate":
-            return OBJECTS[23]
+            return OBJECTS[15]
         if c in simple:
             return simple[c]
         if c in "EHRNKV":
@@ -121,9 +135,9 @@ def preview(number):
             px, py = (x - first) * 16, (y - FIRST) * 16
             if c == "l":  # l'emetteur, et son rayon jusqu'au sol
                 end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>"), 15)
-                beam = OBJECTS[12].resize((16, (end - y - 1) * 16))
+                beam = OBJECTS[4].resize((16, (end - y - 1) * 16))
                 img.alpha_composite(beam, (px, max(py + 16, 0)))
-                img.alpha_composite(OBJECTS[11], (px, max(py, 0)))
+                img.alpha_composite(OBJECTS[3], (px, max(py, 0)))
                 continue
             if c == "O":
                 layer = Image.new("RGBA", img.size)
@@ -197,7 +211,7 @@ def preview(number):
         for x in range(first, first + COLUMNS):
             if theme == "pirate" or at(x, 14) == ".":
                 for y in (13, 14):
-                    img.alpha_composite(OBJECTS[18 if y == 13 else 20], ((x - first) * 16, (y - FIRST) * 16))
+                    img.alpha_composite(OBJECTS[10 if y == 13 else 12], ((x - first) * 16, (y - FIRST) * 16))
     img.convert("RGB").save(f"assets/previews/{number}.png")
 
 os.makedirs("assets/previews", exist_ok=True)

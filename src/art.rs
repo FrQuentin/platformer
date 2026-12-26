@@ -54,8 +54,9 @@ pub struct Art {
     /// Une grosse piece qui tourne.
     pub medal: Sheet,
     pub tiles: Sheet,
-    /// Les memes cases, en violet : les blocs mysteres.
-    pub mystery: Sheet,
+    /// Voir `block` et `platform`.
+    pub blocks: Sheet,
+    pub platforms: Sheet,
     /// Le petit, pour l'editeur, et le grand, au bout du niveau.
     pub flag: Sheet,
     pub finish_flag: Sheet,
@@ -122,24 +123,61 @@ pub struct Art {
 
 /// Les cases de objects.png, dans l'ordre de generate_worlds.py.
 pub mod object {
-    pub const MOVING: usize = 0;
-    pub const CRUMBLE: usize = 1;
-    pub const BLINK: usize = 2; // deux couleurs
-    pub const ICE: usize = 4;
-    pub const BELT: usize = 6; // deux images
-    pub const METEOR: usize = 9;
-    pub const EMITTER: usize = 11;
-    pub const BEAM: usize = 12;
-    pub const PORTAL_IN: usize = 13;
-    pub const PORTAL_OUT: usize = 15;
-    pub const CACTUS: usize = 17;
-    pub const SEA: usize = 18; // deux images
-    pub const SEA_BODY: usize = 20;
+    pub const METEOR: usize = 1;
+    pub const EMITTER: usize = 3;
+    pub const BEAM: usize = 4;
+    pub const PORTAL_IN: usize = 5;
+    pub const PORTAL_OUT: usize = 7;
+    pub const CACTUS: usize = 9;
+    pub const SEA: usize = 10; // deux images
+    pub const SEA_BODY: usize = 12;
     /// Le canon des mini images et de l'editeur (en jeu, c'est cannon.png).
-    pub const GUN: usize = 21;
-    pub const CANNONBALL: usize = 22;
-    pub const SHELL: usize = 23; // deux images
-    pub const CRATE: usize = 25;
+    pub const GUN: usize = 13;
+    pub const CANNONBALL: usize = 14;
+    pub const SHELL: usize = 15; // deux images
+    pub const COUNT: usize = 17;
+}
+
+/// tiles.png : le sol de la prairie et celui de la grotte (la surface, puis
+/// l'interieur), la lave et les piques.
+pub mod tile {
+    pub const MEADOW: usize = 0;
+    pub const CAVE: usize = 2;
+    pub const LAVA: usize = 4; // deux images
+    pub const DEEP_LAVA: usize = 6;
+    pub const SPIKES: usize = 7;
+    pub const COUNT: usize = 8;
+}
+
+/// blocks.png : des lignes de `LOOP` images (voir generate_blocks.py).
+pub mod block {
+    use super::{LOOP, Theme};
+    pub const LUCKY: usize = 0;
+    pub const MYSTERY: usize = LOOP;
+    pub const ICE: usize = 2 * LOOP;
+    pub const BELT: usize = 3 * LOOP;
+    /// Une par monde, dans l'ordre de `Theme::row` ; des caisses en mer.
+    pub const BRICKS: usize = 4 * LOOP;
+    /// Les blocs surprise et mystere, une fois vides.
+    pub const USED: usize = BRICKS + Theme::DIMENSIONS.len() + 2;
+    pub const USED_MYSTERY: usize = USED + 1;
+    pub const ROWS: usize = 6;
+}
+
+/// platforms.png : par sorte, une ligne pour le bout gauche, une pour le
+/// milieu, une pour le bout droit, et une pour une case toute seule.
+pub mod platform {
+    pub const PARTS: usize = 4;
+    pub const ALONE: usize = 3;
+    pub const SLIDE: usize = 0;
+    pub const LIFT: usize = PARTS;
+    pub const BLINK: usize = 2 * PARTS; // deux couleurs
+    /// De moins en moins solide : quatre images.
+    pub const CRUMBLE: usize = 4 * PARTS;
+    pub const CRACKS: usize = 4;
+    /// Les plateformes clignotantes eteintes, au bout des memes lignes.
+    pub const GHOST: usize = CRACKS;
+    pub const ROWS: usize = 5 * PARTS;
 }
 
 /// checkpoints.png : une ligne par niveau (voir generate_checkpoints.py).
@@ -397,6 +435,18 @@ pub fn load_art(
     };
     let bonus = loops("bonus.png", bonus::ROWS);
     let drifters = loops("drifters.png", drifter::ROWS);
+    let mut lines = |path: &'static str, rows: usize| Sheet {
+        image: assets.load(path),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(16),
+            LOOP as u32,
+            rows as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
+    let blocks = lines("blocks.png", block::ROWS);
+    let platforms = lines("platforms.png", platform::ROWS);
     let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -442,11 +492,10 @@ pub fn load_art(
             Some(UVec2::splat(border)),
         )),
     };
-    let tiles = grid("tiles.png", 16, 1);
-    let mystery = grid("mystery.png", 16, 1);
+    let tiles = grid("tiles.png", tile::COUNT as u32, 1);
     let slopes = grid("slopes.png", 28, 1);
     let grounds = grid("grounds.png", 24, 1);
-    let objects = grid("objects.png", object::CRATE as u32 + 1, 1);
+    let objects = grid("objects.png", object::COUNT as u32, 1);
     let mut sheet = |path, frames| grid(path, frames, 0);
     commands.insert_resource(Art {
         hero,
@@ -454,7 +503,8 @@ pub fn load_art(
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", COIN_FRAMES as u32),
         tiles,
-        mystery,
+        blocks,
+        platforms,
         flag: sheet("flag.png", 2),
         finish_flag,
         flag_pole: assets.load("flag_pole.png"),
@@ -571,7 +621,11 @@ mod tests {
             ("bonus", 26 * LOOP, 26 * bonus::ROWS),
             ("drifters", 26 * LOOP, 26 * drifter::ROWS),
             ("power", 18 * power::FIRE_FRAMES, 18),
-            ("objects", 18 * (object::CRATE + 1), 18),
+            ("objects", 18 * object::COUNT, 18),
+            ("tiles", 18 * tile::COUNT, 18),
+            ("blocks", 18 * LOOP, 18 * block::ROWS),
+            ("platforms", 18 * LOOP, 18 * platform::ROWS),
+            ("cloud", 18 * hazard::CLOUD_FRAMES, 26),
         ] {
             let png = std::fs::read(format!("assets/{name}.png")).unwrap();
             let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());

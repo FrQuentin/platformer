@@ -79,41 +79,8 @@ def slope(inside, light, middle, edge, below):
                 img.putpixel((x, y), edge)
     return img
 
-def brick():
-    img, d = tile((195, 100, 55, 255))
-    for y in (3, 7, 11, 15):
-        d.line([0, y, 15, y], fill=(95, 45, 35, 255))
-    for row, x in enumerate((7, 3, 11, 5)):
-        d.line([x, row * 4, x, row * 4 + 3], fill=(95, 45, 35, 255))
-    return img
-
-def block(color, mark=None):
-    img, d = tile(color)
-    d.rectangle([0, 0, 15, 15], outline=PAL["k"])
-    for p in [(2, 2), (13, 2), (2, 13), (13, 13)]:
-        d.point(p, fill=PAL["k"])
-    if mark:
-        for y, row in enumerate(["01110", "10001", "00001", "00110", "00100", "00000", "00100"]):
-            for x, c in enumerate(row):
-                if c == "1":
-                    d.point((x + 6, y + 5), fill=PAL["k"])
-                    d.point((x + 5, y + 4), fill=mark)
-    return img
-
-def pipe(top, left):
-    """Un quart de tuyau : haut/corps, moitie gauche/droite."""
-    img = Image.new("RGBA", (32, 16))
-    d = ImageDraw.Draw(img)
-    def tube(x0, x1, y0, y1):
-        d.rectangle([x0, y0, x1, y1], fill=PAL["g"], outline=PAL["G"])
-        d.rectangle([x0 + 3, y0 + 1, x0 + 6, y1 - 1], fill=PAL["l"])
-        d.rectangle([x1 - 6, y0 + 1, x1 - 4, y1 - 1], fill=PAL["G"])
-    if top:
-        tube(2, 29, 6, 16)
-        tube(0, 31, 0, 6)
-    else:
-        tube(2, 29, -1, 16)
-    return img.crop((0, 0, 16, 16) if left else (16, 0, 32, 16))
+# Les blocs et les plateformes sont dessines par generate_blocks.py, les tuyaux
+# par generate_worlds.py.
 
 # --- Grotte : pierre, lave et piques ---
 LAVA, HOT, CRUST = (240, 95, 30, 255), (255, 200, 60, 255), (190, 45, 30, 255)
@@ -156,11 +123,7 @@ def spikes():
     return img
 
 padded_sheet("tiles", [
-    dirt(True), dirt(False), brick(),
-    block((245, 175, 30, 255), PAL["w"]), block((255, 200, 60, 255), PAL["h"]),
-    block((130, 105, 90, 255)),
-    pipe(True, True), pipe(True, False), pipe(False, True), pipe(False, False),
-    stone(True), stone(False), lava(0), lava(2), lava(), spikes(),
+    dirt(True), dirt(False), stone(True), stone(False), lava(0), lava(2), lava(), spikes(),
 ])
 
 # --- Boule de feu qui saute hors de la lave ---
@@ -277,5 +240,5 @@ def world_slopes(name, index):
     return [slope(inside, light, middle, middle, below) for below in (False, True)]
 
 meadow = [slope(dirt(False), PAL["l"], PAL["g"], PAL["G"], below) for below in (False, True)]
-cave = world_slopes("tiles", 10)
+cave = world_slopes("tiles", 2)
 padded_sheet("slopes", sum([world_slopes("grounds", 2 * i) for i in range(12)], meadow + cave))

@@ -612,9 +612,9 @@ fn spawn_won_menu(
             panel.spawn(label(&score, MEDIUM, Color::WHITE));
             let big = Medals::summary(medals.total(), PER_LEVEL * levels.names().count());
             panel.spawn(label(&big, MEDIUM, Color::WHITE));
-            // Le panneau cache le bandeau du mode developpeur.
-            let mode = if game.developer {
-                tr("   (mode développeur)", "   (developer mode)")
+            // Le panneau cache le bandeau du menu de debug.
+            let mode = if game.debugged {
+                tr("   (debug)", "   (debug)")
             } else {
                 ""
             };
@@ -707,7 +707,7 @@ fn check_end(
             complete: total.is_some_and(|total| game.found_coins() >= total),
         });
         time.record = false;
-        if !game.developer {
+        if !game.debugged {
             wardrobe.earn(game.level_coins());
             // Au ralenti, le niveau est fini mais le temps ne compte pas.
             time.record = if time.slowed {
@@ -721,7 +721,7 @@ fn check_end(
                 found = true;
             }
         }
-        if time.record || time.slowed && !game.developer {
+        if time.record || time.slowed && !game.debugged {
             best.store();
         }
         // La fin secrete : des la derniere grosse piece trouvee, puis a chaque
@@ -739,7 +739,7 @@ fn check_end(
         Status::Won if levels.get(game.level + 1).is_some() => next.set(AppState::Transition),
         Status::Won => {
             // Partie terminee : il n'y a plus rien a continuer.
-            if !game.free && !game.developer {
+            if !game.free && !game.debugged {
                 Save::delete();
             }
             next.set(AppState::Story);

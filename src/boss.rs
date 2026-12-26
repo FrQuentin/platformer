@@ -227,6 +227,34 @@ impl Boss {
         (self.left + self.right) / 2.0
     }
 
+    /// Devant la grille d'entree (voir debug.rs).
+    pub fn doorstep(&self) -> Vec2 {
+        Vec2::new(self.left - 3.0 * TILE, self.floor + PLAYER_SIZE.y / 2.0)
+    }
+
+    /// Battu d'un coup. S'il dort, il disparait sans combattre.
+    pub fn give_up(&mut self) {
+        self.shots.clear();
+        match self.state {
+            Mood::Dying | Mood::Gone => {}
+            Mood::Asleep => self.enter(Mood::Gone),
+            _ => self.enter(Mood::Dying),
+        }
+    }
+
+    /// Ses points de vie et son humeur, pour les infos de debug.
+    pub fn status(&self) -> String {
+        format!("{}/{} {:?}", self.hp, self.max_hp, self.state)
+    }
+
+    /// Les zones qui blessent : lui, puis ses tirs.
+    pub fn areas(&self) -> Vec<(Vec2, Vec2)> {
+        let there = !matches!(self.state, Mood::Dying | Mood::Gone);
+        let body = there.then(|| (self.position, size(self.kind)));
+        let shots = self.shots.iter().map(|shot| (shot.position, shot.size()));
+        body.into_iter().chain(shots).collect()
+    }
+
     /// Largeur de l'arene, sans les grilles.
     pub fn width(&self) -> f32 {
         self.right - self.left
