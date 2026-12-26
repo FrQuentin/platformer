@@ -9,7 +9,7 @@ use crate::{
     finish::Finale,
     hero::{Death, respawn},
     item::{Emerging, GEM_VALUE, Item, STAR_TIME},
-    level::{BOTTOM, Level, spawn_level},
+    level::{BOTTOM, CUSTOM, Level, spawn_level},
     medal::Taken,
     particles::{float_gain, ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
@@ -115,6 +115,12 @@ impl Game {
             free: self.free,
             ..Self::at_level(self.level, self.start_coins).on(difficulty)
         };
+    }
+
+    /// Compte-t-il pour les succes et les statistiques ? Ni avec le mode
+    /// developpeur, ni dans un niveau du joueur : ce serait trop facile.
+    pub fn counts(&self) -> bool {
+        !self.developer && self.level != CUSTOM
     }
 
     fn add_bonus(&mut self, coins: u32) {
@@ -414,6 +420,15 @@ mod tests {
         game.restart_level(Difficulty::Easy);
         assert_eq!((game.level, game.lives, game.coins), (3, 5, 40));
         assert_eq!(game.difficulty, Difficulty::Easy);
+    }
+
+    #[test]
+    fn custom_levels_earn_nothing() {
+        assert!(Game::at_level(1, 0).counts());
+        let mut game = Game::at_level(CUSTOM, 0);
+        assert!(!game.counts());
+        game.restart_level(Difficulty::Easy);
+        assert!(!game.counts());
     }
 
     /// Le combo ne remplace pas une piece oubliee dans le niveau.

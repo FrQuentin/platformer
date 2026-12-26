@@ -5,7 +5,7 @@ use std::fs;
 use bevy::{
     asset::io::file::FileAssetReader, platform::collections::HashMap, prelude::*, sprite::Anchor,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     art::{Animated, Art, Swaying, light, object},
@@ -15,19 +15,19 @@ use crate::{
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE},
     game::Game,
-    geyser::{Geyser, spawn_geysers},
+    geyser::{self, Geyser, spawn_geysers},
     hazard::{
         CLOUD, CLOUD_FACE, CloudPuff, GUN, Gun, Hazard, INTACT, Kind, PRESS_FRAMES, Platform,
         PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, cloud_image,
     },
-    icicle::{Icicle, spawn_icicles},
+    icicle::{self, Icicle, spawn_icicles},
     item::{GEM_VALUE, Item, spawn_item},
     lang::tr,
-    medal::Medals,
-    mine::{Mine, spawn_mines},
+    medal::{Medals, PER_LEVEL},
+    mine::{self, Mine, spawn_mines},
     particles::spawn_weather,
     physics::TILE,
-    plant::{Plant, Species, spawn_plants},
+    plant::{self, Plant, Species, spawn_plants},
     player::spawn_player,
     scroll::Scroll,
     times::LevelTime,
@@ -45,7 +45,7 @@ pub const BOTTOM: f32 = -(DEPTH as f32 + 1.0) * TILE;
 pub const SEA_LEVEL: f32 = 1.75 * TILE;
 
 /// L'ambiance d'un niveau : son decor et ses tuiles.
-#[derive(Component, Deserialize, Default, Clone, Copy, PartialEq)]
+#[derive(Component, Serialize, Deserialize, Default, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 // L'ordre est aussi celui des lignes de foes.png.
 pub enum Theme {
@@ -100,7 +100,7 @@ impl Theme {
     }
 
     /// Ses deux cases dans slopes.png, pour les mondes qui ont des pentes.
-    fn slopes(self) -> Option<usize> {
+    pub fn slopes(self) -> Option<usize> {
         let themes = [Self::Meadow, Self::Desert, Self::Ice];
         let position = themes.iter().position(|&theme| theme == self);
         position.map(|row| 2 * row)
@@ -116,7 +116,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq";
+const SOLID: &str = "#B?TIS<>()Qq34567890&";
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
@@ -155,8 +155,9 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 ///
 /// Pouvoirs : r feu de renard, n ronde de flammes, t eclair
 ///
-/// Un pouvoir, une etoile, des ailes ou une bulle juste au-dessus d'un bloc "?"
-/// sont caches dedans, a la place de sa piece
+/// Blocs surprise, pareils a "?" mais avec un bonus dedans : 3 etoile, 4 ailes,
+/// 5 bulle, 6 feu de renard, 7 ronde de flammes, 8 eclair, 9 coeur, 0 flamme,
+/// & gemme
 ///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
 /// ! decor du theme (palmier, mat, champignon qui brille, ou lanterne dans la cale)
@@ -173,16 +174,16 @@ const OTHERS: &str = "gkpPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|";
 /// `dark` : a partir de cette colonne, apres le drapeau, un endroit sans
 /// lumiere (voir dark.rs) : une foret, ou la cale du bateau. A et D sont alors
 /// des portes, qui y menent et en ramenent.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct LevelFile {
-    name: String,
+    pub name: String,
     /// Une phrase affichee avant le niveau.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     hint: String,
     /// Les memes en anglais. Sans eux, le francais est affiche.
-    #[serde(default)]
-    name_en: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name_en: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     hint_en: String,
     /// Le nom d'un `Theme` en minuscules, "meadow" par defaut.
     #[serde(default)]
@@ -194,24 +195,27 @@ pub struct LevelFile {
     #[serde(default)]
     water: bool,
     /// L'ecran avance tout seul, a cette vitesse (voir scroll.rs).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     scroll: Option<f32>,
     /// Le boss qui garde la sortie.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     boss: Option<boss::Kind>,
-    tiles: Vec<String>,
-    #[serde(default)]
-    under: Vec<String>,
-    #[serde(default)]
-    towers: Vec<Tower>,
-    #[serde(default)]
+    pub tiles: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub under: Vec<String>,
+    /// Le sous-sol n'est pas dans le fichier : il suit la derniere ligne.
+    #[serde(skip)]
+    pub plain_under: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub towers: Vec<Tower>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     dark: Option<usize>,
 }
 
-#[derive(Deserialize)]
-struct Tower {
-    x: usize,
-    tiles: Vec<String>,
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Tower {
+    pub x: usize,
+    pub tiles: Vec<String>,
 }
 
 impl Tower {
@@ -250,19 +254,31 @@ impl LevelFile {
     }
 
     fn parse(text: &str) -> Result<Self, String> {
-        let mut level: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
-        if level.under.is_empty() {
-            // Sous un trou, un trou ; sous le reste, du sol.
-            let fill = |c| if c == '.' { '.' } else { '#' };
-            let last = level.tiles.last().map_or("", |line| line);
-            level.under = vec![last.chars().map(fill).collect(); DEPTH as usize];
-        }
+        let level = Self::read(text)?;
         level.check()?;
         Ok(level)
     }
 
-    /// Le reste du jeu suppose que ces regles sont respectees.
-    fn check(&self) -> Result<(), String> {
+    /// Un niveau peut-etre pas fini, mais que l'editeur sait afficher.
+    pub fn read(text: &str) -> Result<Self, String> {
+        let mut level: Self = serde_json::from_str(text).map_err(|error| error.to_string())?;
+        level.plain_under = level.under.is_empty();
+        level.fill_under();
+        level.check_shape()?;
+        Ok(level)
+    }
+
+    /// Sous un trou, un trou ; sous le reste, du sol.
+    pub fn fill_under(&mut self) {
+        if self.plain_under {
+            let fill = |c| if c == '.' { '.' } else { '#' };
+            let last = self.tiles.last().map_or("", |line| line);
+            self.under = vec![last.chars().map(fill).collect(); DEPTH as usize];
+        }
+    }
+
+    /// Sans cela, on ne peut meme pas l'afficher.
+    fn check_shape(&self) -> Result<(), String> {
         if self.tiles.len() != HEIGHT {
             return Err(format!("{} lignes au lieu de {HEIGHT}", self.tiles.len()));
         }
@@ -304,6 +320,18 @@ impl LevelFile {
         {
             return Err(format!("tour : symbole inconnu '{symbol}'"));
         }
+        if self.count(&['U']) > PER_LEVEL {
+            return Err(format!("plus de {PER_LEVEL} grosses pieces U"));
+        }
+        if !(0.1..=3.0).contains(&self.gravity) {
+            return Err(format!("gravite {} hors de 0.1 a 3", self.gravity));
+        }
+        Ok(())
+    }
+
+    /// Le reste du jeu suppose que ces regles sont respectees.
+    pub fn check(&self) -> Result<(), String> {
+        self.check_shape()?;
         let floating = |&(cell, c): &(IVec2, char)| {
             SLOPES.contains(c) && (self.theme.slopes().is_none() || self.at(cell - IVec2::Y) != '#')
         };
@@ -349,9 +377,6 @@ impl LevelFile {
         {
             return Err("defilement hors de 20 a 200".into());
         }
-        if !(0.1..=3.0).contains(&self.gravity) {
-            return Err(format!("gravite {} hors de 0.1 a 3", self.gravity));
-        }
         Ok(())
     }
 
@@ -362,7 +387,7 @@ impl LevelFile {
 
     /// Toutes les cases, tours comprises. La ligne 0 est en haut, alors que
     /// l'axe Y de Bevy monte.
-    fn cells(&self) -> impl Iterator<Item = (IVec2, char)> {
+    pub fn cells(&self) -> impl Iterator<Item = (IVec2, char)> {
         let ground = self
             .lines()
             .zip(0..)
@@ -380,7 +405,7 @@ impl LevelFile {
     }
 
     /// Le symbole d'une case, '.' hors du niveau.
-    fn at(&self, cell: IVec2) -> char {
+    pub fn at(&self, cell: IVec2) -> char {
         let row = HEIGHT as i32 - 1 - cell.y;
         let mut column = usize::try_from(cell.x).ok();
         let line = match usize::try_from(row) {
@@ -413,25 +438,36 @@ impl LevelFile {
 
     /// Les pieces du niveau, blocs "?" et gemmes compris.
     pub fn total_coins(&self) -> u32 {
-        let gems = self.count(&['$']) as u32 + self.count(&['Z']) as u32 * BOSS_GEMS;
-        let gifts = self.cells().filter(|&(cell, _)| self.gift(cell).is_some());
-        (self.count(&['o', '?']) - gifts.count()) as u32 + gems * GEM_VALUE
+        let gems = self.count(&['$', '&']) as u32 + self.count(&['Z']) as u32 * BOSS_GEMS;
+        self.count(&['o', '?']) as u32 + gems * GEM_VALUE
     }
 
-    /// Le bonus cache dans ce bloc "?" : celui ecrit juste au-dessus.
-    fn gift(&self, cell: IVec2) -> Option<Item> {
-        Item::from_symbol(self.at(cell + IVec2::Y))
-            .filter(|item| self.at(cell) == '?' && item.hides())
+    /// Change de monde, avec sa pesanteur et son eau.
+    pub fn set_theme(&mut self, theme: Theme) {
+        if self.theme != theme {
+            self.theme = theme;
+            self.gravity = if theme == Theme::Space { 0.45 } else { 1.0 };
+            self.water = theme == Theme::Ocean;
+        }
     }
 
-    fn count(&self, symbols: &[char]) -> usize {
+    pub fn count(&self, symbols: &[char]) -> usize {
         self.cells().filter(|(_, c)| symbols.contains(c)).count()
     }
 }
 
 /// Tous les niveaux, dans l'ordre. Le premier porte le numero 1.
 #[derive(Resource)]
-pub struct Levels(Vec<LevelFile>);
+pub struct Levels {
+    files: Vec<LevelFile>,
+    /// Celui du joueur, dans l'editeur ou en jeu : il porte le numero `CUSTOM`.
+    pub custom: Option<LevelFile>,
+    /// La case ou commencer un essai, a la place de son depart.
+    pub custom_start: Option<IVec2>,
+}
+
+/// Le numero du niveau d'un joueur, loin apres ceux du jeu.
+pub const CUSTOM: usize = 1_000_000;
 
 impl Levels {
     /// Lit 1.json, 2.json... jusqu'au premier numero absent.
@@ -452,21 +488,39 @@ impl Levels {
             levels.push(level);
         }
         assert!(!levels.is_empty(), "Aucun niveau dans {}", folder.display());
-        Self(levels)
+        Self {
+            files: levels,
+            custom: None,
+            custom_start: None,
+        }
     }
 
     pub fn get(&self, number: usize) -> Option<&LevelFile> {
-        self.0.get(number.checked_sub(1)?)
+        if number == CUSTOM {
+            return self.custom.as_ref();
+        }
+        self.files.get(number.checked_sub(1)?)
     }
 
     /// Les noms des niveaux, avec leur numero.
     pub fn names(&self) -> impl Iterator<Item = (usize, &str)> {
-        (1..).zip(self.0.iter().map(|level| level.name()))
+        (1..).zip(self.files.iter().map(|level| level.name()))
     }
 
     /// Toutes les pieces du jeu.
     pub fn total_coins(&self) -> u32 {
-        self.0.iter().map(LevelFile::total_coins).sum()
+        self.files.iter().map(LevelFile::total_coins).sum()
+    }
+
+    /// Le niveau du jeu dont on prend la musique : le premier du meme monde.
+    pub fn song(&self, number: usize) -> usize {
+        match &self.custom {
+            Some(custom) if number == CUSTOM => {
+                let same = |level: &LevelFile| level.theme == custom.theme;
+                1 + self.files.iter().position(same).unwrap_or(0)
+            }
+            _ => number,
+        }
     }
 }
 
@@ -587,6 +641,10 @@ impl Level {
             if SOLID.contains(symbol) {
                 let index = level.index(cell);
                 level.grid[index] = symbol;
+                if let Some(item) = Item::inside(symbol) {
+                    level.grid[index] = '?';
+                    level.gifts.insert(cell, item);
+                }
             }
         }
         for (cell, symbol) in file.cells() {
@@ -605,6 +663,14 @@ impl Level {
         let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
         level.scroll = file.scroll.map(scroll);
         level
+    }
+
+    /// Commence ailleurs qu'au depart.
+    fn begin_at(&mut self, cell: IVec2) {
+        self.spawn = center(cell);
+        if let Some(scroll) = &mut self.scroll {
+            scroll.restart(self.spawn, 0.0);
+        }
     }
 
     fn place(&mut self, file: &LevelFile, cell: IVec2, symbol: char) {
@@ -716,15 +782,11 @@ impl Level {
                 let exit = file
                     .cells()
                     .find(|(_, c)| *c == symbol.to_ascii_lowercase());
-                let (exit, _) = exit.expect("verifie par LevelFile::check");
-                self.portals.push((home, center(exit)));
+                // Il peut manquer dans l'editeur.
+                self.portals
+                    .extend(exit.map(|(exit, _)| (home, center(exit))));
             }
             _ => {
-                let block = cell - IVec2::Y;
-                if let Some(item) = file.gift(block) {
-                    self.gifts.insert(block, item);
-                    return;
-                }
                 let enemy = enemy::Kind::from_symbol(symbol);
                 self.enemies
                     .extend(enemy.map(|kind| Enemy::new(kind, home)));
@@ -911,7 +973,7 @@ pub struct Slope {
     pub downhill: f32,
 }
 
-fn center(cell: IVec2) -> Vec2 {
+pub fn center(cell: IVec2) -> Vec2 {
     (cell.as_vec2() + 0.5) * TILE
 }
 
@@ -937,6 +999,9 @@ pub fn spawn_level(
     let mut level = Level::new(file);
     level.guarded = true;
     level.adapt(game.difficulty);
+    if let Some(cell) = levels.custom_start.filter(|_| game.level == CUSTOM) {
+        level.begin_at(cell);
+    }
     if level.boss.is_some() {
         let gates: Vec<_> = file
             .cells()
@@ -956,7 +1021,7 @@ pub fn spawn_level(
             Transform::from_translation(center(cell).extend(0.0)),
         ));
         match symbol {
-            '?' => {
+            _ if level.solid(cell) == '?' => {
                 entity.insert(animated(3, 3.0));
                 level.blocks.insert(cell, entity.id());
             }
@@ -1166,16 +1231,14 @@ fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2)
         spawn_light(commands, art, light::LANTERN, center(cell));
         return;
     }
-    let (sprite, size, fps) = match theme {
-        Theme::Pirate => (art.mast.sprite(0), Vec2::new(96.0, 144.0) * 2.0, 8.0),
-        _ => (art.palm.sprite(0), Vec2::new(60.0, 80.0) * 2.0, 5.0),
-    };
+    let fps = if theme == Theme::Pirate { 8.0 } else { 5.0 };
+    let sprite = symbol_sprite(art, theme, '!');
+    let size = sprite.custom_size.unwrap_or_default();
     let base = center(cell) - Vec2::Y * TILE / 2.0;
     commands.spawn((
         LevelEntity,
         Swaying(fps),
         Sprite {
-            custom_size: Some(size),
             // Un palmier sur deux penche de l'autre cote.
             flip_x: theme == Theme::Island && cell.x % 2 == 0,
             ..sprite
@@ -1211,9 +1274,103 @@ fn slope_sprite(art: &Art, theme: Theme, part: usize, symbol: char) -> Sprite {
     }
 }
 
+/// L'image d'un symbole tout seul, pour la palette de l'editeur.
+pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
+    if let Some(kind) = enemy::Kind::from_symbol(symbol) {
+        return kind.sprite(art, theme);
+    }
+    if let Some(item) = Item::from_symbol(symbol) {
+        return item.sprite(art);
+    }
+    let desert = theme == Theme::Desert;
+    match symbol {
+        _ if Item::inside(symbol).is_some() => art.tiles.sprite(3),
+        '#' => ground_sprite(art, theme, false),
+        'B' if theme.has_sea() => art.objects.sprite(object::CRATE),
+        'B' => art.tiles.sprite(2),
+        '?' => art.tiles.sprite(3),
+        'T' => art.pipes.sprite(4 * theme.row()),
+        'I' => art.objects.sprite(object::ICE),
+        'S' => Sprite {
+            custom_size: Some(Vec2::new(TILE, 2.0 * TILE)),
+            ..art.springs.sprite(0)
+        },
+        '<' | '>' => Sprite {
+            flip_x: symbol == '<',
+            ..art.objects.sprite(object::BELT)
+        },
+        'Q' | 'q' => {
+            let sheet = match theme {
+                Theme::Ice => &art.ice_cannon,
+                _ => &art.cannon,
+            };
+            Sprite {
+                custom_size: Some(GUN),
+                flip_x: symbol == 'q',
+                ..sheet.sprite(0)
+            }
+        }
+        '/' | '|' => slope_sprite(art, theme, 0, symbol),
+        '~' => art.objects.sprite(object::CRUMBLE),
+        '1' | '2' => art
+            .objects
+            .sprite(object::BLINK + usize::from(symbol == '2')),
+        '%' => Sprite {
+            custom_size: Some(CLOUD),
+            ..art.cloud.sprite(1)
+        },
+        'm' | 'w' => art.objects.sprite(object::MOVING),
+        'O' => Sprite {
+            custom_size: Some(WHALE),
+            ..art.whale.sprite(1)
+        },
+        'L' => art.tiles.sprite(12),
+        'f' => art.fireball.sprite(0),
+        '^' if desert => art.objects.sprite(object::CACTUS),
+        '^' => art.tiles.sprite(15),
+        'v' => Sprite {
+            flip_y: true,
+            ..art.tiles.sprite(15)
+        },
+        'X' => art.objects.sprite(object::SAW),
+        'C' => art.crusher.sprite(0),
+        'M' if theme == Theme::Pirate => art.objects.sprite(object::SHELL),
+        'M' => art.objects.sprite(object::METEOR),
+        'G' => art.objects.sprite(object::GHOST),
+        'J' => art.objects.sprite(object::JELLY),
+        'l' => art.objects.sprite(object::EMITTER),
+        'i' => icicle::sprite(art, theme, 0),
+        'e' => mine::sprite(art),
+        'x' | 'y' | 'z' => plant::sprite(art, theme, symbol),
+        'Y' => geyser::sprite(art, theme),
+        'P' => art.hero.sprite(0),
+        'F' => art.flag.sprite(0),
+        'A' | 'D' => art.objects.sprite(object::PORTAL_IN),
+        'a' | 'd' => art.objects.sprite(object::PORTAL_OUT),
+        '!' if theme == Theme::Pirate => scenery(theme, art.mast.sprite(0)),
+        '!' if theme == Theme::Haunted => art.night_lights.sprite(0),
+        '!' => scenery(theme, art.palm.sprite(0)),
+        // Effacer, et ce qui n'a pas d'image.
+        _ => Sprite::from_color(Color::srgba(1.0, 0.35, 0.3, 0.45), Vec2::splat(TILE)),
+    }
+}
+
+/// Un grand decor, a sa taille en jeu.
+fn scenery(theme: Theme, sprite: Sprite) -> Sprite {
+    let size = match theme {
+        Theme::Pirate => Vec2::new(96.0, 144.0) * 2.0,
+        _ => Vec2::new(60.0, 80.0) * 2.0,
+    };
+    Sprite {
+        custom_size: Some(size),
+        ..sprite
+    }
+}
+
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let above = file.at(cell + IVec2::Y);
     let index = match symbol {
+        _ if Item::inside(symbol).is_some() => 3,
         // Un rebord seulement s'il n'y a pas de sol au-dessus, et pas de
         // rebord clair au plafond des grottes.
         '#' => {
@@ -1406,12 +1563,12 @@ mod tests {
     fn game_levels_are_valid() {
         let levels = Levels::load(); // panique si un fichier est invalide
         let files = fs::read_dir("assets/levels").unwrap().count();
-        assert_eq!(levels.0.len(), files, "numero manquant ?");
+        assert_eq!(levels.files.len(), files, "numero manquant ?");
     }
 
     #[test]
     fn game_levels_are_translated() {
-        for level in Levels::load().0 {
+        for level in Levels::load().files {
             assert!(!level.name_en.is_empty(), "{}", level.name);
             assert_eq!(
                 level.hint.is_empty(),
@@ -1427,7 +1584,7 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level("##&#")).contains("symbole inconnu '&'"));
+        assert!(error(&level("##@#")).contains("symbole inconnu '@'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
@@ -1443,7 +1600,7 @@ mod tests {
         };
         assert!(tower(3, &["##"]).is_err());
         assert!(tower(1, &["##", "#"]).is_err());
-        assert!(tower(1, &["#&"]).is_err());
+        assert!(tower(1, &["#@"]).is_err());
         let file = tower(1, &["#o", ".#"]).unwrap();
         let (low, high) = (HEIGHT as i32, HEIGHT as i32 + 1);
         assert_eq!(file.at(IVec2::new(1, high)), '#');

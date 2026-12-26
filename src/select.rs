@@ -14,7 +14,7 @@ use crate::{
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
     hero::pose,
     lang::tr,
-    level::Levels,
+    level::{CUSTOM, Levels},
     medal::{Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
     menu::{Action, AppState, Hovered, Selection, add_sized_button},
     pet,
@@ -240,6 +240,9 @@ fn remember_level(
     best: Res<BestTimes>,
     mut journey: ResMut<Journey>,
 ) {
+    if game.level == CUSTOM {
+        return;
+    }
     journey.wait_at(game.level);
     // Partie lancee sans passer par la carte : elle saura quand meme ce qui
     // s'est ouvert entre-temps.

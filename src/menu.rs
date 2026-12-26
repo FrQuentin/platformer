@@ -14,16 +14,17 @@ use crate::{
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
     hud::spawn_time,
     lang::tr,
-    level::{LevelFile, Levels, spawn_level},
+    level::{CUSTOM, LevelFile, Levels, spawn_level},
     medal::{self, Medals, PER_LEVEL},
     save::Save,
     select::Journey,
     settings::{Field, Page, Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
     story::{self, Chapter, Story},
-    times::{BestTimes, LevelTime},
+    times::{BestTimes, LevelTime, format_time},
     title::Floating,
     ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
+    workshop::{Shelf, Workshop},
 };
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
@@ -36,6 +37,9 @@ pub enum AppState {
     Shop,
     Achievements,
     Stats,
+    /// Les niveaux du joueur (voir workshop.rs), et l'editeur.
+    MyLevels,
+    Editor,
     Playing,
     /// Les images de l'histoire et le generique (voir story.rs).
     Story,
@@ -69,6 +73,9 @@ pub enum Action {
     OpenShop,
     OpenAchievements,
     OpenStats,
+    OpenEditor,
+    /// Un bouton de "Mes niveaux" (voir workshop.rs).
+    Shelf(Shelf),
     /// Achete, met ou enleve l'article de cette case (voir shop.rs).
     Article(usize),
     /// Ouvre un onglet de la boutique.
@@ -214,8 +221,8 @@ pub fn add_button(
     add_sized_button(panel, art, index, text, action, Vec2::new(320.0, 52.0));
 }
 
-/// Plus bas que les autres : il y en a huit a l'accueil.
-const HOME_BUTTON: Vec2 = Vec2::new(320.0, 46.0);
+/// Plus bas que les autres : il y en a neuf a l'accueil.
+const HOME_BUTTON: Vec2 = Vec2::new(320.0, 42.0);
 
 pub fn add_sized_button(
     panel: &mut ChildSpawnerCommands,
@@ -283,7 +290,7 @@ fn spawn_main_menu(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: Val::Px(10.0),
+                row_gap: Val::Px(8.0),
                 // La place du sol, en bas.
                 padding: UiRect::bottom(Val::Percent(8.0)),
                 ..default()
@@ -317,6 +324,8 @@ fn spawn_main_menu(
                 buttons.push((tr("Jouer", "Play").into(), Action::NewGame));
             }
             buttons.push((tr("Niveaux", "Levels").into(), Action::OpenLevels));
+            let editor = tr("Éditeur de niveaux", "Level editor");
+            buttons.push((editor.into(), Action::OpenEditor));
             buttons.push((tr("Boutique", "Shop").into(), Action::OpenShop));
             buttons.push((
                 tr("Succès", "Achievements").into(),
@@ -448,7 +457,27 @@ pub fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
     ));
 }
 
-fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
+/// Le bouton qui quitte la partie : un niveau du joueur ramene d'ou il a ete
+/// lance.
+fn exit_button(game: &Game, workshop: &Workshop) -> (&'static str, Action) {
+    if game.level != CUSTOM {
+        return (tr("Menu principal", "Main menu"), Action::Home);
+    }
+    let text = if workshop.is_testing() {
+        tr("Retour à l'éditeur", "Back to editor")
+    } else {
+        tr("Mes niveaux", "My levels")
+    };
+    (text, Action::Shelf(Shelf::Leave))
+}
+
+fn spawn_pause_menu(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    game: Res<Game>,
+    workshop: Res<Workshop>,
+) {
+    let (exit, leave) = exit_button(&game, &workshop);
     spawn_screen(
         &mut commands,
         &art,
@@ -470,13 +499,7 @@ fn spawn_pause_menu(mut commands: Commands, art: Res<UiArt>) {
                 tr("Réglages", "Settings"),
                 Action::OpenSettings,
             );
-            add_button(
-                panel,
-                &art,
-                3,
-                tr("Menu principal", "Main menu"),
-                Action::Home,
-            );
+            add_button(panel, &art, 3, exit, leave);
         },
     );
 }
@@ -550,7 +573,13 @@ fn spawn_won_menu(
     );
 }
 
-fn spawn_lost_menu(mut commands: Commands, art: Res<UiArt>) {
+fn spawn_lost_menu(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    game: Res<Game>,
+    workshop: Res<Workshop>,
+) {
+    let (exit, leave) = exit_button(&game, &workshop);
     spawn_screen(
         &mut commands,
         &art,
@@ -564,13 +593,7 @@ fn spawn_lost_menu(mut commands: Commands, art: Res<UiArt>) {
                 tr("Réessayer", "Try again"),
                 Action::Restart,
             );
-            add_button(
-                panel,
-                &art,
-                1,
-                tr("Menu principal", "Main menu"),
-                Action::Home,
-            );
+            add_button(panel, &art, 1, exit, leave);
         },
     );
 }
@@ -598,8 +621,25 @@ fn check_end(
     mut wardrobe: ResMut<Wardrobe>,
     mut story: ResMut<Story>,
     mut feats: MessageWriter<Feat>,
+    mut workshop: ResMut<Workshop>,
     mut next: ResMut<NextState<AppState>>,
 ) {
+    if game.level == CUSTOM {
+        // Rien a gagner, rien a enregistrer.
+        match game.status {
+            Status::Won => {
+                let time = format_time(time.tenths());
+                workshop.news = Some(tr(
+                    format!("Niveau fini en {time} !"),
+                    format!("Level finished in {time}!"),
+                ));
+                next.set(workshop.origin());
+            }
+            Status::Lost => next.set(AppState::Lost),
+            Status::Playing | Status::Finale => {}
+        }
+        return;
+    }
     if game.status == Status::Won {
         let last = levels.get(game.level + 1).is_none();
         let mut found = false;
@@ -719,6 +759,9 @@ fn menu_navigation(
             AppState::Settings => {
                 actions.write(Action::Back);
             }
+            AppState::MyLevels => {
+                actions.write(Action::Shelf(Shelf::Back));
+            }
             AppState::Shop | AppState::Achievements | AppState::Stats | AppState::Difficulty => {
                 actions.write(Action::Home);
             }
@@ -809,7 +852,9 @@ fn apply_action(
             next.set(AppState::LevelSelect);
         }
         Action::Resume => next.set(AppState::Playing),
-        Action::Article(_) | Action::ShopTab(_) => {}
+        // Voir shop.rs et workshop.rs.
+        Action::Article(_) | Action::ShopTab(_) | Action::Shelf(_) => {}
+        Action::OpenEditor => next.set(AppState::MyLevels),
         Action::OpenAchievements => next.set(AppState::Achievements),
         Action::OpenStats => next.set(AppState::Stats),
         Action::OpenShop => next.set(AppState::Shop),

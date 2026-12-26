@@ -10,9 +10,12 @@ mod art;
 mod background;
 mod boss;
 mod camera;
+mod clip;
 mod dark;
 mod difficulty;
 mod display;
+mod draft;
+mod editor;
 mod enemy;
 mod finish;
 mod game;
@@ -49,6 +52,7 @@ mod times;
 mod title;
 mod transition;
 mod ui;
+mod workshop;
 
 use bevy::prelude::*;
 
@@ -62,6 +66,7 @@ use crate::{
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     difficulty::DifficultyPlugin,
     display::DisplayPlugin,
+    editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying},
     finish::play_finale,
     game::{Game, interactions, mark_developer, restart},
@@ -100,6 +105,7 @@ use crate::{
     title::TitlePlugin,
     transition::TransitionPlugin,
     ui::FontPlugin,
+    workshop::WorkshopPlugin,
 };
 
 fn main() {
@@ -155,6 +161,7 @@ fn main() {
             (SoundPlugin, AmbiencePlugin),
             TitlePlugin,
             (TransitionPlugin, StoryPlugin, DifficultyPlugin),
+            (WorkshopPlugin, EditorPlugin),
         ))
         .add_systems(
             Update,
@@ -201,7 +208,7 @@ fn main() {
                             .or_else(in_state(AppState::Won)),
                     ),
                 // Ceux-ci tournent tout le temps.
-                camera_follow,
+                camera_follow.run_if(not(in_state(AppState::Editor))),
                 (update_darkness, update_eyes, twinkle, fade_glows),
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,

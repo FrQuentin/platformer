@@ -25,6 +25,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
 - 🚪 **Une forêt sans lumière**, derrière une porte du bois hanté : seuls les yeux des animaux y brillent.
 - 🏮 **La cale du galion**, derrière une porte sur le pont : des rats, des lanternes et des gemmes.
+- 🛠️ **Un éditeur de niveaux** : dessine les tiens avec tout ce que contient le jeu, et essaie-les d'une touche.
 - 🗼 **Des tours à grimper**, hautes de trois écrans, dans cinq des mondes.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
 - 🏆 **30 succès** et un chrono pour battre tes records.
@@ -56,6 +57,26 @@ de sa prairie jusqu'au galion du capitaine pirate.
 
 Pour sauter contre un mur, laisse-toi glisser dessus et saute. Les actions se
 changent dans **Réglages**.
+
+## L'éditeur de niveaux
+
+**Éditeur de niveaux**, à l'accueil : pars d'un niveau vide ou d'une copie d'un
+niveau du jeu. Il s'enregistre tout seul.
+
+| Action | Touche |
+|---|---|
+| Poser, effacer | Clic gauche, clic droit |
+| Se déplacer | Molette, flèches, ou clic du milieu |
+| Zoomer | `Ctrl` (ou `Cmd`) + molette |
+| Annuler, rétablir | `Ctrl` + `Z`, `Ctrl` + `Y` |
+| Copier, couper, coller | `Ctrl` + `C`, `X`, `V` (avec **Sélection**) |
+| Tester, puis revenir | `Tab` |
+| Tester à partir de la souris | `Maj` + `Tab` |
+
+L'onglet **Surprises** pose des blocs `?` avec un bonus dedans. **Réglages**
+change le nom, le monde et la longueur.
+
+Ces niveaux ne rapportent ni pièces ni succès.
 
 ## Lancer le jeu
 

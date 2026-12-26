@@ -519,7 +519,7 @@ impl Plugin for AchievementsPlugin {
 }
 
 fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut progress: ResMut<Progress>) {
-    if game.developer {
+    if !game.counts() {
         feats.clear();
         return;
     }
@@ -541,7 +541,7 @@ fn find_secrets(
     let place = transform.translation;
     let below = place.y < 0.0 && !level.is_bathing(place.x);
     let below = below && player.grounded && player.death.is_none();
-    if progress.secrets == 0 && !game.developer && below {
+    if progress.secrets == 0 && game.counts() && below {
         progress.secrets = 1;
     }
 }

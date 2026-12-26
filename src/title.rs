@@ -112,7 +112,8 @@ fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
         | AppState::LevelSelect
         | AppState::Shop
         | AppState::Achievements
-        | AppState::Stats => on_title.0 = true,
+        | AppState::Stats
+        | AppState::MyLevels => on_title.0 = true,
         // Les reglages gardent le fond de l'ecran d'ou l'on vient.
         AppState::Settings => {}
         _ => on_title.0 = false,
@@ -122,8 +123,10 @@ fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
 /// Montre soit la scene de titre, soit le niveau et son compteur.
 fn show_title(
     on_title: Res<OnTitle>,
+    state: Res<State<AppState>>,
     mut scene: Query<&mut Visibility, With<TitleScene>>,
-    mut game: Query<&mut Visibility, (Or<(With<LevelEntity>, With<Hud>)>, Without<TitleScene>)>,
+    mut game: Query<&mut Visibility, (With<LevelEntity>, Without<TitleScene>)>,
+    mut hud: Query<&mut Visibility, (With<Hud>, Without<LevelEntity>, Without<TitleScene>)>,
 ) {
     let visible = |yes: bool| {
         if yes {
@@ -138,6 +141,10 @@ fn show_title(
     // A chaque image : le niveau est recree quand on revient a l'accueil.
     for mut visibility in &mut game {
         visibility.set_if_neq(visible(!on_title.0));
+    }
+    let playing = !on_title.0 && *state.get() != AppState::Editor;
+    for mut visibility in &mut hud {
+        visibility.set_if_neq(visible(playing));
     }
 }
 

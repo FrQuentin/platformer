@@ -7,7 +7,7 @@ use crate::{
     ambience::nearness,
     art::Art,
     camera::{SHAKE_TIME, Shake},
-    level::{Level, LevelEntity},
+    level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
@@ -109,6 +109,15 @@ pub struct Roar(Handle<AudioSource>);
 
 pub fn load_roar(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(Roar(assets.load("sounds/geyser.ogg")));
+}
+
+/// Le haut du jet, pour l'editeur.
+pub fn sprite(art: &Art, theme: Theme) -> Sprite {
+    let row = if theme.has_sea() { COLUMNS } else { 0 };
+    Sprite {
+        custom_size: Some(SIZE),
+        ..art.geyser.sprite(row + image::TOP)
+    }
 }
 
 pub fn spawn_geysers(commands: &mut Commands, art: &Art, level: &Level) {

@@ -4,7 +4,7 @@
 //! automatique verifie que chaque combat peut etre gagne.
 
 use bevy::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     achievements::Feat,
@@ -28,7 +28,7 @@ use crate::{
 pub const BOSS_GEMS: u32 = 6;
 
 /// Ecrit dans le fichier du niveau.
-#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Scarab,

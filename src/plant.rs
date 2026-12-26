@@ -239,6 +239,15 @@ pub fn load_growls(mut commands: Commands, assets: Res<AssetServer>) {
     ));
 }
 
+/// Sortie de son tuyau, pour l'editeur.
+pub fn sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
+    let species = "xyz".find(symbol).unwrap_or(0);
+    Sprite {
+        custom_size: Some(SIZE),
+        ..art.plant.sprite(FRAMES * theme.row() + 2 * species + 1)
+    }
+}
+
 pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
     for (index, plant) in level.plants.iter().enumerate() {
         commands.spawn((
@@ -259,6 +268,13 @@ pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
                 Transform::from_translation(plant.home.extend(2.5)),
             ));
         }
+    }
+}
+
+/// Dans l'editeur, c'est lui qui les montre, hors de leur tuyau.
+pub fn settle_plants(mut sprouts: Query<&mut Sprite, With<Sprout>>) {
+    for mut sprite in &mut sprouts {
+        sprite.color.set_alpha(0.0);
     }
 }
 

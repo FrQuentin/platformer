@@ -135,16 +135,20 @@ pub fn load_cracks(mut commands: Commands, assets: Res<AssetServer>) {
     ));
 }
 
+pub fn sprite(art: &Art, theme: Theme, index: usize) -> Sprite {
+    let first = if theme == Theme::Cave { 2 } else { 0 };
+    Sprite {
+        custom_size: Some(SIZE),
+        ..art.icicle.sprite(first + index % 2)
+    }
+}
+
 pub fn spawn_icicles(commands: &mut Commands, art: &Art, level: &Level) {
-    let first = if level.theme == Theme::Cave { 2 } else { 0 };
     for (index, icicle) in level.icicles.iter().enumerate() {
         commands.spawn((
             LevelEntity,
             Hanging(index),
-            Sprite {
-                custom_size: Some(SIZE),
-                ..art.icicle.sprite(first + index % 2)
-            },
+            sprite(art, level.theme, index),
             Transform::from_translation(icicle.home.extend(0.4)),
         ));
     }

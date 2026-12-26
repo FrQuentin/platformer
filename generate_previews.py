@@ -87,6 +87,8 @@ def preview(number):
                 tint.putalpha(spikes.getchannel("A"))
                 spikes = tint
             return spikes.transpose(Image.FLIP_TOP_BOTTOM) if c == "v" else spikes
+        if c in "34567890&":  # un bloc surprise
+            c = "?"
         simple = {"B": TILES[2], "?": TILES[3], "S": SPRING, "o": COIN[0]}
         if c == "B" and theme in ("island", "pirate"):
             return OBJECTS[41]
@@ -101,8 +103,6 @@ def preview(number):
             return simple[c]
         if c in "EHRNKV":
             return foe(theme, c)
-        if c in "rntsWb" and at(x, y + 1) == "?":
-            return None  # cache dans le bloc
         if c in "rnt":  # les pouvoirs
             left = 18 * {"r": 0, "n": 2, "t": 3}[c] + 1
             return load("power").crop((left, 1, left + 16, 17))

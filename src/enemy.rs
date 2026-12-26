@@ -159,6 +159,24 @@ impl Kind {
 
     /// La premiere de ses images (voir `foe`). Une ligne de
     /// foes.png par monde, et les comportements dans l'ordre de `Kind`.
+    /// Son image, sans son comportement : pour l'editeur.
+    pub fn sprite(self, art: &Art, theme: Theme) -> Sprite {
+        let first = self.first_image(theme);
+        if self == Self::Rover {
+            Sprite {
+                custom_size: Some(ROVER_IMAGE),
+                ..art.rover.sprite(first)
+            }
+        } else if self.night_row().is_some() {
+            Sprite {
+                custom_size: Some(NIGHT_IMAGE),
+                ..art.night.sprite(first)
+            }
+        } else {
+            art.foes.sprite(first)
+        }
+    }
+
     fn first_image(self, theme: Theme) -> usize {
         if self == Self::Rover {
             return 0;

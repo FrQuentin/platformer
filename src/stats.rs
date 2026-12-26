@@ -113,7 +113,7 @@ fn store_stats(stats: Res<Stats>) {
 
 fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut stats: ResMut<Stats>) {
     for &feat in feats.read() {
-        if !game.developer {
+        if game.counts() {
             stats.count(feat, game.level);
         }
     }
@@ -130,7 +130,7 @@ fn measure(
     let (transform, player) = player.into_inner();
     let x = transform.translation.x;
     let walked = (x - std::mem::replace(&mut *before, x)).abs();
-    if game.developer {
+    if !game.counts() {
         return;
     }
     *stats.seconds.entry(game.level).or_default() += f64::from(step(&time));

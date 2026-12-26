@@ -162,8 +162,8 @@ impl Hazard {
                 let t = (clock % 2.5 / 1.3).min(1.0);
                 pose.center.y += TILE * (20.0 * t * (1.0 - t) - 0.5);
             }
-            Trap::Saw => pose.center.x += 2.5 * TILE * (clock * 2.0).sin(),
-            Trap::Jelly => pose.center.y += 2.5 * TILE * (clock * 1.3).sin(),
+            Trap::Saw => pose.center.x += SWAY * (clock * 2.0).sin(),
+            Trap::Jelly => pose.center.y += SWAY * (clock * 1.3).sin(),
             Trap::Crusher { drop } => {
                 let fall = match clock % CRUSH_CYCLE {
                     t if t < CRUSH_FALL => 0.0,
@@ -193,7 +193,7 @@ impl Hazard {
                 pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
             }
             Trap::Ghost => {
-                pose.center.x += 2.5 * TILE * (clock * 1.1).sin();
+                pose.center.x += SWAY * (clock * 1.1).sin();
                 pose.center.y += 0.9 * TILE * (clock * 2.2).sin();
                 pose.deadly = clock % 4.0 < 2.5;
                 pose.alpha = if pose.deadly { 0.95 } else { 0.2 };
@@ -256,6 +256,66 @@ pub fn hazard_movement(
     }
 }
 
+/// Dans l'editeur, rien ne bouge : chaque piege est dans sa case.
+pub fn settle_hazards(
+    mut hazards: Query<(&Hazard, &mut Transform, &mut Sprite), Without<Rod>>,
+    mut rods: Query<&mut Sprite, With<Rod>>,
+) {
+    for (hazard, mut transform, mut sprite) in &mut hazards {
+        let (shift, alpha) = match hazard.trap {
+            // Juste au-dessus de sa lave.
+            Trap::Fireball => (0.8 * TILE, 1.0),
+            Trap::Laser { length } => (-(TILE + length) / 2.0, 0.3),
+            // On voit deja le canon.
+            Trap::Cannon { .. } => (0.0, 0.0),
+            _ => (0.0, 1.0),
+        };
+        transform.translation.x = hazard.home.x;
+        transform.translation.y = hazard.home.y + shift;
+        sprite.color.set_alpha(alpha);
+    }
+    for mut sprite in &mut rods {
+        sprite.color.set_alpha(0.0);
+    }
+}
+
+pub fn settle_platforms(
+    level: Res<crate::level::Level>,
+    mut tiles: Query<(&PlatformTile, &mut Transform)>,
+) {
+    for (tile, mut transform) in &mut tiles {
+        let home = level.platforms[tile.index].home;
+        transform.translation.x = home.x + tile.offset;
+        transform.translation.y = home.y - TILE / 2.0;
+    }
+}
+
+/// Le trajet de ce qui bouge, pour l'editeur : son milieu, et jusqu'ou il va de
+/// chaque cote.
+pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> {
+    let hazards = level.hazards.iter().filter_map(|hazard| {
+        let reach = match hazard.trap {
+            Trap::Saw | Trap::Ghost => Vec2::X * SWAY,
+            Trap::Jelly => Vec2::Y * SWAY,
+            _ => return None,
+        };
+        Some((hazard.home, reach))
+    });
+    let platforms = level.platforms.iter().filter_map(|platform| {
+        let reach = match platform.kind {
+            Kind::Slide => Vec2::X * SWAY,
+            Kind::Lift => Vec2::Y * LIFT,
+            _ => return None,
+        };
+        Some((platform.home - Vec2::Y * TILE / 2.0, reach))
+    });
+    hazards.chain(platforms)
+}
+
+/// Jusqu'ou va, de chaque cote, ce qui se balance ; et une plateforme qui monte.
+const SWAY: f32 = 2.5 * TILE;
+const LIFT: f32 = 2.0 * TILE;
+
 /// Les plateformes qu'on traverse par dessous.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -290,8 +350,8 @@ impl Platform {
     pub fn top(&self, time: f32) -> Vec2 {
         let shift = self.home.x / TILE * 0.4;
         match self.kind {
-            Kind::Slide => self.home + Vec2::X * 2.5 * TILE * (time * TAU / 5.0 + shift).sin(),
-            Kind::Lift => self.home + Vec2::Y * 2.0 * TILE * (time * TAU / 4.5 + shift).sin(),
+            Kind::Slide => self.home + Vec2::X * SWAY * (time * TAU / 5.0 + shift).sin(),
+            Kind::Lift => self.home + Vec2::Y * LIFT * (time * TAU / 4.5 + shift).sin(),
             Kind::Whale => self.home + Vec2::Y * 4.0 * (time * 1.6 + shift).sin(),
             Kind::Crumble | Kind::Cloud | Kind::Blink(_) => self.home,
         }

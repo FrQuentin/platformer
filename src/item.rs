@@ -40,6 +40,32 @@ pub enum Item {
 pub const GEM_VALUE: u32 = 5;
 pub const STAR_TIME: f32 = 8.0;
 
+/// Les blocs surprise : leur symbole, et celui du bonus qui en sort. En jeu, ils
+/// ressemblent tous au bloc "?", qui donne une piece.
+const GIFTS: [(char, char); 9] = [
+    ('3', 's'),
+    ('4', 'W'),
+    ('5', 'b'),
+    ('6', 'r'),
+    ('7', 'n'),
+    ('8', 't'),
+    ('9', 'h'),
+    ('0', '*'),
+    ('&', '$'),
+];
+
+/// Le symbole du bonus que cache ce bloc.
+pub fn content(block: char) -> Option<char> {
+    let mut gifts = GIFTS.iter();
+    gifts.find(|gift| gift.0 == block).map(|gift| gift.1)
+}
+
+/// Le bloc qui cache ce bonus.
+pub fn wrapped(item: char) -> Option<char> {
+    let mut gifts = GIFTS.iter();
+    gifts.find(|gift| gift.1 == item).map(|gift| gift.0)
+}
+
 impl Item {
     pub fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
@@ -60,12 +86,9 @@ impl Item {
         })
     }
 
-    /// Peut-il sortir d'un bloc "?" ?
-    pub fn hides(self) -> bool {
-        matches!(
-            self,
-            Self::Star | Self::Wings | Self::Bubble | Self::Fox | Self::Ring | Self::Thunder
-        )
+    /// Ce que cache ce bloc surprise.
+    pub fn inside(block: char) -> Option<Self> {
+        content(block).and_then(Self::from_symbol)
     }
 
     /// Le bruit quand on le ramasse.
@@ -131,28 +154,33 @@ pub fn raise_gifts(
     }
 }
 
+impl Item {
+    pub fn sprite(self, art: &Art) -> Sprite {
+        match self {
+            Item::Coin => art.coin.sprite(0),
+            Item::Gem => art.objects.sprite(object::GEM),
+            Item::Medal(_) => Sprite {
+                custom_size: Some(Vec2::splat(1.5 * TILE)),
+                ..art.medal.sprite(0)
+            },
+            Item::Heart => art.objects.sprite(object::HEART),
+            Item::Star => art.objects.sprite(object::STAR),
+            Item::Wings => art.objects.sprite(object::WINGS),
+            Item::Bubble => art.objects.sprite(object::SHIELD),
+            Item::Flame => art.objects.sprite(object::FLAME),
+            Item::Fox => art.power.sprite(power::FOX),
+            Item::Ring => art.power.sprite(power::RING),
+            Item::Thunder => art.power.sprite(power::THUNDER),
+            Item::Checkpoint => art.objects.sprite(object::CHECKPOINT),
+        }
+    }
+}
+
 pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) -> Entity {
-    let sprite = match item {
-        Item::Coin => art.coin.sprite(0),
-        Item::Gem => art.objects.sprite(object::GEM),
-        Item::Medal(_) => Sprite {
-            custom_size: Some(Vec2::splat(1.5 * TILE)),
-            ..art.medal.sprite(0)
-        },
-        Item::Heart => art.objects.sprite(object::HEART),
-        Item::Star => art.objects.sprite(object::STAR),
-        Item::Wings => art.objects.sprite(object::WINGS),
-        Item::Bubble => art.objects.sprite(object::SHIELD),
-        Item::Flame => art.objects.sprite(object::FLAME),
-        Item::Fox => art.power.sprite(power::FOX),
-        Item::Ring => art.power.sprite(power::RING),
-        Item::Thunder => art.power.sprite(power::THUNDER),
-        Item::Checkpoint => art.objects.sprite(object::CHECKPOINT),
-    };
     let mut entity = commands.spawn((
         LevelEntity,
         item,
-        sprite,
+        item.sprite(art),
         Transform::from_translation(center.extend(1.0)),
     ));
     let animation = match item {

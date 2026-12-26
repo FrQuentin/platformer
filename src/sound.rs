@@ -190,6 +190,7 @@ fn choose_music(
     on_title: Res<OnTitle>,
     game: Res<Game>,
     story: Res<Story>,
+    levels: Res<Levels>,
     level: Option<Res<Level>>,
     hero: Option<Single<&Transform, With<Player>>>,
     playing: Query<(Entity, &Music)>,
@@ -213,7 +214,7 @@ fn choose_music(
         // `OnTitle` a une image de retard en quittant la carte.
         (state, _) if on_title.0 && *state != AppState::Playing => 0,
         (_, Some(song)) => song,
-        _ => game.level,
+        _ => levels.song(game.level),
     });
     if playing.iter().any(|(_, music)| *music == wanted) {
         return;
@@ -301,6 +302,7 @@ fn update_music(
             | AppState::Shop
             | AppState::Achievements
             | AppState::Stats
+            | AppState::MyLevels
             | AppState::Playing
             | AppState::Settings => sink.play(),
             _ => sink.pause(),

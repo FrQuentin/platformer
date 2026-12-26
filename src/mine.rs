@@ -176,6 +176,13 @@ pub fn load_alarms(mut commands: Commands, assets: Res<AssetServer>) {
     ));
 }
 
+pub fn sprite(art: &Art) -> Sprite {
+    Sprite {
+        custom_size: Some(SIZE),
+        ..art.mine.sprite(0)
+    }
+}
+
 pub fn spawn_mines(commands: &mut Commands, art: &Art, level: &Level) {
     for (index, mine) in level.mines.iter().enumerate() {
         let mut spawn = |part, sprite: Sprite, size: Vec2, place: Vec2, depth: f32| {
@@ -203,6 +210,15 @@ pub fn spawn_mines(commands: &mut Commands, art: &Art, level: &Level) {
         let size = Vec2::new(12.0, mine.chain);
         let middle = mine.home - Vec2::Y * mine.chain / 2.0;
         spawn(Part::Chain, chain, size, middle, 0.3);
+    }
+}
+
+/// Dans l'editeur, aucune n'explose.
+pub fn settle_mines(mut floaters: Query<(&Floater, &mut Sprite)>) {
+    for (floater, mut sprite) in &mut floaters {
+        if matches!(floater.part, Part::Flash) {
+            sprite.color.set_alpha(0.0);
+        }
     }
 }
 

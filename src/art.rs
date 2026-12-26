@@ -125,7 +125,8 @@ pub mod object {
     pub const FLAME: usize = 32; // deux images
     pub const SEA: usize = 34; // deux images
     pub const SEA_BODY: usize = 36;
-    // 37 : le canon des mini images (en jeu, c'est cannon.png).
+    /// Le canon des mini images et de l'editeur (en jeu, c'est cannon.png).
+    pub const GUN: usize = 37;
     pub const CANNONBALL: usize = 38;
     pub const SHELL: usize = 39; // deux images
     pub const CRATE: usize = 41;

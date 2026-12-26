@@ -264,7 +264,9 @@ pub fn spawn_progress(mut commands: Commands, art: Res<UiArt>, outfits: Res<Outf
 /// Ou se trouve `x` dans le niveau : 0 au depart, 1 au drapeau.
 fn progress(level: &Level, x: f32) -> f32 {
     let x = level.outside(x);
-    ((x - level.start.x) / (level.flag.x - level.start.x)).clamp(0.0, 1.0)
+    // Dans l'editeur, ils peuvent etre l'un sur l'autre.
+    let length = (level.flag.x - level.start.x).max(1.0);
+    ((x - level.start.x) / length).clamp(0.0, 1.0)
 }
 
 pub fn update_progress(
