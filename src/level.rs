@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     art::{Animated, Art, FLAG_FRAMES, FLAG_SIZE, Swaying, light, object},
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
+    checkpoint,
     dark::{door_sprite, glint, spawn_door, spawn_light},
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
@@ -1214,6 +1215,11 @@ pub fn spawn_level(
     }
     for (item, position) in &level.items {
         let entity = spawn_item(&mut commands, &art, *item, *position);
+        if *item == Item::Checkpoint {
+            commands
+                .entity(entity)
+                .insert(checkpoint::dress(&art, file.theme, game.level));
+        }
         if level.is_dark(position.x) {
             commands
                 .entity(entity)
@@ -1375,7 +1381,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         return kind.sprite(art, theme);
     }
     if let Some(item) = Item::from_symbol(symbol) {
-        return item.sprite(art);
+        return item.sprite(art, theme);
     }
     let desert = theme == Theme::Desert;
     match symbol {

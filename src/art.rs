@@ -50,6 +50,8 @@ pub struct Art {
     pub flag: Sheet,
     pub finish_flag: Sheet,
     pub flag_pole: Handle<Image>,
+    /// Les petits drapeaux des points de passage (voir checkpoint.rs).
+    pub checkpoints: Sheet,
     pub fireball: Sheet,
     /// Les ennemis de tous les mondes (voir `foe`).
     pub foes: Sheet,
@@ -124,7 +126,7 @@ pub mod object {
     pub const WINGS: usize = 25;
     pub const SHIELD: usize = 26;
     pub const GEM: usize = 27;
-    pub const CHECKPOINT: usize = 28; // eteint, puis allume
+    // 28 et 29 : libres
     pub const BUBBLE: usize = 30;
     pub const CACTUS: usize = 31;
     pub const FLAME: usize = 32; // deux images
@@ -135,6 +137,21 @@ pub mod object {
     pub const CANNONBALL: usize = 38;
     pub const SHELL: usize = 39; // deux images
     pub const CRATE: usize = 41;
+}
+
+/// checkpoints.png : une ligne par niveau (voir generate_checkpoints.py).
+pub mod checkpoint {
+    use super::{Theme, UVec2};
+    pub const SIZE: UVec2 = UVec2::new(26, 30);
+    pub const REST: usize = 0; // il pend au mat
+    pub const RESTS: usize = 2;
+    pub const RAISE: usize = 2; // il se hisse
+    pub const RAISES: usize = 3;
+    pub const WAVE: usize = 5; // il flotte
+    pub const WAVES: usize = 8;
+    pub const COLUMNS: usize = WAVE + WAVES;
+    /// La prairie, les collines, la grotte, puis les dimensions.
+    pub const ROWS: usize = Theme::DIMENSIONS.len() + 3;
 }
 
 pub const MEDAL_FRAMES: usize = 6;
@@ -278,6 +295,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let checkpoints = Sheet {
+        image: assets.load("checkpoints.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            checkpoint::SIZE,
+            checkpoint::COLUMNS as u32,
+            checkpoint::ROWS as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let hero = Sheet {
         image: assets.load("hero.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -379,6 +406,7 @@ pub fn load_art(
         flag: sheet("flag.png", 2),
         finish_flag,
         flag_pole: assets.load("flag_pole.png"),
+        checkpoints,
         fireball: sheet("fireball.png", 2),
         foes,
         slopes,

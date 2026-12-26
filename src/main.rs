@@ -11,6 +11,7 @@ mod art;
 mod background;
 mod boss;
 mod camera;
+mod checkpoint;
 mod clip;
 mod dark;
 mod difficulty;
@@ -218,7 +219,7 @@ fn main() {
                     dash_trail,
                     ((adjust_debris, move_debris).chain(), particles::move_gains),
                     animate_springs,
-                    (animate, sway),
+                    (animate, sway, checkpoint::wave),
                 )
                     .chain()
                     .run_if(

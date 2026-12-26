@@ -6,7 +6,8 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Animated, Art, MEDAL_FRAMES, object, power},
-    level::LevelEntity,
+    checkpoint,
+    level::{LevelEntity, Theme},
     physics::{TILE, step},
     player::Player,
     sound::Sfx,
@@ -170,7 +171,7 @@ pub fn raise_gifts(
 }
 
 impl Item {
-    pub fn sprite(self, art: &Art) -> Sprite {
+    pub fn sprite(self, art: &Art, theme: Theme) -> Sprite {
         match self {
             Item::Coin => art.coin.sprite(0),
             Item::Gem => art.objects.sprite(object::GEM),
@@ -186,7 +187,7 @@ impl Item {
             Item::Fox => art.power.sprite(power::FOX),
             Item::Ring => art.power.sprite(power::RING),
             Item::Thunder => art.power.sprite(power::THUNDER),
-            Item::Checkpoint => art.objects.sprite(object::CHECKPOINT),
+            Item::Checkpoint => checkpoint::sprite(art, theme),
         }
     }
 }
@@ -195,7 +196,7 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
     let mut entity = commands.spawn((
         LevelEntity,
         item,
-        item.sprite(art),
+        item.sprite(art, Theme::default()),
         Transform::from_translation(center.extend(1.0)),
     ));
     let animation = match item {

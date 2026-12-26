@@ -572,13 +572,6 @@ def gem():
     d.polygon([(4, 7), (7, 7), (7, 12)], fill=rgb("7ce8d4"))
     return img
 
-def checkpoint(on):
-    img, d = blank()
-    d.rectangle([3, 0, 4, 15], fill=rgb("c2c8d4"))
-    d.polygon([(5, 1), (14, 4), (5, 8)], fill=rgb("5fc850" if on else "8a94a8"))
-    d.rectangle([1, 14, 6, 15], fill=INK)
-    return img
-
 def cactus():
     img, d = blank()
     g, s = rgb("4a9a50"), rgb("8fd080")
@@ -712,7 +705,7 @@ padded_sheet("objects", [
     belt(0), belt(4), saw(0), saw(1), crusher(), meteor(0), meteor(2), ghost(0), ghost(1),
     jelly(0), jelly(1), emitter(), beam(),
     portal("ff8a30", 0), portal("ff8a30", 1), portal("3c8ce8", 0), portal("3c8ce8", 1),
-    HEART, star(), WINGS, shield(), gem(), checkpoint(False), checkpoint(True), bubble(8), cactus(),
+    HEART, star(), WINGS, shield(), gem(), blank()[0], blank()[0], bubble(8), cactus(),
     pixels(FLAME_1, FLAME), pixels(FLAME_2, FLAME),
     sea_top(0), sea_top(1), sea_body(), cannon(), cannonball(), shell(0), shell(2), crate(),
 ])

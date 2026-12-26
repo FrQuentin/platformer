@@ -31,7 +31,7 @@ WORLDS = ["desert", "ice", "haunted", "clouds", "factory", "space", "candy", "oc
 # Les cases de objects.png : voir src/art.rs.
 OBJECT = {"I": 4, "<": 6, ">": 6, "X": 8, "C": 10, "M": 11, "G": 13, "J": 15, "m": 0, "w": 0, "~": 1,
           "1": 2, "2": 3, "A": 19, "D": 19, "a": 21, "d": 21, "h": 23, "s": 24, "W": 25, "b": 26,
-          "$": 27, "c": 28, "*": 32, "Q": 37, "q": 37}
+          "$": 27, "*": 32, "Q": 37, "q": 37}
 # foes.png : une ligne par monde, quinze images par ennemi (voir generate_foes.py).
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
@@ -157,6 +157,12 @@ def preview(number):
                 img.alpha_composite(layer)
                 layer = Image.new("RGBA", img.size)
                 layer.paste(load("mine").crop((1, 1, 23, 23)), (px - 3, py - 3))
+                img.alpha_composite(layer)
+                continue
+            if c == "c":  # flottant, comme dans l'editeur : voir src/checkpoint.rs
+                row = number - 1 if number <= 2 else FOE_ROWS.index(theme) + 1
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("checkpoints").crop((141, 32 * row + 1, 167, 32 * row + 31)), (px + 1, py - 14))
                 img.alpha_composite(layer)
                 continue
             if c == "i":

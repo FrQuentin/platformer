@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
+    checkpoint::Banner,
     difficulty::Difficulty,
     enemy::{Contact, Enemy, Look, squash},
     finish::Finale,
@@ -189,7 +190,7 @@ pub fn interactions(
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut items: Query<
-        (Entity, &Transform, &Item, &mut Sprite),
+        (Entity, &Transform, &Item, Option<&mut Banner>),
         (Without<Player>, Without<Enemy>, Without<Emerging>),
     >,
     mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite), Without<Player>>,
@@ -205,7 +206,7 @@ pub fn interactions(
     }
     let position = transform.translation.truncate();
 
-    for (entity, place, item, mut sprite) in &mut items {
+    for (entity, place, item, banner) in &mut items {
         let place = place.translation.truncate();
         if !overlaps(position, PLAYER_SIZE, place, item.size()) {
             continue;
@@ -214,10 +215,10 @@ pub fn interactions(
             // Il reste en place : on ne le prend qu'une fois.
             if level.spawn != place {
                 level.spawn = place;
-                sprite
-                    .texture_atlas
-                    .iter_mut()
-                    .for_each(|atlas| atlas.index += 1);
+                if let Some(mut banner) = banner {
+                    banner.raise();
+                }
+                sparkle(&mut commands, place + Vec2::new(24.0, 20.0), *item);
                 commands.entity(entity).remove::<Item>();
                 sfx.write(item.sound());
             }
