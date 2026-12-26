@@ -582,7 +582,7 @@ fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt) {
 }
 
 /// La mini image du niveau (voir generate_previews.py), si elle existe.
-fn preview(number: usize) -> Option<String> {
+pub fn preview(number: usize) -> Option<String> {
     let image = format!("previews/{number}.png");
     let file = FileAssetReader::get_base_path().join("assets").join(&image);
     file.exists().then_some(image)

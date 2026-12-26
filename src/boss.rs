@@ -895,7 +895,7 @@ impl Boss {
         }
     }
 
-    fn hint(&self) -> &'static str {
+    pub fn hint(&self) -> &'static str {
         match self.style() {
             Style::Charge => tr(
                 "Sonné contre le mur ? Saute-lui sur la tête !",

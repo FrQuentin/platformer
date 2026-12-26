@@ -109,6 +109,14 @@ pub struct Selection {
 }
 
 impl Selection {
+    /// Le premier bouton, sans pouvoir le valider avant ce temps.
+    pub fn after(delay: f32) -> Self {
+        Self {
+            index: 0,
+            delay: Timer::from_seconds(delay, TimerMode::Once),
+        }
+    }
+
     pub fn at(index: usize) -> Self {
         Self {
             index,
@@ -128,9 +136,7 @@ impl Plugin for MenuPlugin {
             .add_message::<Hovered>()
             .init_resource::<ReturnTo>()
             .add_systems(OnEnter(AppState::MainMenu), spawn_main_menu)
-            .add_systems(OnEnter(AppState::Paused), spawn_pause_menu)
             .add_systems(OnEnter(AppState::Won), spawn_won_menu)
-            .add_systems(OnEnter(AppState::Lost), spawn_lost_menu)
             .add_systems(
                 Update,
                 (
@@ -153,15 +159,12 @@ pub fn spawn_screen(
     title: &Handle<Image>,
     content: impl FnOnce(&mut ChildSpawnerCommands),
 ) -> Entity {
-    // Apres une victoire ou une defaite, on attend un instant.
+    // Apres une victoire, on attend un instant.
     let delay = match state {
-        AppState::Won | AppState::Lost => 0.6,
+        AppState::Won => 0.6,
         _ => 0.0,
     };
-    commands.insert_resource(Selection {
-        index: 0,
-        delay: Timer::from_seconds(delay, TimerMode::Once),
-    });
+    commands.insert_resource(Selection::after(delay));
 
     commands
         .spawn((
@@ -207,8 +210,8 @@ pub fn spawn_screen(
                             panel.spawn(ImageNode::new(title.clone()));
                             content(panel);
                         });
-                    // Apres une victoire ou une defaite, on ne peut pas revenir.
-                    let back = !matches!(state, AppState::Won | AppState::Lost);
+                    // Apres une victoire, on ne peut pas revenir.
+                    let back = state != AppState::Won;
                     spawn_pad_bar(frame, art, back, Color::NONE);
                 });
         })
@@ -504,14 +507,22 @@ pub fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
 }
 
 /// Un bouton d'un menu de la partie : son texte, son action et son icone.
-type Choice = (&'static str, Action, usize);
+pub type Choice = (&'static str, Action, usize);
 
-fn add_choices(panel: &mut ChildSpawnerCommands, art: &UiArt, choices: &[Choice]) {
+pub fn add_choices(panel: &mut ChildSpawnerCommands, art: &UiArt, choices: &[Choice]) {
     for (index, &(text, action, icon)) in choices.iter().enumerate() {
         let size = Vec2::new(360.0, 52.0);
         let mut button = add_sized_button(panel, art, index, text, action, size);
         add_image(&mut button, icon_image(art, icon, 24.0));
     }
+}
+
+pub fn retry_button() -> Choice {
+    (
+        tr("Réessayer", "Try again"),
+        Action::Restart,
+        editor::RESTART,
+    )
 }
 
 fn home_button() -> Choice {
@@ -524,7 +535,7 @@ fn home_button() -> Choice {
 
 /// Le bouton qui quitte la partie : un niveau du joueur ramene d'ou il a ete
 /// lance.
-fn exit_button(game: &Game, workshop: &Workshop) -> Choice {
+pub fn exit_button(game: &Game, workshop: &Workshop) -> Choice {
     if game.level != CUSTOM {
         return home_button();
     }
@@ -534,38 +545,6 @@ fn exit_button(game: &Game, workshop: &Workshop) -> Choice {
         tr("Mes niveaux", "My levels")
     };
     (text, Action::Shelf(Shelf::Leave), editor::BRUSH)
-}
-
-fn spawn_pause_menu(
-    mut commands: Commands,
-    art: Res<UiArt>,
-    game: Res<Game>,
-    workshop: Res<Workshop>,
-) {
-    let exit = exit_button(&game, &workshop);
-    spawn_screen(
-        &mut commands,
-        &art,
-        AppState::Paused,
-        &art.title_pause,
-        |panel| {
-            let choices = [
-                (tr("Reprendre", "Resume"), Action::Resume, editor::PLAY),
-                (
-                    tr("Recommencer", "Restart"),
-                    Action::Restart,
-                    editor::RESTART,
-                ),
-                (
-                    tr("Réglages", "Settings"),
-                    Action::OpenSettings,
-                    editor::GEAR,
-                ),
-                exit,
-            ];
-            add_choices(panel, &art, &choices);
-        },
-    );
 }
 
 fn spawn_won_menu(
@@ -628,29 +607,6 @@ fn spawn_won_menu(
             let again = tr("Rejouer", "Play again");
             let choices = [(again, Action::NewGame, editor::RESTART), home_button()];
             add_choices(panel, &art, &choices);
-        },
-    );
-}
-
-fn spawn_lost_menu(
-    mut commands: Commands,
-    art: Res<UiArt>,
-    game: Res<Game>,
-    workshop: Res<Workshop>,
-) {
-    let exit = exit_button(&game, &workshop);
-    spawn_screen(
-        &mut commands,
-        &art,
-        AppState::Lost,
-        art.title_lost.image(),
-        |panel| {
-            let retry = tr("Réessayer", "Try again");
-            add_choices(
-                panel,
-                &art,
-                &[(retry, Action::Restart, editor::RESTART), exit],
-            );
         },
     );
 }
@@ -738,13 +694,13 @@ fn check_end(
         story.tell(story::after_level(boss, last, king), then);
     }
     match game.status {
-        Status::Won if levels.get(game.level + 1).is_some() => next.set(AppState::Transition),
         Status::Won => {
             // Partie terminee : il n'y a plus rien a continuer.
-            if !game.free && !game.debugged {
+            let last = levels.get(game.level + 1).is_none();
+            if last && !game.free && !game.debugged {
                 Save::delete();
             }
-            next.set(AppState::Story);
+            next.set(AppState::Transition);
         }
         Status::Lost => next.set(AppState::Lost),
         Status::Playing | Status::Finale => {}

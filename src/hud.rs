@@ -287,11 +287,23 @@ pub fn spawn_progress(mut commands: Commands, art: Res<UiArt>, outfits: Res<Outf
 }
 
 /// Ou se trouve `x` dans le niveau : 0 au depart, 1 au drapeau.
-fn progress(level: &Level, x: f32) -> f32 {
+pub fn progress(level: &Level, x: f32) -> f32 {
     let x = level.outside(x);
     // Dans l'editeur, ils peuvent etre l'un sur l'autre.
     let length = (level.flag.x - level.start.x).max(1.0);
     ((x - level.start.x) / length).clamp(0.0, 1.0)
+}
+
+/// Ses points de passage, dans l'ordre.
+pub fn marks(level: &Level) -> Vec<f32> {
+    let mut marks: Vec<f32> = level
+        .items
+        .iter()
+        .filter(|(item, _)| *item == Item::Checkpoint)
+        .map(|(_, place)| place.x)
+        .collect();
+    marks.sort_by(f32::total_cmp);
+    marks
 }
 
 pub fn update_progress(
@@ -304,13 +316,7 @@ pub fn update_progress(
     // Il glisse vers sa place : un portail ou une chute se suivent des yeux.
     let gap = progress(&level, hero.translation.x) - *shown;
     *shown += gap * (1.0 - (-10.0 * time.delta_secs()).exp());
-    let mut marks: Vec<f32> = level
-        .items
-        .iter()
-        .filter(|(item, _)| *item == Item::Checkpoint)
-        .map(|(_, place)| place.x)
-        .collect();
-    marks.sort_by(f32::total_cmp);
+    let marks = marks(&level);
     for (part, mut node, color) in &mut parts {
         let mut wanted = node.clone();
         let place = match *part {

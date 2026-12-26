@@ -16,6 +16,7 @@ mod checkpoint;
 mod clip;
 mod dark;
 mod debug;
+mod defeat;
 mod difficulty;
 mod display;
 mod draft;
@@ -40,12 +41,15 @@ mod menu;
 mod mine;
 mod options;
 mod particles;
+mod pause;
 mod pet;
 mod physics;
 mod plant;
 mod player;
 mod power;
+mod results;
 mod save;
+mod scene;
 mod scroll;
 mod select;
 mod settings;
@@ -75,6 +79,7 @@ use crate::{
     camera::{Shake, camera_follow, spawn_camera},
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
+    defeat::DefeatPlugin,
     difficulty::DifficultyPlugin,
     display::DisplayPlugin,
     editor::EditorPlugin,
@@ -101,10 +106,12 @@ use crate::{
     mine::{load_alarms, mine_movement},
     options::OptionsPlugin,
     particles::drift,
+    pause::PausePlugin,
     pet::{pet_movement, update_title_pet},
     plant::{load_growls, plant_movement},
     player::player_movement,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
+    scene::ScenePlugin,
     scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
@@ -183,7 +190,12 @@ fn main() {
             (SettingsPlugin, OptionsPlugin, GraphicsPlugin),
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin),
-            (TransitionPlugin, StoryPlugin, DifficultyPlugin),
+            (
+                TransitionPlugin,
+                (DefeatPlugin, PausePlugin, ScenePlugin),
+                StoryPlugin,
+                DifficultyPlugin,
+            ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),
         ))
         .add_systems(
