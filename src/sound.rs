@@ -50,15 +50,15 @@ pub enum Sfx {
     Bubble,
     /// La bulle eclate, apres avoir encaisse un coup (voir boost.rs).
     Pop,
+    /// Il perd sa bulle, ou sa forme de loup.
     Unshield,
     Flame,
     /// Un pouvoir ramasse, un feu lance, la foudre (voir power.rs).
     Power,
     Fire,
     Thunder,
-    /// Il devient loup, puis perd sa forme (voir wolf.rs).
+    /// Il devient loup (voir wolf.rs).
     Howl,
-    Shrink,
     /// Il ferme la gueule, puis il avale.
     Bite,
     Gulp,
@@ -95,7 +95,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 47] = [
+    const ALL: [(Self, &str); 46] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -120,7 +120,6 @@ impl Sfx {
         (Self::Fire, "fire"),
         (Self::Thunder, "thunder"),
         (Self::Howl, "howl"),
-        (Self::Shrink, "shrink"),
         (Self::Bite, "bite"),
         (Self::Gulp, "gulp"),
         (Self::Beep, "beep"),

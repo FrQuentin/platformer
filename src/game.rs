@@ -431,7 +431,7 @@ pub fn interactions(
             // Il redevient renard, sans perdre de vie.
             player.become_fox();
             player.invincible = INVINCIBLE_TIME;
-            sfx.write(Sfx::Shrink);
+            sfx.write(Sfx::Unshield);
         } else {
             dead = true;
         }

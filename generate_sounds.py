@@ -93,7 +93,7 @@ save("star", notes([72, 76, 79, 84, 88, 91], 0.06, volume=0.2) + notes([96], 0.3
 save("wings", mix(tone(420, 1250, 0.4, "triangle", 0.3), bells([79, 86, 91], 0.1, 0.35, 0.2)))
 save("bubble", tone(300, 700, 0.12, "triangle", 0.4) + tone(420, 1000, 0.16, "triangle", 0.4))
 save("pop", mix(tone(900, 180, 0.12, "triangle", 0.35), tone(1, 1, 0.06, "noise", 0.18)))
-# Sa bulle encaisse un coup : une petite melodie qui degringole en trebuchant,
+# Il perd sa bulle ou sa forme de loup : une petite melodie qui degringole en trebuchant,
 # le temps de la mise en scene (voir boost.rs), avant que la bulle n'eclate.
 save("unshield", mix(notes([84, 79, 82, 77, 79, 74, 75, 70, 67], 0.062, volume=0.17),
                      notes([60, 58, 55, 51, 48], 0.1116, shape="triangle", volume=0.3)))
@@ -318,7 +318,6 @@ def howl(duration=1.15):
     return mix(out, tone(120, 420, 0.4, "triangle", 0.25))
 
 save("howl", howl())
-save("shrink", tone(760, 420, 0.1, "square", 0.16) + tone(620, 300, 0.1, "square", 0.16) + tone(460, 170, 0.2, "square", 0.16))
 # Il gobe un monstre : les machoires claquent, puis ca descend.
 save("bite", mix(tone(1, 1, 0.05, "noise", 0.22), tone(520, 170, 0.09, "square", 0.18)))
 save("gulp", tone(420, 150, 0.09, "triangle", 0.5) + [0.0] * 1300 + tone(140, 330, 0.12, "triangle", 0.5))

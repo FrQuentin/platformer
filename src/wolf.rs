@@ -50,6 +50,8 @@ const REACH: f32 = 38.0;
 /// Il change de forme en clignotant, puis hurle.
 const FLICKER: f32 = 0.45;
 const HOWL: f32 = 0.85;
+/// En redevenant renard, il clignote le temps de la melodie (unshield.ogg).
+const FADE: f32 = 0.56;
 
 /// Il gobe : la gueule reste ouverte, claque, puis il avale.
 const JAWS_OPEN: f32 = 0.16;
@@ -225,12 +227,17 @@ impl Morph {
     }
 
     fn length(&self) -> f32 {
-        FLICKER + if self.grows { HOWL } else { 0.0 }
+        if self.grows { FLICKER + HOWL } else { FADE }
+    }
+
+    /// Jusque-la, il clignote d'une forme a l'autre.
+    fn flicker(&self) -> f32 {
+        if self.grows { FLICKER } else { FADE }
     }
 
     /// Montre-t-il encore l'ancienne forme ?
     fn shows_old(&self) -> bool {
-        self.elapsed < FLICKER && (self.elapsed * 18.0) as u32 % 2 == 0
+        self.elapsed < self.flicker() && (self.elapsed * 18.0) as u32 % 2 == 0
     }
 
     /// La clarte de la lune derriere lui, de 0 a 1.
@@ -301,7 +308,7 @@ pub fn play_morph(
     morph.elapsed += step(&time);
     sprite.color = Color::WHITE.with_alpha(morph.moonlight());
     visibility.set_if_neq(Visibility::Inherited);
-    if before < FLICKER && morph.elapsed >= FLICKER {
+    if before < morph.flicker() && morph.elapsed >= morph.flicker() {
         let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
         puff(&mut commands, feet, level.theme, true);
         if morph.grows {
