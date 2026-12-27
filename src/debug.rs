@@ -1258,7 +1258,7 @@ mod tests {
     #[test]
     fn every_destination_is_free() {
         let levels = Levels::load();
-        for number in 1..=levels.names().count() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             let places = destinations(&level);
             assert!(places.len() >= 2);

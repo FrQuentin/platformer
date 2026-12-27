@@ -14,7 +14,7 @@ use crate::{
     gamepad::{ShownWithPad, icon_index, pad_icon},
     hero::{self, Acting, FEET, pose},
     lang::tr,
-    level::Levels,
+    level::{Levels, SECRET, SECRETS},
     medal::{self, Medals},
     menu::{Action, AppState, BUTTON, Hovered, Selection, add_back},
     pet,
@@ -23,6 +23,7 @@ use crate::{
     save::{Save, write_json},
     settings::data_path,
     sound::Sfx,
+    times::BestTimes,
     ui::{MEDIUM, SMALL, UiArt, button, label},
 };
 
@@ -70,14 +71,16 @@ const COIN: usize = TAB_ICONS + SLOTS.len();
 const GIFT: usize = COIN + 1;
 /// Les emplacements d'avant sont des vetements.
 const PETS: usize = 5;
-/// Une tenue d'un seul tenant, offerte avec toutes les grosses pieces.
+/// Des tenues d'un seul tenant : l'une est offerte avec toutes les grosses
+/// pieces, l'autre a la fin du monde secret.
 const COSTUMES: usize = 6;
 const COSTUME: usize = COSTUMES * COLUMNS;
+const GUARDIAN: usize = COSTUME + 1;
 /// Elle remplace le chapeau, le manteau, les bottes et l'echarpe.
 const REPLACED: std::ops::Range<usize> = 0..FURS;
 /// Sa ligne dans outfits.png, apres les vetements.
 const COSTUME_ROW: usize = PETS * COLUMNS;
-const ARTICLES: [Article; COSTUME + 1] = [
+const ARTICLES: [Article; GUARDIAN + 1] = [
     article("cap", "Casquette", "Cap", 15),
     article("santa_hat", "Bonnet de Noël", "Santa hat", 25),
     article("top_hat", "Haut-de-forme", "Top hat", 40),
@@ -133,11 +136,37 @@ const ARTICLES: [Article; COSTUME + 1] = [
     article("pet_ghost", "Petit fantôme", "Little ghost", 200),
     article("pet_dragon", "Bébé dragon", "Baby dragon", 400),
     article("fox_king", "Roi des renards", "King of foxes", 0),
+    article(
+        "star_guardian",
+        "Gardien des étoiles",
+        "Guardian of the stars",
+        0,
+    ),
 ];
 
 /// Nombre d'articles d'un onglet.
 fn cells(slot: usize) -> usize {
-    if slot == COSTUMES { 1 } else { COLUMNS }
+    if slot == COSTUMES { 2 } else { COLUMNS }
+}
+
+/// La ligne d'une de ces tenues dans outfits.png et outfit_icons.png.
+fn costume_row(index: usize) -> usize {
+    COSTUME_ROW + index - COSTUME
+}
+
+/// Ce qui offre les tenues d'un seul tenant : combien on en a, et combien il en
+/// faut. Rien pour les autres articles.
+fn feat(index: usize, medals: &Medals, best: &BestTimes) -> Option<(usize, usize)> {
+    let secrets = (SECRET + 1..=SECRET + SECRETS).filter(|&level| best.is_finished(level));
+    match index {
+        COSTUME => Some((medals.total(), medal::ALL)),
+        GUARDIAN => Some((secrets.count(), SECRETS)),
+        _ => None,
+    }
+}
+
+fn is_locked(feat: Option<(usize, usize)>) -> bool {
+    feat.is_some_and(|(done, all)| done < all)
 }
 
 /// Le porte-monnaie et la garde-robe, enregistres dans shop.json.
@@ -201,8 +230,10 @@ impl Wardrobe {
     /// La ligne de outfits.png a afficher sur cette couche. La tenue d'un seul
     /// tenant prend celle du chapeau, au-dessus des autres.
     fn row(&self, slot: usize) -> Option<usize> {
-        if slot == HATS && self.worn(COSTUMES).is_some() {
-            return Some(COSTUME_ROW);
+        if slot == HATS
+            && let Some(costume) = self.worn(COSTUMES)
+        {
+            return Some(costume_row(costume));
         }
         self.worn(slot)
     }
@@ -285,7 +316,7 @@ impl FromWorld for OutfitArt {
         let layout = layouts.add(TextureAtlasLayout::from_grid(
             CLOTH,
             FRAMES as u32,
-            (COSTUME_ROW + 1) as u32,
+            (costume_row(GUARDIAN) + 1) as u32,
             Some(UVec2::splat(2)),
             Some(UVec2::splat(1)),
         ));
@@ -677,7 +708,7 @@ enum Deal {
 fn choose_article(
     mut actions: MessageReader<Action>,
     mut wardrobe: ResMut<Wardrobe>,
-    medals: Res<Medals>,
+    (medals, best): (Res<Medals>, Res<BestTimes>),
     mut tab: ResMut<Tab>,
     mut deals: MessageWriter<Deal>,
     mut sfx: MessageWriter<Sfx>,
@@ -692,7 +723,7 @@ fn choose_article(
             _ => continue,
         };
         let new = !wardrobe.owns(index);
-        if index == COSTUME && new && medals.total() < medal::ALL {
+        if new && is_locked(feat(index, &medals, &best)) {
             deals.write(Deal::Refused);
             continue;
         }
@@ -716,12 +747,12 @@ fn chosen(selection: &Selection, tab: &Tab) -> Option<usize> {
 }
 
 /// Porte, achete, offert, ou encore a payer.
-fn price_icon(wardrobe: &Wardrobe, medals: usize, index: usize) -> usize {
+fn price_icon(wardrobe: &Wardrobe, feat: Option<(usize, usize)>, index: usize) -> usize {
     if wardrobe.wears(index) {
         editor::CHECK
     } else if wardrobe.owns(index) {
         editor::BAG
-    } else if index == COSTUME && medals >= medal::ALL {
+    } else if feat.is_some() && !is_locked(feat) {
         GIFT
     } else {
         COIN
@@ -731,7 +762,7 @@ fn price_icon(wardrobe: &Wardrobe, medals: usize, index: usize) -> usize {
 /// Comme `Wardrobe::row`, avec l'article a l'essai.
 fn tried_row(wardrobe: &Wardrobe, tried: Option<usize>, slot: usize) -> Option<usize> {
     match tried.map(|index| (index, index / COLUMNS)) {
-        Some((_, COSTUMES)) if slot == HATS => Some(COSTUME_ROW),
+        Some((index, COSTUMES)) if slot == HATS => Some(costume_row(index)),
         Some((_, COSTUMES)) if REPLACED.contains(&slot) => None,
         Some((index, at)) if at == slot => Some(index),
         // Un vetement a l'essai enleve la tenue d'un seul tenant.
@@ -841,6 +872,9 @@ mod tests {
         assert!(wardrobe.choose(COSTUME));
         assert_eq!(rows(&wardrobe), king);
         assert_eq!(wardrobe.pet(), Some(0));
+        // L'autre tenue prend sa place.
+        assert!(wardrobe.choose(GUARDIAN));
+        assert_eq!(wardrobe.row(HATS), Some(COSTUME_ROW + 1));
         // Un manteau a l'essai, puis mis : la tenue s'enleve.
         assert_eq!(tried_row(&wardrobe, Some(COLUMNS), HATS), None);
         assert!(wardrobe.choose(COLUMNS));
@@ -862,12 +896,12 @@ mod tests {
         assert_eq!(navigate(1, 0, 0, 1, 0), (1 + ROW, 0));
         assert_eq!(navigate(1 + ROW, 0, 0, 1, 0), (BACK, 0));
         assert_eq!(navigate(6, 0, 0, 0, 1), (6, 1)); // L1 et R1, ou Tab
-        // Un seul article dans le dernier onglet.
-        assert_eq!(navigate(6, PETS, 0, 0, 1), (0, COSTUMES));
+        // Deux articles dans le dernier onglet.
+        assert_eq!(navigate(6, PETS, 0, 0, 1), (1, COSTUMES));
         assert_eq!(navigate(BACK, PETS, 0, 0, 1), (BACK, COSTUMES));
-        assert_eq!(navigate(0, COSTUMES, 1, 0, 0), (0, COSTUMES));
+        assert_eq!(navigate(0, COSTUMES, 1, 0, 0), (1, COSTUMES));
         assert_eq!(navigate(0, COSTUMES, 0, 1, 0), (BACK, COSTUMES));
-        assert_eq!(navigate(BACK, COSTUMES, 0, -1, 0), (0, COSTUMES));
+        assert_eq!(navigate(BACK, COSTUMES, 0, -1, 0), (1, COSTUMES));
     }
 
     #[test]
@@ -876,13 +910,26 @@ mod tests {
         assert_eq!(GIFT + 1, editor::TALL);
         let mut wardrobe = Wardrobe::default();
         wardrobe.earn(1000);
-        assert_eq!(price_icon(&wardrobe, 0, 0), COIN);
+        assert_eq!(price_icon(&wardrobe, None, 0), COIN);
         assert!(wardrobe.choose(0));
-        assert_eq!(price_icon(&wardrobe, 0, 0), editor::CHECK);
+        assert_eq!(price_icon(&wardrobe, None, 0), editor::CHECK);
         assert!(wardrobe.choose(0));
-        assert_eq!(price_icon(&wardrobe, 0, 0), editor::BAG);
-        assert_eq!(price_icon(&wardrobe, 0, COSTUME), COIN);
-        assert_eq!(price_icon(&wardrobe, medal::ALL, COSTUME), GIFT);
+        assert_eq!(price_icon(&wardrobe, None, 0), editor::BAG);
+        // Les tenues de legende se gagnent.
+        let (mut medals, mut best) = (Medals::default(), BestTimes::default());
+        let icon = |index, medals: &Medals, best: &BestTimes| {
+            price_icon(&wardrobe, feat(index, medals, best), index)
+        };
+        assert_eq!(icon(COSTUME, &medals, &best), COIN);
+        for level in 1..=medal::ALL / 3 {
+            medals.keep(level, [true; 3]);
+        }
+        assert_eq!(icon(COSTUME, &medals, &best), GIFT);
+        for level in 1..=SECRETS {
+            assert_eq!(icon(GUARDIAN, &medals, &best), COIN);
+            best.finish(SECRET + level);
+        }
+        assert_eq!(icon(GUARDIAN, &medals, &best), GIFT);
     }
 
     #[test]

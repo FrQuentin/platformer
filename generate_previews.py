@@ -2,12 +2,12 @@
 assets/previews/N.png, 304x160, d'apres les fichiers des niveaux. A relancer
 apres avoir change un niveau, ou pour en montrer un autre endroit."""
 import json, math, os
-from PIL import Image
+from PIL import Image, ImageDraw
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 144, 2: 124, 3: 444, 4: 156, 5: 452, 6: 196, 7: 209, 8: 421, 9: 237, 10: 384, 11: 180, 12: 222, 13: 399, 14: 248, 15: 321}
+PLACES = {1: 144, 2: 124, 3: 444, 4: 156, 5: 452, 6: 196, 7: 209, 8: 421, 9: 237, 10: 384, 11: 180, 12: 222, 13: 399, 14: 248, 15: 321, 101: 27, 102: 92, 103: 87, 104: 14}
 # Les lignes a sauter en bas, quand le sol y est haut.
-LIFTS = {3: 1, 4: 5, 5: 6, 6: 7, 7: 4, 8: 10, 9: 6, 10: 10, 12: 5, 13: 10}
+LIFTS = {3: 1, 4: 5, 5: 6, 6: 7, 7: 4, 8: 10, 9: 6, 10: 10, 12: 5, 13: 10, 101: 5, 102: 0, 103: 3, 104: 4}
 COLUMNS, ROWS, FIRST = 19, 10, 5
 W, H = COLUMNS * 16, ROWS * 16
 
@@ -165,6 +165,12 @@ def preview(number):
                 layer.paste(TRAPS.crop((1, row, 25, row + 24)), (px - 4, py - 4))
                 img.alpha_composite(layer)
                 continue
+            if c == ";":  # la corde, et le bout de sa vergue
+                draw = ImageDraw.Draw(img)
+                draw.rectangle([px - 30, py + 5, px + 10, py + 9], fill=(150, 98, 56), outline=(35, 25, 40))
+                draw.rectangle([px + 7, py + 9, px + 9, py + 86], fill=(232, 200, 140), outline=(35, 25, 40))
+                draw.rectangle([px + 5, py + 82, px + 11, py + 88], fill=(232, 200, 140), outline=(35, 25, 40))
+                continue
             if c == "O":
                 layer = Image.new("RGBA", img.size)
                 layer.paste(WHALE, (px + 8 - 24, py + 11))
@@ -241,8 +247,8 @@ def preview(number):
     img.convert("RGB").save(f"assets/previews/{number}.png")
 
 os.makedirs("assets/previews", exist_ok=True)
-number = 1
-while os.path.exists(f"assets/levels/{number}.json"):
-    preview(number)
-    number += 1
-print(f"{number - 1} mini images dans assets/previews/")
+# Ceux de l'aventure, puis les secrets, a partir de 101.
+for number in range(1, 200):
+    if os.path.exists(f"assets/levels/{number}.json"):
+        preview(number)
+print("Mini images dans assets/previews/")

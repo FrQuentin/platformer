@@ -644,7 +644,7 @@ fn update_page(
             (&art.pets.image, Vec2::new(x, column as f32 * 18.0 + 1.0))
         } else {
             let index = if tab.0 == COSTUMES {
-                COSTUME_ROW
+                COSTUME_ROW + column
             } else {
                 tab.0 * COLUMNS + column
             };
@@ -670,7 +670,7 @@ fn update_page(
 
 fn update_prices(
     wardrobe: Res<Wardrobe>,
-    medals: Res<Medals>,
+    (medals, best): (Res<Medals>, Res<BestTimes>),
     tab: Res<Tab>,
     mut tags: Query<(&PriceTag, &mut Text, &mut TextColor)>,
     mut icons: Query<(&PriceIcon, &mut ImageNode)>,
@@ -682,6 +682,7 @@ fn update_prices(
         }
         let index = tab.0 * COLUMNS + column;
         let price = ARTICLES[index].price;
+        let feat = feat(index, &medals, &best);
         let (wanted, tint) = if wardrobe.wears(index) {
             let text = if tab.0 == PETS {
                 tr("Avec toi", "With you")
@@ -691,9 +692,9 @@ fn update_prices(
             (text.into(), green)
         } else if wardrobe.owns(index) {
             (tr("À toi", "Owned").into(), Color::srgb(0.10, 0.30, 0.60))
-        } else if index == COSTUME && medals.total() < medal::ALL {
-            (format!("{} / {}", medals.total(), medal::ALL), red)
-        } else if index == COSTUME {
+        } else if let Some((done, all)) = feat.filter(|_| is_locked(feat)) {
+            (format!("{done} / {all}"), red)
+        } else if feat.is_some() {
             (tr("Cadeau !", "Gift!").into(), green)
         } else {
             let tint = if wardrobe.coins >= price { INK } else { red };
@@ -706,7 +707,8 @@ fn update_prices(
         if column >= cells(tab.0) {
             continue;
         }
-        let wanted = price_icon(&wardrobe, medals.total(), tab.0 * COLUMNS + column);
+        let index = tab.0 * COLUMNS + column;
+        let wanted = price_icon(&wardrobe, feat(index, &medals, &best), index);
         if let Some(atlas) = &mut image.texture_atlas
             && atlas.index != wanted
         {
@@ -716,7 +718,7 @@ fn update_prices(
 }
 
 /// Ce qu'on peut faire de cet article.
-fn advice(wardrobe: &Wardrobe, medals: usize, index: usize) -> String {
+fn advice(wardrobe: &Wardrobe, feat: Option<(usize, usize)>, index: usize) -> String {
     let is_pet = index / COLUMNS == PETS;
     let price = ARTICLES[index].price;
     let text = match (wardrobe.wears(index), wardrobe.owns(index)) {
@@ -724,14 +726,17 @@ fn advice(wardrobe: &Wardrobe, medals: usize, index: usize) -> String {
         (true, _) => tr("Valide pour l'enlever", "Confirm to take it off"),
         (_, true) if is_pet => tr("Valide pour l'emmener", "Confirm to take it along"),
         (_, true) => tr("Valide pour le mettre", "Confirm to wear it"),
-        _ if index == COSTUME && medals < medal::ALL => {
+        _ if index == GUARDIAN && is_locked(feat) => {
+            tr("Termine le monde secret", "Finish the secret world")
+        }
+        _ if is_locked(feat) => {
             let all = medal::ALL;
             return tr(
                 format!("Trouve les {all} grosses pièces des niveaux"),
                 format!("Find all {all} big coins in the levels"),
             );
         }
-        _ if index == COSTUME => tr("Elle est à toi !", "It's yours!"),
+        _ if feat.is_some() => tr("Elle est à toi !", "It's yours!"),
         _ if wardrobe.coins >= price => tr("Valide pour acheter", "Confirm to buy it"),
         _ => {
             let missing = price - wardrobe.coins;
@@ -747,7 +752,7 @@ fn advice(wardrobe: &Wardrobe, medals: usize, index: usize) -> String {
 
 fn update_lines(
     wardrobe: Res<Wardrobe>,
-    medals: Res<Medals>,
+    (medals, best): (Res<Medals>, Res<BestTimes>),
     tab: Res<Tab>,
     selection: Res<Selection>,
     stall: Single<(&Clock, &Stall)>,
@@ -775,7 +780,7 @@ fn update_lines(
                 None => tr(SLOTS[tab.0].0, SLOTS[tab.0].1).into(),
             },
             Line::Advice => match article {
-                Some(index) => advice(&wardrobe, medals.total(), index),
+                Some(index) => advice(&wardrobe, feat(index, &medals, &best), index),
                 None if selection.index == BACK => {
                     tr("Kitsu garde sa tenue", "Kitsu keeps the outfit on").into()
                 }
@@ -1031,11 +1036,11 @@ mod tests {
     fn the_advice_matches_the_purse() {
         let mut wardrobe = Wardrobe::default();
         wardrobe.coins = 14;
-        assert!(advice(&wardrobe, 0, 0).contains('1'));
+        assert!(advice(&wardrobe, None, 0).contains('1'));
         wardrobe.coins = 15;
-        let buy = advice(&wardrobe, 0, 0);
+        let buy = advice(&wardrobe, None, 0);
         assert!(wardrobe.choose(0));
-        assert_ne!(advice(&wardrobe, 0, 0), buy);
+        assert_ne!(advice(&wardrobe, None, 0), buy);
         assert_eq!((wardrobe.owned_in(0), wardrobe.owned_in(1)), (1, 0));
     }
 

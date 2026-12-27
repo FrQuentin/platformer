@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::{
     game::Game,
     gamepad::Pad,
-    level::Levels,
+    level::{Levels, SECRET},
     menu::AppState,
     physics::step,
     results::{self, Celebration, Clock, LEAVE, READY},
@@ -112,8 +112,9 @@ fn move_curtain(
         curtain.saved = true;
         let level = game.level + 1;
         let further = Save::load(&levels).is_none_or(|save| level > save.level);
-        // Apres le dernier niveau, il n'y a plus rien a continuer.
-        let goes_on = levels.get(level).is_some();
+        // Apres le dernier niveau, il n'y a plus rien a continuer ; et les
+        // niveaux secrets ne font pas partie de l'aventure.
+        let goes_on = level < SECRET && levels.get(level).is_some();
         if goes_on && !game.debugged && (!game.free || further) {
             let coins = game.coins;
             Save { level, coins }.store();

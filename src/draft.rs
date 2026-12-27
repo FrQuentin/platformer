@@ -466,7 +466,7 @@ mod tests {
     #[test]
     fn copies_keep_everything() {
         let levels = Levels::load();
-        for (number, name) in levels.names() {
+        for (number, name) in levels.all() {
             let level = levels.get(number).unwrap();
             let copy = again(&level.renamed("Copie".into()));
             assert_eq!(copy.problem(), None, "{name}");
@@ -537,7 +537,7 @@ mod tests {
     #[test]
     fn any_level_can_be_resized() {
         let levels = Levels::load();
-        for (number, name) in levels.names() {
+        for (number, name) in levels.all() {
             for change in [-300, -60, -10, 10, 90] {
                 let mut level = levels.get(number).unwrap().clone();
                 let before = level.count(&['P', 'F']);

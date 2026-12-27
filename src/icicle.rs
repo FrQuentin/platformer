@@ -317,7 +317,7 @@ mod tests {
     fn icicles_are_well_placed() {
         let levels = Levels::load();
         let mut count = 0;
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             count += level.icicles.len();
             for icicle in &level.icicles {

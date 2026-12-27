@@ -16,6 +16,7 @@ use crate::{
     level::{Level, Levels, Theme},
     menu::{Action, AppState},
     player::Player,
+    select::Journey,
     settings::Settings,
     story::Story,
     title::OnTitle,
@@ -195,7 +196,9 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
 }
 
 /// Les musiques qui ne sont pas celles d'un niveau.
-const SPECIAL: [&str; 6] = ["map", "boss", "captain", "story", "credits", "dark"];
+const SPECIAL: [&str; 11] = [
+    "map", "boss", "captain", "story", "credits", "dark", "stars", "101", "102", "103", "104",
+];
 
 /// La place d'une de ces musiques, dans une liste de `count` musiques.
 fn special_song(name: &str, count: usize) -> usize {
@@ -220,7 +223,7 @@ fn choose_music(
     on_title: Res<OnTitle>,
     game: Res<Game>,
     story: Res<Story>,
-    levels: Res<Levels>,
+    (levels, journey): (Res<Levels>, Res<Journey>),
     level: Option<Res<Level>>,
     hero: Option<Single<&Transform, With<Player>>>,
     playing: Query<(Entity, &Music)>,
@@ -242,13 +245,17 @@ fn choose_music(
         Some(special(if captain { "captain" } else { "boss" }))
     });
     let wanted = Music(match (state.get(), moment) {
+        (AppState::LevelSelect, _) if journey.in_secret() => special("stars"),
         (AppState::LevelSelect, _) => special("map"),
         (AppState::Story, _) if story.in_credits() => special("credits"),
         (AppState::Story, _) => special("story"),
         // `OnTitle` a une image de retard en quittant la carte.
         (state, _) if on_title.0 && *state != AppState::Playing => 0,
         (_, Some(song)) => song,
-        _ => levels.song(game.level),
+        _ => match SPECIAL.iter().find(|name| **name == game.level.to_string()) {
+            Some(secret) => special(secret),
+            None => levels.song(game.level),
+        },
     });
     if playing.iter().any(|(_, music)| *music == wanted) {
         return;
@@ -377,8 +384,12 @@ mod tests {
     /// Un nouveau niveau sans musique : l'ajouter dans generate_music.py.
     #[test]
     fn every_level_has_its_own_music() {
-        for (number, name) in Levels::load().names() {
+        let levels = Levels::load();
+        for (number, name) in levels.all() {
             assert!(level_song(number).is_some(), "{number}. {name}");
+        }
+        for number in levels.secrets() {
+            assert!(SPECIAL.contains(&number.to_string().as_str()));
         }
     }
 

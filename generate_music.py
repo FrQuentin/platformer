@@ -5,7 +5,7 @@ Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A.
 Une melodie est ecrite en degres de la gamme : 0 = la tonique, 7 = la meme a
 l'octave, "-" prolonge la note, "." est un silence. Un symbole = une croche.
 """
-import os, subprocess, tempfile, wave
+import os, subprocess, sys, tempfile, wave
 import numpy as np
 
 RATE = 44100
@@ -56,7 +56,7 @@ DRUMS = {
     "aucune": ". . . . . . . .",
 }
 
-# numero du niveau, "boss", "captain", "map", "story", "credits" ou "dark" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
+# numero du niveau, "boss", "captain", "map", "stars", "story", "credits" ou "dark" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
 #           accords A, theme A, accords B, theme B)
 SONGS = {
     1: (132, 60, "majeur", "carre", "saute", "marche", 0.1,  # La prairie
@@ -119,6 +119,21 @@ SONGS = {
     "credits": (126, 60, "majeur", "flute", "saute", "marche", 0.2,  # Le generique
         [0, 4, 5, 3], "4 . 4 5 4 - 2 4 | 6 - 4 6 8 - 6 - | 9 - 7 9 7 - 5 - | 7 - 5 3 5 - . .",
         [3, 4, 0, 5], "10 - 9 7 7 - 5 - | 8 - 6 8 11 - 8 - | 11 - 9 7 9 - 7 4 | 9 - 7 5 7 - 9 8"),
+    "stars": (96, 64, "lydien", "cloche", "balade", "neige", 0.4,  # La carte secrete : une berceuse d'etoiles
+        [0, 1, 0, 4], "4 - 7 - 9 - 7 4 | 5 - 8 - 10 - 8 5 | 7 - 9 - 11 - 9 7 | 8 - 6 4 6 - . .",
+        [5, 2, 3, 4], "9 - 7 5 7 - 9 - | 6 - 4 2 4 - 6 9 | 7 - 10 9 10 - 7 5 | 8 - 11 - 6 - 4 -"),
+    101: (138, 57, "dorien", "flute", "saute", "douce", 0.25,  # Les cordes de la lune
+        [0, 3, 0, 6], "4 . 7 . 4 2 4 . | 5 . 7 . 10 9 7 . | 7 . 9 . 11 9 7 . | 8 . 6 . 3 6 8 .",
+        [2, 3, 5, 4], "9 - 8 6 4 - 6 - | 10 - 9 7 5 - 7 - | 12 - 11 9 7 - 9 - | 11 - 8 6 8 - . ."),
+    102: (178, 50, "mineur", "robot", "galop", "usine", 0.12,  # La course aux carapaces
+        [0, 0, 5, 6], "0 2 4 . 7 . 4 2 | 0 2 4 . 9 8 7 . | 5 7 9 . 12 . 9 7 | 6 8 10 . 13 . 10 8",
+        [3, 0, 5, 4], "10 10 . 9 7 - 5 . | 9 9 . 7 4 - 2 . | 12 12 . 11 9 - 7 . | 11 . 8 . 6 4 6 8"),
+    103: (128, 62, "lydien", "sifflet", "saute", "danse", 0.3,  # Le ciel qui s'efface
+        [0, 4, 1, 0], "7 . 9 . 11 . 9 7 | 8 . 6 . 4 . 6 8 | 10 . 8 . 5 . 8 10 | 9 . 7 . 4 - . .",
+        [5, 4, 1, 4], "12 - 11 9 7 - 9 - | 11 - 9 8 6 - 8 - | 10 - 8 5 8 - 10 - | 11 . 8 . 6 . 4 ."),
+    104: (160, 50, "harmonique", "nasal", "moteur", "guerre", 0.2,  # L'epreuve de Kuro
+        [0, 3, 5, 4], "7 . 7 9 11 - 9 7 | 10 . 10 9 7 - 5 7 | 9 . 9 10 12 - 11 9 | 11 - 8 - 6 8 11 .",
+        [0, 5, 3, 4], "11 - 9 7 9 - 11 - | 12 - 11 9 7 - 9 - | 10 - 12 10 7 - 5 - | 8 9 8 6 4 - 6 8"),
     "dark": (76, 50, "harmonique", "cloche", "bourdon", "coeur", 0.5,  # La foret sans lumiere : une boite a musique
         [0, 5, 0, 4], "7 - . 4 2 - . . | 5 - . 4 9 - 7 . | 7 - . 8 9 - . 4 | 8 - 6 - 4 - - .",
         [3, 0, 1, 4], "10 - . 9 7 - 5 . | 9 - . 8 7 - 4 . | 8 - . 7 5 - 3 . | 6 - - 5 4 - . ."),
@@ -261,6 +276,8 @@ def save(number, song):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for number in SONGS:
+    # Sans rien dire de plus : toutes. Sinon, seulement celles-la.
+    wanted = [n for n in SONGS if str(n) in sys.argv[1:]] or SONGS
+    for number in wanted:
         save(number, compose(number))
-    print(f"{len(SONGS)} musiques generees dans {OUT}/")
+    print(f"{len(wanted)} musiques generees dans {OUT}/")

@@ -16,7 +16,7 @@ use crate::{
     graphics::Choice as _,
     home,
     lang::tr,
-    level::{CUSTOM, LevelFile, Levels, spawn_level},
+    level::{CUSTOM, LevelFile, Levels, SECRET, SECRETS, spawn_level},
     medal::{self, Medals, PER_LEVEL},
     options::{Field, Page},
     save::Save,
@@ -456,7 +456,7 @@ fn check_end(
         return;
     }
     if game.status == Status::Won {
-        let last = levels.get(game.level + 1).is_none();
+        let last = levels.is_last(game.level);
         let mut found = false;
         let total = levels.get(game.level).map(LevelFile::total_coins);
         feats.write(Feat::Finish {
@@ -478,7 +478,7 @@ fn check_end(
             };
             if medals.keep(game.level, game.medals) {
                 medals.store();
-                found = true;
+                found = game.level < SECRET;
             }
         }
         if time.record || time.slowed && !game.debugged {
@@ -493,12 +493,18 @@ fn check_end(
         } else {
             AppState::LevelSelect
         };
-        story.tell(story::after_level(boss, last, king), then);
+        // Le monde secret a sa propre histoire, a la fin.
+        let chapters = match game.level.checked_sub(SECRET) {
+            Some(SECRETS) => vec![Chapter::Guardian],
+            Some(_) => vec![],
+            None => story::after_level(boss, last, king),
+        };
+        story.tell(chapters, then);
     }
     match game.status {
         Status::Won => {
             // Partie terminee : il n'y a plus rien a continuer.
-            let last = levels.get(game.level + 1).is_none();
+            let last = levels.is_last(game.level);
             if last && !game.free && !game.debugged {
                 Save::delete();
             }
@@ -702,6 +708,8 @@ fn apply_action(
             journey.fresh = false;
             next.set(AppState::LevelSelect);
         }
+        // De la carte secrete, on revient d'abord sur la grande carte.
+        Action::Home if *state.get() == AppState::LevelSelect && journey.leaves_secret() => {}
         Action::Home => next.set(AppState::MainMenu),
         Action::Quit => {
             exit.write(AppExit::Success);

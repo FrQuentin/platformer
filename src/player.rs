@@ -75,6 +75,12 @@ const WALL_PUSH: f32 = 290.0;
 const WALL_LOCK: f32 = 0.14;
 
 /// Le dash : trois cases en ligne droite, sans tomber.
+/// Le rebond sur un ennemi : bien plus haut s'il garde la touche de saut.
+pub const STOMP_BOUNCE: f32 = 430.0;
+const HIGH_BOUNCE: f32 = 620.0;
+/// Il peut encore appuyer juste apres l'impact.
+const REBOUND: f32 = 0.12;
+
 const DASH_SPEED: f32 = 620.0;
 const DASH_TIME: f32 = 0.16;
 /// Charges de dash : au depart d'un niveau (et au moins apres une mort), au plus.
@@ -121,6 +127,10 @@ pub struct Player {
     jump_buffer: f32,
     /// Lance par un ressort : relacher le saut ne freine pas.
     pub launched: bool,
+    /// Garde-t-il la touche de saut ?
+    jump_held: bool,
+    /// Le temps qu'il lui reste pour changer son rebond en grand saut.
+    rebound: f32,
     /// L'instant de son dernier envol sur un geyser.
     pub flown: f32,
     /// Ecrase contre un mur par l'ecran qui avance (voir scroll.rs).
@@ -201,6 +211,8 @@ impl Default for Player {
             coyote: 0.0,
             jump_buffer: 0.0,
             launched: false,
+            jump_held: false,
+            rebound: 0.0,
             flown: f32::NEG_INFINITY,
             crushed: false,
             air_jump: false,
@@ -270,6 +282,19 @@ impl Player {
     fn let_go(&mut self) {
         if let Some(swing) = &mut self.swing {
             swing.held = false;
+        }
+    }
+
+    /// Sa vitesse apres avoir ecrase un ennemi. Sans la touche de saut, il fait
+    /// quand meme tout le petit rebond.
+    pub fn bounce(&mut self) -> f32 {
+        self.launched = !self.jump_held;
+        self.rebound = if self.jump_held { 0.0 } else { REBOUND };
+        self.jump_buffer = 0.0;
+        if self.jump_held {
+            HIGH_BOUNCE
+        } else {
+            STOMP_BOUNCE
         }
     }
 
@@ -498,6 +523,14 @@ pub fn advance(
     }
 
     let on_ground = player.coyote > 0.0 && !pounding;
+    player.jump_held = input.jump_held;
+    player.rebound -= dt;
+    let higher = input.jump_pressed && player.rebound > 0.0 && !pounding;
+    if higher {
+        velocity.y = HIGH_BOUNCE;
+        player.launched = false;
+        (player.jump_buffer, player.rebound) = (0.0, 0.0);
+    }
     // Tout pres du sol, l'appui est garde pour un saut normal.
     let landing = velocity.y <= 0.0 && under(*position - Vec2::Y * 20.0) != '.';
     if player.jump_buffer > 0.0
@@ -520,8 +553,12 @@ pub fn advance(
         moved.jumped = true;
         moved.off_wall = true;
     }
-    let in_air =
-        input.jump_pressed && !moved.jumped && !pounding && player.wings && player.air_jump;
+    let in_air = input.jump_pressed
+        && !higher
+        && !moved.jumped
+        && !pounding
+        && player.wings
+        && player.air_jump;
     if player.jump_buffer > 0.0 && (water || on_ground || in_air) {
         velocity.y = if !water {
             JUMP_SPEED * if player.wolf { wolf::LEAP } else { 1.0 }
@@ -1043,6 +1080,45 @@ mod tests {
     use super::*;
     use crate::level::{LevelFile, Levels, Theme};
 
+    /// Le rebond sur un ennemi, en cases : la touche relachee, gardee, ou
+    /// appuyee juste apres.
+    #[test]
+    fn holding_jump_bounces_higher() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let height = |held: bool, press: Option<usize>| {
+            let mut player = Player::default();
+            player.jump_held = held;
+            let start = Vec2::new(level.spawn.x, 250.0);
+            let (mut position, mut velocity) = (start, Vec2::new(0.0, player.bounce()));
+            let mut top = 0.0_f32;
+            for frame in 0..60 {
+                let pressed = press == Some(frame);
+                let input = Input {
+                    jump_held: held || press.is_some_and(|press| frame >= press),
+                    jump_pressed: pressed,
+                    ..default()
+                };
+                let mut touched = level.touched.clone();
+                advance(
+                    &mut player,
+                    &mut position,
+                    &mut velocity,
+                    input,
+                    &level,
+                    &mut touched,
+                    0.0,
+                    1.0 / 60.0,
+                );
+                top = top.max(position.y - start.y);
+            }
+            top / TILE
+        };
+        assert!((1.6..2.2).contains(&height(false, None)));
+        assert!(height(true, None) > 3.4);
+        assert!(height(false, Some(4)) > 3.4);
+        assert!(height(false, Some(20)) < 2.2);
+    }
+
     #[test]
     fn a_chain_of_stomps_pays_more_and_more() {
         let mut player = Player::default();
@@ -1432,7 +1508,7 @@ mod tests {
     fn slopes_are_safe_to_slide() {
         let levels = Levels::load();
         let mut count = 0;
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             for x in level.slopes_to_the_right() {
                 count += 1;

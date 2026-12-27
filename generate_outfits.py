@@ -280,12 +280,19 @@ for colors in FURS:
     articles.append((frames, image))
 
 # --- La tenue du roi des renards, d'un seul tenant : la recompense des 45
-# grosses pieces. Toujours a la derniere ligne ---
+# grosses pieces ---
 CROWN = (["......kk........", "..k..krrk..k....", ".kyk.krrk.kyk...", ".kyykkyykkyyk...",
           ".kyyyyyyyyyyk...", ".kyryybbyyryk...", ".kYYYYYYYYYYk...", "kwwKwwwKwwwKwk..",
           ".kkkkkkkkkkkk..."],
          {"y": rgb("ffcd28"), "Y": rgb("c88c14"), "r": rgb("dc323c"), "b": rgb("46a0f0"),
           "w": rgb("fff8e8"), "K": INK})
+
+def sparkle(img, i, light, color):
+    """Des eclats autour de lui, qui changent a chaque image."""
+    for x, y in [[(3, 12), (27, 5)], [(5, 6), (28, 14)], [(2, 17), (26, 9)]][i % 3]:
+        img.putpixel((x, y), light)
+        for px, py in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            img.putpixel((px, py), color)
 
 def royal():
     parts = [coat(rgb("ffcd28"), rgb("fff8e8"), rgb("c8143c")),
@@ -297,15 +304,37 @@ def royal():
         img = Image.new("RGBA", (WIDE, H))
         for layer in layers:
             img.alpha_composite(layer, (SIDE, 0))
-        # Des eclats dores autour de lui, qui changent a chaque image.
-        for x, y in [[(3, 12), (27, 5)], [(5, 6), (28, 14)], [(2, 17), (26, 9)]][i % 3]:
-            img.putpixel((x, y), rgb("fffbe0"))
-            for px, py in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                img.putpixel((px, py), rgb("ffcd28"))
+        sparkle(img, i, rgb("fffbe0"), rgb("ffcd28"))
         frames.append(img)
     return frames
 
 articles.append((royal(), icon(*CROWN)))
+
+# --- Le gardien des etoiles : la recompense du monde secret. Une armure d'or,
+# un casque aile et une cape de nuit. Toujours apres celle du roi ---
+WINGED = (["......kk......", "k....kyyk....k", "kk..kyyyyk..kk", "kwkkyyyyyykkwk",
+           "kwwkyybbyykwwk", ".kwkyybbyykwk.", "..kYYYYYYYYk..", ".kYYYYYYYYYYk."],
+          {"y": rgb("ffcd28"), "Y": rgb("d28c14"), "w": rgb("ffffff"), "b": rgb("5ac8ff")})
+NIGHT, STAR = rgb("3a3aa0"), rgb("ffe65a")
+
+def guardian():
+    parts = [coat(rgb("ffb91e"), rgb("fff0a0"), NIGHT), boots((rgb("ffcd28"), rgb("c87814"))),
+             scarf(lambda x: rgb("a0e6ff") if x % 4 == 1 else rgb("46a0f0")), hat(*WINGED)]
+    frames = []
+    for i, layers in enumerate(zip(*parts)):
+        cloak = layers[0]  # des etoiles cousues sur la cape
+        for x in range(W):
+            for y in range(H):
+                if cloak.getpixel((x, y)) == NIGHT and (x * 2 + y * 3) % 7 == 0:
+                    cloak.putpixel((x, y), STAR)
+        img = Image.new("RGBA", (WIDE, H))
+        for layer in layers:
+            img.alpha_composite(layer, (SIDE, 0))
+        sparkle(img, i, rgb("ffffff"), rgb("5ac8ff"))
+        frames.append(img)
+    return frames
+
+articles.append((guardian(), icon(*WINGED)))
 
 # Marge transparente d'un pixel autour de chaque case.
 outfits = Image.new("RGBA", ((WIDE + 2) * FRAMES, (H + 2) * len(articles)))

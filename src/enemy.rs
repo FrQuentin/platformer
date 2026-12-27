@@ -8,6 +8,7 @@ use crate::{
     bits::{Remains, cloud},
     dark::eyes,
     game::{Game, Status},
+    item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
@@ -286,6 +287,13 @@ pub enum Contact {
     Kick,
     Body,
     Seed,
+}
+
+impl Kind {
+    /// Revient-il quand le heros repart d'un point de passage ?
+    fn returns(self) -> bool {
+        matches!(self, Self::Flyer | Self::Turtle)
+    }
 }
 
 impl Enemy {
@@ -937,6 +945,37 @@ pub struct Look {
 
 /// Remplace l'ennemi par son image ecrasee, qui part bientot en fumee. Ses
 /// morceaux volent.
+/// Il est tombe : les soucoupes et les tortues, qu'il faut parfois pour passer,
+/// reviennent a leur place. Les flammes aussi : un trou peut demander un dash.
+pub fn revive(
+    mut commands: Commands,
+    art: Res<Art>,
+    mut level: ResMut<Level>,
+    alive: Query<(Entity, &Enemy)>,
+    items: Query<(&Item, &Transform)>,
+) {
+    if !level.revive {
+        return;
+    }
+    level.revive = false;
+    for (entity, _) in alive.iter().filter(|(_, enemy)| enemy.kind.returns()) {
+        commands.entity(entity).despawn();
+    }
+    for enemy in level.enemies.iter().filter(|enemy| enemy.kind.returns()) {
+        spawn_enemy(&mut commands, &art, enemy, level.theme);
+    }
+    let flames = level.items.iter().filter(|(item, _)| *item == Item::Flame);
+    for &(item, home) in flames.filter(|(_, home)| !level.is_dark(home.x)) {
+        let near = |place: &Transform| place.translation.truncate().distance(home) < TILE;
+        if !items
+            .iter()
+            .any(|(kind, place)| *kind == item && near(place))
+        {
+            spawn_item(&mut commands, &art, item, home);
+        }
+    }
+}
+
 pub fn squash(commands: &mut Commands, entity: Entity, look: &Look, sprite: &mut Sprite) {
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = look.flat;
@@ -1128,10 +1167,17 @@ mod tests {
 
     /// Dans tous les niveaux : rien ne vole dans un mur, et rien ne tombe
     /// dans un trou, que le heros soit a gauche ou a droite.
+    /// Sinon, apres une chute, on ne pourrait plus traverser le vide.
+    #[test]
+    fn flyers_come_back_with_the_hero() {
+        let back = |symbol| Kind::from_symbol(symbol).unwrap().returns();
+        assert!(back('V') && back('-') && !back('E') && !back('H'));
+    }
+
     #[test]
     fn enemies_stay_in_place() {
         let levels = Levels::load();
-        for (number, name) in levels.names() {
+        for (number, name) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             for start in &level.enemies {
                 for side in [-5.0, 5.0] {

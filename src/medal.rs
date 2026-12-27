@@ -6,7 +6,9 @@ use std::{collections::BTreeMap, fs};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{game::Game, lang::tr, save::write_json, settings::data_path, ui::UiArt};
+use crate::{
+    game::Game, lang::tr, level::SECRET, save::write_json, settings::data_path, ui::UiArt,
+};
 
 const FILE: &str = "medals.json";
 pub const PER_LEVEL: usize = 3;
@@ -49,8 +51,21 @@ impl Medals {
         after != before
     }
 
+    /// Celles de l'aventure, sans le monde secret.
     pub fn total(&self) -> usize {
-        self.0.values().map(|&taken| count(taken)).sum()
+        let adventure = self.0.range(..SECRET);
+        adventure.map(|(_, &taken)| count(taken)).sum()
+    }
+
+    /// Celles du monde secret, comptees a part.
+    pub fn secret_total(&self) -> usize {
+        let secret = self.0.range(SECRET..);
+        secret.map(|(_, &taken)| count(taken)).sum()
+    }
+
+    /// Toutes trouvees : le portail de la carte est ouvert.
+    pub fn open_portal(&self) -> bool {
+        self.total() >= ALL
     }
 
     pub fn store(&self) {
@@ -132,6 +147,8 @@ mod tests {
         assert!(!medals.keep(3, [false; 3]));
         assert_eq!(medals.get(2), [true, false, true]);
         assert_eq!(medals.total(), 2);
+        medals.keep(SECRET + 1, [true; PER_LEVEL]);
+        assert_eq!((medals.total(), medals.secret_total()), (2, 3));
         let text = serde_json::to_string(&medals).unwrap();
         let read: Medals = serde_json::from_str(&text).unwrap();
         assert_eq!(read.get(2), [true, false, true]);
@@ -142,7 +159,7 @@ mod tests {
     fn every_level_has_three_medals() {
         let levels = Levels::load();
         assert_eq!(levels.names().count() * PER_LEVEL, ALL);
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             let mut found: Vec<_> = level
                 .items

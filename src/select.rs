@@ -1,5 +1,6 @@
 //! Le choix du niveau : une carte ou le heros marche d'etape en etape. Elle est
-//! dessinee par generate_map.py ; le chemin est dans assets/map.json.
+//! dessinee par generate_map.py ; le chemin est dans assets/map.json. Une fois
+//! toutes les grosses pieces trouvees, un portail mene a la carte secrete.
 
 use std::{fs, io};
 
@@ -17,8 +18,8 @@ use crate::{
     gamepad::{Pad, ShownWithPad, spawn_pad_bar},
     hero::pose,
     lang::tr,
-    level::{CUSTOM, Levels},
-    medal::{Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
+    level::{CUSTOM, Levels, SECRET, tag},
+    medal::{self, Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
     menu::{Action, AppState, Hovered, Selection, add_back},
     pet,
     save::{Save, write_json},
@@ -36,12 +37,11 @@ const FILE: &str = "map.json";
 const ZOOM: f32 = 3.0;
 /// Une des images de map.png, rangees par lignes : l'eau et le decor bougent.
 const MAP: Vec2 = Vec2::new(640.0, 330.0);
-const MAP_FRAMES: usize = 64;
 const MAP_COLUMNS: usize = 8;
-const MAP_FPS: f32 = 16.0;
+/// Une boucle dure quatre secondes.
+const MAP_LOOP: f32 = 4.0;
 /// La carte est un peu plus bas que le milieu, sous le panneau.
 const MAP_DROP: f32 = 8.0;
-const SEA: Color = Color::srgb(0.227, 0.624, 0.847);
 
 /// Vitesse de marche, en pixels de la carte par seconde. Un clic sur une etape
 /// lointaine fait courir.
@@ -60,20 +60,86 @@ const REFUSED: f32 = 1.6;
 const OPEN_WAIT: f32 = 0.9;
 const OPEN_TIME: f32 = 0.9;
 
+/// La traversee du portail : la moitie pour l'aller au noir.
+const WARP: f32 = 1.0;
+/// Les images de portal.png : eteint, puis allume.
+const PORTAL: Vec2 = Vec2::new(40.0, 48.0);
+const PORTAL_FRAMES: usize = 8;
+/// La carte tremble quand il s'allume.
+const QUAKE: f32 = 1.2;
+
 const PREVIEW: Vec2 = Vec2::new(114.0, 60.0);
 
-/// Le chemin : les etapes, et le point qui courbe chaque trajet.
+/// Les deux cartes. Le portail est la derniere etape de l'une, et la premiere
+/// de l'autre.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+enum World {
+    #[default]
+    Adventure,
+    Secret,
+}
+
+impl World {
+    /// Ou est ce niveau.
+    fn find(level: usize) -> (Self, usize) {
+        match level.checked_sub(SECRET) {
+            Some(rank) => (Self::Secret, rank),
+            None => (Self::Adventure, level - 1),
+        }
+    }
+
+    /// Le niveau de cette etape, ou rien si c'est le portail.
+    fn level(self, stop: usize) -> Option<usize> {
+        match self {
+            Self::Adventure => (stop < medal::ALL / PER_LEVEL).then_some(stop + 1),
+            Self::Secret => (stop > 0).then_some(SECRET + stop),
+        }
+    }
+
+    fn frames(self) -> usize {
+        match self {
+            Self::Adventure => 64,
+            Self::Secret => 32,
+        }
+    }
+
+    /// Autour de l'image, sur un ecran tres large.
+    fn around(self) -> Color {
+        match self {
+            Self::Adventure => Color::srgb(0.227, 0.624, 0.847),
+            Self::Secret => Color::srgb_u8(24, 18, 56),
+        }
+    }
+}
+
 #[derive(Resource, Deserialize)]
+struct Trails {
+    #[serde(flatten)]
+    adventure: Trail,
+    secret: Trail,
+}
+
+impl Trails {
+    fn load() -> Self {
+        serde_json::from_str(include_str!("../assets/map.json")).expect("map.json est valide")
+    }
+
+    fn of(&self, world: World) -> &Trail {
+        match world {
+            World::Adventure => &self.adventure,
+            World::Secret => &self.secret,
+        }
+    }
+}
+
+/// Le chemin : les etapes, et le point qui courbe chaque trajet.
+#[derive(Deserialize)]
 struct Trail {
     places: Vec<Vec2>,
     bends: Vec<Vec2>,
 }
 
 impl Trail {
-    fn load() -> Self {
-        serde_json::from_str(include_str!("../assets/map.json")).expect("map.json est valide")
-    }
-
     /// L'endroit a `spot` etapes du depart (1.5 : entre la 2e et la 3e).
     fn at(&self, spot: f32) -> Vec2 {
         let leg = (spot.max(0.0) as usize).min(self.bends.len() - 1);
@@ -105,6 +171,7 @@ impl Trail {
 /// Ou en est le heros sur la carte. Garde entre deux visites.
 #[derive(Resource, Default)]
 pub struct Journey {
+    world: World,
     /// L'etape ou il est, ou celle qu'il vient de quitter. Vide avant la
     /// premiere visite.
     stop: Option<usize>,
@@ -115,10 +182,14 @@ pub struct Journey {
     /// La distance du compagnon, selon la tenue.
     leash: f32,
     left: bool,
-    /// Niveaux ouverts, et ce nombre a la visite d'avant.
+    /// Etapes ouvertes, et ce nombre a la visite d'avant, sur chaque carte.
     open: usize,
-    seen: Option<usize>,
+    seen: [Option<usize>; 2],
     refused: f32,
+    /// L'etape fermee qu'il a demandee.
+    wanted: usize,
+    /// Il traverse le portail, depuis ce temps.
+    warp: Option<f32>,
     /// "Nouvelle partie" : le niveau 1 la commencera. L'ancienne sauvegarde
     /// reste la tant qu'il n'est pas fini.
     pub fresh: bool,
@@ -127,13 +198,15 @@ pub struct Journey {
 impl Journey {
     /// Il attendra sur ce niveau a la prochaine visite.
     pub fn wait_at(&mut self, level: usize) {
-        self.stop = Some(level - 1);
+        let (world, stop) = World::find(level);
+        (self.world, self.stop) = (world, Some(stop));
     }
 
     /// Retient sa place pour le prochain lancement.
     fn store(&self) {
-        if let Some(stop) = self.stop
-            && let Err(error) = write_json(FILE, &(stop + 1))
+        // Devant le portail, on retient le niveau d'avant.
+        if let Some(level) = self.stop.and_then(|stop| self.world.level(stop))
+            && let Err(error) = write_json(FILE, &level)
         {
             warn!("Impossible d'enregistrer la place sur la carte : {error}");
         }
@@ -192,22 +265,68 @@ impl Journey {
 
     /// Part vers cette etape, si elle est ouverte.
     fn go(&mut self, stop: usize) -> bool {
+        if self.warp.is_some() {
+            return true;
+        }
         if stop >= self.open {
-            self.refused = REFUSED;
+            (self.refused, self.wanted) = (REFUSED, stop);
             return false;
         }
         self.goal = stop;
         self.refused = 0.0;
         true
     }
+
+    /// Entre dans l'etape ou il est : un niveau a lancer, ou le portail.
+    fn enter(&mut self) -> Option<usize> {
+        let stop = self.stop.filter(|_| self.warp.is_none())?;
+        let level = self.world.level(stop);
+        if level.is_none() {
+            self.warp = Some(0.0);
+        }
+        level
+    }
+
+    pub fn in_secret(&self) -> bool {
+        self.world == World::Secret
+    }
+
+    /// "Retour" : de la carte secrete, il reprend le portail, ou qu'il soit.
+    /// Faux s'il est deja sur la grande carte.
+    pub fn leaves_secret(&mut self) -> bool {
+        if self.warp.is_none() && self.world == World::Secret {
+            self.warp = Some(0.0);
+        }
+        self.warp.is_some()
+    }
+
+    /// De l'autre cote du portail.
+    fn cross(&mut self) {
+        (self.world, self.stop) = match self.world {
+            World::Adventure => (World::Secret, Some(0)),
+            World::Secret => (World::Adventure, Some(medal::ALL / PER_LEVEL)),
+        };
+    }
 }
 
 /// Chargee au lancement : elle est grande, et doit etre prete a l'ouverture.
 #[derive(Resource)]
-struct MapPicture(Handle<Image>);
+struct MapPicture([Handle<Image>; 2]);
 
+/// Tout l'ecran de la carte.
+#[derive(Component)]
+struct MapScreen;
 #[derive(Component)]
 struct MapImage;
+/// Le noir pendant la traversee.
+#[derive(Component)]
+struct Veil;
+/// Le portail ; le temps avant qu'il s'allume.
+#[derive(Component)]
+struct Gate {
+    lit: bool,
+    opening: Option<f32>,
+}
 /// Le nuage et le cadenas d'une etape ; le temps avant qu'il s'ouvre.
 #[derive(Component)]
 struct Fog {
@@ -236,11 +355,18 @@ pub struct SelectPlugin;
 
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
-        let picture = app.world().resource::<AssetServer>().load("map.png");
-        app.insert_resource(MapPicture(picture))
-            .insert_resource(Trail::load())
+        let assets = app.world().resource::<AssetServer>();
+        let pictures = ["map.png", "map_secret.png"].map(|name| assets.load(name));
+        app.insert_resource(MapPicture(pictures))
+            .insert_resource(Trails::load())
             .init_resource::<Journey>()
             .add_systems(OnEnter(AppState::LevelSelect), spawn_map)
+            .add_systems(
+                OnExit(AppState::LevelSelect),
+                |mut journey: ResMut<Journey>| {
+                    journey.warp = None;
+                },
+            )
             .add_systems(OnEnter(AppState::Playing), remember_level)
             .add_systems(
                 Update,
@@ -249,8 +375,10 @@ impl Plugin for SelectPlugin {
                     show_travelers,
                     lift_fog,
                     animate_map,
+                    animate_gate,
                     update_card,
                     update_card_medals,
+                    cross_portal,
                 )
                     .chain()
                     .run_if(in_state(AppState::LevelSelect)),
@@ -262,7 +390,7 @@ impl Plugin for SelectPlugin {
 fn remember_level(
     game: Res<Game>,
     levels: Res<Levels>,
-    best: Res<BestTimes>,
+    (best, medals): (Res<BestTimes>, Res<Medals>),
     mut journey: ResMut<Journey>,
 ) {
     if game.level == CUSTOM {
@@ -272,8 +400,22 @@ fn remember_level(
     journey.store();
     // Partie lancee sans passer par la carte : elle saura quand meme ce qui
     // s'est ouvert entre-temps.
-    if journey.seen.is_none() {
-        journey.seen = Some(unlocked(&levels, &best, Save::load(&levels).as_ref()));
+    let world = journey.world;
+    if journey.seen[world as usize].is_none() {
+        let open = open_stops(world, &levels, &best, &medals);
+        journey.seen[world as usize] = Some(open);
+    }
+}
+
+/// Le nombre d'etapes ouvertes sur cette carte, portail compris.
+fn open_stops(world: World, levels: &Levels, best: &BestTimes, medals: &Medals) -> usize {
+    match world {
+        World::Adventure if medals.open_portal() => levels.names().count() + 1,
+        World::Adventure => unlocked(levels, best, Save::load(levels).as_ref()),
+        World::Secret => {
+            let finished = levels.secrets().take_while(|&n| best.is_finished(n));
+            1 + (finished.count() + 1).min(levels.secrets().count())
+        }
     }
 }
 
@@ -327,22 +469,29 @@ fn spawn_map(
     levels: Res<Levels>,
     (best, medals): (Res<BestTimes>, Res<Medals>),
     debug: Res<Debug>,
-    trail: Res<Trail>,
+    trails: Res<Trails>,
     picture: Res<MapPicture>,
     mut journey: ResMut<Journey>,
     wardrobe: Res<Wardrobe>,
 ) {
-    let count = levels.names().count().min(trail.places.len());
     let save = Save::load(&levels);
-    let open = if debug.opens_map() {
-        count
-    } else {
-        unlocked(&levels, &best, save.as_ref()).min(count)
-    };
     if journey.stop.is_none() {
         let level = stored_level().unwrap_or_else(|| first_level(&levels, &best, save.as_ref()));
         journey.wait_at(level);
     }
+    // Les grosses pieces ont pu etre effacees depuis.
+    if journey.world == World::Secret && !medals.open_portal() && !debug.opens_map() {
+        journey.wait_at(levels.names().count());
+    }
+    let world = journey.world;
+    let trail = trails.of(world);
+    let count = trail.places.len();
+    let open = match world {
+        World::Adventure if debug.opens_map() => count,
+        World::Secret if debug.opens_map() => 1 + levels.secrets().count(),
+        _ => open_stops(world, &levels, &best, &medals),
+    }
+    .min(count);
     let leash = if wardrobe.has_tails() {
         TAILS_LEASH
     } else {
@@ -350,12 +499,13 @@ fn spawn_map(
     };
     journey.arrive(open, leash);
     // Ce qui s'est ouvert depuis la derniere visite s'ouvre sous nos yeux.
-    let seen = journey.seen.replace(open).unwrap_or(open);
+    let seen = journey.seen[world as usize].replace(open).unwrap_or(open);
 
     // Seul "Retour" est un bouton, choisi en le survolant.
     commands.insert_resource(Selection::at(1));
     commands
         .spawn((
+            MapScreen,
             DespawnOnExit(AppState::LevelSelect),
             GlobalZIndex(1),
             Node {
@@ -365,14 +515,14 @@ fn spawn_map(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(SEA),
+            BackgroundColor(world.around()),
         ))
         .with_children(|screen| {
             let size = MAP * ZOOM;
             screen
                 .spawn((
                     MapImage,
-                    ImageNode::new(picture.0.clone()).with_rect(map_rect(0)),
+                    ImageNode::new(picture.0[world as usize].clone()).with_rect(map_rect(0)),
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Percent(50.0),
@@ -388,11 +538,17 @@ fn spawn_map(
                     },
                 ))
                 .with_children(|map| {
-                    add_dots(map, &trail, count, open);
+                    add_dots(map, trail, count, open);
                     let nodes = assets.load("map_nodes.png");
+                    let seen = seen.min(open);
                     for stop in 0..count {
-                        let boss = levels.get(stop + 1).is_some_and(|level| level.has_boss());
-                        let done = best.is_finished(stop + 1);
+                        let Some(level) = world.level(stop) else {
+                            let opening = (stop < open && stop >= seen).then_some(OPEN_WAIT);
+                            add_gate(map, &assets, trail.places[stop], stop, stop < open, opening);
+                            continue;
+                        };
+                        let boss = levels.get(level).is_some_and(|level| level.has_boss());
+                        let done = best.is_finished(level);
                         let look = match (stop < open, done) {
                             (false, _) => 0,
                             (true, false) => 1,
@@ -417,16 +573,23 @@ fn spawn_map(
                         Pickable::IGNORE,
                     ))
                     .with_children(|hero| spawn_doll(hero, &outfits, ZOOM));
-                    let seen = seen.min(open);
                     // L'un apres l'autre, sans trainer s'il y en a beaucoup.
                     let pause = (1.5 / (open - seen).max(1) as f32).min(0.3);
-                    for stop in seen..count {
+                    for stop in (seen..count).filter(|&stop| world.level(stop).is_some()) {
                         let opening =
                             (stop < open).then(|| OPEN_WAIT + pause * (stop - seen) as f32);
-                        add_fog(map, &assets, trail.places[stop], stop, opening);
+                        add_fog(map, &assets, trail.places[stop], stop, opening, world);
                     }
                 });
-            add_card(screen, &art, &assets, count, medals.total());
+            let (taken, among) = match world {
+                World::Adventure => (medals.total(), medal::ALL),
+                World::Secret => {
+                    let all = PER_LEVEL * levels.secrets().count();
+                    (medals.secret_total(), all)
+                }
+            };
+            let total = format!("Total : {taken} / {among}");
+            add_card(screen, &art, &assets, world, count, &total);
             add_help(screen, &art);
         });
 }
@@ -476,7 +639,8 @@ fn add_stop(
               mut sfx: MessageWriter<Sfx>,
               mut actions: MessageWriter<Action>| {
             if journey.stop == Some(stop) && !journey.moving() {
-                actions.write(Action::StartLevel(stop + 1));
+                let level = journey.enter();
+                actions.write_batch(level.map(Action::StartLevel));
             } else if !journey.go(stop) {
                 sfx.write(Sfx::Pop);
             }
@@ -490,7 +654,13 @@ fn add_fog(
     at: Vec2,
     stop: usize,
     opening: Option<f32>,
+    world: World,
 ) {
+    // Dans la nuit, les nuages sont violets.
+    let tint = match world {
+        World::Adventure => Color::WHITE,
+        World::Secret => Color::srgb(0.62, 0.55, 0.92),
+    };
     // Il couvre l'etape, et surtout son decor, au-dessus.
     let place = at - Vec2::Y * 16.0;
     map.spawn((
@@ -499,13 +669,13 @@ fn add_fog(
         Pickable::IGNORE,
     ))
     .with_children(|fog| {
-        for (image, size, y) in [
-            ("map_cloud.png", Vec2::new(84.0, 62.0), 0.0),
-            ("map_lock.png", Vec2::new(13.0, 15.0), 10.0),
+        for (image, size, y, tint) in [
+            ("map_cloud.png", Vec2::new(84.0, 62.0), 0.0, tint),
+            ("map_lock.png", Vec2::new(13.0, 15.0), 10.0, Color::WHITE),
         ] {
             fog.spawn((
                 FogImage,
-                ImageNode::new(assets.load(image)),
+                ImageNode::new(assets.load(image)).with_color(tint),
                 centered(Vec2::Y * y, size),
                 Pickable::IGNORE,
             ));
@@ -513,18 +683,150 @@ fn add_fog(
     });
 }
 
+/// Le portail entre les deux cartes. Il se clique comme une etape.
+fn add_gate(
+    map: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    at: Vec2,
+    stop: usize,
+    lit: bool,
+    opening: Option<f32>,
+) {
+    map.spawn((
+        Gate { lit, opening },
+        ImageNode::new(assets.load("portal.png")).with_rect(gate_rect(0)),
+        // Ses pieds sont sur l'etape.
+        centered(at - Vec2::Y * (PORTAL.y / 2.0 - 8.0), PORTAL),
+    ))
+    .observe(
+        move |_: On<PointerClick>, mut journey: ResMut<Journey>, mut sfx: MessageWriter<Sfx>| {
+            if journey.stop == Some(stop) && !journey.moving() {
+                journey.enter();
+            } else if !journey.go(stop) {
+                sfx.write(Sfx::Pop);
+            }
+        },
+    );
+}
+
+fn gate_rect(frame: usize) -> Rect {
+    let min = Vec2::new(frame as f32 * (PORTAL.x + 2.0) + 1.0, 1.0);
+    Rect::from_corners(min, min + PORTAL)
+}
+
+/// Il tremble si on force, s'allume en secouant la carte, puis tourne.
+fn animate_gate(
+    time: Res<Time>,
+    journey: Res<Journey>,
+    mut sfx: MessageWriter<Sfx>,
+    mut gates: Query<(&mut Gate, &mut ImageNode, &mut UiTransform), Without<MapImage>>,
+    mut map: Single<&mut UiTransform, With<MapImage>>,
+) {
+    let clock = time.elapsed_secs();
+    for (mut gate, mut image, mut transform) in &mut gates {
+        let shaken =
+            journey.refused > REFUSED - 0.4 && journey.world.level(journey.wanted).is_none();
+        let mut shake = if shaken {
+            (clock * 60.0).sin() * 6.0
+        } else {
+            0.0
+        };
+        let mut lit = gate.lit;
+        if let Some(wait) = &mut gate.opening {
+            let before = *wait;
+            *wait -= time.delta_secs();
+            if before == OPEN_WAIT {
+                sfx.write(Sfx::Thunder);
+            }
+            // La carte tremble d'abord, puis il s'allume d'un coup.
+            let left = (*wait + QUAKE - OPEN_WAIT + 0.3).clamp(0.0, 1.0);
+            shake = (clock * 70.0).sin() * 8.0 * left;
+            map.translation = Val2::px(shake, (clock * 83.0).cos() * 5.0 * left);
+            lit = *wait <= 0.0;
+            if before > 0.0 && lit {
+                sfx.write(Sfx::Portal);
+            }
+            let pop = (1.0 + *wait / 0.4).clamp(0.0, 1.0);
+            transform.scale = Vec2::splat(if lit { 1.0 + 0.4 * pop } else { 1.0 });
+            if *wait < -1.0 {
+                gate.opening = None;
+                map.translation = Val2::ZERO;
+            }
+        }
+        transform.translation = Val2::px(shake, 0.0);
+        let frame = if lit {
+            1 + (clock * 10.0) as usize % PORTAL_FRAMES
+        } else {
+            0
+        };
+        let rect = Some(gate_rect(frame));
+        if image.rect != rect {
+            image.rect = rect;
+        }
+    }
+}
+
+/// Il entre dans le portail : tout devient noir, et l'autre carte apparait.
+fn cross_portal(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut journey: ResMut<Journey>,
+    screen: Single<Entity, With<MapScreen>>,
+    veil: Option<Single<(Entity, &mut BackgroundColor), With<Veil>>>,
+    mut sfx: MessageWriter<Sfx>,
+) {
+    let Some(before) = journey.warp else {
+        return;
+    };
+    let now = before + time.delta_secs();
+    journey.warp = Some(now);
+    let Some(veil) = veil else {
+        sfx.write(Sfx::Portal);
+        commands.spawn((
+            Veil,
+            DespawnOnExit(AppState::LevelSelect),
+            GlobalZIndex(2),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        ));
+        return;
+    };
+    let (veil, mut color) = veil.into_inner();
+    let half = WARP / 2.0;
+    let dark = 1.0 - ((now - half) / half).abs();
+    color.0 = Color::srgba(0.09, 0.05, 0.2, (dark * 1.6).clamp(0.0, 1.0));
+    if before < half && now >= half {
+        journey.cross();
+        color.0.set_alpha(1.0);
+        commands.entity(*screen).despawn();
+        commands.run_system_cached(spawn_map);
+    }
+    if now >= WARP {
+        journey.warp = None;
+        commands.entity(veil).despawn();
+    }
+}
+
 /// Le panneau du haut : le niveau ou il se trouve.
 fn add_card(
     screen: &mut ChildSpawnerCommands,
     art: &UiArt,
     assets: &AssetServer,
+    world: World,
     count: usize,
-    medals: usize,
+    total: &str,
 ) {
-    // Sur toute la partie.
-    let total = format!("Total : {medals} / {}", PER_LEVEL * count);
-    let images: Vec<_> = (1..=count)
-        .map(|number| match preview(number) {
+    let images: Vec<_> = (0..count)
+        .map(|stop| match world.level(stop) {
+            Some(number) => preview(number),
+            None => Some("previews/portal.png".into()),
+        })
+        .map(|picture| match picture {
             // Lissee, car affichee plus petite que le fichier.
             Some(image) => assets
                 .load_builder()
@@ -587,7 +889,7 @@ fn add_card(
                                 },
                             ))
                             .with_children(|row| spawn_slots(row, art));
-                        column.spawn(label(&total, SMALL, Color::WHITE));
+                        column.spawn(label(total, SMALL, Color::WHITE));
                     });
                 });
         });
@@ -642,7 +944,7 @@ fn travel(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     pad: Res<Pad>,
-    trail: Res<Trail>,
+    trails: Res<Trails>,
     mut journey: ResMut<Journey>,
     mut sfx: MessageWriter<Sfx>,
     mut actions: MessageWriter<Action>,
@@ -669,7 +971,11 @@ fn travel(
             ),
         )
     };
-    let arrived = journey.walk(&trail, dt);
+    if journey.warp.is_some() {
+        return;
+    }
+    let trail = trails.of(journey.world);
+    let arrived = journey.walk(trail, dt);
     if arrived {
         journey.store();
     }
@@ -692,7 +998,8 @@ fn travel(
             }
         }
     } else if keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad.confirm {
-        actions.write(Action::StartLevel(stop + 1));
+        let level = journey.enter();
+        actions.write_batch(level.map(Action::StartLevel));
     }
 }
 
@@ -700,13 +1007,14 @@ fn travel(
 #[allow(clippy::type_complexity)]
 fn show_travelers(
     time: Res<Time>,
-    trail: Res<Trail>,
+    trails: Res<Trails>,
     journey: Res<Journey>,
     wardrobe: Res<Wardrobe>,
     hero: Single<(&mut Node, &mut Doll), (With<Traveler>, Without<Follower>)>,
     pet: Single<(&mut Node, &mut ImageNode, &mut Visibility), With<Follower>>,
 ) {
     let clock = time.elapsed_secs();
+    let trail = trails.of(journey.world);
     let (mut node, mut doll) = hero.into_inner();
     let place = trail.at(journey.spot);
     (node.left, node.top) = (Val::Px(place.x * ZOOM), Val::Px(place.y * ZOOM));
@@ -754,7 +1062,7 @@ fn lift_fog(
     let clock = time.elapsed_secs();
     for (entity, mut fog, mut transform, children) in &mut fogs {
         let drift = (clock * 0.9 + fog.stop as f32 * 1.7).sin() * 2.0;
-        let shaken = journey.refused > REFUSED - 0.4 && fog.stop == journey.open;
+        let shaken = journey.refused > REFUSED - 0.4 && fog.stop == journey.wanted;
         let shake = if shaken {
             (clock * 60.0).sin() * 6.0
         } else {
@@ -782,10 +1090,14 @@ fn lift_fog(
     }
 }
 
-fn animate_map(time: Res<Time>, mut map: Single<&mut ImageNode, With<MapImage>>) {
-    let rect = Some(map_rect(
-        (time.elapsed_secs() * MAP_FPS) as usize % MAP_FRAMES,
-    ));
+fn animate_map(
+    time: Res<Time>,
+    journey: Res<Journey>,
+    mut map: Single<&mut ImageNode, With<MapImage>>,
+) {
+    let frames = journey.world.frames();
+    let part = time.elapsed_secs() / MAP_LOOP;
+    let rect = Some(map_rect((part * frames as f32) as usize % frames));
     if map.rect != rect {
         map.rect = rect;
     }
@@ -798,9 +1110,11 @@ fn update_card_medals(
     row: Single<&Children, With<CardMedals>>,
     mut slots: Query<(&Slot, &mut ImageNode)>,
 ) {
+    let level = journey.world.level(journey.goal);
+    let taken = level.map_or([medals.open_portal(); PER_LEVEL], |level| medals.get(level));
     for &child in *row {
         if let Ok((slot, mut image)) = slots.get_mut(child) {
-            fill_slot(slot, medals.get(journey.goal + 1), &mut image, &art);
+            fill_slot(slot, taken, &mut image, &art);
         }
     }
 }
@@ -808,22 +1122,44 @@ fn update_card_medals(
 fn update_card(
     journey: Res<Journey>,
     levels: Res<Levels>,
-    best: Res<BestTimes>,
+    (best, medals): (Res<BestTimes>, Res<Medals>),
     image: Single<(&CardImage, &mut ImageNode)>,
     mut name: Single<&mut Text, With<CardName>>,
     record: Single<(&mut Text, &mut TextColor), (With<CardRecord>, Without<CardName>)>,
 ) {
-    let number = journey.goal + 1;
-    let title = levels.get(number).map_or("", |level| level.name());
+    let world = journey.world;
+    let level = world.level(journey.goal);
+    let number = level.unwrap_or_default();
+    let title = match level {
+        Some(number) => {
+            let name = levels.get(number).map_or("", |level| level.name());
+            format!("{}. {name}", tag(number))
+        }
+        None if world == World::Secret => tr("Le portail", "The portal").into(),
+        None => tr("Le portail étoilé", "The starry portal").into(),
+    };
     let (line, color) = if journey.refused > 0.0 {
-        let last = journey.open;
-        (
-            tr(
-                format!("Finis d'abord le niveau {last} !"),
-                format!("Finish level {last} first!"),
-            ),
-            Color::srgb(1.0, 0.45, 0.4),
-        )
+        let why = match world.level(journey.wanted) {
+            None => {
+                let found = Medals::summary(medals.total(), medal::ALL);
+                format!("??? {found}")
+            }
+            Some(level) if levels.get(level).is_none() => tr("Bientôt...", "Coming soon...").into(),
+            Some(_) => {
+                let last = world.level(journey.open - 1).map(tag).unwrap_or_default();
+                tr(
+                    format!("Finis d'abord le niveau {last} !"),
+                    format!("Finish level {last} first!"),
+                )
+            }
+        };
+        (why, Color::srgb(1.0, 0.45, 0.4))
+    } else if level.is_none() {
+        let line = match world {
+            World::Adventure => tr("Vers l'archipel secret", "To the secret islands"),
+            World::Secret => tr("Vers la grande carte", "Back to the main map"),
+        };
+        (line.into(), GOLD)
     } else if let Some(tenths) = best.get(number) {
         let record = tr("Record :", "Best time:");
         (format!("{record} {}", format_time(tenths)), GOLD)
@@ -835,7 +1171,7 @@ fn update_card(
             Color::srgb(0.75, 0.7, 0.85),
         )
     };
-    name.set_if_neq(Text(format!("{number}. {title}")));
+    name.set_if_neq(Text(title));
     let (mut text, mut paint) = record.into_inner();
     text.set_if_neq(Text(line));
     paint.set_if_neq(TextColor(color));
@@ -854,7 +1190,7 @@ mod tests {
     /// Un nouveau niveau sans mini image : relancer generate_previews.py.
     #[test]
     fn every_level_has_a_preview() {
-        for (number, name) in Levels::load().names() {
+        for (number, name) in Levels::load().all() {
             assert!(preview(number).is_some(), "{number}. {name}");
         }
     }
@@ -862,26 +1198,48 @@ mod tests {
     /// Un nouveau niveau sans etape : l'ajouter dans assets/map.json.
     #[test]
     fn every_level_is_on_the_map() {
-        let trail = Trail::load();
-        assert_eq!(trail.places.len(), Levels::load().names().count());
-        assert_eq!(trail.bends.len() + 1, trail.places.len());
+        let (trails, levels) = (Trails::load(), Levels::load());
+        // Le portail est une etape de plus.
+        assert_eq!(trails.adventure.places.len(), levels.names().count() + 1);
+        assert!(trails.secret.places.len() > levels.secrets().count());
+        for world in [World::Adventure, World::Secret] {
+            let trail = trails.of(world);
+            assert_eq!(trail.bends.len() + 1, trail.places.len());
+            for stop in 0..trail.places.len() {
+                if let Some(level) = world.level(stop) {
+                    assert_eq!(World::find(level), (world, stop));
+                }
+            }
+        }
     }
 
     /// Le nombre d'images est ecrit ici et dans generate_map.py.
     #[test]
     fn the_map_has_all_its_frames() {
-        let file = FileAssetReader::get_base_path().join("assets/map.png");
-        let bytes = std::fs::read(file).unwrap();
-        let size = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
-        let last = map_rect(MAP_FRAMES - 1).max.as_uvec2();
-        assert_eq!((size(16), size(20)), (last.x, last.y));
+        let gates = gate_rect(PORTAL_FRAMES).max + 1.0;
+        for (name, size) in [
+            ("map", map_rect(World::Adventure.frames() - 1).max),
+            ("map_secret", map_rect(World::Secret.frames() - 1).max),
+            ("portal", gates),
+        ] {
+            let file = FileAssetReader::get_base_path().join(format!("assets/{name}.png"));
+            let bytes = std::fs::read(file).unwrap();
+            let side = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+            assert_eq!(UVec2::new(side(16), side(20)), size.as_uvec2(), "{name}");
+        }
     }
 
     /// Une fleche mene toujours a l'etape d'apres, et une autre a celle
     /// d'avant.
     #[test]
     fn arrows_follow_the_trail() {
-        let trail = Trail::load();
+        let trails = Trails::load();
+        for trail in [&trails.adventure, &trails.secret] {
+            check_arrows(trail);
+        }
+    }
+
+    fn check_arrows(trail: &Trail) {
         let arrows = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
         for stop in 0..trail.places.len() {
             let ways = arrows.map(|arrow| trail.neighbor(stop, arrow));
@@ -896,7 +1254,7 @@ mod tests {
 
     #[test]
     fn he_walks_but_not_past_a_locked_level() {
-        let trail = Trail::load();
+        let trail = Trails::load().adventure;
         let mut journey = Journey::default();
         journey.wait_at(3);
         journey.arrive(3, LEASH);
@@ -910,6 +1268,46 @@ mod tests {
         // Le meme endroit a la visite suivante.
         journey.arrive(4, LEASH);
         assert_eq!(journey.stop, Some(0));
+    }
+
+    /// Le portail n'est pas un niveau : il mene d'une carte a l'autre.
+    #[test]
+    fn the_portal_links_the_two_maps() {
+        let (levels, mut best) = (Levels::load(), BestTimes::default());
+        let mut medals = Medals::default();
+        let count = levels.names().count();
+        (1..count).for_each(|level| assert!(medals.keep(level, [true; PER_LEVEL])));
+        // Les grosses pieces secretes ne comptent pas.
+        medals.keep(SECRET + 1, [true; PER_LEVEL]);
+        assert!(!medals.open_portal());
+        medals.keep(count, [true; PER_LEVEL]);
+        let open = open_stops(World::Adventure, &levels, &best, &medals);
+        assert_eq!(open, count + 1);
+
+        let mut journey = Journey::default();
+        journey.wait_at(count);
+        journey.arrive(open, LEASH);
+        assert_eq!(journey.enter(), Some(count));
+        journey.stop = Some(count);
+        assert!(journey.enter().is_none() && journey.warp.is_some());
+        journey.warp = None;
+        journey.cross();
+        assert_eq!((journey.world, journey.stop), (World::Secret, Some(0)));
+        let open = |best: &BestTimes| open_stops(World::Secret, &levels, best, &medals);
+        assert_eq!(open(&best), 2);
+        journey.stop = Some(1);
+        assert_eq!(journey.enter(), Some(SECRET + 1));
+        best.finish(SECRET + 1);
+        assert_eq!(open(&best), 1 + levels.secrets().count().min(2));
+        // "Retour" marche de partout, et ne quitte pas la carte.
+        assert!(journey.leaves_secret() && journey.warp.is_some());
+        journey.cross();
+        journey.warp = None;
+        assert!(!journey.leaves_secret());
+        assert_eq!(
+            (journey.world, journey.stop),
+            (World::Adventure, Some(count))
+        );
     }
 
     /// Et non devant le dernier niveau ouvert.

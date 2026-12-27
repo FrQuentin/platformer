@@ -375,7 +375,7 @@ mod tests {
     fn mines_are_well_placed() {
         let levels = Levels::load();
         let mut count = 0;
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             count += level.mines.len();
             for mine in &level.mines {

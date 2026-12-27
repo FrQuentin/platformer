@@ -96,6 +96,15 @@ def royal_crown(h, i):
     for x in (-6, -1, 4):
         h.dot(x, -6, "k")
 
+def winged_helmet(h, i):
+    for side in (-1, 1):
+        h.shape([(6.6 * side, -7), (14.6 * side, -13), (13.4 * side, -21), (9.4 * side, -16.4), (6 * side, -12)], "w", True)
+        h.line([(8 * side, -10, 0.7), (12.4 * side, -16, 0.7)], "W")
+    h.shape([(-8, -6), (-7.6, -13), (-3, -17), (3, -17), (7.6, -13), (8, -6)], "y")
+    h.shape([(-2, -15.4), (0, -23), (2, -15.4)], "y")
+    h.line([(-8.2, -6, 1.9), (8.2, -6.2, 1.9)], "Y")
+    h.jewel(0.2, -11.4, "b")
+
 RED, CREAM, GOLD = rgb("dc323c"), rgb("fff8e8"), rgb("ffcd28")
 JEWELS = {"y": GOLD, "Y": rgb("c88c14"), "r": RED, "b": rgb("46a0f0"), "w": CREAM}
 HATS = [
@@ -336,8 +345,33 @@ def royal():
         frames.append(img)
     return frames
 
+def guardian():
+    """Le gardien des etoiles, d'un seul tenant."""
+    night = rgb("3a3aa0")
+    parts = [coat(None, rgb("ffb91e"), rgb("fff0a0"), night), boots((GOLD, rgb("c87814"))),
+             scarf(lambda x: rgb("a0e6ff") if x % 3 == 1 else rgb("46a0f0")),
+             hat(winged_helmet, {"y": GOLD, "Y": rgb("d28c14"), "w": rgb("ffffff"), "W": rgb("b4bed2"), "b": rgb("5ac8ff")})]
+    frames = []
+    for i, layers in enumerate(zip(*parts)):
+        cloak = layers[0]
+        for x in range(1, W - 1):
+            for y in range(1, H - 1):
+                r, g, b, a = cloak.getpixel((x, y))
+                if a and b > r + 40 and (x // 2 * 5 + y // 2 * 3) % 19 == 0:
+                    cloak.putpixel((x, y), rgb("ffe65a"))
+        img = blank()
+        for layer in layers:
+            img.alpha_composite(layer)
+        for x, y in [[(6, 30), (70, 12)], [(14, 14), (72, 40)], [(4, 46), (62, 6)]][i % 3]:
+            for k in range(-3, 4):
+                color = rgb("ffffff") if abs(k) < 2 else rgb("5ac8ff")
+                img.putpixel((x + k, y), color)
+                img.putpixel((x, y + k), color)
+        frames.append(img)
+    return frames
+
 ARTICLES = ([(hat, h) for h in HATS] + [(coat, (k, *c)) for k, c in enumerate(COATS)] + [(boots, (c,)) for c in BOOTS]
-            + [(scarf, (k,)) for k in range(len(SCARVES))] + [(fur, c) for c in FURS] + [(royal, ())])
+            + [(scarf, (k,)) for k in range(len(SCARVES))] + [(fur, c) for c in FURS] + [(royal, ()), (guardian, ())])
 
 def save(row):
     make, args = ARTICLES[row]

@@ -397,6 +397,72 @@ def scene_king(t):
     paste(img, hero(WIN + int(t * 4) % 4), 30, 68)
     return img
 
+def temple(img, x, y, t):
+    """La porte du sanctuaire de Kuro, et ses deux flammes violettes."""
+    d = ImageDraw.Draw(img)
+    for dx in (-24, 24):
+        d.rectangle((x + dx - 2, y - 46, x + dx + 2, y), (176, 58, 92, 255), INK)
+    d.rectangle((x - 34, y - 53, x + 34, y - 48), (216, 80, 110, 255), INK)
+    d.rectangle((x - 28, y - 41, x + 28, y - 38), (176, 58, 92, 255), INK)
+    for dx in (-42, 42):
+        d.rectangle((x + dx - 1, y - 14, x + dx + 1, y), (70, 58, 102, 255), INK)
+        for color, size in (((160, 76, 240), 11), ((240, 208, 255), 5)):
+            high = size * (1 + 0.15 * math.sin(2 * math.pi * (t * 2 + dx)))
+            d.polygon([(x + dx - size * 0.35, y - 15), (x + dx + math.sin(2 * math.pi * t), y - 15 - high),
+                       (x + dx + size * 0.35, y - 15)], color + (255,))
+
+def night_hill(t, w=160, h=80, floor=68):
+    img = tint(layers("space_sky", [], w, h, 60, 60), (40, 26, 90), 0.35)
+    stars(img, t, 60, floor - 10)
+    return img
+
+GUARDIAN = 41  # sa ligne dans outfits.png
+
+def guardian(i):
+    """Kitsu dans l'armure d'or : 32x24, les pieds en bas."""
+    img = Image.new("RGBA", (32, 24))
+    img.alpha_composite(hero(i), ((32 - WIDTH) // 2, 8))
+    img.alpha_composite(load("outfits").crop((i * 34 + 1, GUARDIAN * 26 + 1, i * 34 + 33, GUARDIAN * 26 + 25)))
+    return img
+
+def scene_trial(t):
+    img = night_hill(t)
+    temple(img, 66, 68, t)
+    ground(img, "castle", 68)
+    paste(img, kuro(int(t * 2) * 2, True), 130, 69)
+    paste(img, hero(IDLE + int(t * 4) % 4), 66, 68)
+    return img
+
+def scene_armor(t):
+    img = night_hill(t)
+    ground(img, "castle", 68)
+    d = ImageDraw.Draw(img)
+    # Les etoiles descendent du ciel et tournent autour de l'armure.
+    glow(img, 80, 34, 30 + 2 * math.sin(2 * math.pi * t), 45, (255, 214, 110))
+    for k in range(14):
+        a = 2 * math.pi * (k / 14 + t / 7)
+        x, y = 80 + (30 + 8 * (k % 2)) * math.cos(a), 34 + (15 + 4 * (k % 2)) * math.sin(a)
+        bright = (k + int(t * 8)) % 3
+        d.line((x - 1, y, x + 1, y), (255, 236, 130, 255))
+        d.line((x, y - 1, x, y + 1), (255, 236, 130, 255))
+        d.point((x, y), (255, 255, 255, 255) if bright else (255, 206, 60, 255))
+    icon = Image.open("assets/outfit_icons.png").convert("RGBA").crop((GUARDIAN * 18 + 1, 1, GUARDIAN * 18 + 17, 17))
+    helmet = icon.resize((32, 32), Image.NEAREST)
+    lift = round(2 * math.sin(2 * math.pi * t))
+    paste(img, helmet, 82, 51 + lift)
+    paste(img, kuro(int(t * 2) * 2, True), 134, 69)
+    paste(img, hero(IDLE + int(t * 4) % 4), 26, 68)
+    return img
+
+def scene_guardian(t):
+    img = night_hill(t, 120, 60, 50)
+    glow(img, 40, 36, 22 + math.sin(2 * math.pi * t), 45, (255, 214, 110))
+    ground(img, "meadow", 50)
+    sparks(img, 40, 40, 26, 30, t, 10)
+    paste(img, guardian(WIN + int(t * 4) % 4), 40, 50)
+    paste(img, kuro(int(t * 2) * 2, True), 88, 51)
+    return img
+
 SCENES = {name[6:]: draw for name, draw in list(globals().items()) if name.startswith("scene_")}
 
 def grounds():

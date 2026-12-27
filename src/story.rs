@@ -135,6 +135,30 @@ const KING: &[Scene] = &[
     ),
 ];
 
+const GUARDIAN: &[Scene] = &[
+    scene(
+        "trial",
+        "Kuro s'incline en souriant. « Ce n'était pas un combat. C'était ta dernière épreuve. »",
+        "Kuro bows with a smile. \"That was no fight. It was your final trial.\"",
+    ),
+    loud(
+        scene(
+            "armor",
+            "« Ce temple garde l'armure des premiers gardiens. Elle attendait un cœur vaillant. »",
+            "\"This temple keeps the armor of the first guardians. It was waiting for a brave heart.\"",
+        ),
+        Sfx::Star,
+    ),
+    loud(
+        scene(
+            "guardian",
+            "Kitsu devient le gardien des étoiles ! Sa tenue dorée l'attend à la boutique.",
+            "Kitsu becomes the Guardian of the Stars! The golden outfit awaits in the shop.",
+        ),
+        Sfx::Power,
+    ),
+];
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Chapter {
     Intro,
@@ -143,6 +167,8 @@ pub enum Chapter {
     Ending,
     /// La fin secrete, avec les 45 grosses pieces.
     King,
+    /// Le monde secret est fini.
+    Guardian,
     Credits,
 }
 
@@ -153,6 +179,7 @@ impl Chapter {
             Self::Betrayal => BETRAYAL,
             Self::Ending => ENDING,
             Self::King => KING,
+            Self::Guardian => GUARDIAN,
             Self::Credits => &[],
         }
     }
@@ -798,11 +825,12 @@ mod tests {
 
     use super::*;
 
-    const ALL: [Chapter; 4] = [
+    const ALL: [Chapter; 5] = [
         Chapter::Intro,
         Chapter::Betrayal,
         Chapter::Ending,
         Chapter::King,
+        Chapter::Guardian,
     ];
 
     /// Une image qui manque : relancer generate_story.py.

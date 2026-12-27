@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn every_flag_has_room() {
         let levels = Levels::load();
-        for (number, name) in levels.names() {
+        for (number, name) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             for side in [-0.5, 0.5] {
                 let x = level.flag.x + LANDING + side * PLAYER_SIZE.x;

@@ -12,7 +12,7 @@ use crate::{
     gamepad::{ShownWithPad, icon_index, spawn_pad_entries},
     hero::pose,
     lang::tr,
-    level::Levels,
+    level::{Levels, SECRET},
     medal::{Medals, PER_LEVEL, Taken},
     select::preview,
     settings::Settings,
@@ -314,10 +314,16 @@ pub fn fill(
             }
             add_sides(screen, &art, &outfits, image("podium"), level.theme.row());
             let number = game.level;
-            let title = tr(
-                format!("Niveau {number} terminé !"),
-                format!("Level {number} complete!"),
-            );
+            let title = match number.checked_sub(SECRET) {
+                Some(rank) => tr(
+                    format!("Secret {rank} terminé !"),
+                    format!("Secret {rank} complete!"),
+                ),
+                None => tr(
+                    format!("Niveau {number} terminé !"),
+                    format!("Level {number} complete!"),
+                ),
+            };
             add_ribbon(screen, image("ribbon"), &title, RIBBON);
 
             screen

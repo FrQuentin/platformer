@@ -506,6 +506,8 @@ impl LevelFile {
 #[derive(Resource)]
 pub struct Levels {
     files: Vec<LevelFile>,
+    /// Ceux du monde secret : ils ne comptent dans aucun total.
+    secret: Vec<LevelFile>,
     /// Celui du joueur, dans l'editeur ou en jeu : il porte le numero `CUSTOM`.
     pub custom: Option<LevelFile>,
     /// La case ou commencer un essai, a la place de son depart.
@@ -514,28 +516,44 @@ pub struct Levels {
 
 /// Le numero du niveau d'un joueur, loin apres ceux du jeu.
 pub const CUSTOM: usize = 1_000_000;
+/// Les niveaux secrets portent les numeros d'apres : 101.json, 102.json...
+pub const SECRET: usize = 100;
+/// Combien il y en a.
+pub const SECRETS: usize = 4;
+
+/// "3", ou "S1" pour le premier niveau secret.
+pub fn tag(number: usize) -> String {
+    match number.checked_sub(SECRET) {
+        Some(rank) => format!("S{rank}"),
+        None => number.to_string(),
+    }
+}
 
 impl Levels {
-    /// Lit 1.json, 2.json... jusqu'au premier numero absent.
+    /// Lit 1.json, 2.json... jusqu'au premier numero absent, puis les secrets.
     /// S'arrete avec un message clair si un fichier est invalide.
     pub fn load() -> Self {
         // Le meme dossier que celui des images.
         let folder = FileAssetReader::get_base_path().join("assets/levels");
-        let mut levels = Vec::new();
-        loop {
-            let path = folder.join(format!("{}.json", levels.len() + 1));
-            if !path.exists() {
-                break;
-            }
-            let level = fs::read_to_string(&path)
-                .map_err(|error| error.to_string())
-                .and_then(|text| LevelFile::parse(&text))
-                .unwrap_or_else(|error| panic!("Niveau invalide {} : {error}", path.display()));
-            levels.push(level);
-        }
+        let read = |first: usize| -> Vec<LevelFile> {
+            let paths = (first..).map(|number| folder.join(format!("{number}.json")));
+            paths
+                .take_while(|path| path.exists())
+                .map(|path| {
+                    fs::read_to_string(&path)
+                        .map_err(|error| error.to_string())
+                        .and_then(|text| LevelFile::parse(&text))
+                        .unwrap_or_else(|error| {
+                            panic!("Niveau invalide {} : {error}", path.display())
+                        })
+                })
+                .collect()
+        };
+        let levels = read(1);
         assert!(!levels.is_empty(), "Aucun niveau dans {}", folder.display());
         Self {
             files: levels,
+            secret: read(SECRET + 1),
             custom: None,
             custom_start: None,
         }
@@ -545,7 +563,27 @@ impl Levels {
         if number == CUSTOM {
             return self.custom.as_ref();
         }
+        if number > SECRET {
+            return self.secret.get(number - SECRET - 1);
+        }
         self.files.get(number.checked_sub(1)?)
+    }
+
+    /// Le dernier de l'aventure, sans les secrets.
+    pub fn is_last(&self, number: usize) -> bool {
+        number == self.files.len()
+    }
+
+    /// Les numeros des niveaux secrets.
+    pub fn secrets(&self) -> impl Iterator<Item = usize> + use<> {
+        SECRET + 1..=SECRET + self.secret.len()
+    }
+
+    /// Tous les niveaux, secrets compris.
+    #[cfg(test)]
+    pub fn all(&self) -> impl Iterator<Item = (usize, &str)> {
+        let secret = (SECRET + 1..).zip(self.secret.iter().map(|level| level.name()));
+        self.names().chain(secret)
     }
 
     /// Les noms des niveaux, avec leur numero.
@@ -560,9 +598,9 @@ impl Levels {
 
     /// Le niveau du jeu dont on prend la musique : le premier du meme monde.
     pub fn song(&self, number: usize) -> usize {
-        match &self.custom {
-            Some(custom) if number == CUSTOM => {
-                let same = |level: &LevelFile| level.theme == custom.theme;
+        match self.get(number) {
+            Some(other) if number > SECRET => {
+                let same = |level: &LevelFile| level.theme == other.theme;
                 1 + self.files.iter().position(same).unwrap_or(0)
             }
             _ => number,
@@ -594,6 +632,8 @@ pub struct Level {
     pub spawn: Vec2,
     pub flag: Vec2,
     pub enemies: Vec<Enemy>,
+    /// Le heros vient de repartir : certains ennemis reviennent.
+    pub revive: bool,
     /// Leur vitesse, selon la difficulte.
     pub pace: f32,
     pub hazards: Vec<Hazard>,
@@ -671,6 +711,7 @@ impl Level {
             spawn: Vec2::ZERO,
             flag: Vec2::ZERO,
             enemies: Vec::new(),
+            revive: false,
             hazards: Vec::new(),
             platforms: Vec::new(),
             slopes: HashMap::default(),
@@ -1844,7 +1885,8 @@ mod tests {
     fn game_levels_are_valid() {
         let levels = Levels::load(); // panique si un fichier est invalide
         let files = fs::read_dir("assets/levels").unwrap().count();
-        assert_eq!(levels.files.len(), files, "numero manquant ?");
+        assert_eq!(levels.all().count(), files, "numero manquant ?");
+        assert_eq!(levels.secrets().count(), SECRETS);
     }
 
     /// Un nouveau monde : lui dessiner un embleme dans generate_sprites.py.
@@ -1860,7 +1902,8 @@ mod tests {
 
     #[test]
     fn game_levels_are_translated() {
-        for level in Levels::load().files {
+        let levels = Levels::load();
+        for level in levels.files.iter().chain(&levels.secret) {
             assert!(!level.name_en.is_empty(), "{}", level.name);
             assert_eq!(
                 level.hint.is_empty(),

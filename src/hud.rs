@@ -592,7 +592,7 @@ mod tests {
     #[test]
     fn progress_goes_from_the_start_to_the_flag() {
         let levels = Levels::load();
-        for number in 1..=15 {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             assert_eq!(progress(&level, level.start.x), 0.0);
             assert_eq!(progress(&level, level.flag.x + 99.0), 1.0);

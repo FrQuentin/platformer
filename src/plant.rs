@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn plants_have_room_to_come_out() {
         let levels = Levels::load();
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             for plant in &level.plants {
                 let middle = plant.home + Vec2::Y * SIZE.y / 2.0;
@@ -416,7 +416,7 @@ mod tests {
     #[test]
     fn every_pipe_has_a_plant() {
         let levels = Levels::load();
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             let pipe = |x, y| level.solid(IVec2::new(x, y)) == 'T';
             let mut tops = Vec::new();

@@ -176,7 +176,7 @@ mod tests {
     fn it_climbs_the_towers() {
         let levels = Levels::load();
         let mut towers = 0;
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = Level::new(levels.get(number).unwrap());
             let checkpoints = level.items.iter().map(|(item, place)| (*item, *place));
             let high =

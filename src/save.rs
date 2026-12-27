@@ -102,7 +102,11 @@ pub fn unlock_everything(
     mut wardrobe: ResMut<Wardrobe>,
     mut progress: ResMut<Progress>,
 ) {
-    for level in 1..=levels.names().count() {
+    for level in levels
+        .names()
+        .map(|(number, _)| number)
+        .chain(levels.secrets())
+    {
         best.finish(level);
         medals.keep(level, [true; PER_LEVEL]);
     }

@@ -26,8 +26,6 @@ use crate::{
     wolf::body,
 };
 
-pub const STOMP_BOUNCE: f32 = 420.0;
-
 #[derive(PartialEq, Clone, Copy, Default)]
 pub enum Status {
     #[default]
@@ -308,7 +306,7 @@ pub fn interactions(
             }
             // En glissant, il file droit sur le suivant.
             if stomp && !player.gliding {
-                velocity.0.y = STOMP_BOUNCE;
+                velocity.0.y = player.bounce();
             }
             sfx.write(Sfx::Stomp);
             stop.hit();
@@ -329,7 +327,7 @@ pub fn interactions(
                 let charging = player.is_charging();
                 if stomp || charging {
                     if stomp {
-                        velocity.0.y = STOMP_BOUNCE;
+                        velocity.0.y = player.bounce();
                     }
                     if stomp && hazard.is_piranha() {
                         reward(&mut commands, &mut game, &mut player, position, &mut sfx);

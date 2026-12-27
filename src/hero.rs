@@ -256,12 +256,12 @@ pub fn respawn(
 ) {
     transform.translation = level.spawn.extend(3.0);
     let spawn = level.spawn;
+    level.revive = true;
     if let Some(scroll) = &mut level.scroll {
         scroll.restart(spawn, time);
     }
     velocity.0 = Vec2::ZERO;
-    // Les bonus sont perdus, sauf les charges de dash : les flammes prises
-    // ne reviennent pas.
+    // Les bonus sont perdus, sauf les charges de dash.
     let dashes = player.dashes.max(START_DASHES);
     *player = Player::default();
     player.dashes = dashes;

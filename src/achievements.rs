@@ -13,7 +13,7 @@ use crate::{
     boss::Kind,
     game::Game,
     lang::tr,
-    level::{Level, Levels},
+    level::{Level, Levels, SECRET},
     medal::{self, Medals},
     menu::AppState,
     player::Player,
@@ -157,7 +157,7 @@ impl Progress {
                 unhurt,
                 complete,
             } => {
-                if hard {
+                if hard && level < SECRET {
                     self.hard.insert(level);
                 }
                 self.coins += coins;

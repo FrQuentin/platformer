@@ -17,10 +17,12 @@ use std::{
 use bevy::prelude::*;
 
 #[cfg(test)]
-use crate::{difficulty::Difficulty, level::Levels};
+use crate::{
+    difficulty::Difficulty,
+    level::{Levels, SECRET},
+};
 use crate::{
     enemy::{Contact, Enemy},
-    game::STOMP_BOUNCE,
     icicle::Icicle,
     item::Item,
     level::{BOTTOM, DEPTH, Level, LevelFile},
@@ -119,7 +121,7 @@ impl State {
             !(stomp && enemy.take_stomp(hero))
         });
         if bounce {
-            self.velocity.y = STOMP_BOUNCE;
+            self.velocity.y = self.player.bounce();
         }
         // Sans dash, elles ne servent a rien.
         if self.player.wall_jumps && self.player.dashes < MAX_DASHES {
@@ -217,11 +219,13 @@ fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
     distances
 }
 
-/// Le joueur automatique au debut du niveau.
-fn start(level: &Level, position: Vec2) -> State {
-    // Chaque niveau doit etre faisable sans sauter contre les murs.
+/// Le joueur automatique au debut du niveau. `strong` : il a droit au dash et
+/// aux sauts contre les murs.
+fn start(level: &Level, position: Vec2, strong: bool) -> State {
+    // Chaque niveau doit etre faisable sans sauter contre les murs, sauf dans
+    // le monde secret.
     let mut player = Player::default();
-    player.wall_jumps = false;
+    player.wall_jumps = strong;
     State {
         player,
         position,
@@ -240,7 +244,7 @@ fn start(level: &Level, position: Vec2) -> State {
 #[cfg(test)]
 /// Va de point de passage en point de passage, puis au drapeau. Donne l'etat
 /// au debut de chaque etape et a la fin, ou la case la plus proche atteinte.
-fn solve(level: &Level) -> Result<Vec<State>, IVec2> {
+fn solve(level: &Level, strong: bool) -> Result<Vec<State>, IVec2> {
     let mut stops: Vec<_> = level
         .items
         .iter()
@@ -248,7 +252,7 @@ fn solve(level: &Level) -> Result<Vec<State>, IVec2> {
         .copied()
         .collect();
     stops.sort_by(|a, b| a.1.x.total_cmp(&b.1.x));
-    let mut states = vec![start(level, level.spawn)];
+    let mut states = vec![start(level, level.spawn, strong)];
     for target in stops.into_iter().map(Some).chain([None]) {
         let state = reach(level, states.last().unwrap(), target)?;
         states.push(state);
@@ -269,7 +273,13 @@ fn has_a_way_out(level: &Level, state: &State) -> bool {
 /// Cherche un chemin jusqu'a un objet, ou jusqu'au drapeau.
 #[cfg(test)]
 fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<State, IVec2> {
-    let search = search(level, from, target, false, &AtomicBool::new(false));
+    let search = search(
+        level,
+        from,
+        target,
+        from.player.wall_jumps,
+        &AtomicBool::new(false),
+    );
     let place = |path: Vec<Vec2>| path.last().map_or(IVec2::ZERO, |place| cell(*place));
     search.map(|(state, _)| state).map_err(place)
 }
@@ -307,7 +317,7 @@ fn search(
     let near = left - 30.0 * TILE..right + 30.0 * TILE;
     let dark = level.is_dark(goal.x) || level.is_dark(from.position.x);
     let start = from.position.x;
-    first.enemies.retain(|enemy| {
+    let awake = |enemy: &Enemy| {
         let x = enemy.position.x;
         if dark {
             // Du monde normal, seulement ceux autour de la porte.
@@ -315,7 +325,10 @@ fn search(
         } else {
             near.contains(&x)
         }
-    });
+    };
+    // L'etape suivante les retrouvera.
+    let asleep: Vec<_> = from.enemies.iter().filter(|e| !awake(e)).cloned().collect();
+    first.enemies.retain(awake);
     // Chaque etat est rendu des qu'on a essaye la suite : il pese lourd. Reste
     // d'ou il venait, pour retrouver le chemin.
     let mut trail = vec![(0, first.position)];
@@ -369,6 +382,7 @@ fn search(
                 if won {
                     let mut path = back(&trail, current);
                     path.push(state.position);
+                    state.enemies.extend(asleep);
                     return Ok((state, path));
                 }
                 if !alive {
@@ -428,9 +442,8 @@ fn judge(file: &LevelFile, stop: &AtomicBool) -> Option<Verdict> {
         if closed && furthest.is_some() {
             continue;
         }
-        let mut first = start(&level, level.spawn);
         let strong = skill != Skill::Basic;
-        first.player.wall_jumps = strong;
+        let first = start(&level, level.spawn, strong);
         let found = search(&level, &first, None, strong, stop);
         if stop.load(Relaxed) {
             return None;
@@ -580,9 +593,9 @@ fn impossible_levels_are_detected() {
     // Sans son premier portail, le mur de la dimension neon est infranchissable.
     let levels = Levels::load();
     let mut level = Level::new(levels.get(12).unwrap());
-    assert!(solve(&level).is_ok());
+    assert!(solve(&level, false).is_ok());
     level.portals.remove(0);
-    assert!(solve(&level).is_err());
+    assert!(solve(&level, false).is_err());
 }
 
 #[test]
@@ -619,11 +632,11 @@ fn finish_all(prepare: impl Fn(&mut Level)) {
     // Un niveau par fil d'execution, pour aller plus vite.
     let failures: Vec<String> = std::thread::scope(|scope| {
         let solvers: Vec<_> = levels
-            .names()
+            .all()
             .map(|(number, name)| {
                 let mut level = Level::new(levels.get(number).unwrap());
                 prepare(&mut level);
-                scope.spawn(move || match solve(&level) {
+                scope.spawn(move || match solve(&level, number > SECRET) {
                     Ok(states) => {
                         let seconds = states.last().unwrap().frame as f32 * DT;
                         println!("{number}. {name} : fini en {seconds:.0} s");
@@ -655,14 +668,15 @@ fn every_item_can_be_taken() {
     // Chaque niveau, le meme sans briques, et le debut de chaque etape.
     let all: Vec<_> = std::thread::scope(|scope| {
         let loaders: Vec<_> = levels
-            .names()
+            .all()
             .map(|(number, _)| {
                 let file = levels.get(number).unwrap();
                 scope.spawn(move || {
                     let level = Level::new(file);
                     let mut open = Level::new(file);
                     break_all(&mut open);
-                    let states = solve(&level).unwrap_or_else(|_| vec![start(&level, level.spawn)]);
+                    let states = solve(&level, number > SECRET)
+                        .unwrap_or_else(|_| vec![start(&level, level.spawn, false)]);
                     (number, level, open, states)
                 })
             })
@@ -716,7 +730,7 @@ fn every_item_can_be_taken() {
                     // Du noir, on peut toujours revenir.
                     if level.is_dark(place.x) {
                         let back = (Item::Coin, level.portals[1].1);
-                        if reach(level, &start(level, *place), Some(back)).is_err() {
+                        if reach(level, &start(level, *place, false), Some(back)).is_err() {
                             report("on ne peut pas ressortir du noir");
                         }
                     }
@@ -728,7 +742,7 @@ fn every_item_can_be_taken() {
                             .map(|x| Vec2::new(x as f32 + 0.5, 2.5) * TILE)
                             .min_by(|a, b| a.distance(*place).total_cmp(&b.distance(*place)));
                         let beach = (Item::Coin, beach.expect("mer sans plage"));
-                        if reach(level, &start(level, *place), Some(beach)).is_err() {
+                        if reach(level, &start(level, *place, false), Some(beach)).is_err() {
                             report("on ne peut pas sortir de l'eau");
                         }
                     }
@@ -739,7 +753,7 @@ fn every_item_can_be_taken() {
                             .map(|x| Vec2::new(x as f32 + 0.5, 2.5) * TILE)
                             .min_by(|a, b| a.distance(*place).total_cmp(&b.distance(*place)));
                         let exit = (Item::Coin, exit.expect("salle sans entree"));
-                        if reach(open, &start(open, *place), Some(exit)).is_err() {
+                        if reach(open, &start(open, *place, false), Some(exit)).is_err() {
                             report("on ne peut pas ressortir");
                         }
                     }
@@ -759,8 +773,7 @@ fn the_sea_leads_to_the_beach_but_not_up_the_cliffs() {
     let level = Level::new(Levels::load().get(14).unwrap());
     // Le premier bras de mer a baleine : la plage a gauche, la falaise a droite.
     for (column, direction, out) in [(115, -1, true), (125, 1, false)] {
-        let mut state = start(&level, Vec2::new(column as f32 + 0.5, 0.5) * TILE);
-        state.player.wall_jumps = true;
+        let mut state = start(&level, Vec2::new(column as f32 + 0.5, 0.5) * TILE, true);
         state.enemies.clear();
         let mut left = false;
         for frame in 0..1200 {

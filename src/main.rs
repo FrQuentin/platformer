@@ -86,7 +86,7 @@ use crate::{
     difficulty::DifficultyPlugin,
     display::DisplayPlugin,
     editor::EditorPlugin,
-    enemy::{enemy_look, enemy_movement, knock_off, remove_dying},
+    enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
     finish::play_finale,
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
@@ -239,7 +239,7 @@ fn main() {
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
                     enemy_look,
                     (play_death, play_finale),
-                    remove_dying,
+                    (revive, remove_dying),
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing))

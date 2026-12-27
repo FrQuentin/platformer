@@ -121,7 +121,7 @@ mod tests {
     fn shared_levels_come_back_the_same() {
         let folder = folder("share");
         let levels = Levels::load();
-        for (number, _) in levels.names() {
+        for (number, _) in levels.all() {
             let level = levels.get(number).unwrap().renamed("Été / n° 1".into());
             let name = export_to(&folder, &level).unwrap();
             let back = import(&folder.join(&name)).unwrap();
@@ -130,8 +130,8 @@ mod tests {
             assert_eq!(back.scroll, level.scroll);
             assert_eq!(back.dark, level.dark);
         }
-        // Quinze fois le meme nom : aucun n'est remplace.
-        assert_eq!(found_in(&folder).unwrap().len(), 15);
+        // Toujours le meme nom : aucun n'est remplace.
+        assert_eq!(found_in(&folder).unwrap().len(), levels.all().count());
         fs::remove_dir_all(&folder).unwrap();
     }
 
