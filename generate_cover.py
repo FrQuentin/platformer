@@ -1,18 +1,25 @@
-"""Compose docs/itch/cover.png, l'image de couverture de la page itch.io,
-avec les images du jeu. itch.io demande 630 x 500 : elle est deux fois plus
-grande, pour rester nette.
+"""Compose docs/itch/cover.png, l'image de couverture de la page itch.io, et
+docs/cover.png, la meme en francais pour le README, avec les images du
+jeu. itch.io demande 630 x 500 : elles sont deux fois plus grandes, pour rester
+nettes.
 
     python3 generate_cover.py
 """
 
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ASSETS = Path("assets")
 WORLD = "castle"
 WIDTH, HEIGHT = 315, 250
 SCALE = 4
+LOGO = 7
+# Une couverture par langue : la page itch.io, et le README.
+COVERS = {
+    "docs/itch/cover.png": "and the {} Worlds",
+    "docs/cover.png": "et les {} mondes",
+}
 GROUND = 218
 
 
@@ -67,6 +74,32 @@ def logo():
     return image.crop(image.getbbox())
 
 
+def add_ribbon(cover, top, text):
+    """Le ruban de l'accueil."""
+    worlds = sum(1 for file in (ASSETS / "levels").glob("*.json") if int(file.stem) < 100)
+    ribbon = grow(load("ui/ribbon.png"), 4)
+    # Un pixel de la police fait 75 unites sur 1400 : ici, 4 pixels.
+    font = ImageFont.truetype(ASSETS / "fonts/Jersey10-Regular.ttf", 1400 / 75 * 4)
+    draw = ImageDraw.Draw(ribbon)
+    draw.fontmode = "1"  # sans flou
+    # Le milieu du bandeau, entre ses deux traits dores.
+    middle = (ribbon.width // 2, 54)
+    text = text.format(worlds)
+    draw.text((middle[0], middle[1] + 4), text, (110, 20, 44), font, "mm")
+    draw.text(middle, text, (255, 244, 214), font, "mm")
+    cover.alpha_composite(ribbon, ((cover.width - ribbon.width) // 2, top))
+
+
+def add_glints(cover, left, top):
+    """Les etincelles, aux memes endroits des lettres que dans src/home.rs."""
+    glints = load("ui/glint.png")
+    side = glints.height
+    for i, (x, y) in enumerate([(34, 52), (196, 60), (290, 48), (418, 72)]):
+        frame = (1, 2, 1, 2)[i] * side
+        glint = grow(glints.crop((frame, 0, frame + side, side)), 5)
+        cover.alpha_composite(glint, (left + x * LOGO // 4, top + y * LOGO // 4))
+
+
 def main():
     cover = background()
     ground(cover)
@@ -76,11 +109,16 @@ def main():
     flame = grow(flame.crop(flame.getbbox()), 2)
     cover.alpha_composite(flame, (150 - flame.width // 2, 150))
     cover = grow(cover, SCALE)
-    title = grow(logo(), 7)
-    cover.alpha_composite(title, ((cover.width - title.width) // 2, 20))
-    folder = Path("docs/itch")
-    folder.mkdir(parents=True, exist_ok=True)
-    cover.convert("RGB").save(folder / "cover.png", optimize=True)
+    title = grow(logo(), LOGO)
+    left, top = (cover.width - title.width) // 2, 12
+    cover.alpha_composite(title, (left, top))
+    add_glints(cover, left, top)
+    for name, text in COVERS.items():
+        image = cover.copy()
+        add_ribbon(image, top + 40 * LOGO, text)
+        path = Path(name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        image.convert("RGB").save(path, optimize=True)
 
 
 main()

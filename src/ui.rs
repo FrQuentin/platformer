@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::{gamepad::PAD_ICONS, lang::tr, menu::Action};
+use crate::{gamepad::PAD_ICONS, keycap, lang::tr, menu::Action};
 
 /// Un titre dessine, dans les deux langues.
 pub struct Title {
@@ -44,6 +44,14 @@ pub struct UiArt {
     /// Boutons de manette (voir gamepad.rs).
     pub pad_buttons: Handle<Image>,
     pub pad_layout: Handle<TextureAtlasLayout>,
+    /// Le fond des rappels de touches.
+    pub pad_bar: Handle<Image>,
+    /// Une touche vide, ce qu'on grave dessus, et la souris (voir keycap.rs).
+    pub keycap: Handle<Image>,
+    pub key_signs: Handle<Image>,
+    pub key_layout: Handle<TextureAtlasLayout>,
+    pub mouse: Handle<Image>,
+    pub mouse_layout: Handle<TextureAtlasLayout>,
     /// Boutons de l'editeur (voir `icon` dans editor.rs).
     pub editor_icons: Handle<Image>,
     pub editor_layout: Handle<TextureAtlasLayout>,
@@ -85,6 +93,24 @@ impl FromWorld for UiArt {
             clock: assets.load("ui/clock.png"),
             digits: assets.load("ui/digits.png"),
             pad_buttons: assets.load("ui/pad_buttons.png"),
+            pad_bar: assets.load("ui/pad_bar.png"),
+            keycap: assets.load("ui/keycap.png"),
+            key_signs: assets.load("ui/key_signs.png"),
+            key_layout: assets.add(TextureAtlasLayout::from_grid(
+                UVec2::splat(16),
+                keycap::SIGNS as u32,
+                1,
+                None,
+                None,
+            )),
+            mouse: assets.load("ui/mouse.png"),
+            mouse_layout: assets.add(TextureAtlasLayout::from_grid(
+                UVec2::splat(32),
+                keycap::DEVICES as u32,
+                1,
+                None,
+                None,
+            )),
             pad_layout: assets.add(TextureAtlasLayout::from_grid(
                 UVec2::splat(32),
                 PAD_ICONS as u32,
@@ -116,6 +142,17 @@ pub fn framed(image: Handle<Image>) -> ImageNode {
         ..default()
     }
 }
+
+/// Le fond d'un rappel de touches, a mettre avec `BAR_PADDING`.
+pub fn pad_bar(art: &UiArt) -> ImageNode {
+    ImageNode {
+        // Sous la marge aussi.
+        visual_box: VisualBox::PaddingBox,
+        ..framed(art.pad_bar.clone())
+    }
+}
+
+pub const BAR_PADDING: UiRect = UiRect::axes(Val::Px(20.0), Val::Px(8.0));
 
 /// Tailles de texte. La police est dessinee sur une grille : a ces tailles,
 /// ses pixels tombent juste sur ceux de l'ecran.

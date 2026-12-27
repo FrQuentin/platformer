@@ -12,7 +12,7 @@ use crate::{
     display::screen_size,
     editor::{self, icon_image},
     game::{Game, Status},
-    gamepad::{Pad, spawn_pad_bar},
+    gamepad::{Pad, spawn_menu_bar},
     graphics::Choice as _,
     home,
     lang::tr,
@@ -205,7 +205,7 @@ pub fn spawn_screen(
                                 Val::Px(64.0),
                                 Val::Px(64.0),
                                 Val::Px(40.0),
-                                Val::Px(56.0),
+                                Val::Px(66.0),
                             ),
                             ..default()
                         })
@@ -215,7 +215,7 @@ pub fn spawn_screen(
                         });
                     // Apres une victoire, on ne peut pas revenir.
                     let back = state != AppState::Won;
-                    spawn_pad_bar(frame, art, back, Color::NONE);
+                    spawn_menu_bar(frame, art, back);
                 });
         })
         .id()

@@ -9,7 +9,7 @@ use crate::{
     difficulty::Difficulty,
     finish::{FLAG_TOP, POLE, POLE_SIZE},
     game::Game,
-    gamepad::{ShownWithPad, icon_index, spawn_pad_entries},
+    gamepad::{Icon, spawn_bars},
     hero::pose,
     lang::tr,
     level::{Levels, SECRET},
@@ -636,10 +636,10 @@ fn add_next(
     name: &str,
     hint: &str,
 ) {
-    let size = Vec2::new(960.0, 108.0);
+    let size = Vec2::new(960.0, 100.0);
     screen
         .spawn((
-            sized((SCREEN.x - size.x) / 2.0, 562.0, size),
+            sized((SCREEN.x - size.x) / 2.0, 553.0, size),
             enter(NEXT, How::Slide(Vec2::Y * 220.0)),
             Exit(Vec2::Y),
         ))
@@ -688,24 +688,9 @@ fn add_help(screen: &mut ChildSpawnerCommands, ui: &UiArt) {
             Exit(Vec2::Y),
         ))
         .with_children(|place| {
-            place.spawn((
-                ShownWithPad(false),
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    bottom: Val::Px(12.0),
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                children![label(
-                    tr("Entrée : Continuer", "Enter: Continue"),
-                    MEDIUM,
-                    CREAM
-                )],
-            ));
-            let entries = [(icon_index(GamepadButton::South), next)];
-            spawn_pad_entries(place, ui, &entries, Color::NONE);
+            let pad = vec![(vec![Icon::pad(GamepadButton::South)], next)];
+            let keys = vec![(vec![Icon::key(KeyCode::Enter)], next)];
+            spawn_bars(place, ui, pad, keys);
         });
 }
 

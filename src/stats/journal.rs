@@ -7,7 +7,7 @@ use super::*;
 use crate::{
     difficulty::{Difficulty, FACES},
     editor::icon_image,
-    gamepad::{ShownWithPad, icon_index, pad_icon, spawn_pad_bar},
+    gamepad::{ShownWithPad, icon_index, pad_icon, spawn_menu_bar},
     hero::pose,
     medal::PER_LEVEL,
     menu::{Action, Hovered, Selection, add_back},
@@ -25,7 +25,6 @@ const INK: Color = Color::srgb_u8(74, 46, 44);
 const FADED: Color = Color::srgb_u8(134, 98, 80);
 const RED: Color = Color::srgb_u8(176, 48, 56);
 const LEADER: Color = Color::srgba_u8(134, 98, 80, 70);
-const NIGHT: Color = Color::srgba_u8(35, 25, 40, 215);
 /// Le bureau, au-dela de son image sur les ecrans hauts.
 const DESK: Color = Color::srgb_u8(70, 42, 46);
 
@@ -362,7 +361,7 @@ fn spawn_journal(
                 screen
                     .spawn((at(24.0, 24.0), enter(0.15, How::Slide(Vec2::NEG_X * 260.0))))
                     .with_children(|place| add_back(place, &ui, BACK, Vec2::new(210.0, 52.0)));
-                spawn_pad_bar(screen, &ui, true, NIGHT);
+                spawn_menu_bar(screen, &ui, true);
             });
         });
 }

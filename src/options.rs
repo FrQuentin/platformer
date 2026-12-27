@@ -12,13 +12,14 @@ use bevy::{
 
 use crate::{
     editor::{self, icon_image},
-    gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_pad_entries},
+    gamepad::{Icon, Pad, PadIcon, icon_index, pad_icon, spawn_bars},
     graphics::{Choice, ColorFilter, Preset, Upscaler, render_size},
+    keycap::{KeyCap, key_cap},
     lang::{Language, tr},
     menu::{Action, AppState, Hovered, Selection, add_image},
     settings::{GameKey, PadKey, Rebinding, Settings, Target},
     sound::Sfx,
-    ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
+    ui::{BIG, MEDIUM, MenuButton, UiArt, button, framed, label},
 };
 
 /// Un reglage qu'on change avec gauche / droite.
@@ -503,7 +504,8 @@ impl Target {
             return tr("Appuie...", "Press...").into();
         }
         match self {
-            Self::Key(key) => settings.key_name(key),
+            // La touche est dessinee.
+            Self::Key(_) => String::new(),
             Self::Pad(key) => {
                 let button = settings.pad.get(key);
                 // L'icone suffit ; sans icone, le nom donne par Bevy.
@@ -530,6 +532,10 @@ struct FieldName(Field);
 /// L'icone du bouton choisi pour une action.
 #[derive(Component)]
 struct BoundIcon(PadKey);
+
+/// La touche choisie pour une action.
+#[derive(Component)]
+struct BoundKey(GameKey);
 
 /// Les parties de la fiche.
 #[derive(Component, Clone, Copy)]
@@ -638,7 +644,7 @@ fn show_page(
                                 Val::Px(24.0),
                                 Val::Px(22.0),
                                 // La place du rappel des boutons.
-                                Val::Px(52.0),
+                                Val::Px(64.0),
                             ),
                             ..default()
                         })
@@ -776,36 +782,33 @@ fn spawn_footer(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
 
 /// En bas du panneau : les boutons de la manette, ou les touches.
 fn spawn_help(frame: &mut ChildSpawnerCommands, art: &UiArt) {
-    let entries = [
+    let (confirm, back) = (tr("Valider", "Confirm"), tr("Retour", "Back"));
+    let next = tr("Onglet suivant", "Next tab");
+    let pad = vec![
         (
-            icon_index(GamepadButton::LeftTrigger),
+            vec![Icon::pad(GamepadButton::LeftTrigger)],
             tr("Onglet précédent", "Previous tab"),
         ),
-        (
-            icon_index(GamepadButton::RightTrigger),
-            tr("Onglet suivant", "Next tab"),
-        ),
-        (icon_index(GamepadButton::South), tr("Valider", "Confirm")),
-        (icon_index(GamepadButton::East), tr("Retour", "Back")),
+        (vec![Icon::pad(GamepadButton::RightTrigger)], next),
+        (vec![Icon::pad(GamepadButton::South)], confirm),
+        (vec![Icon::pad(GamepadButton::East)], back),
     ];
-    spawn_pad_entries(frame, art, &entries, Color::NONE);
-    let text = tr(
-        "Tab : onglet suivant     Haut / bas : choisir     Gauche / droite : changer     Échap : retour",
-        "Tab: next tab     Up / down: select     Left / right: change     Esc: back",
-    );
-    frame.spawn((
-        ShownWithPad(false),
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(0.0),
-            right: Val::Px(0.0),
-            bottom: Val::Px(18.0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        },
-        Pickable::IGNORE,
-        children![label(text, SMALL, Color::srgb(0.75, 0.70, 0.85))],
-    ));
+    let keys = vec![
+        (vec![Icon::key(KeyCode::Tab)], next),
+        (
+            [KeyCode::ArrowUp, KeyCode::ArrowDown].map(Icon::key).into(),
+            tr("Choisir", "Select"),
+        ),
+        (
+            [KeyCode::ArrowLeft, KeyCode::ArrowRight]
+                .map(Icon::key)
+                .into(),
+            tr("Changer", "Change"),
+        ),
+        (vec![Icon::key(KeyCode::Enter)], confirm),
+        (vec![Icon::key(KeyCode::Escape)], back),
+    ];
+    spawn_bars(frame, art, pad, keys);
 }
 
 /// Un bouton vide ; `clicks` : cliquer dessus declenche son action.
@@ -915,9 +918,10 @@ fn rebind_row(list: &mut ChildSpawnerCommands, art: &UiArt, index: usize, target
             })
             .with_children(|value| {
                 value.spawn((label("", MEDIUM, INK), Caption::Rebind(target)));
-                if let Target::Pad(key) = target {
-                    value.spawn((BoundIcon(key), pad_icon(art, None)));
-                }
+                match target {
+                    Target::Pad(key) => value.spawn((BoundIcon(key), pad_icon(art, None))),
+                    Target::Key(key) => value.spawn((BoundKey(key), key_cap(art, None))),
+                };
             });
     });
 }
@@ -1090,7 +1094,12 @@ fn update_bound_icons(
     settings: Res<Settings>,
     rebinding: Res<Rebinding>,
     mut icons: Query<(&BoundIcon, &mut PadIcon)>,
+    mut caps: Query<(&BoundKey, &mut KeyCap)>,
 ) {
+    for (&BoundKey(key), mut cap) in &mut caps {
+        let waiting = rebinding.target == Some(Target::Key(key));
+        cap.set_if_neq(KeyCap((!waiting).then(|| settings.key_cap(key))));
+    }
     for (&BoundIcon(key), mut icon) in &mut icons {
         let waiting = rebinding.target == Some(Target::Pad(key));
         let wanted = icon_index(settings.pad.get(key)).filter(|_| !waiting);

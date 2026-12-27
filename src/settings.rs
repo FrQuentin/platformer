@@ -17,7 +17,8 @@ use crate::{
     graphics::{
         Amount, AntiAliasing, Choice, ColorFilter, FPS_LIMITS, Glow, Preset, Quality, Upscaler,
     },
-    lang::{Language, tr},
+    keycap::Cap,
+    lang::Language,
     options::Field,
 };
 
@@ -54,26 +55,6 @@ impl Binding {
     /// d'appuyer sur W, qui y est ailleurs.
     fn is_misnamed(&self) -> bool {
         self.code == KeyCode::KeyW && self.name == "W"
-    }
-
-    /// Les touches sans caractere ont un nom dans chaque langue.
-    fn label(&self) -> String {
-        match self.code {
-            KeyCode::Space => tr("Espace", "Space"),
-            KeyCode::ShiftLeft => tr("Maj gauche", "Left Shift"),
-            KeyCode::ShiftRight => tr("Maj droite", "Right Shift"),
-            KeyCode::ControlLeft => tr("Ctrl gauche", "Left Ctrl"),
-            KeyCode::ControlRight => tr("Ctrl droite", "Right Ctrl"),
-            KeyCode::Enter => tr("Entrée", "Enter"),
-            KeyCode::Tab => tr("Tab", "Tab"),
-            KeyCode::Backspace => tr("Effacer", "Backspace"),
-            KeyCode::ArrowLeft => tr("Flèche gauche", "Left arrow"),
-            KeyCode::ArrowRight => tr("Flèche droite", "Right arrow"),
-            KeyCode::ArrowUp => tr("Flèche haut", "Up arrow"),
-            KeyCode::ArrowDown => tr("Flèche bas", "Down arrow"),
-            _ => &self.name,
-        }
-        .into()
     }
 }
 
@@ -322,9 +303,10 @@ impl Settings {
         }
     }
 
-    /// Le nom de la touche choisie, dans la langue du jeu.
-    pub fn key_name(&self, key: GameKey) -> String {
-        self.binding(key).label()
+    /// La touche choisie, dessinee.
+    pub fn key_cap(&self, key: GameKey) -> Cap {
+        let binding = self.binding(key);
+        Cap::new(binding.code, &binding.name)
     }
 
     /// Les touches d'une action : celle choisie, plus la fleche habituelle
@@ -803,10 +785,10 @@ mod tests {
             });
             world.run_system_once(learn_names).unwrap();
             let settings = world.resource::<Settings>();
-            assert_eq!(settings.key_name(GameKey::Right), "D");
+            assert_eq!(settings.binding(GameKey::Right).name, "D");
             let door = if text == "q" { "Z" } else { "W" };
-            assert_eq!(settings.key_name(GameKey::Enter), door);
-            settings.key_name(GameKey::Left)
+            assert_eq!(settings.binding(GameKey::Enter).name, door);
+            settings.binding(GameKey::Left).name.clone()
         };
         assert_eq!(left("q", None), "Q"); // AZERTY
         assert_eq!(left("a", None), "A"); // QWERTY
@@ -877,7 +859,7 @@ mod tests {
             let old = format!(r#"{{"left":{{"code":"KeyA","name":"{left}"}}}}"#);
             let mut settings: Settings = serde_json::from_str(&old).unwrap();
             settings.repair();
-            assert_eq!(settings.key_name(GameKey::Enter), door);
+            assert_eq!(settings.binding(GameKey::Enter).name, door);
         }
     }
 

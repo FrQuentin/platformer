@@ -28,9 +28,10 @@ use crate::{
     clip::{self, Area, Clip},
     draft,
     game::Game,
-    gamepad::{PadIcon, icon_index, pad_icon},
+    gamepad::{Icon, PadIcon, icon_index, pad_icon, spawn_entry},
     hazard::{self, cloud_movement, gun_movement, whale_movement},
     item::{content, is_lucky, wrapped},
+    keycap::{Cap, Device},
     lang::tr,
     level::{
         CUSTOM, DEPTH, HEIGHT, Level, LevelEntity, LevelFile, Levels, Theme, center, spawn_level,
@@ -43,7 +44,7 @@ use crate::{
     settings::Settings,
     solver::{Search, Skill, Verdict},
     sound::Sfx,
-    ui::{BIG, MEDIUM, SMALL, UiArt, framed, label},
+    ui::{BAR_PADDING, BIG, MEDIUM, SMALL, UiArt, framed, label, pad_bar},
     workshop::{Workshop, save_error},
 };
 
@@ -1513,16 +1514,26 @@ fn help_lines(row: &mut ChildSpawnerCommands, art: &UiArt) {
     } else {
         "Ctrl"
     };
-    let help = tr(
-        format!(
-            "Clic : poser     Clic droit : effacer     Alt + clic : pipette     1 à 5 : derniers outils     Molette : défiler     {command} + molette : zoom"
-        ),
-        format!(
-            "Click: place     Right click: erase     Alt + click: pick a tool     1 to 5: last tools     Wheel: scroll     {command} + wheel: zoom"
-        ),
+    let key = |text| Icon::Key(Cap::text(text));
+    let (left, right) = (
+        Icon::Device(Device::LeftClick),
+        Icon::Device(Device::RightClick),
     );
-    row.spawn((Help::Mouse, help_line()))
-        .with_child(label(&help, SMALL, FAINT));
+    let wheel = Icon::Device(Device::Wheel);
+    let mouse = [
+        (vec![left.clone()], tr("Poser", "Place")),
+        (vec![right], tr("Effacer", "Erase")),
+        (vec![key("Alt"), left], tr("Pipette", "Pick")),
+        (vec![key("1 - 5")], tr("Derniers outils", "Last tools")),
+        (vec![wheel.clone()], tr("Défiler", "Scroll")),
+        (vec![key(command), wheel], tr("Zoom", "Zoom")),
+        (vec![Icon::key(KeyCode::Tab)], tr("Tester", "Test")),
+    ];
+    row.spawn((Help::Mouse, help_line())).with_children(|line| {
+        for (icons, text) in mouse {
+            spawn_entry(line, art, icons, label(text, SMALL, FAINT));
+        }
+    });
     let canvas: &[(&[GamepadButton], &str)] = &[
         (&[South], tr("Poser", "Place")),
         (&[West], tr("Effacer", "Erase")),
@@ -2616,12 +2627,12 @@ fn tell_the_way_back(
         .spawn((
             DespawnOnExit(AppState::Playing),
             Pickable::IGNORE,
-            BackgroundColor(BAR.with_alpha(0.75)),
+            pad_bar(&art),
             Node {
                 position_type: PositionType::Absolute,
                 left: Val::Px(14.0),
                 bottom: Val::Px(14.0),
-                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                padding: BAR_PADDING,
                 column_gap: Val::Px(8.0),
                 align_items: AlignItems::Center,
                 ..default()
@@ -2629,12 +2640,12 @@ fn tell_the_way_back(
         ))
         .with_children(|line| {
             let text = tr("Retour à l'éditeur", "Back to the editor");
-            if hand.active {
-                line.spawn(pad_icon(&art, icon_index(GamepadButton::Select)));
-                line.spawn(label(text, SMALL, Color::WHITE));
+            let icon = if hand.active {
+                Icon::pad(GamepadButton::Select)
             } else {
-                line.spawn(label(&format!("Tab : {text}"), SMALL, Color::WHITE));
-            }
+                Icon::key(KeyCode::Tab)
+            };
+            spawn_entry(line, &art, vec![icon], label(text, SMALL, Color::WHITE));
         });
 }
 

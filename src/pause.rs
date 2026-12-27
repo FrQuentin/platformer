@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     game::Game,
-    gamepad::spawn_pad_bar,
+    gamepad::spawn_menu_bar,
     hero::pose,
     hud::progress,
     lang::tr,
@@ -142,7 +142,7 @@ fn spawn_pause(
                 Node {
                     flex_direction: FlexDirection::Column,
                     row_gap: Val::Px(6.0),
-                    ..at((SCREEN.x - 360.0) / 2.0, 436.0)
+                    ..at((SCREEN.x - 360.0) / 2.0, 432.0)
                 },
                 enter(0.0, How::Slide(Vec2::Y * 60.0)),
             ))
@@ -167,7 +167,7 @@ fn spawn_pause(
                 ];
                 add_choices(column, &ui, &choices);
             });
-        spawn_pad_bar(screen, &ui, true, Color::NONE);
+        spawn_menu_bar(screen, &ui, true);
     });
 }
 

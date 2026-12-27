@@ -14,11 +14,12 @@ use bevy::{
 
 use crate::{
     camera::{SHAKE_TIME, Shake},
+    keycap::{Cap, Device, device_icon, key_cap},
     lang::tr,
     menu::AppState,
     player::Player,
     settings::Settings,
-    ui::{MEDIUM, UiArt, label},
+    ui::{BAR_PADDING, MEDIUM, UiArt, label, pad_bar},
 };
 
 /// Identifiant USB de Sony.
@@ -230,7 +231,7 @@ fn menu_direction(x: f32, y: f32) -> IVec2 {
 }
 
 /// Nombre d'icones par marque dans `pad_buttons.png` : une ligne PlayStation,
-/// puis une ligne Xbox (voir generate_ui.py).
+/// puis une ligne Xbox (voir generate_pad.py).
 pub const PAD_ICONS: usize = 18;
 /// La derniere : le stick gauche.
 const STICK: usize = PAD_ICONS - 1;
@@ -284,40 +285,83 @@ pub fn pad_icon(art: &UiArt, icon: Option<usize>) -> impl Bundle + use<> {
 #[derive(Component)]
 pub struct ShownWithPad(pub bool);
 
-/// Le rappel des boutons, en bas de `parent`. `back` : Rond ou B y sert.
-pub fn spawn_pad_bar(
-    parent: &mut ChildSpawnerCommands,
-    art: &UiArt,
-    back: bool,
-    background: Color,
-) {
-    let mut entries = vec![
-        (Some(STICK), tr("Choisir", "Select")),
-        (icon_index(GamepadButton::South), tr("Valider", "Confirm")),
-    ];
-    if back {
-        entries.push((icon_index(GamepadButton::East), tr("Retour", "Back")));
-    }
-    spawn_pad_entries(parent, art, &entries, background);
+/// Un dessin dans un rappel de touches.
+#[derive(Clone)]
+pub enum Icon {
+    Pad(Option<usize>),
+    Key(Cap),
+    Device(Device),
 }
 
-/// Des boutons et ce qu'ils font, en bas de `parent`.
-pub fn spawn_pad_entries(
+impl Icon {
+    pub fn pad(button: GamepadButton) -> Self {
+        Self::Pad(icon_index(button))
+    }
+
+    pub fn key(code: KeyCode) -> Self {
+        Self::Key(Cap::key(code))
+    }
+
+    pub fn spawn(self, parent: &mut ChildSpawnerCommands, art: &UiArt) {
+        match self {
+            Self::Pad(icon) => parent.spawn(pad_icon(art, icon)),
+            Self::Key(cap) => parent.spawn(key_cap(art, Some(cap))),
+            Self::Device(device) => parent.spawn(device_icon(art, device)),
+        };
+    }
+}
+
+/// Des touches, et ce qu'elles font.
+pub type Entry<'a> = (Vec<Icon>, &'a str);
+
+/// Le rappel des touches d'un menu, en bas de `parent`. `back` : Echap, Rond ou
+/// B y sert.
+pub fn spawn_menu_bar(parent: &mut ChildSpawnerCommands, art: &UiArt, back: bool) {
+    let names = [
+        tr("Choisir", "Select"),
+        tr("Valider", "Confirm"),
+        tr("Retour", "Back"),
+    ];
+    let pad = [
+        Icon::Pad(Some(STICK)),
+        Icon::pad(GamepadButton::South),
+        Icon::pad(GamepadButton::East),
+    ];
+    let keys = [
+        Icon::Device(Device::Arrows),
+        Icon::key(KeyCode::Enter),
+        Icon::key(KeyCode::Escape),
+    ];
+    let count = if back { 3 } else { 2 };
+    let entries = |icons: [Icon; 3]| -> Vec<Entry> {
+        let entries = icons.into_iter().map(|icon| vec![icon]).zip(names);
+        entries.take(count).collect()
+    };
+    spawn_bars(parent, art, entries(pad), entries(keys));
+}
+
+/// En bas de `parent`, l'un ou l'autre rappel : a la manette, ou au clavier.
+pub fn spawn_bars(
     parent: &mut ChildSpawnerCommands,
     art: &UiArt,
-    entries: &[(Option<usize>, &str)],
-    background: Color,
+    pad: Vec<Entry>,
+    keys: Vec<Entry>,
 ) {
+    spawn_bar(parent, art, true, pad);
+    spawn_bar(parent, art, false, keys);
+}
+
+fn spawn_bar(parent: &mut ChildSpawnerCommands, art: &UiArt, with_pad: bool, entries: Vec<Entry>) {
     parent
         .spawn((
-            ShownWithPad(true),
+            ShownWithPad(with_pad),
             Node {
                 // Montre par `show_with_pad`.
                 display: Display::None,
                 position_type: PositionType::Absolute,
                 left: Val::Px(0.0),
                 right: Val::Px(0.0),
-                bottom: Val::Px(14.0),
+                bottom: Val::Px(10.0),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
@@ -327,29 +371,51 @@ pub fn spawn_pad_entries(
             let mut bar = line.spawn((
                 Node {
                     column_gap: Val::Px(24.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(4.0)),
+                    padding: BAR_PADDING,
                     ..default()
                 },
-                BackgroundColor(background),
+                pad_bar(art),
                 Pickable::IGNORE,
             ));
             bar.with_children(|bar| {
-                for &(icon, text) in entries {
-                    bar.spawn((
-                        Node {
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|entry| {
-                        entry.spawn(pad_icon(art, icon));
-                        entry.spawn((label(text, MEDIUM, Color::WHITE), Pickable::IGNORE));
-                    });
+                for (icons, text) in entries {
+                    spawn_entry(bar, art, icons, label(text, MEDIUM, Color::WHITE));
                 }
             });
         });
+}
+
+/// Des touches, puis leur texte.
+pub fn spawn_entry(
+    bar: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    icons: Vec<Icon>,
+    text: impl Bundle,
+) {
+    bar.spawn((
+        Node {
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(8.0),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|entry| {
+        entry
+            .spawn((
+                Node {
+                    column_gap: Val::Px(3.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|group| {
+                for icon in icons {
+                    icon.spawn(group, art);
+                }
+            });
+        entry.spawn((text, Pickable::IGNORE));
+    });
 }
 
 impl Pad {
@@ -460,7 +526,7 @@ mod tests {
         assert!((run_speed(-0.5) + 0.5).abs() < 0.001);
     }
 
-    /// Une nouvelle icone : relancer generate_ui.py.
+    /// Une nouvelle icone : relancer generate_pad.py.
     #[test]
     fn icons_fill_the_image() {
         assert_eq!(icon_index(GamepadButton::DPadRight), Some(STICK - 1));

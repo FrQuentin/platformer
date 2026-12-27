@@ -9,7 +9,7 @@ use crate::{
     art::{Art, FLAG_SIZE},
     finish::POLE_SIZE,
     game::Game,
-    gamepad::spawn_pad_bar,
+    gamepad::spawn_menu_bar,
     hero::pose,
     hud::progress,
     lang::tr,
@@ -150,7 +150,7 @@ fn spawn_defeat(
         add_ribbon(screen, image("ribbon_lost"), title, RIBBON);
         screen
             .spawn((
-                at(280.0, 160.0),
+                at(280.0, 156.0),
                 enter(PANEL, How::Slide(Vec2::NEG_Y * 560.0)),
             ))
             .with_children(|place| {
@@ -182,14 +182,14 @@ fn spawn_defeat(
                     });
             });
         if !tip.is_empty() {
-            add_tip(screen, &ui, image("bulb"), tip, 464.0, TIP);
+            add_tip(screen, &ui, image("bulb"), tip, 458.0, TIP);
         }
         screen
             .spawn((
                 Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
-                    ..at((SCREEN.x - 360.0) / 2.0, 560.0)
+                    row_gap: Val::Px(6.0),
+                    ..at((SCREEN.x - 360.0) / 2.0, 549.0)
                 },
                 enter(BUTTONS, How::Slide(Vec2::Y * 220.0)),
             ))
@@ -197,7 +197,7 @@ fn spawn_defeat(
                 let choices = [retry_button(), exit_button(&game, &workshop)];
                 add_choices(column, &ui, &choices);
             });
-        spawn_pad_bar(screen, &ui, false, Color::NONE);
+        spawn_menu_bar(screen, &ui, false);
     });
 }
 

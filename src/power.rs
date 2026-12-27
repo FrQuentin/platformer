@@ -13,6 +13,7 @@ use crate::{
     gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
     hazard::{Hazard, Trap},
     hud::Hud,
+    keycap::{KeyCap, key_cap},
     level::{BOTTOM, Level, LevelEntity},
     particles::{float_gain, ice_shards, jelly_bits, leaves, violet_bits},
     physics::{TILE, overlaps, step},
@@ -574,12 +575,11 @@ pub fn spawn_power_tag(mut commands: Commands, ui: Res<UiArt>, art: Res<Art>) {
                         },
                     ));
                     panel.spawn((PowerCount, label("", MEDIUM, GOLD)));
-                    panel.spawn((
-                        PowerKey,
-                        ShownWithPad(false),
-                        label("", MEDIUM, Color::WHITE),
-                        Node::default(),
-                    ));
+                    panel
+                        .spawn((ShownWithPad(false), Node::default()))
+                        .with_children(|keys| {
+                            keys.spawn((PowerKey, key_cap(&ui, None)));
+                        });
                     panel
                         .spawn((ShownWithPad(true), Node::default()))
                         .with_children(|pad| {
@@ -593,8 +593,8 @@ pub fn update_power_tag(
     settings: Res<Settings>,
     player: Single<&Player>,
     mut tag: Single<&mut Node, With<PowerTag>>,
-    mut text: Single<&mut Text, With<PowerKey>>,
-    mut count: Single<&mut Text, (With<PowerCount>, Without<PowerKey>)>,
+    mut key: Single<&mut KeyCap, With<PowerKey>>,
+    mut count: Single<&mut Text, With<PowerCount>>,
     mut icon: Single<&mut PadIcon, With<PowerKey>>,
 ) {
     let wanted = if player.shots > 0 {
@@ -609,10 +609,7 @@ pub fn update_power_tag(
     if count.0 != left {
         count.0 = left;
     }
-    let name = settings.key_name(GameKey::Throw);
-    if text.0 != name {
-        text.0 = name;
-    }
+    key.set_if_neq(KeyCap(Some(settings.key_cap(GameKey::Throw))));
     let button = icon_index(settings.pad.throw);
     if icon.0 != button {
         icon.0 = button;

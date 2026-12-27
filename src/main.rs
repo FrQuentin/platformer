@@ -37,6 +37,7 @@ mod home;
 mod hud;
 mod icicle;
 mod item;
+mod keycap;
 mod lang;
 mod level;
 mod medal;
@@ -106,6 +107,7 @@ use crate::{
     },
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
+    keycap::KeycapPlugin,
     level::{Levels, spawn_level},
     medal::{Medals, update_medals},
     menu::{AppState, MenuPlugin},
@@ -195,7 +197,7 @@ fn main() {
             BossPlugin,
             MenuPlugin,
             DisplayPlugin,
-            GamepadPlugin,
+            (GamepadPlugin, KeycapPlugin),
             SelectPlugin,
             (ShopPlugin, AchievementsPlugin, StatsPlugin),
             (SettingsPlugin, OptionsPlugin, GraphicsPlugin),

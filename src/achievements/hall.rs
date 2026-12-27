@@ -4,7 +4,7 @@
 use super::*;
 use crate::{
     editor::{self, icon_image},
-    gamepad::spawn_pad_bar,
+    gamepad::spawn_menu_bar,
     menu::{Action, BUTTON, Hovered, Selection, add_back},
     physics::step as tick,
     results::{CREAM, Clock, FAINT, How, SCREEN, add_ribbon, at, enter, overshoot, play, sized},
@@ -35,7 +35,6 @@ const PLAQUE_BAR: f32 = 344.0;
 
 /// Le mur sous les ecrans hauts : le tapis continue.
 const CARPET: Color = Color::srgb_u8(214, 52, 62);
-const NIGHT: Color = Color::srgba_u8(35, 25, 40, 215);
 /// Un succes a gagner n'est qu'une ombre.
 const SHADOW: Color = Color::srgb(0.28, 0.25, 0.36);
 const TROUGH: Color = Color::srgb(0.14, 0.10, 0.20);
@@ -261,7 +260,7 @@ fn spawn_hall(
                         enter(0.2, How::Slide(Vec2::Y * 160.0)),
                     ))
                     .with_children(|place| add_back(place, &ui, BACK, BUTTON));
-                spawn_pad_bar(screen, &ui, true, NIGHT);
+                spawn_menu_bar(screen, &ui, true);
             });
         })
         .insert(hall);

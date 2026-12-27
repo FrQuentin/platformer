@@ -11,7 +11,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 
 </div>
 
-![Kitsu face à Kuro, avec la Flamme bleue](docs/itch/cover.png)
+![Kitsu face à Kuro, avec la Flamme bleue](docs/cover.png)
 
 ![La carte des mondes](docs/carte.png)
 

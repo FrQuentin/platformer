@@ -7,7 +7,7 @@ use bevy::{prelude::*, ui_widgets::ScrollArea};
 use crate::{
     achievements::Progress,
     editor::{self, icon_image},
-    gamepad::{ShownWithPad, spawn_pad_bar},
+    gamepad::spawn_menu_bar,
     lang::tr,
     level::Levels,
     medal::{Medals, PER_LEVEL},
@@ -27,8 +27,6 @@ use crate::{
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const BROWN: Color = Color::srgb(0.42, 0.30, 0.30);
 const FAINT: Color = Color::srgb(0.6, 0.55, 0.7);
-/// Le contour du logo : lisible meme devant un nuage.
-const NIGHT: Color = Color::srgba_u8(35, 25, 40, 215);
 
 pub const LETTER: UVec2 = UVec2::new(30, 46);
 pub const LETTERS: usize = 5;
@@ -198,20 +196,7 @@ fn spawn_home(
                     });
                 add_notebook(screen, &ui, &levels, &best, &medals, &progress);
                 add_best_times(screen, &ui, &levels, &best);
-                spawn_pad_bar(screen, &ui, false, NIGHT);
-                let hint = tr(
-                    "Flèches puis Entrée, ou souris",
-                    "Arrows then Enter, or mouse",
-                );
-                screen.spawn((
-                    label(hint, MEDIUM, Color::WHITE),
-                    ShownWithPad(false),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        bottom: Val::Px(24.0),
-                        ..default()
-                    },
-                ));
+                spawn_menu_bar(screen, &ui, false);
             });
         });
 }

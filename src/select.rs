@@ -15,7 +15,7 @@ use crate::{
     art::Art,
     debug::Debug,
     game::Game,
-    gamepad::{Pad, ShownWithPad, spawn_pad_bar},
+    gamepad::{Pad, spawn_menu_bar},
     hero::pose,
     lang::tr,
     level::{CUSTOM, Levels, SECRET, tag},
@@ -898,7 +898,6 @@ fn add_card(
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.16);
 
 fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt) {
-    let ink = Color::srgba_u8(35, 25, 40, 215);
     screen
         .spawn(Node {
             position_type: PositionType::Absolute,
@@ -913,23 +912,7 @@ fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt) {
         .observe(|_: On<PointerOut>, mut hovered: MessageWriter<Hovered>| {
             hovered.write(Hovered(1));
         });
-    let hint = tr(
-        "Flèches pour marcher, Entrée pour jouer",
-        "Arrows to walk, Enter to play",
-    );
-    screen.spawn((
-        ShownWithPad(false),
-        Node {
-            position_type: PositionType::Absolute,
-            bottom: Val::Px(12.0),
-            padding: UiRect::axes(Val::Px(16.0), Val::Px(4.0)),
-            ..default()
-        },
-        BackgroundColor(ink),
-        children![label(hint, MEDIUM, Color::WHITE)],
-        Pickable::IGNORE,
-    ));
-    spawn_pad_bar(screen, art, true, ink);
+    spawn_menu_bar(screen, art, true);
 }
 
 /// La mini image du niveau (voir generate_previews.py), si elle existe.

@@ -1,16 +1,22 @@
 //! La manette PS5 sous Windows. Le systeme ne la montre pas toujours aux jeux :
 //! une mise a jour de Microsoft la cache (GameInput 4.0.306), et en Bluetooth
 //! elle se tait des que Steam lui a parle. On la lit donc directement, puis on
-//! la presente a Bevy comme les autres.
+//! la presente a Bevy comme les autres. Les vibrations passent par la aussi.
 
-use std::sync::{Mutex, mpsc::Receiver};
+use std::{
+    sync::{
+        Mutex,
+        mpsc::{Receiver, Sender},
+    },
+    time::{Duration, Instant},
+};
 
 use bevy::{
     input::{
         InputSystems,
         gamepad::{
-            GamepadConnection, GamepadConnectionEvent, RawGamepadAxisChangedEvent,
-            RawGamepadButtonChangedEvent, RawGamepadEvent,
+            GamepadConnection, GamepadConnectionEvent, GamepadRumbleRequest,
+            RawGamepadAxisChangedEvent, RawGamepadButtonChangedEvent, RawGamepadEvent,
         },
     },
     prelude::*,
@@ -99,12 +105,73 @@ fn read(report: &[u8]) -> Option<State> {
     Some(State { axes, buttons })
 }
 
+/// Une vibration : la force du gros moteur et du petit, et sa duree.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Buzz {
+    motors: [u8; 2],
+    duration: Duration,
+}
+
+/// Les vibrations en cours. Deux a la fois : la plus forte l'emporte.
+#[derive(Default)]
+struct Rumble {
+    motors: [u8; 2],
+    end: Option<Instant>,
+}
+
+impl Rumble {
+    fn add(&mut self, buzz: Buzz, now: Instant) {
+        let [strong, weak] = self.motors(now);
+        self.motors = [strong.max(buzz.motors[0]), weak.max(buzz.motors[1])];
+        self.end = self.end.max(Some(now + buzz.duration));
+    }
+
+    fn motors(&self, now: Instant) -> [u8; 2] {
+        if self.end.is_some_and(|end| end > now) {
+            self.motors
+        } else {
+            [0; 2]
+        }
+    }
+}
+
+/// Le message qui regle les deux moteurs, et rien d'autre. En Bluetooth il est
+/// numerote et signe, sinon la manette l'ignore.
+fn write(cable: bool, number: u8, [strong, weak]: [u8; 2]) -> Vec<u8> {
+    // Bits 0 et 1 : on s'occupe des moteurs.
+    let order = [0x03, 0, weak, strong];
+    if cable {
+        let mut report = vec![0; 48];
+        report[0] = 0x02;
+        report[1..5].copy_from_slice(&order);
+        return report;
+    }
+    let mut report = vec![0; 78];
+    report[..3].copy_from_slice(&[0x31, number << 4, 0x10]);
+    report[3..7].copy_from_slice(&order);
+    let sum = crc32([0xa2].iter().chain(&report[..74]));
+    report[74..].copy_from_slice(&sum.to_le_bytes());
+    report
+}
+
+fn crc32<'a>(bytes: impl Iterator<Item = &'a u8>) -> u32 {
+    !bytes.fold(!0, |sum, byte| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            (sum >> 1) ^ (0xedb8_8320 * (sum & 1))
+        })
+    })
+}
+
 /// Ce que dit le fil qui lit la manette : ou elle en est, ou rien quand elle
 /// n'est plus la.
 type News = Option<State>;
 
 #[derive(Resource)]
 struct Line(Mutex<Receiver<News>>);
+
+/// Les vibrations a lui passer.
+#[derive(Resource)]
+struct Motors(Sender<Buzz>);
 
 /// La manette lue directement.
 #[derive(Component)]
@@ -117,23 +184,26 @@ impl Plugin for DualsensePlugin {
         #[cfg(windows)]
         {
             let (sender, receiver) = std::sync::mpsc::channel();
-            app.insert_resource(Line(Mutex::new(receiver)));
+            let (motors, buzzes) = std::sync::mpsc::channel();
+            app.insert_resource(Line(Mutex::new(receiver)))
+                .insert_resource(Motors(motors));
             let thread = std::thread::Builder::new().name("dualsense".into());
-            if let Err(error) = thread.spawn(move || listen(&sender)) {
+            if let Err(error) = thread.spawn(move || listen(&sender, &buzzes)) {
                 warn!("Manette PS5 : {error}");
             }
         }
         app.add_systems(
             PreUpdate,
             pass_on.run_if(resource_exists::<Line>).before(InputSystems),
-        );
+        )
+        .add_systems(PostUpdate, shake.run_if(resource_exists::<Motors>));
     }
 }
 
-/// Attend la manette, puis la lit tant qu'elle est la.
+/// Attend la manette, puis la lit et la fait vibrer tant qu'elle est la.
 #[cfg(windows)]
-fn listen(sender: &std::sync::mpsc::Sender<News>) {
-    use std::{thread::sleep, time::Duration};
+fn listen(sender: &Sender<News>, buzzes: &Receiver<Buzz>) {
+    use std::thread::sleep;
 
     let mut api = match hidapi::HidApi::new() {
         Ok(api) => api,
@@ -152,7 +222,29 @@ fn listen(sender: &std::sync::mpsc::Sender<News>) {
         if let Some(device) = device {
             let mut last = None;
             let mut report = [0; 1024];
-            while let Ok(size) = device.read_timeout(&mut report, 1000) {
+            let mut rumble = Rumble::default();
+            let mut shaking = [0; 2];
+            let mut number = 0;
+            let mut cable = None;
+            // Les vibrations demandees avant qu'elle soit la sont perimees.
+            buzzes.try_iter().for_each(drop);
+            // On n'attend pas longtemps : il faut aussi arreter les moteurs.
+            while let Ok(size) = device.read_timeout(&mut report, 8) {
+                let now = Instant::now();
+                buzzes.try_iter().for_each(|buzz| rumble.add(buzz, now));
+                let motors = rumble.motors(now);
+                // La taille du message dit si elle est branchee par cable.
+                if size > 0 {
+                    cable = Some(size == 64);
+                }
+                if let Some(cable) = cable
+                    && motors != shaking
+                {
+                    shaking = motors;
+                    // Si elle refuse, elle ne vibre pas, mais on joue quand meme.
+                    let _ = device.write(&write(cable, number, motors));
+                    number = (number + 1) % 16;
+                }
                 let state = read(&report[..size]);
                 if state.is_some() && state != last {
                     last = state;
@@ -249,11 +341,35 @@ fn pass_on(
     }
 }
 
+/// Passe a la manette les vibrations que Bevy lui demande.
+fn shake(
+    motors: Res<Motors>,
+    direct: Query<(), With<Direct>>,
+    mut requests: MessageReader<GamepadRumbleRequest>,
+) {
+    for request in requests.read() {
+        if let GamepadRumbleRequest::Add {
+            duration,
+            intensity,
+            gamepad,
+        } = request
+            && direct.contains(*gamepad)
+        {
+            let strength = [intensity.strong_motor, intensity.weak_motor];
+            // Le fil ne s'arrete qu'avec le jeu.
+            let _ = motors.0.send(Buzz {
+                motors: strength.map(|part| (part.clamp(0.0, 1.0) * 255.0).round() as u8),
+                duration: *duration,
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::{Sender, channel};
+    use std::sync::mpsc::channel;
 
-    use bevy::input::InputPlugin;
+    use bevy::input::{InputPlugin, gamepad::GamepadRumbleIntensity};
 
     use super::*;
 
@@ -416,5 +532,68 @@ mod tests {
         app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
         app.update();
         assert!(pads(&mut app)[0].pressed(GamepadButton::South));
+    }
+
+    #[test]
+    fn a_buzz_stops_by_itself() {
+        let buzz = |strong, weak, millis| Buzz {
+            motors: [strong, weak],
+            duration: Duration::from_millis(millis),
+        };
+        let start = Instant::now();
+        let after = |millis| start + Duration::from_millis(millis);
+        let mut rumble = Rumble::default();
+        assert_eq!(rumble.motors(start), [0, 0]);
+        rumble.add(buzz(200, 100, 300), start);
+        // Une petite par-dessus n'arrete pas la grande.
+        rumble.add(buzz(50, 120, 100), after(100));
+        assert_eq!(rumble.motors(after(299)), [200, 120]);
+        assert_eq!(rumble.motors(after(300)), [0, 0]);
+        rumble.add(buzz(10, 5, 100), after(400));
+        assert_eq!(rumble.motors(after(450)), [10, 5]);
+    }
+
+    #[test]
+    fn motors_are_set_by_cable_and_bluetooth() {
+        assert_eq!(crc32(b"123456789".iter()), 0xcbf4_3926);
+        let cable = write(true, 3, [200, 100]);
+        assert_eq!(
+            (cable.len(), &cable[..6]),
+            (48, &[2, 3, 0, 100, 200, 0][..])
+        );
+        let air = write(false, 3, [200, 100]);
+        assert_eq!(air.len(), 78);
+        assert_eq!(air[..8], [0x31, 0x30, 0x10, 3, 0, 100, 200, 0]);
+        // Signature comprise, la somme donne toujours ce reste.
+        assert_eq!(crc32([0xa2].iter().chain(&air)), 0x2144_df1c);
+    }
+
+    #[test]
+    fn only_this_pad_shakes() {
+        let (mut app, sender) = app();
+        let (motors, buzzes) = channel();
+        app.insert_resource(Motors(motors));
+        sender.send(read(&cable())).unwrap();
+        for _ in 0..3 {
+            app.update();
+        }
+        let mut query = app.world_mut().query_filtered::<Entity, With<Direct>>();
+        let ours = query.single(app.world()).unwrap();
+        let other = app.world_mut().spawn_empty().id();
+        let duration = Duration::from_millis(150);
+        for gamepad in [other, ours] {
+            app.world_mut().write_message(GamepadRumbleRequest::Add {
+                gamepad,
+                duration,
+                intensity: GamepadRumbleIntensity {
+                    strong_motor: 1.0,
+                    weak_motor: 0.6,
+                },
+            });
+        }
+        app.update();
+        let sent: Vec<Buzz> = buzzes.try_iter().collect();
+        let motors = [255, 153];
+        assert_eq!(sent, [Buzz { motors, duration }]);
     }
 }

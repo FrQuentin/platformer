@@ -8,15 +8,17 @@ use crate::{
     game::Game,
     gamepad::{PadIcon, ShownWithPad, icon_index, pad_icon},
     item::Item,
+    keycap::{KeyCap, key_cap},
     lang::tr,
     level::Level,
     medal,
+    menu::AppState,
     physics::step,
     player::{MAX_DASHES, Player},
     settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
     times::{LevelTime, format_time},
-    ui::{MEDIUM, UiArt, framed, label},
+    ui::{BAR_PADDING, MEDIUM, UiArt, framed, label, pad_bar},
 };
 
 /// Taille d'un chiffre dans digits.png.
@@ -508,19 +510,17 @@ pub fn spawn_help_tag(mut commands: Commands, ui: Res<UiArt>) {
                     display: Display::None,
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(10.0),
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(6.0)),
+                    padding: BAR_PADDING,
                     ..default()
                 },
-                BackgroundColor(Color::srgba(0.09, 0.06, 0.13, 0.85)),
+                pad_bar(&ui),
                 Pickable::IGNORE,
             ))
             .with_children(|tag| {
-                tag.spawn((
-                    HelpKey,
-                    ShownWithPad(false),
-                    label("", MEDIUM, Color::srgb(1.0, 0.8, 0.25)),
-                    Node::default(),
-                ));
+                tag.spawn((ShownWithPad(false), Node::default()))
+                    .with_children(|keys| {
+                        keys.spawn((HelpKey, key_cap(&ui, None)));
+                    });
                 tag.spawn((ShownWithPad(true), Node::default()))
                     .with_children(|pad| {
                         pad.spawn((HelpKey, pad_icon(&ui, None)));
@@ -533,14 +533,15 @@ pub fn spawn_help_tag(mut commands: Commands, ui: Res<UiArt>) {
 pub fn update_help_tag(
     time: Res<Time>,
     settings: Res<Settings>,
+    state: Res<State<AppState>>,
     level: Res<Level>,
     player: Single<(&Player, &Transform)>,
     mut left: Local<f32>,
     mut learned: Local<bool>,
     mut fed: Local<bool>,
     mut tag: Single<&mut Node, With<HelpTag>>,
-    mut key: Single<&mut Text, With<HelpKey>>,
-    mut text: Single<&mut Text, (With<HelpText>, Without<HelpKey>)>,
+    mut key: Single<&mut KeyCap, With<HelpKey>>,
+    mut text: Single<&mut Text, With<HelpText>>,
     mut icon: Single<&mut PadIcon, With<HelpKey>>,
 ) {
     let (player, place) = player.into_inner();
@@ -554,7 +555,9 @@ pub fn update_help_tag(
     } else {
         *left - step(&time)
     };
-    let display = if door || hungry || (*left > 0.0 && !*learned) {
+    let useful = door || hungry || (*left > 0.0 && !*learned);
+    // Les menus ont leur propre rappel, au meme endroit.
+    let display = if useful && *state.get() == AppState::Playing {
         Display::Flex
     } else {
         Display::None
@@ -575,7 +578,7 @@ pub fn update_help_tag(
         );
         (GameKey::Pound, settings.pad.pound, help)
     };
-    key.set_if_neq(Text(settings.key_name(name)));
+    key.set_if_neq(KeyCap(Some(settings.key_cap(name))));
     text.set_if_neq(Text(help.into()));
     let button = icon_index(button);
     if icon.0 != button {

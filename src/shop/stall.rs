@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    gamepad::spawn_pad_bar,
+    gamepad::spawn_menu_bar,
     physics::step,
     results::{CREAM, Clock, GOLD, How, SCREEN, add_ribbon, at, enter, overshoot, play, sized},
     ui::{BIG, MenuButton, framed},
@@ -278,7 +278,7 @@ fn spawn_shop(
                         enter(0.2, How::Slide(Vec2::Y * 160.0)),
                     ))
                     .with_children(|place| add_back(place, &ui, BACK, BUTTON));
-                spawn_pad_bar(screen, &ui, true, Color::NONE);
+                spawn_menu_bar(screen, &ui, true);
             });
         });
 }

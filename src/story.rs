@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     boss::Kind,
-    gamepad::{Pad, ShownWithPad, icon_index, spawn_pad_entries},
+    gamepad::{Icon, Pad, spawn_bars},
     hero::pose,
     lang::tr,
     level::{Levels, Theme},
@@ -450,42 +450,20 @@ fn add_page(screen: &mut ChildSpawnerCommands, art: &UiArt, image: Handle<Image>
                 ));
             });
         });
-    add_help(screen, art, tr("Suite", "Next"), Color::NONE);
+    add_help(screen, art, tr("Suite", "Next"));
 }
 
-fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt, next: &str, background: Color) {
+fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt, next: &str) {
     let skip = tr("Passer", "Skip");
-    let enter = tr("Entrée", "Enter");
-    let escape = tr("Échap", "Esc");
-    let line = format!("{enter} : {next}      {escape} : {skip}");
-    let line = tr(line.clone(), line.replace(" :", ":"));
-    screen
-        .spawn((
-            ShownWithPad(false),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(0.0),
-                right: Val::Px(0.0),
-                bottom: Val::Px(14.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-        ))
-        .with_children(|row| {
-            row.spawn((
-                Node {
-                    padding: UiRect::axes(Val::Px(16.0), Val::Px(4.0)),
-                    ..default()
-                },
-                BackgroundColor(background),
-                children![label(&line, MEDIUM, Color::srgb(0.75, 0.70, 0.85))],
-            ));
-        });
-    let entries = [
-        (icon_index(GamepadButton::South), next),
-        (icon_index(GamepadButton::East), skip),
+    let pad = vec![
+        (vec![Icon::pad(GamepadButton::South)], next),
+        (vec![Icon::pad(GamepadButton::East)], skip),
     ];
-    spawn_pad_entries(screen, art, &entries, background);
+    let keys = vec![
+        (vec![Icon::key(KeyCode::Enter)], next),
+        (vec![Icon::key(KeyCode::Escape)], skip),
+    ];
+    spawn_bars(screen, art, pad, keys);
 }
 
 fn animate_page(
@@ -739,8 +717,7 @@ fn add_credits(
                     }
                 });
         });
-    let ink = Color::srgba_u8(35, 25, 40, 215);
-    add_help(screen, art, tr("Plus vite", "Faster"), ink);
+    add_help(screen, art, tr("Plus vite", "Faster"));
 }
 
 /// Le monde a l'ecran a cet instant du generique, et son voile (0 a 1).
