@@ -240,6 +240,9 @@ pub fn interactions(
             continue; // elle attend qu'il en ait besoin
         }
         let again = *item == Item::Moon && player.wolf;
+        if player.deserves_boost(*item) {
+            player.start_boost(*item);
+        }
         match item {
             Item::Coin => game.coins += 1,
             Item::Gem => game.coins += GEM_VALUE,
@@ -437,7 +440,7 @@ pub fn interactions(
     // Rien ne protege non plus du bord de l'ecran.
     dead |= player.crushed;
     if dead || fell {
-        player.morph = None;
+        (player.morph, player.boost) = (None, None);
         game.lives -= 1;
         game.unhurt = false;
         feats.write(Feat::Death { fell });

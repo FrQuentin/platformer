@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    bits, geyser,
+    bits, boost, geyser,
     golem::TURNS,
     hazard,
     hero::{self, effect_layout, pose},
@@ -54,6 +54,8 @@ pub struct Art {
     pub wolf_bubble: Sheet,
     /// La grande lune derriere le loup qui hurle.
     pub moon: Handle<Image>,
+    /// La lueur d'un pouvoir ramasse (voir boost.rs).
+    pub boost: Sheet,
     /// Flammes, bulles... autour du heros.
     pub effects: Sheet,
     /// La gelee de l'ecran titre.
@@ -626,6 +628,7 @@ pub fn load_art(
         UVec2::splat(16),
         power::FIRE + power::FIRE_FRAMES,
     );
+    let boost = strip("boost.png", boost::HALO, boost::HALO_FRAMES);
     let bolt = strip("bolt.png", UVec2::new(24, 96), power::BOLT_FRAMES);
     let wolf_bubble = strip("wolf_bubble.png", UVec2::splat(72), LOOP);
     let wolf = strip("wolf.png", wolf::SIZE, wolf::POSES);
@@ -657,6 +660,7 @@ pub fn load_art(
         wolf,
         wolf_bubble,
         moon: assets.load("moon.png"),
+        boost,
         effects,
         slime: sheet("slime.png", 3),
         coin: sheet("coin.png", COIN_FRAMES as u32),
@@ -786,6 +790,7 @@ mod tests {
             ("rover", 30 * rover::COUNT, 42),
             ("turtle", 26 * turtle::COUNT, 22),
             ("golem", 42 * golem::COUNT, 50),
+            ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
             ("shark", 46 * night::COLUMNS, 28),
             ("saw", 24 * SAW_FRAMES, 24),

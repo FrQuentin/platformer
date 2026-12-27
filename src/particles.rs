@@ -214,9 +214,9 @@ pub fn splash(commands: &mut Commands, place: Vec2) {
     }
 }
 
-/// Les eclats d'un objet ramasse, a sa couleur.
-pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
-    let color = match item {
+/// La couleur d'un objet ramasse.
+pub fn tone(item: Item) -> Color {
+    match item {
         Item::Fox | Item::Ring => Color::srgb_u8(178, 104, 255),
         Item::Coin | Item::Medal(_) | Item::Star | Item::Thunder => Color::srgb_u8(255, 214, 64),
         Item::Gem => Color::srgb_u8(70, 220, 180),
@@ -224,7 +224,12 @@ pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
         Item::Flame | Item::Bubble => Color::srgb_u8(110, 200, 255),
         Item::Moon => Color::srgb_u8(185, 200, 255),
         Item::Wings | Item::Checkpoint => Color::WHITE,
-    };
+    }
+}
+
+/// Les eclats d'un objet ramasse, a sa couleur.
+pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
+    let color = tone(item);
     for i in 0..8 {
         let direction = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 8.0);
         // Un eclat sur deux est blanc et plus lent.

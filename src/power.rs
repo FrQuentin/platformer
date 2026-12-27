@@ -13,6 +13,7 @@ use crate::{
     gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
     hazard::{Hazard, Trap},
     hud::Hud,
+    item::Item,
     keycap::{KeyCap, key_cap},
     level::{BOTTOM, Level, LevelEntity},
     particles::{float_gain, ice_shards, jelly_bits, leaves, violet_bits},
@@ -371,7 +372,8 @@ pub fn use_powers(
         return;
     }
     let (transform, mut player) = hero.into_inner();
-    if player.death.is_some() || dt == 0.0 {
+    // Un pouvoir a peine pris attend la fin de sa mise en scene.
+    if player.death.is_some() || player.boost.is_some() || dt == 0.0 {
         return;
     }
     let place = transform.translation.truncate();
@@ -440,6 +442,7 @@ pub fn use_powers(
     let storm = std::mem::take(&mut player.thunder).then_some(zones.len());
     if storm.is_some() {
         zones.push((place, STORM));
+        sfx.write(Sfx::Thunder);
         shake.0 = shake.0.max(1.5 * SHAKE_TIME);
         prey.commands.spawn((
             LevelEntity,
@@ -499,13 +502,13 @@ pub fn update_glows(
                 } else {
                     Vec2::new(side * 19.0, 9.0 + sway)
                 };
-                (player.shots > 0, tip)
+                (player.shots > 0 && !player.awaits(Item::Fox), tip)
             }
             Glow::Ring(index) => {
                 // Elle clignote avant de s'eteindre.
                 let lit = player.ring > RING_END || player.ring % 0.24 > 0.1;
                 (
-                    player.ring > 0.0 && lit,
+                    player.ring > 0.0 && lit && !player.awaits(Item::Ring),
                     ring_place(*index, clock, player.wolf),
                 )
             }
@@ -619,7 +622,7 @@ pub fn update_power_tag(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{item::Item, level::Levels};
+    use crate::level::Levels;
 
     const DT: f32 = 1.0 / 60.0;
 

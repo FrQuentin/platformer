@@ -5,6 +5,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     achievements::Feat,
     art::{Animated, Art, LOOP, block},
+    boost::{Boost, spawn_shows},
     camera::{SHAKE_TIME, Shake},
     finish::Finale,
     game::{Game, Status},
@@ -194,6 +195,8 @@ pub struct Player {
     /// La pleine lune l'a change en loup (voir wolf.rs).
     pub wolf: bool,
     pub morph: Option<Morph>,
+    /// Il vient de prendre un pouvoir (voir boost.rs).
+    pub boost: Option<Boost>,
     /// Loup lance a pleine vitesse : il renverse ennemis et briques.
     pub rampage: bool,
     /// Il est en train de gober un monstre.
@@ -247,6 +250,7 @@ impl Default for Player {
             thunder: false,
             wolf: false,
             morph: None,
+            boost: None,
             rampage: false,
             bite: None,
             death: None,
@@ -256,6 +260,11 @@ impl Default for Player {
 }
 
 impl Player {
+    /// Un saut demande pendant que le jeu etait fige.
+    pub fn remember_jump(&mut self) {
+        self.jump_buffer = JUMP_BUFFER;
+    }
+
     /// Les ennemis et les pieges (sauf la lave) ne peuvent rien contre lui.
     pub fn is_safe(&self) -> bool {
         self.invincible > 0.0 || self.star > 0.0
@@ -368,6 +377,7 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: 
             spawn_glows(player, art);
             spawn_effect(player, art);
             spawn_moon(player, art);
+            spawn_shows(player, art);
         });
 }
 

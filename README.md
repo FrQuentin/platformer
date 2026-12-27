@@ -21,7 +21,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🎚️ **Trois difficultés** : facile, moyen ou difficile, à changer quand on veut.
 - 🗺️ **15 mondes sur une carte** où Kitsu marche d'un niveau à l'autre : lave, pyramides, bois hanté, lune, bonbons, abysses, ville néon…
 - 🦊 **Des mouvements qui s'enchaînent** : glissade dans les pentes, saut contre les murs, dash à recharger avec des flammes bleues, et briques à casser d'un coup de tête ou d'une attaque vers le bas.
-- 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran.
+- 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran. Quand Kitsu en prend un, le jeu se fige un instant : il brandit le bonus et grossit en clignotant.
 - 🌕 **Une pleine lune** qui change Kitsu en loup géant : il renverse les ennemis, casse les briques en courant, gobe les monstres, et encaisse un coup sans perdre de vie.
 - 🪨 **Des golems** : leurs pierres roulent vers toi, saute par-dessus, puis saute-leur deux fois sur la tête.
 - 🐢 **Des tortues** : saute dessus, puis pousse leur carapace pour faucher les ennemis et casser des briques.

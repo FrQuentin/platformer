@@ -5,7 +5,9 @@
   tournent d'un demi-tour en huit images ;
 - assets/power.png : la boule de feu de renard, quatre images de 16x16 ;
 - assets/moon.png : la pleine lune derriere le loup qui hurle, 72x72 ;
-- assets/wolf_bubble.png : sa bulle, huit images de 72x72.
+- assets/wolf_bubble.png : sa bulle, huit images de 72x72 ;
+- assets/boost.png : la lueur derriere un pouvoir ramasse, quatre images de
+  72x72, blanches : le jeu les colore.
 Dans les deux premieres, une ligne par dessin et huit images de 24x24 : voir
 `bonus` et `drifter` dans src/art.rs. Apres un changement, relancer aussi
 generate_previews.py, generate_story.py et generate_achievements.py."""
@@ -571,6 +573,22 @@ def sheet(name, rows):
             out.paste(img, ((size + 2) * x + 1, (size + 2) * y + 1))
     out.save(f"assets/{name}.png")
 
+def halo(k, size=72):
+    """Huit rayons qui tournent, et un coeur clair. Quatre teintes nettes."""
+    img = Image.new("RGBA", (size, size))
+    mid = (size - 1) / 2
+    for y in range(size):
+        for x in range(size):
+            dx, dy = x - mid, y - mid
+            far = math.hypot(dx, dy) / (size / 2)
+            turn = (math.atan2(dy, dx) / (math.tau / 8) + k / 4) % 1
+            ray = abs(turn - 0.5) < 0.24 and far < 0.98
+            light = max(1.0 - far / 0.62, (1.05 - far) * 0.75 if ray else 0.0)
+            level = min(4, int(light * 5.5))
+            if level > 0:
+                img.putpixel((x, y), (255, 255, 255, 50 * level))
+    return img
+
 if __name__ == "__main__":
     every = lambda draw: [draw(i) for i in range(FRAMES)]
     sheet("bonus", [every(draw) for draw in (
@@ -587,4 +605,5 @@ if __name__ == "__main__":
     sheet("power", [[fire_ball(k) for k in range(4)]])
     sheet("wolf_bubble", [every(lambda i: sphere(i, 34, 0.9, 72))])
     disc(72, 35.5).save("assets/moon.png")
+    sheet("boost", [[halo(k) for k in range(4)]])
     print("Bonus, fantome, meduse, oursin et piranha generes dans assets/")

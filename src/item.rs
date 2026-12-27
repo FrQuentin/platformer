@@ -122,8 +122,8 @@ impl Item {
             Self::Wings => Sfx::Wings,
             Self::Bubble => Sfx::Bubble,
             Self::Flame => Sfx::Flame,
-            Self::Fox | Self::Ring => Sfx::Power,
-            Self::Thunder => Sfx::Thunder,
+            // L'eclair ne tonne qu'en frappant (voir power.rs).
+            Self::Fox | Self::Ring | Self::Thunder => Sfx::Power,
             Self::Moon => Sfx::Howl,
             Self::Checkpoint => Sfx::Checkpoint,
         }
@@ -283,10 +283,11 @@ pub fn update_auras(
     mut auras: Query<(&Aura, &mut Transform, &mut Visibility)>,
 ) {
     let wolf = player.looks_wolf();
+    let bubble = player.bubble && !player.awaits(Item::Bubble);
     for (aura, mut transform, mut visibility) in &mut auras {
         let worn = match aura {
-            Aura::Bubble => player.bubble && !wolf,
-            Aura::WolfBubble => player.bubble && wolf,
+            Aura::Bubble => bubble && !wolf,
+            Aura::WolfBubble => bubble && wolf,
             Aura::Wings => {
                 // Sur le dos du loup, derriere son cou.
                 let side = if player.facing_left { 1.0 } else { -1.0 };
@@ -296,7 +297,7 @@ pub fn update_auras(
                     (0.0, 9.0)
                 };
                 (transform.translation.x, transform.translation.y) = place;
-                player.wings
+                player.wings && !player.awaits(Item::Wings)
             }
         };
         visibility.set_if_neq(if worn {

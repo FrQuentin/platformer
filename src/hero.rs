@@ -117,12 +117,14 @@ pub struct Acting {
     low: bool,
     shrink: f32,
     back: f32,
+    /// Sa taille en plus quand il prend un pouvoir (voir boost.rs).
+    swell: f32,
 }
 
 impl Acting {
     /// Largeur et hauteur du dessin, 1 au repos. Les vetements suivent.
     pub fn shape(&self) -> Vec2 {
-        Vec2::new(1.0 - 0.8 * self.stretch, 1.0 + self.stretch)
+        Vec2::new(1.0 - 0.8 * self.stretch, 1.0 + self.stretch) * (1.0 + self.swell)
     }
 
     /// Ce qui vient de le secouer : un elan vers le haut, ou le sol.
@@ -299,7 +301,12 @@ pub fn animate_hero(
     acting.landing -= dt;
     acting.deform(player, velocity, dt);
     let still = player.grounded && velocity.x.abs() < 10.0;
-    acting.idle = if still { acting.idle + dt } else { 0.0 };
+    // Un pouvoir le reveille.
+    acting.idle = if still && player.boost.is_none() {
+        acting.idle + dt
+    } else {
+        0.0
+    };
     // Il ralentit : on freine, ou on repart dans l'autre sens.
     let braking = velocity.x.abs() > 60.0 && velocity.x.abs() < acting.velocity.x.abs() - 0.01;
     acting.grounded = player.grounded;
@@ -314,6 +321,8 @@ pub fn animate_hero(
         } else {
             (pose::HURT, 2, 10.0)
         }
+    } else if player.boost.is_some() {
+        (pose::WIN, 4, 9.0)
     } else if let Some(death) = player.death {
         if death.burning {
             shown = Some(effect::FIRE);
@@ -419,6 +428,12 @@ pub fn animate_hero(
     } else {
         acting.shrink + (wanted - acting.shrink) * (1.0 - (-24.0 * dt).exp())
     };
+    acting.swell = if player.boost.is_some() {
+        let tall = if is_wolf { wolf::TALL } else { TILE };
+        player.swell(wolf::headroom(&level, position), tall)
+    } else {
+        0.0
+    };
     let size = acting.shape() * cell.as_vec2() * 2.0 * acting.shrink;
     sprite.custom_size = Some(size);
     anchor.0.y = FEET / size.y - 0.5;
@@ -463,6 +478,8 @@ pub fn animate_hero(
     // Les vetements et les effets, ses enfants, penchent avec lui.
     let tilt = match player.death {
         Some(death) if !death.burning => side * death.elapsed * 3.0,
+        // Il brandit son bonus bien droit.
+        None if player.boost.is_some() => 0.0,
         None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
             -side * (0.45 - velocity.y / 900.0)
         }
@@ -551,6 +568,9 @@ fn tint(player: &Player, time: f32) -> Color {
             1.0
         };
         return Color::srgb(light, light, light);
+    }
+    if let Some(boost) = player.boost {
+        return boost.tint();
     }
     // L'etoile le fait changer de couleur, puis clignoter vers la fin.
     let shining = player.star > 1.5 || player.star % 0.2 > 0.1;

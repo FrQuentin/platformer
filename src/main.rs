@@ -10,6 +10,7 @@ mod areas;
 mod art;
 mod background;
 mod bits;
+mod boost;
 mod boss;
 mod camera;
 mod checkpoint;
@@ -82,6 +83,7 @@ use crate::{
     ambience::{AmbiencePlugin, cannon_shots, crusher_impacts},
     art::{animate, load_art, sway},
     background::{Stroll, breathe, scroll_background, spawn_background},
+    boost::{is_boosted, play_boost},
     boss::{BossPlugin, boss_fight},
     camera::{Shake, camera_follow, spawn_camera},
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
@@ -253,12 +255,20 @@ fn main() {
                 )
                     .chain()
                     .run_if(in_state(AppState::Playing))
-                    // Le menu de debug fige le jeu, et le loup aussi.
+                    // Le menu de debug fige le jeu, et les pouvoirs pris aussi.
                     .run_if(time_flows)
-                    .run_if(not(is_morphing)),
+                    .run_if(not(is_morphing))
+                    .run_if(not(is_boosted)),
                 // Il fete sa victoire pendant le fondu.
                 (
-                    (play_morph, animate_hero, update_auras, update_glows).chain(),
+                    (
+                        play_morph,
+                        play_boost,
+                        animate_hero,
+                        update_auras,
+                        update_glows,
+                    )
+                        .chain(),
                     pet_movement,
                     dash_trail,
                     ((adjust_debris, move_debris).chain(), particles::move_gains),
