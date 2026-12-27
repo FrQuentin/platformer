@@ -1,7 +1,5 @@
-"""Compose docs/itch/cover.png, l'image de couverture de la page itch.io, et
-docs/cover.png, la meme en francais pour le README, avec les images du
-jeu. itch.io demande 630 x 500 : elles sont deux fois plus grandes, pour rester
-nettes.
+"""Compose docs/cover.png, l'image de couverture du README, avec les images du
+jeu.
 
     python3 generate_cover.py
 """
@@ -15,11 +13,8 @@ WORLD = "castle"
 WIDTH, HEIGHT = 315, 250
 SCALE = 4
 LOGO = 7
-# Une couverture par langue : la page itch.io, et le README.
-COVERS = {
-    "docs/itch/cover.png": "and the {} Worlds",
-    "docs/cover.png": "et les {} mondes",
-}
+COVER = Path("docs/cover.png")
+TITLE = "et les {} mondes"
 GROUND = 218
 
 
@@ -113,12 +108,8 @@ def main():
     left, top = (cover.width - title.width) // 2, 12
     cover.alpha_composite(title, (left, top))
     add_glints(cover, left, top)
-    for name, text in COVERS.items():
-        image = cover.copy()
-        add_ribbon(image, top + 40 * LOGO, text)
-        path = Path(name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        image.convert("RGB").save(path, optimize=True)
+    add_ribbon(cover, top + 40 * LOGO, TITLE)
+    cover.convert("RGB").save(COVER, optimize=True)
 
 
 main()
