@@ -136,19 +136,19 @@ def frames():
         d.rounded_rectangle((1, 1, 20, 20), 2, edge)
         img = outlined(relief(img))
         d = ImageDraw.Draw(img)
-        d.rectangle((3, 3, 18, 18), INK)
-        d.rectangle((4, 4, 17, 17), back)
+        # L'image du succes fait juste cette taille : 16 pixels.
+        d.rectangle((3, 3, 18, 18), back)
         if edge == GOLD:
-            for y in range(4, 18):
-                for x in range(4, 18):
+            for y in range(3, 19):
+                for x in range(3, 19):
                     near = 1 - math.hypot(x - 10.5, y - 10.5) / 8
                     if near > 0.45 or (near > 0.15 and (x + y) % 2):
                         img.putpixel((x, y), blend(back, (255, 200, 130), 0.3))
             for x, y in ((2, 2), (19, 2), (2, 19), (19, 19)):
                 img.putpixel((x, y), WHITE)
         else:
-            d.line((4, 4, 17, 4), (22, 16, 38, 255))
-            d.line((4, 4, 4, 17), (22, 16, 38, 255))
+            d.line((3, 3, 18, 3), (22, 16, 38, 255))
+            d.line((3, 3, 3, 18), (22, 16, 38, 255))
         out.append(img)
     # Des coins brillants, par-dessus le cadre choisi.
     img = Image.new("RGBA", (22, 22))
@@ -156,7 +156,6 @@ def frames():
     d.rectangle((0, 0, 21, 21), None, INK)
     d.rectangle((1, 1, 20, 20), None, (70, 220, 220, 255), 2)
     d.line((1, 1, 20, 1), (200, 255, 250, 255))
-    d.rectangle((3, 3, 18, 18), None, INK)
     out.append(img)
     return strip(out)
 

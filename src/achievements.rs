@@ -13,7 +13,7 @@ use crate::{
     boss::Kind,
     game::Game,
     lang::tr,
-    level::{Level, Levels, SECRET},
+    level::{Level, Levels, SECRET, SECRETS},
     medal::{self, Medals},
     menu::AppState,
     player::Player,
@@ -106,6 +106,9 @@ pub struct Progress {
     pub kraken: u32,
     /// Les niveaux finis en difficile.
     hard: BTreeSet<usize>,
+    /// Dans le monde secret : pareil, et ceux finis sans perdre une vie.
+    secret_hard: BTreeSet<usize>,
+    secret_unhurt: u32,
 }
 
 impl Progress {
@@ -157,9 +160,13 @@ impl Progress {
                 unhurt,
                 complete,
             } => {
-                if hard && level < SECRET {
+                let secret = level > SECRET;
+                if hard && secret {
+                    self.secret_hard.insert(level);
+                } else if hard {
                     self.hard.insert(level);
                 }
+                self.secret_unhurt += u32::from(unhurt && secret);
                 self.coins += coins;
                 self.unhurt += u32::from(unhurt);
                 self.complete += u32::from(complete);
@@ -194,8 +201,9 @@ struct Facts<'a> {
     outfit: usize,
     /// Nombre de compagnons achetes.
     pets: usize,
-    /// Nombre de grosses pieces gardees.
+    /// Nombre de grosses pieces gardees, puis celles du monde secret.
     medals: usize,
+    secret_medals: usize,
 }
 
 impl Facts<'_> {
@@ -203,6 +211,11 @@ impl Facts<'_> {
         (1..=self.levels)
             .filter(|&level| self.best.is_finished(level))
             .count() as u32
+    }
+
+    /// Le niveau S1, S2... est-il fini ? 1 ou 0.
+    fn finished_secret(&self, rank: usize) -> u32 {
+        u32::from(self.best.is_finished(SECRET + rank))
     }
 }
 
@@ -219,7 +232,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 32;
+const COUNT: usize = 40;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -476,6 +489,84 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         goal: medal::ALL as u32,
         value: |facts| facts.medals as u32,
     },
+    // Le monde secret : la derniere ligne du mur.
+    Achievement {
+        id: "moon_ropes",
+        names: ("Singe de l'espace", "Space monkey"),
+        texts: (
+            "Finir le niveau S1, les cordes de la lune",
+            "Finish level S1, Moon Ropes",
+        ),
+        goal: 1,
+        value: |facts| facts.finished_secret(1),
+    },
+    Achievement {
+        id: "shell_race",
+        names: ("Tortue express", "Shell express"),
+        texts: (
+            "Finir le niveau S2, la course aux carapaces",
+            "Finish level S2, The Shell Race",
+        ),
+        goal: 1,
+        value: |facts| facts.finished_secret(2),
+    },
+    Achievement {
+        id: "fading_sky",
+        names: ("La tête dans les nuages", "Head in the clouds"),
+        texts: (
+            "Finir le niveau S3, le ciel qui s'efface",
+            "Finish level S3, The Fading Sky",
+        ),
+        goal: 1,
+        value: |facts| facts.finished_secret(3),
+    },
+    Achievement {
+        id: "kuro_trial",
+        names: ("Digne de Kuro", "Worthy of Kuro"),
+        texts: (
+            "Finir le niveau S4, l'épreuve de Kuro",
+            "Finish level S4, Kuro's Trial",
+        ),
+        goal: 1,
+        value: |facts| facts.finished_secret(4),
+    },
+    Achievement {
+        id: "all_secrets",
+        names: ("De l'autre côté", "The other side"),
+        texts: ("Finir les 4 niveaux secrets", "Finish all 4 secret levels"),
+        goal: SECRETS as u32,
+        value: |facts| (1..=SECRETS).map(|rank| facts.finished_secret(rank)).sum(),
+    },
+    Achievement {
+        id: "secret_medals",
+        names: ("Trésor caché", "Hidden treasure"),
+        texts: (
+            "Trouver les 12 grosses pièces du monde secret",
+            "Find all 12 big coins in the secret world",
+        ),
+        goal: (SECRETS * medal::PER_LEVEL) as u32,
+        value: |facts| facts.secret_medals as u32,
+    },
+    Achievement {
+        id: "secret_unhurt",
+        names: ("Intouchable", "Untouchable"),
+        texts: (
+            "Finir un niveau secret sans perdre de vie",
+            "Finish a secret level without losing a life",
+        ),
+        goal: 1,
+        value: |facts| facts.progress.secret_unhurt,
+    },
+    Achievement {
+        id: "secret_hard",
+        names: ("Même pas mal !", "Didn't hurt a bit!"),
+        texts: (
+            "Finir les 4 niveaux secrets en difficile",
+            "Finish all 4 secret levels on Hard",
+        ),
+        goal: SECRETS as u32,
+        value: |facts| facts.progress.secret_hard.len() as u32,
+    },
     Achievement {
         id: "legend",
         names: ("La légende de Kitsu", "The Legend of Kitsu"),
@@ -600,6 +691,7 @@ fn unlock(
         outfit: wardrobe.outfit(),
         pets: wardrobe.pets(),
         medals: medals.total(),
+        secret_medals: medals.secret_total(),
     });
     if reached.is_empty() {
         return;
@@ -739,6 +831,7 @@ mod tests {
             outfit,
             pets,
             medals,
+            secret_medals: if medals == medal::ALL { 12 } else { 0 },
         };
         let new = newly_reached(&facts);
         new.into_iter().map(|i| ACHIEVEMENTS[i].id).collect()
@@ -780,7 +873,8 @@ mod tests {
         ] {
             (0..times).for_each(|_| progress.count(feat));
         }
-        for level in 1..=LEVELS {
+        let secrets = SECRET + 1..=SECRET + SECRETS;
+        for level in (1..=LEVELS).chain(secrets.clone()) {
             progress.count(Feat::Finish {
                 level,
                 hard: true,
@@ -790,7 +884,7 @@ mod tests {
             });
         }
         progress.secrets = 1;
-        (1..=LEVELS).for_each(|level| {
+        (1..=LEVELS).chain(secrets).for_each(|level| {
             best.improve(level, FAST);
         });
         let first = reached(&progress, &best, 5, crate::shop::COLUMNS, medal::ALL);
@@ -828,6 +922,35 @@ mod tests {
         let mut progress: Progress = serde_json::from_str(&text).unwrap();
         progress.count(finish(1, true));
         assert_eq!(reached(&progress, &best, 0, 0, 0), ["hard"]);
+    }
+
+    /// Le monde secret a les siens, et ne compte pas pour les 15 niveaux.
+    #[test]
+    fn secret_levels_have_their_own() {
+        let finish = |rank, hard, unhurt| Feat::Finish {
+            level: SECRET + rank,
+            hard,
+            coins: 0,
+            unhurt,
+            complete: false,
+        };
+        let (mut progress, mut best) = (Progress::default(), BestTimes::default());
+        best.finish(SECRET + 2);
+        assert_eq!(reached(&progress, &best, 0, 0, 0), ["shell_race"]);
+        progress.unlocked.insert("shell_race".into());
+        [1, 3, 4].iter().for_each(|rank| best.finish(SECRET + rank));
+        let all = ["moon_ropes", "fading_sky", "kuro_trial", "all_secrets"];
+        assert_eq!(reached(&progress, &best, 0, 0, 0), all);
+        progress.unlocked.extend(all.map(String::from));
+        (1..SECRETS).for_each(|rank| progress.count(finish(rank, true, false)));
+        progress.count(finish(SECRETS, false, false));
+        assert!(reached(&progress, &best, 0, 0, 0).is_empty());
+        progress.count(finish(SECRETS, true, true));
+        assert_eq!(
+            reached(&progress, &best, 0, 0, 0),
+            ["unhurt", "secret_unhurt", "secret_hard"]
+        );
+        assert!(progress.hard.is_empty());
     }
 
     #[test]

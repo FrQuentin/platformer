@@ -11,17 +11,18 @@ use crate::{
     ui::MenuButton,
 };
 
-const COLUMNS: usize = 8;
+const COLUMNS: usize = 10;
 /// Le bouton "Retour", apres les succes.
 const BACK: usize = COUNT;
 
 const PIXEL: f32 = 4.0;
 const FRAME: UVec2 = UVec2::splat(22);
-const CELL: f32 = 22.0 * PIXEL;
-const STEP: f32 = 96.0;
+/// L'interieur du cadre est juste a la taille de l'image d'un succes.
+const CELL: f32 = 22.0 * 3.0;
+const STEP: Vec2 = Vec2::new(78.0, 92.0);
 /// Le coin du premier succes, et la largeur du mur.
-const GRID: Vec2 = Vec2::new(480.0, 202.0);
-const WIDTH: f32 = STEP * (COLUMNS - 1) as f32 + CELL;
+const GRID: Vec2 = Vec2::new(480.0, 222.0);
+const WIDTH: f32 = STEP.x * (COLUMNS - 1) as f32 + CELL;
 
 const NICHE: Vec2 = Vec2::new(100.0, 78.0);
 const NICHE_PLACE: Vec2 = Vec2::new(40.0, 164.0);
@@ -164,6 +165,7 @@ fn spawn_hall(
         outfit: wardrobe.outfit(),
         pets: wardrobe.pets(),
         medals: medals.total(),
+        secret_medals: medals.secret_total(),
     };
     let states = std::array::from_fn(|index| {
         let achievement = &ACHIEVEMENTS[index];
@@ -355,15 +357,15 @@ fn add_cell(
                 cell.spawn((
                     Twinkle(index),
                     glint.clone(),
-                    sized(CELL - 34.0, 14.0, Vec2::splat(20.0)),
+                    sized(CELL - 26.0, 8.0, Vec2::splat(20.0)),
                     Visibility::Hidden,
                     Pickable::IGNORE,
                 ));
             } else if part > 0.0 {
                 // Deja commence : une petite barre en bas du cadre.
-                let size = Vec2::new(CELL - 32.0, 6.0);
+                let size = Vec2::new(CELL - 24.0, 6.0);
                 cell.spawn((
-                    sized(16.0, CELL - 22.0, size),
+                    sized(12.0, CELL - 17.0, size),
                     BackgroundColor(Color::srgb_u8(35, 25, 40)),
                     Pickable::IGNORE,
                 ))
@@ -715,10 +717,10 @@ mod tests {
 
     #[test]
     fn arrows_walk_along_the_wall() {
-        assert_eq!([step(0, 1, 0), step(0, -1, 0), step(7, 1, 0)], [1, 0, 7]);
-        assert_eq!([step(3, 0, 1), step(11, 0, -1)], [11, 3]);
+        assert_eq!([step(0, 1, 0), step(0, -1, 0), step(9, 1, 0)], [1, 0, 9]);
+        assert_eq!([step(3, 0, 1), step(13, 0, -1)], [13, 3]);
         assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, BACK]);
-        assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [4, 28]);
+        assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [5, 35]);
         assert_eq!(step(BACK, 1, 0), BACK);
         // Le mur est plein : pas de trou sur la derniere ligne.
         assert_eq!(COUNT % COLUMNS, 0);
@@ -727,7 +729,7 @@ mod tests {
     #[test]
     fn the_wall_fits_the_screen() {
         assert!(GRID.x + WIDTH <= SCREEN.x - 32.0);
-        let bottom = GRID.y + STEP * (COUNT / COLUMNS - 1) as f32 + CELL;
+        let bottom = GRID.y + STEP.y * (COUNT / COLUMNS - 1) as f32 + CELL;
         assert!(bottom < 600.0, "{bottom}");
     }
 

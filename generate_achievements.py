@@ -1,6 +1,7 @@
 """Dessine les images des succes (pip install pillow) : assets/ui/achievements.png,
 une case de 48x48 par succes, avec les images du jeu. A lancer apres les autres."""
-from PIL import Image
+import colorsys
+from PIL import Image, ImageDraw
 from generate_hero import FIRST, WIDTH
 
 def load(name):
@@ -87,6 +88,65 @@ def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
 
+# Le monde secret : ses images sont violettes.
+def violet(image):
+    """La meme image, du rouge ou du jaune au violet."""
+    out = image.copy()
+    for y in range(out.height):
+        for x in range(out.width):
+            r, g, b, a = out.getpixel((x, y))
+            hue, light, full = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+            if a and full > 0.25:
+                r, g, b = (round(255 * c) for c in colorsys.hls_to_rgb(0.76, light, full))
+                out.putpixel((x, y), (r, g, b, a))
+    return out
+
+def swing():
+    """Kitsu pendu a sa corde, devant la lune."""
+    img = Image.new("RGBA", (48, 48))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((3, 3, 44, 44), (30, 24, 66, 255))
+    draw.ellipse((5, 5, 42, 42), (232, 226, 196, 255))
+    for x, y, r in ((14, 14, 4), (33, 12, 3), (12, 31, 3), (35, 33, 4)):
+        draw.ellipse((x - r, y - r, x + r, y + r), (204, 194, 164, 255))
+    for y in range(0, 20, 2):  # la corde
+        draw.rectangle((25, y, 30, y + 1), (30, 21, 38, 255))
+        draw.rectangle((26, y, 29, y + 1), (214, 160, 84, 255) if y % 4 else (170, 112, 56, 255))
+    x = 51 * WIDTH
+    fox = load("hero").crop((x, 0, x + WIDTH, 16))
+    fox = fox.crop(fox.getbbox())
+    fox = fox.resize((fox.width * 2, fox.height * 2), Image.NEAREST)
+    img.alpha_composite(fox, (max(0, 24 - fox.width // 2), 48 - fox.height))
+    return img
+
+def shell():
+    """La carapace, agrandie deux fois."""
+    x = 4 * 26
+    return load("turtle").crop((x + 1, 1, x + 25, 21)).resize((48, 40), Image.NEAREST)
+
+def fading():
+    """Un nuage qui s'efface, sous une paire d'ailes."""
+    cloud = load("cloud").crop((1, 1, 71, 25))
+    cloud.alpha_composite(load("cloud").crop((73, 1, 97, 25)), (12, 0))
+    cloud = cloud.crop(cloud.getbbox()).crop((0, 0, 48, 24))
+    for y in range(cloud.height):
+        for x in range(cloud.width):
+            if x // 2 * 2 > 18 + 28 * ((x // 2 * 5 + y // 2 * 3) % 8) / 8:
+                cloud.putpixel((x, y), (0, 0, 0, 0))
+    img = Image.new("RGBA", (48, 48))
+    img.alpha_composite(cloud, (0, 48 - cloud.height))
+    wings = load("bonus").crop((1, 26 * 2 + 1, 25, 26 * 2 + 25))
+    img.alpha_composite(wings, (12, 0))
+    return img
+
+def gate():
+    """Le portique de Kuro, sur la carte du monde secret."""
+    return load("map_secret").crop((462, 74, 510, 122))
+
+def portal():
+    look = load("portal").crop((42, 0, 84, 50))
+    return look.crop((0, 1, 42, 49))
+
 # Meme ordre que ACHIEVEMENTS dans src/achievements.rs.
 ICONS = [
     flag(), boss(0), boss(1), boss(2), boss(3), boss(4),
@@ -115,6 +175,14 @@ ICONS = [
     stag(),
     lantern(),
     load("medal").crop((1, 1, 25, 25)).resize((48, 48), Image.NEAREST),
+    swing(),
+    shell(),
+    fading(),
+    gate(),
+    portal(),
+    violet(load("medal").crop((1, 1, 25, 25))).resize((48, 48), Image.NEAREST),
+    violet(small("ui/heart_full")),
+    violet(face(2)),
     small("ui/trophy"),
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))

@@ -76,7 +76,7 @@ const PICTURES: [&[Picture]; 5] = [
         Trophy(7),
         Trophy(0),
         Trophy(9),
-        Trophy(31),
+        Trophy(39),
     ],
     &[
         Ui("progress_hero"),
