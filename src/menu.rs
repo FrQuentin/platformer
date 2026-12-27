@@ -525,6 +525,7 @@ fn menu_navigation(
     buttons: Query<&MenuButton>,
     tab: Res<shop::Tab>,
     page: Res<Page>,
+    workshop: Res<Workshop>,
     mut leaf: ResMut<stats::Leaf>,
     mut hovered: MessageReader<Hovered>,
     mut selection: ResMut<Selection>,
@@ -565,6 +566,14 @@ fn menu_navigation(
         actions.write(Action::OpenPage(page.turned(turn as i8)));
         return;
     }
+    if *state.get() == AppState::MyLevels
+        && let Some(page) = workshop.turned(turn).filter(|_| turn != 0)
+    {
+        // Pas sur le bouton du bas : on arrive sur les niveaux.
+        selection.index = 0;
+        actions.write(Action::Shelf(page));
+        return;
+    }
     if *state.get() == AppState::Shop {
         let (index, open) = shop::navigate(selection.index, tab.0, right, down, turn);
         selection.index = index;
@@ -575,6 +584,8 @@ fn menu_navigation(
         selection.index = stats::turn_pages(selection.index, &mut leaf, right, down, turn);
     } else if *state.get() == AppState::Achievements {
         selection.index = achievements::step(selection.index, right, down);
+    } else if *state.get() == AppState::MyLevels {
+        selection.index = workshop.step(selection.index, right, down);
     } else if *state.get() == AppState::MainMenu {
         selection.index = home::step(selection.index, count, right, down);
     } else if down != 0 {

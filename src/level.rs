@@ -1631,6 +1631,20 @@ fn lucky_sprite(art: &Art, symbol: char) -> Sprite {
     art.blocks.sprite(lucky_image(symbol))
 }
 
+/// Une case telle qu'on la voit en jeu : le sol a ses bords, le tuyau ses
+/// morceaux.
+pub fn tile_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
+    match symbol {
+        '#' | '/' | '|' | 'T' => block_sprite(art, file, cell, symbol),
+        'L' | 'f' => {
+            let surface = !matches!(file.at(cell + IVec2::Y), 'L' | 'f');
+            let row = liquid::row(liquid::LAVA, cell, surface);
+            art.liquids.sprite(LOOP * row)
+        }
+        _ => symbol_sprite(art, file.theme, symbol),
+    }
+}
+
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let above = file.at(cell + IVec2::Y);
     match symbol {

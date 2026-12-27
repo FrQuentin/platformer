@@ -9,6 +9,8 @@ use crate::{gamepad::Pad, settings::Settings};
 /// La vitesse du curseur, en hauteurs d'ecran par seconde.
 const SPEED: f32 = 0.85;
 const DEAD_ZONE: f32 = 0.2;
+/// Defiler avec le stick droit enfonce.
+const FAST: f32 = 4.0;
 /// La croix avance case par case : attente, puis repetition.
 const DELAY: f32 = 0.28;
 const EVERY: f32 = 0.055;
@@ -177,7 +179,7 @@ pub fn drive(
     mut orders: MessageWriter<Order>,
 ) {
     use GamepadButton::{
-        East, LeftThumb, LeftTrigger2, North, RightTrigger2, Select, South, Start, West,
+        East, LeftThumb, LeftTrigger2, North, RightThumb, RightTrigger2, Select, South, Start, West,
     };
     let dt = time.delta_secs().min(0.1);
     let moved: Vec2 = motion.read().map(|motion| motion.delta).sum();
@@ -216,6 +218,10 @@ pub fn drive(
 
     let Some(focus) = hand.focus else {
         hand.pan = curve(right);
+        // Le stick enfonce : d'un bout a l'autre d'un long niveau.
+        if held(RightThumb) {
+            hand.pan.x *= FAST;
+        }
         let step = hand.walk(cross, dt);
         let stick = curve(left) * SPEED * view.height * dt;
         hand.travel(level, view.center, stick, step * IVec2::new(1, 1));

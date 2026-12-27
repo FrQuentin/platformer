@@ -2,6 +2,7 @@
 //! level.rs, puis on l'essaie aussitot.
 
 mod hand;
+pub mod map;
 mod trace;
 
 use std::collections::HashSet;
@@ -24,7 +25,7 @@ use crate::{
     background::scroll_background,
     boss::BossArt,
     camera::{GameCamera, camera_follow},
-    clip::{Area, Clip},
+    clip::{self, Area, Clip},
     draft,
     game::Game,
     gamepad::{PadIcon, icon_index, pad_icon},
@@ -47,6 +48,7 @@ use crate::{
 };
 
 use hand::Hand;
+use map::MAP_BAR;
 use trace::Trace;
 
 /// Un outil : son symbole, et ses noms en francais et en anglais.
@@ -364,6 +366,16 @@ const WORLDS: [(Theme, &str, &str); 14] = [
     (Theme::Pirate, "Pirates", "Pirates"),
 ];
 
+pub fn world_name(theme: Theme) -> &'static str {
+    let world = WORLDS.iter().find(|world| world.0 == theme);
+    world.map_or("", |&(_, french, english)| tr(french, english))
+}
+
+/// Ceux de l'onglet "Ennemis".
+pub fn is_foe(symbol: char) -> bool {
+    TABS[2].2.iter().any(|tool| tool.0 == symbol)
+}
+
 /// Les vitesses de l'ecran qui avance tout seul. La normale est celle du bateau.
 const SPEEDS: [(Option<f32>, &str, &str); 4] = [
     (None, "Non", "No"),
@@ -420,6 +432,8 @@ enum Order {
     Paste,
     /// Vide la selection.
     Clear,
+    /// La gauche a droite : la selection, ou ce qu'on va coller.
+    Flip,
     Test,
     /// Essayer a partir de la souris, ou du prochain clic.
     Begin,
@@ -491,6 +505,7 @@ impl Order {
             Self::Cut => with(tr("Couper", "Cut"), "X"),
             Self::Paste => with(tr("Coller", "Paste"), "V"),
             Self::Clear => tr("Vider (Suppr)", "Clear (Delete)").into(),
+            Self::Flip => tr("Retourner (R)", "Flip (R)").into(),
             Self::Judge => tr(
                 "Le jeu cherche s'il peut finir le niveau",
                 "The game checks if the level can be beaten",
@@ -522,6 +537,8 @@ struct Stroke {
     symbol: char,
     start: IVec2,
     last: IVec2,
+    /// On a attrape la selection : elle suit.
+    moves: bool,
 }
 
 /// Combien de traits on peut annuler.
@@ -738,9 +755,50 @@ impl Desk {
                 }
                 Err(reason) => self.say(reason),
             },
+            Mode::Select if stroke.moves => self.shift(level, stroke.last - stroke.start),
             Mode::Select => self.selection = Some(area),
         }
         self.commit();
+    }
+
+    /// Emmene la selection plus loin.
+    fn shift(&mut self, level: &mut LevelFile, by: IVec2) {
+        let Some(area) = self.selection.filter(|_| by != IVec2::ZERO) else {
+            return;
+        };
+        let moves = clip::shifted(level, area, by);
+        if moves.is_empty() {
+            self.say(tr("Rien à déplacer ici", "Nothing to move here"));
+            return;
+        }
+        if self.edit(level, |level| level.carry(&moves)) {
+            self.noise = Some(Sfx::Place);
+            self.selection = Some(Area {
+                min: area.min + by,
+                max: area.max + by,
+            });
+        }
+    }
+
+    /// Dans un miroir : ce qu'on va coller, sinon la selection.
+    fn flip(&mut self, level: &mut LevelFile) {
+        if self.aim == Some(Aim::Paste) {
+            if let Some(clip) = &mut self.clip {
+                clip.flip();
+            }
+            return;
+        }
+        let Some(area) = self.selection else {
+            self.say(tr(
+                "Trace d'abord un cadre avec Sélection",
+                "First draw a frame with Select",
+            ));
+            return;
+        };
+        let moves = clip::flipped(level, area);
+        if self.edit(level, |level| level.carry(&moves)) {
+            self.noise = Some(Sfx::Place);
+        }
     }
 
     /// Choisit l'outil qui a dessine cette case, et ouvre son onglet.
@@ -840,16 +898,20 @@ impl Desk {
             ),
             (Some(Aim::Paste), _) if pad => tr("Choisis où coller", "Choose where to paste"),
             (Some(Aim::Paste), _) => tr(
-                "Clic : coller   Clic droit : arrêter",
-                "Click: paste   Right click: stop",
+                "Clic : coller   R : retourner   Clic droit : arrêter",
+                "Click: paste   R: flip   Right click: stop",
             ),
             (None, Mode::Select) if self.selection.is_none() => tr(
                 "Trace un cadre autour d'un morceau",
                 "Draw a frame around something",
             ),
             (None, Mode::Select) if pad => tr(
-                "Ouvre les outils pour copier, couper ou vider",
-                "Open the tools to copy, cut or clear",
+                "Attrape le morceau pour le déplacer, ou ouvre les outils",
+                "Grab the piece to move it, or open the tools",
+            ),
+            (None, Mode::Select) => tr(
+                "Attrape le morceau pour le déplacer   R : retourner",
+                "Grab the piece to move it   R: flip",
             ),
             _ => return None,
         })
@@ -922,7 +984,7 @@ impl Frame {
     fn new(size: Vec2, scale: f32) -> Self {
         Self {
             size,
-            top: TOP_BAR * scale,
+            top: (TOP_BAR + MAP_BAR) * scale,
             bottom: BOTTOM_BAR * scale,
         }
     }
@@ -947,6 +1009,13 @@ impl View {
     fn world(self, frame: Frame, cursor: Vec2) -> Vec2 {
         let shift = (cursor - frame.size / 2.0) * Vec2::new(1.0, -1.0);
         self.center + shift * self.height / frame.size.y
+    }
+
+    /// Le bas a gauche et le haut a droite de ce qu'on voit entre les barres.
+    fn canvas(self, frame: Frame) -> (Vec2, Vec2) {
+        let low = Vec2::new(0.0, frame.size.y - frame.bottom);
+        let high = Vec2::new(frame.size.x, frame.top);
+        (self.world(frame, low), self.world(frame, high))
     }
 
     /// Agrandit ou reduit, sans bouger ce qui est sous la souris.
@@ -997,9 +1066,11 @@ impl Plugin for EditorPlugin {
                     (hand::drive, shortcuts).chain(),
                     apply_orders,
                     hear_verdict,
+                    map::touch,
                     move_view,
                     draw,
                     make_noise,
+                    map::show,
                     refresh,
                     (
                         hazard::settle_hazards,
@@ -1213,6 +1284,7 @@ fn enter(
         icon_button(bar, &art, tr("D'ici", "From here"), Order::Begin);
         icon_button(bar, &art, tr("Tester", "Test"), Order::Test);
     });
+    map::spawn(&mut commands);
     commands.spawn(bar(false)).with_children(|bar| {
         // La fiche de l'outil choisi.
         bar.spawn((
@@ -1318,7 +1390,7 @@ fn enter(
             Pickable::IGNORE,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(TOP_BAR + 14.0),
+                top: Val::Px(TOP_BAR + MAP_BAR + 14.0),
                 bottom: Val::Px(8.0),
                 width: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
@@ -1533,6 +1605,8 @@ pub const RESTART: usize = 44;
 pub const HOUSE: usize = 45;
 // La suite est dans settings.rs, difficulty.rs et shop.rs, puis celle-ci.
 pub const TALL: usize = 75;
+/// La toute derniere, apres celle de options.rs.
+const FLIP: usize = 77;
 
 /// La place de son icone dans editor_icons.png (generate_editor_icons.py).
 fn icon(order: Order) -> Option<usize> {
@@ -1552,6 +1626,7 @@ fn icon(order: Order) -> Option<usize> {
         Order::Cut => 12,
         Order::Paste => 13,
         Order::Clear => BIN,
+        Order::Flip => FLIP,
         Order::Pick(ERASER) => 15,
         Order::Tab(tab) => 16 + tab,
         Order::Scroll(speed) => 30 + SPEEDS.iter().position(|choice| choice.0 == speed)?,
@@ -1830,6 +1905,7 @@ fn fill_palette(
                 (tr("Couper", "Cut"), Order::Cut),
                 (tr("Coller", "Paste"), Order::Paste),
                 (tr("Vider", "Clear"), Order::Clear),
+                (tr("Retourner", "Flip"), Order::Flip),
             ] {
                 icon_button(row, &ui, name, order);
             }
@@ -1896,6 +1972,7 @@ fn light_buttons(
             Order::Redo => desk.redo.is_empty(),
             Order::Copy | Order::Cut | Order::Clear => desk.selection.is_none(),
             Order::Paste => desk.clip.is_none(),
+            Order::Flip => desk.selection.is_none() && desk.aim != Some(Aim::Paste),
             Order::Pick(symbol) => level.is_some_and(|level| is_stranger(*symbol, level)),
             _ => false,
         };
@@ -2103,6 +2180,9 @@ fn shortcuts(
                 // la relache.
                 keys.reset(event.key_code);
             }
+            Key::Character(letter) if !event.repeat && letter.eq_ignore_ascii_case("r") => {
+                orders.write(Order::Flip);
+            }
             Key::Delete | Key::Backspace if !event.repeat => {
                 orders.write(Order::Clear);
             }
@@ -2212,6 +2292,10 @@ fn apply_orders(
             }
             Order::Clear => {
                 desk.clear(level);
+                continue;
+            }
+            Order::Flip => {
+                desk.flip(level);
                 continue;
             }
             Order::Paste => {
@@ -2550,7 +2634,9 @@ fn draw(
             }
             None => {
                 let symbol = if erases { ERASER } else { desk.symbol() };
+                let grabbed = desk.selection.is_some_and(|area| area.contains(cell));
                 desk.stroke = Some(Stroke {
+                    moves: grabbed && desk.mode == Mode::Select,
                     mode: desk.mode,
                     symbol,
                     start: cell,
@@ -2622,7 +2708,7 @@ fn is_shown(level: &LevelFile, symbol: char) -> bool {
 
 /// Le milieu d'une image posee dans cette case : les grandes depassent vers le
 /// haut.
-fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
+pub fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let shift = match symbol {
         'x' | 'y' | 'z' => Vec2::new(TILE, size.y - TILE),
@@ -2659,6 +2745,7 @@ fn show_grid(
     art: Res<Art>,
     hand: Res<Hand>,
     ghost: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Ghost>>,
+    mut carried: Local<Option<(IVec2, bool)>>,
 ) {
     let (Some(level), Some(view)) = (&levels.custom, desk.view) else {
         return;
@@ -2775,6 +2862,25 @@ fn show_grid(
         return;
     };
     let stroke = desk.stroke.as_ref();
+    // La selection qu'on emmene : la ou elle tomberait.
+    let grabbed = stroke.filter(|stroke| stroke.moves).zip(desk.selection);
+    if let Some((stroke, area)) = grabbed {
+        let by = stroke.last - stroke.start;
+        let moves = clip::shifted(level, area, by);
+        // On n'essaie qu'une fois par place : le niveau peut etre grand.
+        let (_, refused) = carried
+            .filter(|tried| tried.0 == by)
+            .unwrap_or_else(|| (by, level.clone().carry(&moves).is_err()));
+        *carried = Some((by, refused));
+        let color = if refused { red } else { yellow };
+        for (_, to, _) in moves {
+            frame(Area::new(to, to), color.with_alpha(0.45));
+        }
+        let (min, max) = (area.min + by, area.max + by);
+        frame(Area { min, max }, color);
+        return;
+    }
+    *carried = None;
     let erasing = stroke.is_some_and(|stroke| stroke.symbol == ERASER);
     let symbol = match desk.aim {
         Some(Aim::Paste) => {
@@ -3137,6 +3243,7 @@ mod tests {
             symbol,
             start: from,
             last: from,
+            moves: false,
         });
         desk.draw(level, from);
         desk.draw(level, to);
@@ -3208,6 +3315,9 @@ mod tests {
         assert_eq!(press(MouseButton::Left, edge + 10.0), []);
         assert_eq!(press(MouseButton::Left, edge - 10.0), [IVec2::new(0, 0)]);
         assert_eq!(press(MouseButton::Left, 20.0).len(), 1);
+        // Ni sur la mini-carte.
+        let map = 2.0 * (TOP_BAR + MAP_BAR);
+        assert_eq!(press(MouseButton::Left, map - 10.0).len(), 1);
         assert_eq!(press(MouseButton::Right, edge - 10.0), []);
     }
 
@@ -3262,6 +3372,90 @@ mod tests {
         // On peut coller dans un autre niveau.
         desk.open("autre.json".into());
         assert!(desk.clip.is_some() && desk.undo.is_empty());
+    }
+
+    /// On attrape la selection : tout la suit, le depart compris.
+    #[test]
+    fn a_piece_can_be_moved() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        stroke(&mut desk, &mut level, 'B', at(10, 5), at(12, 5));
+        level.paint(at(11, 6), 'P').unwrap();
+        let area = Area::new(at(10, 5), at(12, 6));
+        desk.mode = Mode::Select;
+        desk.selection = Some(area);
+        // D'une seule case : elle se recouvre elle-meme.
+        desk.shift(&mut level, at(1, 0));
+        let row =
+            |level: &LevelFile, y| -> String { (9..=15).map(|x| level.at(at(x, y))).collect() };
+        assert_eq!(row(&level, 5), "..BBB..");
+        assert_eq!(row(&level, 6), "...P...");
+        assert_eq!(level.count(&['P', 'B']), 4);
+        assert_eq!(desk.selection, Some(Area::new(at(11, 5), at(13, 6))));
+        assert_eq!(desk.noise.take(), Some(Sfx::Place));
+        // Hors du niveau, ou sur le drapeau : rien ne bouge, rien ne se perd.
+        let before: Vec<_> = level.cells().collect();
+        desk.shift(&mut level, at(-12, 0));
+        assert!(desk.message.take().is_some());
+        let (flag, _) = level.cells().find(|(_, c)| *c == 'F').unwrap();
+        desk.shift(&mut level, flag - at(12, 5));
+        assert!(desk.message.take().is_some());
+        assert!(level.cells().eq(before));
+        // En une seule fois.
+        desk.step_back(&mut level, false);
+        assert_eq!(row(&level, 5), ".BBB...");
+    }
+
+    #[test]
+    fn the_ground_and_portals_can_be_moved() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        level.paint(at(30, 4), 'A').unwrap();
+        level.paint(at(31, 4), 'a').unwrap();
+        desk.selection = Some(Area::new(at(30, 0), at(31, 4)));
+        desk.shift(&mut level, at(1, 1));
+        assert_eq!((level.at(at(31, 5)), level.at(at(32, 5))), ('A', 'a'));
+        assert_eq!(level.at(at(31, 2)), '#');
+        // Le trou laisse derriere va jusqu'au fond.
+        assert_eq!(level.at(at(30, 0)), '.');
+        assert_eq!(level.at(at(30, -DEPTH)), '.');
+        // Le boss, lui, reste ou il est.
+        level.paint(at(60, 5), KURO).unwrap();
+        desk.selection = Some(Area::new(at(40, 2), at(75, 6)));
+        desk.message = None;
+        desk.shift(&mut level, at(0, 1));
+        assert!(desk.message.is_some() && level.has_boss());
+    }
+
+    #[test]
+    fn a_piece_can_be_flipped() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        for (x, symbol) in (10..).zip("<Bo.q".chars()) {
+            level.paint(at(x, 5), symbol).unwrap();
+        }
+        let row = |level: &LevelFile| -> String { (10..15).map(|x| level.at(at(x, 5))).collect() };
+        desk.selection = Some(Area::new(at(10, 5), at(14, 5)));
+        desk.flip(&mut level);
+        assert_eq!(row(&level), "Q.oB>");
+        desk.flip(&mut level);
+        assert_eq!(row(&level), "<Bo.q");
+        desk.step_back(&mut level, false);
+        assert_eq!(row(&level), "Q.oB>");
+        // Avant de coller, c'est la copie qui tourne.
+        desk.copy(&level);
+        desk.aim = Some(Aim::Paste);
+        desk.flip(&mut level);
+        assert_eq!(row(&level), "Q.oB>");
+        assert_eq!(desk.clip.as_ref().unwrap().cells[0], (at(4, 0), 'q'));
+        // Sans selection, on dit quoi faire.
+        desk.aim = None;
+        desk.selection = None;
+        desk.flip(&mut level);
+        assert!(desk.message.is_some());
     }
 
     #[test]
@@ -3552,7 +3746,8 @@ mod tests {
         icons.dedup(); // "Non" et la lune servent deux fois
         let count = crate::ui::EDITOR_ICONS;
         assert_eq!(TALL + 1, crate::options::JAWS);
-        assert_eq!(crate::options::JAWS + 1, count as usize);
+        assert_eq!(crate::options::JAWS + 1, FLIP);
+        assert_eq!(FLIP + 1, count as usize);
         // Les suivantes sont celles des reglages : voir le test de options.rs.
         let last = crate::options::KEYBOARD;
         assert_eq!(icons, (0..last).collect::<Vec<_>>());

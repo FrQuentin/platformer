@@ -5,12 +5,14 @@ use std::{
     collections::HashSet,
     fs, io,
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use bevy::prelude::*;
 
 use crate::{
     areas::is_area,
+    clip::Moves,
     lang::tr,
     level::{DEPTH, HEIGHT, LevelFile},
     medal::PER_LEVEL,
@@ -185,6 +187,30 @@ impl LevelFile {
             self.fill_under();
         }
         Ok(true)
+    }
+
+    /// Emmene ces cases ailleurs, toutes ensemble. Contrairement a un collage,
+    /// le depart, le drapeau et les portails suivent. Rien ne doit se perdre :
+    /// en cas de refus, le niveau est a jeter.
+    pub fn carry(&mut self, moves: &Moves) -> Result<bool, &'static str> {
+        if moves.iter().any(|(_, _, symbol)| "()Z".contains(*symbol)) {
+            return Err(tr(
+                "Le boss ne se déplace pas comme ça : repose-le ailleurs",
+                "The boss can't be moved this way: place it again elsewhere",
+            ));
+        }
+        if !moves.iter().all(|(_, to, _)| self.contains(*to)) {
+            return Err(tr("Ça dépasse du niveau", "It goes out of the level"));
+        }
+        let changes = moves.iter().any(|&(_, to, symbol)| self.at(to) != symbol);
+        for (from, _, _) in moves {
+            self.write(*from, '.');
+        }
+        self.fill_under();
+        for &(_, to, symbol) in moves {
+            self.paint(to, symbol)?;
+        }
+        Ok(changes)
     }
 
     /// Les cases voisines pareilles a celle-ci, de proche en proche.
@@ -367,6 +393,8 @@ impl LevelFile {
 pub struct Entry {
     pub file: String,
     pub level: LevelFile,
+    /// La derniere fois qu'il a ete enregistre.
+    pub saved: Option<SystemTime>,
 }
 
 fn path(folder: &Path, file: &str) -> PathBuf {
@@ -392,7 +420,14 @@ fn load_from(folder: &Path) -> (Vec<Entry>, usize) {
             .map_err(|error| error.to_string())
             .and_then(|text| LevelFile::read(&text));
         match level {
-            Ok(level) => entries.push(Entry { file: name, level }),
+            Ok(level) => {
+                let saved = file.metadata().and_then(|data| data.modified()).ok();
+                entries.push(Entry {
+                    file: name,
+                    level,
+                    saved,
+                });
+            }
             Err(error) => {
                 warn!("Niveau illisible, {name} : {error}");
                 broken += 1;

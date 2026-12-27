@@ -64,6 +64,28 @@ fn picture(theme: Theme, part: &str) -> String {
     format!("background/{file}.png")
 }
 
+/// Les images d'un monde, du fond vers l'avant.
+pub fn pictures(theme: Theme) -> Vec<(&'static str, String)> {
+    let mut parts = vec!["sky"];
+    let behind = drift(theme).is_some_and(|(_, behind)| behind);
+    if behind {
+        parts.push(DRIFT.0);
+    }
+    if theme != Theme::Cave {
+        parts.push("orb");
+    }
+    if drift(theme).is_some() && !behind {
+        parts.push(DRIFT.0);
+    }
+    parts.extend([FAR.0, MID.0]);
+    if has_glow(theme) {
+        parts.push(GLOW.0);
+    }
+    parts.push(NEAR.0);
+    let named = |part| (part, picture(theme, part));
+    parts.into_iter().map(named).collect()
+}
+
 fn themes() -> impl Iterator<Item = Theme> {
     let dimensions = Theme::DIMENSIONS.into_iter().map(|(theme, _)| theme);
     [Theme::Meadow, Theme::Cave].into_iter().chain(dimensions)

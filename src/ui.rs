@@ -50,7 +50,7 @@ pub struct UiArt {
 }
 
 /// Le nombre d'icones dans editor_icons.png.
-pub const EDITOR_ICONS: u32 = 77;
+pub const EDITOR_ICONS: u32 = 78;
 
 // FromWorld : les images doivent etre pretes avant le premier menu,
 // qui s'affiche avant les systemes Startup.
