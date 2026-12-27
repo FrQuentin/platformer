@@ -33,6 +33,7 @@ use crate::{
     mine::{self, Mine, spawn_mines},
     particles::spawn_weather,
     physics::{TILE, overlaps},
+    pipe,
     plant::{self, Plant, Species, spawn_plants},
     player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
     rope::{Rope, spawn_ropes},
@@ -125,7 +126,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -171,6 +172,9 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// 5 bulle, 6 feu de renard, 7 ronde de flammes, 8 eclair, 9 coeur, 0 flamme,
 /// & gemme, : pleine lune, = un bonus au hasard, different a chaque partie
 ///
+/// Tuyaux secrets, au-dessus de la moitie gauche d'un tuyau : " une entree, et
+/// \ sa sortie dans la salle ; la premiere va avec la premiere (voir pipe.rs)
+///
 /// Divers : P depart, F drapeau, A et D portails (sorties a et d), . vide,
 /// [ et ] une porte et son autre bout, { et } une deuxieme : a ouvrir avec une
 /// touche, dans les deux sens,
@@ -189,6 +193,9 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// `dark` : a partir de cette colonne, apres le drapeau, un endroit sans
 /// lumiere (voir dark.rs) : une foret, ou la cale du bateau. A et D sont alors
 /// des portes, qui y menent et en ramenent.
+///
+/// `hidden` : a partir de cette colonne, apres le drapeau, un petit niveau cache
+/// dans le meme monde. Seuls des tuyaux secrets y menent (voir pipe.rs).
 #[derive(Serialize, Deserialize, Clone)]
 pub struct LevelFile {
     pub name: String,
@@ -225,6 +232,27 @@ pub struct LevelFile {
     pub towers: Vec<Tower>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dark: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Hidden>,
+}
+
+/// Un niveau cache dans un autre.
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Hidden {
+    /// Sa premiere colonne.
+    pub x: usize,
+    name: String,
+    name_en: String,
+}
+
+impl Hidden {
+    pub fn name(&self) -> &str {
+        translated(&self.name, &self.name_en)
+    }
+
+    fn holds(&self, x: f32) -> bool {
+        x >= self.x as f32 * TILE
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -306,6 +334,10 @@ impl LevelFile {
         let width = self.tiles[0].len();
         if width > WIDEST {
             return Err(format!("{width} colonnes, plus de {WIDEST}"));
+        }
+        let hidden = self.hidden.as_ref().map(|hidden| hidden.x);
+        if hidden.is_some_and(|x| x == 0 || x >= width || self.dark.is_some()) {
+            return Err("niveau cache mal place".into());
         }
         for (i, line) in self.lines().enumerate() {
             let number = i + 1;
@@ -632,6 +664,7 @@ pub struct Level {
     pub theme: Theme,
     /// Le bord gauche de l'endroit sans lumiere.
     dark: Option<f32>,
+    pub hidden: Option<Hidden>,
     /// Le debut du niveau ; `spawn` avance avec les points de controle.
     pub start: Vec2,
     pub spawn: Vec2,
@@ -658,6 +691,8 @@ pub struct Level {
     pub portals: Vec<(Vec2, Vec2)>,
     /// Les deux bouts des portes a double sens.
     pub doors: Vec<(Vec2, Vec2)>,
+    /// Les tuyaux secrets : la place du heros sur l'un, puis sur l'autre.
+    pub pipes: Vec<(Vec2, Vec2)>,
     pub items: Vec<(Item, Vec2)>,
     /// Les bonus caches dans des blocs "?", par la case du bloc.
     pub gifts: HashMap<IVec2, Item>,
@@ -671,6 +706,23 @@ pub struct Level {
     pub blocks: HashMap<IVec2, Entity>,
     /// La TNT allumee.
     pub fuses: Vec<Fuse>,
+}
+
+impl LevelFile {
+    /// Les deux bouts de chaque tuyau secret, de gauche a droite.
+    fn pipes(&self) -> Vec<(Vec2, Vec2)> {
+        let ends = [pipe::MOUTHS.0, pipe::MOUTHS.1].map(|symbol| {
+            let marks = self.cells().filter(|(_, c)| *c == symbol);
+            let mut marks: Vec<_> = marks.map(|(cell, _)| cell).collect();
+            marks.sort_by_key(|cell| (cell.x, cell.y));
+            marks
+        });
+        let [outside, inside] = ends;
+        let pairs = outside.into_iter().zip(inside);
+        pairs
+            .map(|(a, b)| (pipe::mouth(a), pipe::mouth(b)))
+            .collect()
+    }
 }
 
 impl Level {
@@ -714,6 +766,7 @@ impl Level {
             water: file.water,
             scroll: None,
             theme: file.theme,
+            hidden: file.hidden.clone(),
             dark: file.dark.map(|column| column as f32 * TILE),
             start: Vec2::ZERO,
             spawn: Vec2::ZERO,
@@ -732,6 +785,7 @@ impl Level {
             shattered: Vec::new(),
             portals: Vec::new(),
             doors: Vec::new(),
+            pipes: file.pipes(),
             items: Vec::new(),
             pace: 1.0,
             gifts: HashMap::default(),
@@ -1034,6 +1088,16 @@ impl Level {
         self.dark.is_some_and(|dark| x >= dark)
     }
 
+    /// Le niveau cache, si c'est la.
+    pub fn hidden_at(&self, x: f32) -> Option<&Hidden> {
+        self.hidden.as_ref().filter(|hidden| hidden.holds(x))
+    }
+
+    /// Hors du chemin du drapeau : dans le noir, ou dans le niveau cache.
+    pub fn is_apart(&self, x: f32) -> bool {
+        self.is_dark(x) || self.hidden_at(x).is_some()
+    }
+
     /// Ses portails sont des portes.
     pub fn has_doors(&self) -> bool {
         self.dark.is_some()
@@ -1057,15 +1121,22 @@ impl Level {
     /// Les bords de ce que la camera peut montrer d'ici.
     pub fn bounds(&self, x: f32) -> (f32, f32) {
         let end = self.width as f32 * TILE;
-        match self.dark {
+        let hidden = self.hidden.as_ref();
+        match self.dark.or(hidden.map(|hidden| hidden.x as f32 * TILE)) {
             Some(dark) if x >= dark => (dark, end),
             Some(dark) => (0.0, dark),
             None => (0.0, end),
         }
     }
 
-    /// Sa place dans le reste du niveau : dans le noir, celle de la porte.
+    /// Sa place dans le reste du niveau : dans le noir, celle de la porte ; dans
+    /// le niveau cache, celle du tuyau.
     pub fn outside(&self, x: f32) -> f32 {
+        if self.hidden_at(x).is_some() {
+            let mut pipes = self.pipes.iter();
+            let pipe = pipes.find(|(_, inside)| self.hidden_at(inside.x).is_some());
+            return pipe.map_or(x, |(entrance, _)| entrance.x);
+        }
         match self.portals.first() {
             Some((door, _)) if self.is_dark(x) => door.x,
             _ => x,
@@ -1079,7 +1150,7 @@ impl Level {
         let high = self.ceilings[column as usize] > HEIGHT as i32;
         let near = -1.5 * TILE..HEIGHT as f32 * TILE;
         position.x >= self.flag.x
-            && !self.is_dark(position.x)
+            && !self.is_apart(position.x)
             && (!high || near.contains(&(position.y - self.flag.y)))
     }
 
@@ -1310,7 +1381,7 @@ pub fn spawn_level(
         }
         let count = (platform.width / TILE) as usize;
         if platform.kind == Kind::Cloud {
-            spawn_cloud(&mut commands, &art, file.theme, index, count);
+            spawn_cloud(&mut commands, &art, level.theme, index, count);
             continue;
         }
         for i in 0..count {
@@ -1332,7 +1403,7 @@ pub fn spawn_level(
     }
     for (one, other) in &level.doors {
         for place in [one, other] {
-            spawn_door(&mut commands, &art, file.theme, *place);
+            spawn_door(&mut commands, &art, level.theme, *place);
         }
     }
     for (entrance, exit) in &level.portals {
@@ -1380,7 +1451,7 @@ pub fn spawn_level(
         let theme = if level.swims(enemy.position) {
             Theme::Ocean
         } else {
-            file.theme
+            level.theme
         };
         spawn_enemy(&mut commands, &art, enemy, theme);
     }
@@ -1396,13 +1467,14 @@ pub fn spawn_level(
 /// Les trous de plus en plus sombres, et le mur du fond des salles secretes.
 fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
     for (x, ground) in level.deep.iter().enumerate() {
+        let theme = file.theme;
         // La cale est fermee par les planches de la coque.
-        let hold = file.theme == Theme::Pirate && level.is_dark((x as f32 + 0.5) * TILE);
+        let hold = theme == Theme::Pirate && level.is_dark((x as f32 + 0.5) * TILE);
         for y in (2..HEIGHT as i32).filter(|_| hold) {
             let cell = IVec2::new(x as i32, y);
             let planks = Sprite {
                 color: Color::srgb(0.42, 0.36, 0.42),
-                ..ground_sprite(art, file.theme, cell, 0)
+                ..ground_sprite(art, theme, cell, 0)
             };
             let place = Transform::from_translation(center(cell).extend(-0.5));
             commands.spawn((LevelEntity, planks, place));
@@ -1411,8 +1483,8 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
             let cell = IVec2::new(x as i32, y);
             // Un bateau flotte : la mer passe aussi devant sa coque. Dans la cale,
             // on ne la voit que par les breches.
-            if (file.theme.has_sea() && !ground) || (file.theme == Theme::Pirate && !hold) {
-                spawn_sea(commands, art, file.theme, cell);
+            if (theme.has_sea() && !ground) || (theme == Theme::Pirate && !hold) {
+                spawn_sea(commands, art, theme, cell);
             }
             let sprite = if !ground {
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
@@ -1426,7 +1498,7 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
                 let right = usize::from(hole(x + 1)) * ground::RIGHT;
                 Sprite {
                     color: Color::srgb(0.34, 0.3, 0.42),
-                    ..ground_sprite(art, file.theme, cell, left | right)
+                    ..ground_sprite(art, theme, cell, left | right)
                 }
             } else {
                 continue;
@@ -1652,6 +1724,8 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'P' => hero::sprite(art, 0),
         'F' => art.flag.sprite(0),
         '[' | ']' | '{' | '}' => door_sprite(art, theme),
+        '"' => art.blocks.sprite(block::PIPE_IN),
+        '\\' => art.blocks.sprite(block::PIPE_OUT),
         'A' | 'D' => art.traps.looped(trap::PORTAL_IN),
         'a' | 'd' => art.traps.looped(trap::PORTAL_OUT),
         '!' if theme == Theme::Pirate => scenery(theme, art.mast.sprite(0)),
@@ -1712,20 +1786,21 @@ pub fn tile_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sp
 }
 
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
+    let theme = file.theme;
     let above = file.at(cell + IVec2::Y);
     match symbol {
         _ if is_lucky(symbol) => lucky_sprite(art, symbol),
         '#' => {
             if SLOPES.contains(above) {
-                return slope_sprite(art, file.theme, cell, true, above);
+                return slope_sprite(art, theme, cell, true, above);
             }
-            ground_sprite(art, file.theme, cell, ground_edges(file, cell))
+            ground_sprite(art, theme, cell, ground_edges(file, cell))
         }
-        '/' | '|' => slope_sprite(art, file.theme, cell, false, symbol),
-        'B' => brick_sprite(art, file.theme),
-        '_' | '\'' => symbol_sprite(art, file.theme, symbol),
+        '/' | '|' => slope_sprite(art, theme, cell, false, symbol),
+        'B' => brick_sprite(art, theme),
+        '_' | '\'' => symbol_sprite(art, theme, symbol),
         'Q' | 'q' => {
-            let sheet = match file.theme {
+            let sheet = match theme {
                 Theme::Ice => &art.ice_cannon,
                 _ => &art.cannon,
             };
@@ -1750,7 +1825,7 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
             let top = above != 'T';
             let left = file.at(cell - IVec2::X) != 'T';
             let part = 2 * usize::from(!top) + usize::from(!left);
-            art.pipes.sprite(4 * file.theme.row() + part)
+            art.pipes.sprite(4 * theme.row() + part)
         }
     }
 }
@@ -1758,6 +1833,7 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
 fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &Hazard) {
     let home = hazard.home;
     let cell = (home / TILE).floor().as_ivec2();
+    let theme = file.theme;
     let above = file.at(cell + IVec2::Y);
     let looped =
         |sheet: &Sheet, row, fps| (sheet.sprite(row * LOOP), Some(Animated::looped(row, fps)));
@@ -1770,7 +1846,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Cactus => looped(&art.cactus, 0, 5.0),
         Trap::FloorSpikes | Trap::CeilingSpikes => {
             let ceiling = hazard.trap == Trap::CeilingSpikes;
-            looped(&art.spikes, spike::row(file.theme, cell.x, ceiling), 8.0)
+            looped(&art.spikes, spike::row(theme, cell.x, ceiling), 8.0)
         }
         Trap::Fireball => looped(&art.fireball, 0, 14.0),
         Trap::Saw => (
@@ -1781,8 +1857,8 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
                 fps: 24.0,
             }),
         ),
-        Trap::Crusher { .. } => (press_sprite(art, file.theme), None),
-        Trap::Meteor { .. } if file.theme == Theme::Pirate => trap(trap::SHELL, 14.0),
+        Trap::Crusher { .. } => (press_sprite(art, theme), None),
+        Trap::Meteor { .. } if theme == Theme::Pirate => trap(trap::SHELL, 14.0),
         Trap::Meteor { .. } => trap(trap::METEOR, 14.0),
         Trap::Cannon { ice: true, .. } => trap(trap::ICE_SHOT, 10.0),
         Trap::Cannon { .. } => trap(trap::CANNONBALL, 12.0),
@@ -1863,7 +1939,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         commands.spawn((
             LevelEntity,
             Rod(*hazard),
-            art.crusher.sprite(press_first(file.theme) + PRESS_FRAMES),
+            art.crusher.sprite(press_first(theme) + PRESS_FRAMES),
             // Derriere la presse.
             Transform::from_translation(home.extend(2.4)),
         ));
@@ -1985,6 +2061,8 @@ mod tests {
                 1 | 13 => 3,
                 _ => 2,
             };
+            // Et celle ou mene un tuyau secret.
+            let wanted = wanted + usize::from(!level.pipes.is_empty());
             assert_eq!(rooms, wanted, "niveau {number}");
         }
         let level = Level::new(levels.get(1).unwrap());
@@ -2026,7 +2104,7 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level(r"##\\#")).contains(r"symbole inconnu '\'"));
+        assert!(error(&level("##§#")).contains("symbole inconnu '§'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
@@ -2042,7 +2120,7 @@ mod tests {
         };
         assert!(tower(3, &["##"]).is_err());
         assert!(tower(1, &["##", "#"]).is_err());
-        assert!(tower(1, &[r"#\"]).is_err());
+        assert!(tower(1, &["§"]).is_err());
         let file = tower(1, &["#o", ".#"]).unwrap();
         let (low, high) = (HEIGHT as i32, HEIGHT as i32 + 1);
         assert_eq!(file.at(IVec2::new(1, high)), '#');

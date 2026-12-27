@@ -14,6 +14,7 @@ use crate::{
     medal,
     menu::AppState,
     physics::step,
+    pipe,
     player::{MAX_DASHES, Player},
     settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
@@ -303,6 +304,7 @@ pub fn marks(level: &Level) -> Vec<f32> {
         .iter()
         .filter(|(item, _)| *item == Item::Checkpoint)
         .map(|(_, place)| place.x)
+        .filter(|&x| !level.is_apart(x))
         .collect();
     marks.sort_by(f32::total_cmp);
     marks
@@ -586,6 +588,10 @@ pub fn update_help_tag(
 ) {
     let (player, place) = player.into_inner();
     let door = level.door_at(place.translation.truncate()).is_some();
+    let pipe = player.grounded
+        && player.trip.is_none()
+        && !player.carries
+        && pipe::under(&level, place.translation.truncate()).is_some();
     *learned |= player.gliding;
     *fed |= player.bite.is_some();
     throws.1 |= throws.0 && !player.carries;
@@ -598,7 +604,7 @@ pub fn update_help_tag(
     } else {
         *left - step(&time)
     };
-    let useful = door || hungry || shell || (*left > 0.0 && !*learned);
+    let useful = door || pipe || hungry || shell || (*left > 0.0 && !*learned);
     // Les menus ont leur propre rappel, au meme endroit.
     let display = if useful && *state.get() == AppState::Playing {
         Display::Flex
@@ -611,6 +617,9 @@ pub fn update_help_tag(
     let (name, button, help) = if door {
         let help = tr("Prendre la porte", "Use the door");
         (GameKey::Enter, settings.pad.enter, help)
+    } else if pipe {
+        let help = tr("Entrer dans le tuyau", "Go down the pipe");
+        (GameKey::Pound, settings.pad.pound, help)
     } else if hungry {
         let help = tr("Gober un monstre !", "Gobble up a monster!");
         (GameKey::Eat, settings.pad.eat, help)

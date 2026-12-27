@@ -263,6 +263,15 @@ def tnt(lit):
                     img.putpixel((left + x + (left == 10), y + 6), rgb("c02818") if lit else INK)
     return img
 
+def arrow(up):
+    """Dans l'editeur : l'entree d'un tuyau secret, ou son autre bout."""
+    img, d = new()
+    face, light = map(rgb, ("8ef0ff", "ffffff") if up else ("ffcf33", "fff3b0"))
+    shape = [(8, 14), (2, 8), (5, 8), (5, 2), (10, 2), (10, 8), (13, 8)]
+    d.polygon([(x - (x == 8) * 0.5, 15 - y if up else y) for x, y in shape], fill=face, outline=INK)
+    d.line([6, 4, 6, 9] if not up else [6, 7, 6, 11], fill=light)
+    return img
+
 # ---------------------------------------------------------------- Plateformes
 def parts(draw):
     """Bout gauche, milieu, bout droit, et une plateforme d'une seule case."""
@@ -471,7 +480,7 @@ if __name__ == "__main__":
     solids += [used("a8907c", "84695a", "553f3a"), used("9a86b8", "72608f", "453660")]
     steels = [steel(color) for color in STEELS] + [tnt(False), tnt(True)]
     sheet("blocks", [[draw(i) for i in range(FRAMES)] for draw in (lucky, mystery, ice, belt)]
-          + [solids[:FRAMES], solids[FRAMES:], steels[:FRAMES], steels[FRAMES:]])
+          + [solids[:FRAMES], solids[FRAMES:], steels[:FRAMES], steels[FRAMES:], [arrow(False), arrow(True)]])
     colors = ("2fd0e6", "ff4f9a")
     cracked = rows(crumble, 4)
     ghosts = [parts(lambda w: blink(w, None, color)) for color in colors]

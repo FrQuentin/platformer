@@ -412,7 +412,7 @@ mod tests {
         }
     }
 
-    /// Chaque tuyau a la sienne, et chaque plante a son tuyau.
+    /// Chaque tuyau a la sienne, sauf les secrets, et chaque plante a son tuyau.
     #[test]
     fn every_pipe_has_a_plant() {
         let levels = Levels::load();
@@ -430,6 +430,10 @@ mod tests {
                 }
             }
             let mut homes: Vec<_> = level.plants.iter().map(|plant| plant.home).collect();
+            // Le heros est debout sur les tuyaux secrets.
+            let secrets = level.pipes.iter().flat_map(|&(a, b)| [a, b]);
+            let secrets: Vec<_> = secrets.collect();
+            tops.retain(|top| secrets.iter().all(|place| place.distance(*top) > TILE));
             for list in [&mut tops, &mut homes] {
                 list.sort_by(|a, b| a.x.total_cmp(&b.x));
             }

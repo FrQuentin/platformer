@@ -317,6 +317,16 @@ const TABS: [Tab; 8] = [
             ),
             ('}', "Porte 2 : l'autre bout", "Door 2: the other end"),
             (
+                '"',
+                "Tuyau secret : l'entrée, sur un tuyau",
+                "Secret pipe: the entrance, on a pipe",
+            ),
+            (
+                '\\',
+                "Tuyau secret : l'autre bout, sur un tuyau",
+                "Secret pipe: the other end, on a pipe",
+            ),
+            (
                 TOWER,
                 "Tour à grimper : clique encore pour l'agrandir",
                 "Tower to climb: click again to make it taller",
@@ -2985,8 +2995,8 @@ fn show_grid(
             .with_tip_length(12.0);
     }
 
-    // Une porte marche dans les deux sens.
-    for &(one, other) in &built.doors {
+    // Une porte ou un tuyau secret marche dans les deux sens.
+    for &(one, other) in built.doors.iter().chain(&built.pipes) {
         gizmos
             .arrow_2d(one, other, Color::srgb(1.0, 0.75, 0.35))
             .with_double_end()

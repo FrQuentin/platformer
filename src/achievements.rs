@@ -109,6 +109,8 @@ pub struct Progress {
     /// Dans le monde secret : pareil, et ceux finis sans perdre une vie.
     secret_hard: BTreeSet<usize>,
     secret_unhurt: u32,
+    /// Les niveaux dont on a trouve le niveau cache (voir pipe.rs).
+    hidden: BTreeSet<usize>,
 }
 
 impl Progress {
@@ -232,7 +234,9 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 40;
+const COUNT: usize = 41;
+/// Combien de niveaux en cachent un autre.
+const HIDDEN: u32 = 5;
 
 /// Meme ordre que les images de generate_achievements.py.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
@@ -489,7 +493,17 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         goal: medal::ALL as u32,
         value: |facts| facts.medals as u32,
     },
-    // Le monde secret : la derniere ligne du mur.
+    Achievement {
+        id: "explorer",
+        names: ("Explorateur", "Explorer"),
+        texts: (
+            "Trouver les 5 niveaux cachés dans des tuyaux",
+            "Find all 5 levels hidden in pipes",
+        ),
+        goal: HIDDEN,
+        value: |facts| facts.progress.hidden.len() as u32,
+    },
+    // Le monde secret.
     Achievement {
         id: "moon_ropes",
         names: ("Singe de l'espace", "Space monkey"),
@@ -654,7 +668,8 @@ fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut progress: Re
     }
 }
 
-/// Il n'y a de sol sous terre que dans les salles secretes, et au fond de la mer.
+/// Les salles secretes et les niveaux caches. Il n'y a de sol sous terre que dans
+/// ces salles, et au fond de la mer.
 fn find_secrets(
     player: Single<(&Transform, &Player)>,
     level: Res<Level>,
@@ -669,6 +684,10 @@ fn find_secrets(
     let below = below && player.grounded && player.death.is_none();
     if progress.secrets == 0 && game.counts() && below {
         progress.secrets = 1;
+    }
+    let hidden = level.hidden_at(place.x).is_some() && player.grounded && player.death.is_none();
+    if hidden && game.counts() && !progress.hidden.contains(&game.level) {
+        progress.hidden.insert(game.level);
     }
 }
 
@@ -884,6 +903,7 @@ mod tests {
             });
         }
         progress.secrets = 1;
+        progress.hidden = (1..=HIDDEN as usize).collect();
         (1..=LEVELS).chain(secrets).for_each(|level| {
             best.improve(level, FAST);
         });
@@ -951,6 +971,24 @@ mod tests {
             ["unhurt", "secret_unhurt", "secret_hard"]
         );
         assert!(progress.hard.is_empty());
+    }
+
+    /// Il en faut autant que dans le jeu, et la sauvegarde les garde.
+    #[test]
+    fn the_explorer_finds_every_hidden_level() {
+        let levels = Levels::load();
+        let numbers = levels.all().map(|(number, _)| number);
+        let hiding: Vec<_> = numbers
+            .filter(|&number| levels.get(number).unwrap().hidden.is_some())
+            .collect();
+        assert_eq!(hiding.len(), HIDDEN as usize);
+        let (mut progress, best) = (Progress::default(), BestTimes::default());
+        progress.hidden.extend(&hiding[1..]);
+        assert!(reached(&progress, &best, 0, 0, 0).is_empty());
+        let text = serde_json::to_string(&progress).unwrap();
+        let mut progress: Progress = serde_json::from_str(&text).unwrap();
+        progress.hidden.insert(hiding[0]);
+        assert_eq!(reached(&progress, &best, 0, 0, 0), ["explorer"]);
     }
 
     #[test]

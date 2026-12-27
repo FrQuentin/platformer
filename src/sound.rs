@@ -37,6 +37,7 @@ pub enum Sfx {
     Shatter,
     Smash,
     Tnt,
+    Pipe,
     Boing,
     Coin,
     /// Celui de la piece, plus aigu a chaque ennemi d'une serie.
@@ -97,7 +98,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 47] = [
+    const ALL: [(Self, &str); 48] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -105,6 +106,7 @@ impl Sfx {
         (Self::Splash, "splash"),
         (Self::Smash, "smash"),
         (Self::Tnt, "tnt"),
+        (Self::Pipe, "pipe"),
         (Self::Boing, "boing"),
         (Self::Coin, "coin"),
         (Self::Stomp, "stomp"),

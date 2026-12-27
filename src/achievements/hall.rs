@@ -12,6 +12,8 @@ use crate::{
 };
 
 const COLUMNS: usize = 10;
+/// Le dernier succes, seul au milieu sous les autres.
+const LEGEND: usize = COUNT - 1;
 /// Le bouton "Retour", apres les succes.
 const BACK: usize = COUNT;
 
@@ -19,9 +21,9 @@ const PIXEL: f32 = 4.0;
 const FRAME: UVec2 = UVec2::splat(22);
 /// L'interieur du cadre est juste a la taille de l'image d'un succes.
 const CELL: f32 = 22.0 * 3.0;
-const STEP: Vec2 = Vec2::new(78.0, 92.0);
+const STEP: Vec2 = Vec2::new(78.0, 78.0);
 /// Le coin du premier succes, et la largeur du mur.
-const GRID: Vec2 = Vec2::new(480.0, 222.0);
+const GRID: Vec2 = Vec2::new(480.0, 206.0);
 const WIDTH: f32 = STEP.x * (COLUMNS - 1) as f32 + CELL;
 
 const NICHE: Vec2 = Vec2::new(100.0, 78.0);
@@ -125,12 +127,19 @@ impl Plugin for HallPlugin {
 
 /// Le cadre d'a cote, ou "Retour" sous la derniere ligne.
 pub fn step(index: usize, right: i32, down: i32) -> usize {
-    const LAST: usize = COUNT / COLUMNS - 1;
+    const LAST: usize = LEGEND / COLUMNS - 1;
     if index >= BACK {
         // "Retour" est sous le milieu du mur.
         return match down {
             0 => BACK,
             1 => COLUMNS / 2,
+            _ => LEGEND,
+        };
+    }
+    if index == LEGEND {
+        return match down {
+            0 => LEGEND,
+            1 => BACK,
             _ => LAST * COLUMNS + COLUMNS / 2,
         };
     }
@@ -139,7 +148,7 @@ pub fn step(index: usize, right: i32, down: i32) -> usize {
         .saturating_add_signed(right as isize)
         .min(COLUMNS - 1);
     match down {
-        1 if row == LAST => BACK,
+        1 if row == LAST => LEGEND,
         -1 if row == 0 => BACK,
         _ => row.saturating_add_signed(down as isize) * COLUMNS + column,
     }
@@ -317,6 +326,17 @@ fn add_total(screen: &mut ChildSpawnerCommands, ui: &UiArt, done: usize) {
         });
 }
 
+/// Le coin d'un succes sur le mur.
+fn corner(index: usize) -> Vec2 {
+    let row = (index / COLUMNS) as f32;
+    let x = if index == LEGEND {
+        (WIDTH - CELL) / 2.0
+    } else {
+        STEP.x * (index % COLUMNS) as f32
+    };
+    GRID + Vec2::new(x, STEP.y * row)
+}
+
 fn add_cell(
     screen: &mut ChildSpawnerCommands,
     icons: &Icons,
@@ -332,7 +352,7 @@ fn add_cell(
         }
         (frame, sized(0.0, 0.0, Vec2::splat(CELL)), Pickable::IGNORE)
     };
-    let place = GRID + STEP * Vec2::new((index % COLUMNS) as f32, (index / COLUMNS) as f32);
+    let place = corner(index);
     screen
         .spawn((
             Cell(index, 0.0),
@@ -719,17 +739,19 @@ mod tests {
     fn arrows_walk_along_the_wall() {
         assert_eq!([step(0, 1, 0), step(0, -1, 0), step(9, 1, 0)], [1, 0, 9]);
         assert_eq!([step(3, 0, 1), step(13, 0, -1)], [13, 3]);
-        assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, BACK]);
-        assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [5, 35]);
+        assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, LEGEND]);
+        assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [5, LEGEND]);
+        assert_eq!([step(LEGEND, 0, 1), step(LEGEND, 0, -1)], [BACK, 35]);
+        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND; 2]);
         assert_eq!(step(BACK, 1, 0), BACK);
-        // Le mur est plein : pas de trou sur la derniere ligne.
-        assert_eq!(COUNT % COLUMNS, 0);
+        // Des lignes pleines, puis le dernier tout seul.
+        assert_eq!(COUNT % COLUMNS, 1);
     }
 
     #[test]
     fn the_wall_fits_the_screen() {
         assert!(GRID.x + WIDTH <= SCREEN.x - 32.0);
-        let bottom = GRID.y + STEP.y * (COUNT / COLUMNS - 1) as f32 + CELL;
+        let bottom = corner(LEGEND).y + CELL;
         assert!(bottom < 600.0, "{bottom}");
     }
 

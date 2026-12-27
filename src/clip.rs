@@ -58,7 +58,7 @@ fn mirrored(symbol: char) -> char {
 /// Sa colonne, de l'autre cote d'un morceau de cette largeur.
 fn opposite(x: i32, width: i32, symbol: char) -> i32 {
     // Une plante est posee sur la moitie gauche de son tuyau.
-    let wide = i32::from("xyz".contains(symbol));
+    let wide = i32::from("xyz\"\\".contains(symbol));
     (width - 1 - x - wide).max(0)
 }
 

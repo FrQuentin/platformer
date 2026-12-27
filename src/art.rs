@@ -274,7 +274,10 @@ pub mod block {
     pub const STEEL: usize = USED_MYSTERY + 1;
     pub const TNT: usize = STEEL + Theme::DIMENSIONS.len() + 2;
     pub const TNT_LIT: usize = TNT + 1;
-    pub const ROWS: usize = 8;
+    /// Les fleches des tuyaux secrets, dans l'editeur.
+    pub const PIPE_IN: usize = TNT_LIT + 1;
+    pub const PIPE_OUT: usize = PIPE_IN + 1;
+    pub const ROWS: usize = 9;
 }
 
 /// platforms.png : par sorte, une ligne pour le bout gauche, une pour le

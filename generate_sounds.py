@@ -307,6 +307,20 @@ def dry_blast(duration=0.9):
 
 save("tnt", dry_blast())
 
+def pipe_slide(duration=0.42):
+    """Trois "blop" qui descendent, comme dans un tuyau creux."""
+    out, phase = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        beat = t % 0.14
+        pitch = (330 - 75 * int(t / 0.14)) * (1 - 2.6 * beat)
+        phase += pitch / RATE
+        v = 0.6 * math.sin(2 * math.pi * phase) + 0.2 * math.sin(4 * math.pi * phase)
+        out.append(0.6 * v * min(1.0, beat / 0.006) * math.exp(-beat * 11) * min(1.0, (0.14 - beat) / 0.01))
+    return out
+
+save("pipe", pipe_slide())
+
 def thunder(duration=1.0):
     """Un claquement, puis un grondement qui s'eloigne."""
     n, low, out = int(RATE * duration), 0.0, []

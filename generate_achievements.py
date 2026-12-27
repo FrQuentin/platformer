@@ -92,6 +92,19 @@ def small(name):
     img = load(name)
     return img.resize((48, 48), Image.NEAREST) if img.width > 48 else img
 
+def pipe():
+    """Kitsu sort d'un tuyau secret."""
+    img = Image.new("RGBA", (48, 48))
+    x = FIRST["assis"] * WIDTH + 3
+    fox = load("hero").crop((x, 0, x + 26, 24))
+    fox = fox.crop(fox.getbbox())
+    fox = fox.resize((fox.width * 2, fox.height * 2), Image.NEAREST)
+    img.alpha_composite(fox.crop((0, 0, fox.width, min(fox.height, 32))), (24 - fox.width // 2, 0))
+    for part in (0, 1):  # le haut du tuyau
+        look = load("pipes").crop((18 * part + 1, 1, 18 * part + 17, 17))
+        img.alpha_composite(look.resize((24, 24), Image.NEAREST), (24 * part, 24))
+    return img
+
 # Le monde secret : ses images sont violettes.
 def violet(image):
     """La meme image, du rouge ou du jaune au violet."""
@@ -179,6 +192,7 @@ ICONS = [
     stag(),
     lantern(),
     load("medal").crop((1, 1, 25, 25)).resize((48, 48), Image.NEAREST),
+    pipe(),
     swing(),
     shell(),
     fading(),

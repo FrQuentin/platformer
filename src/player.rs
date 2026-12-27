@@ -21,6 +21,7 @@ use crate::{
     physics::{
         GRAVITY, MAX_FALL, TILE, Velocity, corner_shift, is_stuck, move_and_collide, overlaps, step,
     },
+    pipe::{self, Trip},
     power::spawn_glows,
     rope::Swing,
     settings::{GameKey, Settings},
@@ -207,6 +208,8 @@ pub struct Player {
     pub carries: bool,
     pub near_shell: bool,
     pub busy: bool,
+    /// Il passe dans un tuyau secret (voir pipe.rs).
+    pub trip: Option<Trip>,
     /// Il vient d'etre touche (voir hero.rs).
     pub death: Option<Death>,
     /// Il a touche le drapeau (voir finish.rs).
@@ -262,6 +265,7 @@ impl Default for Player {
             carries: false,
             near_shell: false,
             busy: false,
+            trip: None,
             death: None,
             finale: None,
         }
@@ -276,7 +280,7 @@ impl Player {
 
     /// Les ennemis et les pieges (sauf la lave) ne peuvent rien contre lui.
     pub fn is_safe(&self) -> bool {
-        self.invincible > 0.0 || self.star > 0.0
+        self.invincible > 0.0 || self.star > 0.0 || self.trip.is_some()
     }
 
     /// Toutes les charges, et de quoi repartir meme en l'air (voir debug.rs).
@@ -289,6 +293,7 @@ impl Player {
         (self.grounded, self.sliding, self.gliding) = (false, false, false);
         (self.dash, self.pound, self.riding) = (0.0, None, None);
         (self.crushed, self.launched) = (false, false);
+        self.trip = None;
         self.let_go();
     }
 
@@ -361,6 +366,9 @@ impl Player {
     }
 }
 
+/// Devant le decor et les ennemis.
+const DEPTH: f32 = 3.0;
+
 pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: bool) {
     commands
         .spawn((
@@ -379,7 +387,7 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: 
                 frames: 1,
                 fps: 1.0,
             },
-            Transform::from_translation(position.extend(3.0)),
+            Transform::from_translation(position.extend(DEPTH)),
         ))
         .with_children(|player| {
             spawn_auras(player, art);
@@ -401,6 +409,8 @@ pub struct Input {
     pub pound_pressed: bool,
     /// Prendre la porte devant laquelle il est.
     pub enter_pressed: bool,
+    /// Se glisser dans le tuyau sous ses pieds.
+    pub down: bool,
 }
 
 /// Ce qui vient de se passer, pour les sons et les blocs.
@@ -422,6 +432,8 @@ pub struct Moved {
     pub teleported: bool,
     /// C'etait une porte.
     pub opened: bool,
+    /// Il entre dans un tuyau, ou passe de l'autre cote.
+    pub piped: bool,
     pub ceiling: Option<IVec2>,
     /// L'attaque vers le bas s'est arretee sur quelque chose.
     pub landed: bool,
@@ -450,6 +462,28 @@ pub fn advance(
 ) -> Moved {
     let mut moved = Moved::default();
     let feet = PLAYER_SIZE.y / 2.0;
+    if input.down
+        && player.trip.is_none()
+        && player.grounded
+        && !player.carries
+        && let Some((from, to)) = pipe::under(level, *position)
+    {
+        player.trip = Some(Trip::new(from, to));
+        (player.dash, player.impact, player.jump_buffer) = (0.0, 0.0, 0.0);
+        (player.riding, player.gliding) = (None, false);
+        moved.piped = true;
+    }
+    if let Some(trip) = &mut player.trip {
+        let (place, crossed) = trip.advance(dt);
+        *velocity = Vec2::ZERO;
+        *position = place;
+        moved.teleported = crossed;
+        moved.piped |= crossed;
+        if trip.is_over() {
+            player.trip = None;
+        }
+        return moved;
+    }
     if let Some(swing) = &mut player.swing {
         swing.advance(level, input.direction, dt);
     }
@@ -939,6 +973,10 @@ pub fn player_movement(
         pound_pressed: !player.busy
             && (keys.any_just_pressed(settings.keys(GameKey::Pound)) || pad.pound_pressed),
         enter_pressed: keys.any_just_pressed(settings.keys(GameKey::Enter)) || pad.enter_pressed,
+        down: !player.busy
+            && (keys.any_just_pressed(settings.keys(GameKey::Pound))
+                || pad.pound_pressed
+                || pad.down),
     };
 
     let mut position = transform.translation.truncate();
@@ -967,6 +1005,14 @@ pub fn player_movement(
     }
     transform.translation.x = position.x;
     transform.translation.y = position.y;
+    transform.translation.z = if player.trip.is_some() {
+        pipe::BEHIND
+    } else {
+        DEPTH
+    };
+    if moved.piped {
+        sfx.write(Sfx::Pipe);
+    }
 
     let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
     if level.swims(before) || level.swims(position) {
@@ -1013,11 +1059,12 @@ pub fn player_movement(
         commands.entity(spring).insert(Spring::default());
     }
     if moved.teleported {
-        sfx.write(match moved.opened {
+        let sound = match moved.opened {
             true if level.theme.has_airlocks() => Sfx::Airlock,
             true => Sfx::Door,
             false => Sfx::Portal,
-        });
+        };
+        sfx.write_batch((!moved.piped).then_some(sound));
         if level.has_doors() && !level.is_dark(position.x) {
             // Le succes est pour la porte du fond, pas pour un demi-tour.
             let crossed = level.portals.iter().any(|(_, exit)| *exit == position);

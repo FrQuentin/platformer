@@ -28,8 +28,9 @@ pub fn best_place(level: &LevelFile) -> IVec2 {
     let (width, height) = (level.width(), level.height());
     let mut things = vec![Vec::new(); width as usize];
     for (cell, symbol) in level.cells() {
-        let dark = level.dark.is_some_and(|dark| cell.x >= dark as i32);
-        if cell.y >= 0 && !dark && !".#()".contains(symbol) {
+        let edge = level.dark.or(level.hidden.as_ref().map(|hidden| hidden.x));
+        let dark = edge.is_some_and(|dark| cell.x >= dark as i32);
+        if cell.y >= 0 && !dark && !".#()\"\\".contains(symbol) {
             things[cell.x as usize].push((cell.y, symbol));
         }
     }
@@ -90,7 +91,7 @@ pub fn add(
             let mut cells: Vec<_> = level
                 .cells()
                 .filter(|(at, symbol)| {
-                    columns.contains(&at.x) && rows.contains(&at.y) && !".()Z".contains(*symbol)
+                    columns.contains(&at.x) && rows.contains(&at.y) && !".()Z\"\\".contains(*symbol)
                 })
                 .collect();
             // Les grands decors derriere, les personnages devant.

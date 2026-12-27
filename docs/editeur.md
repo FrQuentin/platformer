@@ -41,11 +41,13 @@ Les outils sont rangés par onglets :
 | **Surprises** | Les blocs `?`, avec le bonus de ton choix. Le violet en donne un au hasard à chaque partie |
 | **Bonus** | Pièces, gemmes, grosses pièces (trois au maximum), cœurs et pouvoirs |
 | **Parcours** | Départ, points de passage, drapeau d'arrivée, décor |
-| **Zones** | Boss avec leur arène, portails, portes, tours à grimper |
+| **Zones** | Boss avec leur arène, portails, portes, tuyaux secrets, tours à grimper |
 
 Certains outils n'existent que dans leur monde. Un boss grisé ne vit pas dans celui-ci :
 le calmar géant est réservé à l'océan, et les autres boss n'y vont pas. Une porte a deux
-bouts, s'ouvre avec la touche des portes et marche dans les deux sens.
+bouts, s'ouvre avec la touche des portes et marche dans les deux sens. Un **tuyau secret**
+marche pareil : pose une flèche au-dessus de la moitié gauche d'un tuyau, et l'autre sur un
+tuyau dans une salle du sous-sol. S'il y en a plusieurs, ils vont par deux, de gauche à droite.
 
 Et quatre façons de s'en servir :
 

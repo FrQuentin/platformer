@@ -7,7 +7,8 @@ use crate::{
     boss::Kind,
     clip::Area,
     lang::tr,
-    level::{DOORS, HEIGHT, LevelFile, Tower},
+    level::{DOORS, HEIGHT, Hidden, LevelFile, Tower},
+    pipe,
 };
 
 /// Leurs outils. Ces symboles ne sont jamais ecrits dans un niveau.
@@ -56,6 +57,8 @@ pub struct Tail {
     tiles: Vec<String>,
     under: Vec<String>,
     towers: Vec<Tower>,
+    /// C'etait un niveau cache, pas la zone sombre.
+    hidden: Option<Hidden>,
 }
 
 impl LevelFile {
@@ -346,6 +349,12 @@ impl LevelFile {
 
     /// Ajoute une grotte sans lumiere apres la fin, avec ses deux portes.
     pub fn add_dark(&mut self, length: usize) -> Outcome {
+        if self.hidden.is_some() {
+            return Err(tr(
+                "Ce niveau cache déjà un autre niveau à cet endroit",
+                "This level already hides another level there",
+            ));
+        }
         if self.dark.is_some() {
             return Err(tr(
                 "Enlève d'abord l'autre zone sombre",
@@ -460,9 +469,11 @@ impl LevelFile {
         Ok(true)
     }
 
-    /// Detache la zone sombre.
+    /// Detache la zone sombre, ou le niveau cache.
     pub fn split_dark(&mut self) -> Option<Tail> {
-        let dark = self.dark.take()?;
+        let hidden = self.hidden.take();
+        let start = hidden.as_ref().map(|hidden| hidden.x);
+        let dark = self.dark.take().or(start)?;
         let cut = |lines: &mut Vec<String>| -> Vec<String> {
             lines.iter_mut().map(|line| line.split_off(dark)).collect()
         };
@@ -478,6 +489,7 @@ impl LevelFile {
             tiles,
             under,
             towers,
+            hidden,
         })
     }
 
@@ -491,7 +503,12 @@ impl LevelFile {
             tower.x += dark;
             self.towers.push(tower);
         }
-        self.dark = Some(dark);
+        if let Some(mut hidden) = tail.hidden {
+            hidden.x = dark;
+            self.hidden = Some(hidden);
+        } else {
+            self.dark = Some(dark);
+        }
         self.fill_under();
     }
 
@@ -520,6 +537,24 @@ impl LevelFile {
             return Some(tr(
                 "Il manque l'autre bout d'une porte (onglet Zones)",
                 "A door is missing its other end (Areas tab)",
+            ));
+        }
+        let (outside, inside) = pipe::MOUTHS;
+        if self.count(&[outside]) != self.count(&[inside]) {
+            return Some(tr(
+                "Chaque tuyau secret veut une entrée et une sortie (onglet Zones)",
+                "Each secret pipe needs an entrance and an exit (Areas tab)",
+            ));
+        }
+        let mut mouths = self.cells().filter(|(_, c)| [outside, inside].contains(c));
+        let on_pipe = |cell: IVec2| {
+            let below = [-IVec2::Y, IVec2::new(1, -1)].map(|step| self.at(cell + step));
+            below == ['T'; 2]
+        };
+        if !mouths.all(|(cell, _)| on_pipe(cell)) {
+            return Some(tr(
+                "Une flèche de tuyau se pose au-dessus de sa moitié gauche",
+                "A pipe arrow goes above the left half of a pipe",
             ));
         }
         if let (Some(left), Some(right)) = (x('('), x(')')) {

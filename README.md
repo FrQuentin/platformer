@@ -20,7 +20,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 **L'aventure**
 - **15 mondes** reliés par une carte, avec 6 boss et une histoire en images.
 - **45 grosses pièces** bien cachées. Trouve-les toutes, et un portail s'éveille…
-- **40 succès**, des chronos à battre et un carnet de statistiques.
+- **41 succès**, des chronos à battre et un carnet de statistiques.
 - **3 difficultés**, à changer quand tu veux.
 
 **Kitsu**

@@ -51,6 +51,7 @@ mod particles;
 mod pause;
 mod pet;
 mod physics;
+mod pipe;
 mod plant;
 mod player;
 mod power;
@@ -122,6 +123,7 @@ use crate::{
     particles::drift,
     pause::PausePlugin,
     pet::{pet_movement, update_title_pet},
+    pipe::{draw_veil, draw_welcome, glint_pipes, spawn_veil, spawn_welcome},
     plant::{load_growls, plant_movement},
     player::player_movement,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
@@ -189,7 +191,7 @@ fn main() {
                 spawn_background,
                 spawn_hud,
                 spawn_timer,
-                (spawn_progress, spawn_help_tag),
+                (spawn_progress, spawn_help_tag, spawn_veil, spawn_welcome),
                 spawn_darkness.after(load_art),
                 load_roar,
                 load_cracks,
@@ -278,7 +280,7 @@ fn main() {
                     dash_trail,
                     ((adjust_debris, move_debris).chain(), particles::move_gains),
                     (animate_springs, bump_blocks),
-                    (animate, sway, checkpoint::wave),
+                    (animate, sway, checkpoint::wave, glint_pipes),
                 )
                     .chain()
                     .run_if(
@@ -292,7 +294,7 @@ fn main() {
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
                 (scroll_background, breathe, set_speed),
-                (update_hud, beat_last_heart),
+                (update_hud, beat_last_heart, draw_veil, draw_welcome),
                 update_dashes,
                 update_timer,
                 (

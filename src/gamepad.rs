@@ -51,6 +51,9 @@ pub struct Pad {
     pub dash_pressed: bool,
     pub pound_held: bool,
     pub pound_pressed: bool,
+    /// Le stick ou la croix vient d'etre pousse vers le bas.
+    pub down: bool,
+    was_low: bool,
     pub throw_pressed: bool,
     pub enter_pressed: bool,
     pub eat_pressed: bool,
@@ -197,6 +200,9 @@ pub fn read_pads(
     pad.dash_pressed = pressed(buttons.dash);
     pad.pound_held = held(buttons.pound);
     pad.pound_pressed = pressed(buttons.pound);
+    let low = y < -0.7;
+    pad.down = low && !pad.was_low;
+    pad.was_low = low;
     pad.throw_pressed = pressed(buttons.throw);
     pad.enter_pressed = pressed(buttons.enter);
     pad.eat_pressed = pressed(buttons.eat);

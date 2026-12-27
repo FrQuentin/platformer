@@ -356,6 +356,10 @@ fn destinations(level: &Level) -> Vec<(String, Vec2)> {
     if let Some(&(_, exit)) = secret {
         places.push((tr("Salle sombre", "Dark room").to_string(), exit));
     }
+    let mut pipes = level.pipes.iter();
+    if let Some(&(_, inside)) = pipes.find(|(_, inside)| level.hidden_at(inside.x).is_some()) {
+        places.push((tr("Niveau caché", "Hidden level").to_string(), inside));
+    }
     if let Some(boss) = &level.boss {
         places.push(("Boss".to_string(), boss.doorstep()));
     }

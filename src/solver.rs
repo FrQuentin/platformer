@@ -28,6 +28,7 @@ use crate::{
     level::{BOTTOM, DEPTH, Level, LevelFile},
     mine::{self, Mine},
     physics::{TILE, overlaps},
+    pipe,
     plant::Plant,
     player::{Input, MAX_DASHES, PLAYER_SIZE, Player, advance},
 };
@@ -47,7 +48,7 @@ type Move = (i8, bool, Extra);
 enum Extra {
     Nothing,
     Dash,
-    /// Prendre une porte.
+    /// Prendre une porte, ou un tuyau secret.
     Enter,
 }
 
@@ -79,6 +80,7 @@ impl State {
             pound_pressed: false,
             dash_pressed: extra == Extra::Dash,
             enter_pressed: extra == Extra::Enter,
+            down: extra == Extra::Enter,
         };
         self.jump_held = jump;
         advance(
@@ -207,7 +209,8 @@ fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
             .portals
             .iter()
             .filter(|(_, exit)| cell(*exit) == current);
-        let doors = level.doors.iter().flat_map(|&(a, b)| [(a, b), (b, a)]);
+        let doors = level.doors.iter().chain(&level.pipes);
+        let doors = doors.flat_map(|&(a, b)| [(a, b), (b, a)]);
         let doors = doors.filter(|(_, exit)| cell(*exit) == current);
         let entrances = portals.copied().chain(doors).map(|(a, _)| cell(a));
         for neighbor in around.into_iter().chain(entrances) {
@@ -319,13 +322,13 @@ fn search(
     // Les ennemis trop loin de cette etape dorment : inutile de les copier.
     let (left, right) = (from.position.x.min(goal.x), from.position.x.max(goal.x));
     let near = left - 30.0 * TILE..right + 30.0 * TILE;
-    let dark = level.is_dark(goal.x) || level.is_dark(from.position.x);
+    let dark = level.is_apart(goal.x) || level.is_apart(from.position.x);
     let start = from.position.x;
     let awake = |enemy: &Enemy| {
         let x = enemy.position.x;
         if dark {
             // Du monde normal, seulement ceux autour de la porte.
-            level.is_dark(x) || (x - level.outside(start)).abs() < 30.0 * TILE
+            level.is_apart(x) || (x - level.outside(start)).abs() < 30.0 * TILE
         } else {
             near.contains(&x)
         }
@@ -357,7 +360,9 @@ fn search(
             continue;
         };
         let dash = (dash && parent.player.dashes > 0).then_some(Extra::Dash);
-        let door = level.door_at(parent.position).map(|_| Extra::Enter);
+        let pipe = pipe::under(level, parent.position).filter(|_| parent.player.grounded);
+        let door = level.door_at(parent.position).is_some() || pipe.is_some();
+        let door = door.then_some(Extra::Enter);
         let extras = [Some(Extra::Nothing), dash, door].into_iter().flatten();
         let moves = extras.flat_map(|extra| {
             let sides = [1, 0, -1].into_iter();
@@ -366,7 +371,11 @@ fn search(
         for (direction, jump, extra) in moves {
             let mut state = parent.clone();
             let mut alive = true;
-            for frame in 0..HOLD {
+            // Un passage dans un tuyau se fait d'une traite.
+            for frame in 0.. {
+                if frame >= HOLD && state.player.trip.is_none() {
+                    break;
+                }
                 let extra = if frame == 0 { extra } else { Extra::Nothing };
                 alive = state.step(level, (direction, jump, extra));
                 // Meme si l'objet est de ceux que le solveur evite.
@@ -724,6 +733,12 @@ fn every_item_can_be_taken() {
                         .rev()
                         .find(|state| state.position.x <= level.outside(place.x));
                     let from = from.unwrap_or(&states[0]);
+                    // Le niveau cache se traverse a part (voir pipe.rs).
+                    let mut pipes = level.pipes.iter();
+                    let arrival = pipes.find(|(_, inside)| level.hidden_at(inside.x).is_some());
+                    let arrival = arrival.filter(|_| level.hidden_at(place.x).is_some());
+                    let arrival = arrival.map(|(_, inside)| start(level, *inside, false));
+                    let from = arrival.as_ref().unwrap_or(from);
                     let map = if secret { open } else { level };
                     let target = Some((*item, *place));
                     // Une cache de briques : le loup la defonce, ou le renard
@@ -788,4 +803,51 @@ fn the_sea_leads_to_the_beach_but_not_up_the_cliffs() {
         }
         assert_eq!(left, out, "colonne {column} : {}", state.position / TILE);
     }
+}
+
+/// On atteint chaque tuyau secret, d'un cote comme de l'autre, et on traverse
+/// chaque niveau cache sans dash ni saut mural.
+#[test]
+fn hidden_levels_can_be_crossed() {
+    let levels = Levels::load();
+    let count = std::thread::scope(|scope| {
+        let jobs: Vec<_> = levels
+            .all()
+            .filter_map(|(number, _)| levels.get(number).map(|file| (number, file)))
+            .filter(|(_, file)| file.hidden.is_some())
+            .map(|(number, file)| {
+                scope.spawn(move || {
+                    let mut level = Level::new(file);
+                    let pipes = level.pipes.iter().copied();
+                    let ends: Vec<_> = pipes
+                        .filter(|(_, inside)| level.hidden_at(inside.x).is_some())
+                        .collect();
+                    let [(entrance, arrival), (back, exit)] = ends[..] else {
+                        panic!("niveau {number} : il faut deux tuyaux");
+                    };
+                    // Fermes : sinon il prend le raccourci par dehors.
+                    level.pipes.clear();
+                    let goal = |place| Some((Item::Coin, place));
+                    let from = start(&level, arrival, false);
+                    if let Err(cell) = reach(&level, &from, goal(exit)) {
+                        panic!("niveau {number}, cache : bloque en {cell}");
+                    }
+                    // Le tuyau d'entree, depuis le point de passage d'avant.
+                    let stops = level
+                        .items
+                        .iter()
+                        .filter(|(item, place)| *item == Item::Checkpoint && place.x < entrance.x);
+                    let stop = stops.max_by(|a, b| a.1.x.total_cmp(&b.1.x));
+                    let stop = stop.map_or(level.spawn, |(_, place)| *place);
+                    let from = start(&level, stop, false);
+                    if let Err(cell) = reach(&level, &from, goal(entrance)) {
+                        panic!("niveau {number}, entree : bloque en {cell}");
+                    }
+                    assert!(entrance.x < back.x && back.x < level.flag.x, "{number}");
+                })
+            })
+            .collect();
+        jobs.into_iter().map(|job| job.join().unwrap()).count()
+    });
+    assert!(count > 0);
 }
