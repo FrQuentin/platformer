@@ -111,6 +111,11 @@ const TABS: [Tab; 8] = [
                 "Shark, only in the water",
             ),
             (
+                ',',
+                "Piranha qui bondit hors de la mer",
+                "Piranha leaping out of the sea",
+            ),
+            (
                 'x',
                 "Plante qui croque, sur un tuyau",
                 "Biting plant, on a pipe",
@@ -307,6 +312,7 @@ fn exists(symbol: char, level: &LevelFile) -> bool {
         '!' if level.dark.is_some() => true,
         KRAKEN => level.water,
         SCARAB..=CAPTAIN => !level.water,
+        ',' => theme.has_sea(),
         'u' => level.water || theme == Theme::Island,
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
         _ => true,

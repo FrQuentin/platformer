@@ -305,7 +305,7 @@ pub fn interactions(
                     if stomp {
                         velocity.0.y = STOMP_BOUNCE;
                     }
-                    broken = Some((hazard.home, center));
+                    broken = Some((*hazard, center));
                     continue;
                 }
             }
@@ -348,10 +348,16 @@ pub fn interactions(
         }
     }
 
-    if let Some((cannon, place)) = broken {
-        level.shatter(cannon, now);
-        ice_shards(&mut commands, place);
-        sfx.write(Sfx::Shatter);
+    if let Some((hazard, place)) = broken {
+        level.shatter(hazard.home, now);
+        if hazard.is_piranha() {
+            Remains::of_piranha().scatter(&mut commands, place, 9);
+            feats.write(Feat::Enemy);
+            sfx.write(Sfx::Stomp);
+        } else {
+            ice_shards(&mut commands, place);
+            sfx.write(Sfx::Shatter);
+        }
     }
 
     if let Some(boss) = &mut level.boss {

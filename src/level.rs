@@ -21,9 +21,9 @@ use crate::{
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
     hazard::{
-        CLOUD, CLOUD_FACE, CloudPuff, GUN, Gun, Hazard, INTACT, Kind, LaserPart, PRESS_FRAMES,
-        Platform, PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part, cloud_image,
-        platform_part, press_first,
+        CLOUD, CLOUD_FACE, CloudPuff, FISH_REACH, GUN, Gun, Hazard, INTACT, Kind, LaserPart,
+        PRESS_FRAMES, Platform, PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part,
+        cloud_image, platform_part, press_first,
     },
     hero,
     icicle::{self, Icicle, spawn_icicles},
@@ -124,7 +124,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -144,7 +144,8 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover ;
 /// dans le noir : g chauve-souris pendue au plafond, k serpent, p cerf ;
-/// dans l'eau : u requin
+/// dans l'eau : u requin, et , piranha qui bondit hors de la mer (a poser juste
+/// sous la surface)
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser
@@ -579,7 +580,8 @@ pub struct Level {
     ceilings: Vec<i32>,
     /// Symbole de chaque case solide (sinon '.'), ligne du bas d'abord.
     grid: Vec<char>,
-    /// Pour chaque colonne : la derniere ligne n'est pas un trou.
+    /// Pour chaque colonne : la derniere ligne n'est pas un trou. Un piranha y
+    /// nage.
     deep: Vec<bool>,
     pub gravity: f32,
     pub water: bool,
@@ -658,7 +660,7 @@ impl Level {
             ceilings,
             grid: vec!['.'; (width * (height + DEPTH)) as usize],
             deep: (0..width)
-                .map(|x| file.at(IVec2::new(x, 0)) != '.')
+                .map(|x| !matches!(file.at(IVec2::new(x, 0)), '.' | ','))
                 .collect(),
             gravity: file.gravity,
             water: file.water,
@@ -810,6 +812,18 @@ impl Level {
             'G' => trap(Trap::Ghost),
             'J' => trap(Trap::Jelly),
             '@' => trap(Trap::Urchin),
+            ',' => {
+                // Il ne bondit pas dans les bords de sa mare.
+                let free = |side: i32| {
+                    let cells = (1..=3).map(|i| cell + IVec2::X * side * i);
+                    cells.take_while(|&place| !self.is_solid(place)).count()
+                };
+                let reach = (free(-1).min(free(1)) as f32).min(FISH_REACH) * TILE;
+                self.hazards.push(Hazard {
+                    trap: Trap::Piranha { reach },
+                    home,
+                });
+            }
             'C' | 'M' | 'l' | 'i' | 'e' => {
                 // La place libre en dessous, jusqu'au sol ou au vide.
                 let free = (cell.y.min(0)..cell.y)
@@ -1522,6 +1536,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'G' => art.drifters.looped(drifter::GHOST),
         'J' => art.drifters.looped(drifter::JELLY),
         '@' => art.drifters.looped(drifter::URCHIN),
+        ',' => art.drifters.looped(drifter::PIRANHA),
         'l' => art.gadgets.sprite(gadget::EMITTER * LOOP),
         'i' => icicle::sprite(art, theme, 0),
         'e' => mine::sprite(art),
@@ -1660,6 +1675,10 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Urchin => (
             art.drifters.looped(drifter::URCHIN),
             Some(Animated::looped(drifter::URCHIN, 6.0)),
+        ),
+        Trap::Piranha { .. } => (
+            art.drifters.looped(drifter::PIRANHA),
+            Some(Animated::looped(drifter::PIRANHA, 14.0)),
         ),
         Trap::Laser { .. } => looped(&art.gadgets, gadget::BEAM, 14.0),
     };

@@ -323,7 +323,8 @@ pub mod drifter {
     pub const GHOST: usize = 0;
     pub const JELLY: usize = 1;
     pub const URCHIN: usize = 2;
-    pub const ROWS: usize = 3;
+    pub const PIRANHA: usize = 3;
+    pub const ROWS: usize = 4;
 }
 
 /// power.png

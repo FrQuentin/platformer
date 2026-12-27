@@ -39,7 +39,7 @@ BLOCK = {"?": 0, "=": 1, "I": 2, "<": 3, ">": 3}
 PLATFORM = {"m": 0, "w": 4, "1": 8, "2": 12, "~": 16}
 # Une ligne de bonus.png, ou de drifters.png.
 BONUS = {"h": 0, "s": 1, "W": 2, "b": 3, "$": 4, "*": 5, "r": 6, "n": 7, "t": 8, "+": 11}
-DRIFTERS = {"G": 0, "J": 1, "@": 2}
+DRIFTERS = {"G": 0, "J": 1, "@": 2, ",": 3}
 # foes.png : une ligne par monde, quinze images par ennemi (voir generate_foes.py).
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
@@ -233,7 +233,7 @@ def preview(number):
                 img.alpha_composite(image, (px, py))
     if theme in ("island", "pirate"):
         for x in range(first, first + COLUMNS):
-            if theme == "pirate" or at(x, 14) == ".":
+            if theme == "pirate" or at(x, 14) in ".,":
                 for y in (13, 14):
                     img.alpha_composite(liquid(1 + (theme == "pirate"), x, y - 13), ((x - first) * 16, (y - FIRST) * 16))
     img.convert("RGB").save(f"assets/previews/{number}.png")

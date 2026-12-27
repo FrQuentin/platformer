@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{LOOP, gadget, platform},
-    level::Theme,
+    level::{SEA_LEVEL, Theme},
     physics::TILE,
     times::LevelTime,
 };
@@ -37,6 +37,11 @@ pub enum Trap {
     Ghost,
     /// Monte et descend.
     Jelly,
+    /// Nage sous la surface, puis bondit hors de la mer, `reach` de chaque
+    /// cote ; il repart dans l'autre sens. On l'ecrase en sautant dessus.
+    Piranha {
+        reach: f32,
+    },
     /// Un canon : son boulet part vers la gauche (-1) ou la droite (1), et
     /// disparait `range` plus loin.
     /// Celui du pic gele tire un bloc de glace, qu'on casse en sautant dessus.
@@ -65,6 +70,15 @@ const CRUSH_CYCLE: f32 = 3.0;
 const CRUSH_FALL: f32 = 1.3;
 const CRUSH_IMPACT: f32 = 1.55;
 const CRUSH_RISE: f32 = 2.0;
+
+/// Un piranha nage, puis bondit : la duree du tout, et du bond.
+const FISH_CYCLE: f32 = 3.6;
+const FISH_LEAP: f32 = 1.3;
+/// Il se ramasse un instant avant : on le voit venir.
+const FISH_CROUCH: f32 = 0.5;
+const FISH_HEIGHT: f32 = 5.4 * TILE;
+/// Sa plus longue traversee, de chaque cote de sa case, en cases.
+pub const FISH_REACH: f32 = 2.5;
 
 /// Un canon tire toutes les `SHOT_CYCLE` secondes.
 const SHOT_CYCLE: f32 = 3.0;
@@ -119,13 +133,54 @@ impl Hazard {
         (shots(now) > shots(before)).then_some(self.home + Vec2::X * side * MUZZLE)
     }
 
-    /// Peut-on casser son tir ?
+    /// Peut-on casser son tir, ou ecraser ce poisson ?
     pub fn breakable(&self) -> bool {
-        matches!(self.trap, Trap::Cannon { ice: true, .. })
+        self.is_piranha() || matches!(self.trap, Trap::Cannon { ice: true, .. })
+    }
+
+    pub fn is_piranha(&self) -> bool {
+        matches!(self.trap, Trap::Piranha { .. })
+    }
+
+    /// Le sens de ce bond : 1 vers la droite, et ou il en est (en secondes).
+    fn swim(&self, time: f32) -> (f32, f32) {
+        let clock = self.clock(time);
+        let side = if (clock / FISH_CYCLE).floor() as i32 % 2 == 0 {
+            1.0
+        } else {
+            -1.0
+        };
+        (side, clock.rem_euclid(FISH_CYCLE))
+    }
+
+    /// L'inclinaison d'un piranha, et s'il regarde a gauche.
+    fn heading(&self, time: f32) -> Option<(f32, bool)> {
+        if !self.is_piranha() {
+            return None;
+        }
+        let (side, _) = self.swim(time);
+        let way = self.pose(time + 0.005).center - self.pose(time - 0.005).center;
+        let steep = way.y.atan2(way.x.abs() + 0.3);
+        Some((side * steep, side < 0.0))
+    }
+
+    /// L'endroit ou un piranha vient de traverser la surface.
+    pub fn surfaces(&self, before: f32, now: f32) -> Option<Vec2> {
+        if !self.is_piranha() || now <= before {
+            return None;
+        }
+        let (old, new) = (self.pose(before).center, self.pose(now).center);
+        let crossed = (old.y > SEA_LEVEL) != (new.y > SEA_LEVEL);
+        crossed.then_some(Vec2::new(new.x, SEA_LEVEL))
     }
 
     /// Ces deux instants sont-ils ceux du meme tir ?
     pub fn same_shot(&self, a: f32, b: f32) -> bool {
+        if self.is_piranha() {
+            // Ecrase, il manque aussi le bond suivant.
+            let leap = |time| (self.clock(time) / FISH_CYCLE).floor();
+            return (0.0..=1.0).contains(&(leap(b) - leap(a)));
+        }
         let shot = |time| (self.clock(time) / SHOT_CYCLE).floor();
         shot(a) == shot(b)
     }
@@ -170,6 +225,20 @@ impl Hazard {
             }
             Trap::Saw => pose.center.x += SWAY * (clock * 2.0).sin(),
             Trap::Jelly => pose.center.y += SWAY * (clock * 1.3).sin(),
+            Trap::Piranha { reach } => {
+                let (side, t) = self.swim(time);
+                let swims = FISH_CYCLE - FISH_LEAP;
+                if t < swims {
+                    pose.center.x -= side * reach;
+                    pose.center.y += 2.0 * (t * TAU / swims).sin();
+                    let ready = ((t - swims + FISH_CROUCH) / FISH_CROUCH).max(0.0);
+                    pose.center.x += 2.0 * (t * 40.0).sin() * ready;
+                } else {
+                    let way = (t - swims) / FISH_LEAP;
+                    pose.center.x += side * reach * (2.0 * way - 1.0);
+                    pose.center.y += FISH_HEIGHT * 4.0 * way * (1.0 - way);
+                }
+            }
             Trap::Crusher { drop } => {
                 let fall = match clock % CRUSH_CYCLE {
                     t if t < CRUSH_FALL => 0.0,
@@ -236,6 +305,7 @@ impl Hazard {
             Trap::Cannon { .. } => (0.0, Vec2::splat(14.0)),
             Trap::Ghost => (0.0, Vec2::new(18.0, 20.0)),
             Trap::Jelly => (0.0, Vec2::new(20.0, 22.0)),
+            Trap::Piranha { .. } => (0.0, Vec2::new(24.0, 22.0)),
             Trap::Laser { length } => (0.0, Vec2::new(8.0, length)),
         };
         pose.deadly
@@ -256,6 +326,10 @@ pub fn hazard_movement(
         }
         transform.translation.x = pose.center.x;
         transform.translation.y = pose.center.y;
+        if let Some((tilt, left)) = hazard.heading(time.seconds()) {
+            transform.rotation = Quat::from_rotation_z(tilt);
+            sprite.flip_x = left;
+        }
         let broken = level.is_shattered(hazard, time.seconds());
         sprite
             .color
@@ -304,6 +378,7 @@ pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> 
         let reach = match hazard.trap {
             Trap::Saw | Trap::Ghost => Vec2::X * SWAY,
             Trap::Jelly => Vec2::Y * SWAY,
+            Trap::Piranha { reach } => Vec2::X * reach,
             _ => return None,
         };
         Some((hazard.home, reach))
@@ -884,5 +959,33 @@ mod tests {
         assert!(press_look(CRUSH_IMPACT).2 < -0.2);
         assert!(press_look(CRUSH_RISE - 0.01).2.abs() < 0.02);
         assert!((0..300).all(|i| press_look(i as f32 / 100.0).0 < PRESS_FRAMES));
+    }
+
+    /// Il bondit bien au-dessus de l'eau, retombe de l'autre cote, et repart.
+    #[test]
+    fn a_piranha_leaps_back_and_forth() {
+        let reach = 2.0 * TILE;
+        let hazard = Hazard {
+            trap: Trap::Piranha { reach },
+            home: Vec2::new(0.0, 0.5) * TILE,
+        };
+        let mut before = hazard.pose(0.0).center;
+        assert_eq!(before.x, -reach);
+        let (mut high, mut splashes) = (0.0_f32, 0);
+        for i in 1..=(2.0 * FISH_CYCLE * 240.0) as i32 {
+            let (old, now) = ((i - 1) as f32 / 240.0, i as f32 / 240.0);
+            let place = hazard.pose(now).center;
+            assert!(place.distance(before) < 6.0, "saut a {now}");
+            assert!(place.x.abs() <= reach + 3.0);
+            splashes += usize::from(hazard.surfaces(old, now).is_some());
+            high = high.max(place.y);
+            before = place;
+        }
+        assert!(high > SEA_LEVEL + 4.0 * TILE, "{high}");
+        assert_eq!(splashes, 4);
+        // Ecrase en plein vol, il ne revient pas tout de suite.
+        let hit = FISH_CYCLE - 0.4;
+        assert!(hazard.same_shot(hit, hit + FISH_CYCLE));
+        assert!(!hazard.same_shot(hit, hit + 0.5 + FISH_CYCLE));
     }
 }

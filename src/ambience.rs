@@ -12,7 +12,7 @@ use crate::{
     item::Item,
     level::Level,
     menu::AppState,
-    particles::{ice_shards, puff, smoke},
+    particles::{ice_shards, puff, smoke, splash},
     physics::TILE,
     player::Player,
     settings::Settings,
@@ -61,13 +61,14 @@ impl Plugin for AmbiencePlugin {
 #[derive(Resource)]
 pub struct Thud(Handle<AudioSource>);
 
-/// Un coup de canon, celui d'un canon a glace, et son bloc qui se brise.
+/// Un coup de canon, celui d'un canon a glace, son bloc qui se brise, et un
+/// piranha qui bondit.
 #[derive(Resource)]
-pub struct Blast([Handle<AudioSource>; 3]);
+pub struct Blast([Handle<AudioSource>; 4]);
 
 fn spawn_ambience(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(Thud(assets.load("sounds/crusher.ogg")));
-    let shots = ["cannon", "ice_shot", "shatter"];
+    let shots = ["cannon", "ice_shot", "shatter", "splash"];
     commands.insert_resource(Blast(
         shots.map(|name| assets.load(format!("sounds/{name}.ogg"))),
     ));
@@ -193,7 +194,7 @@ pub fn cannon_shots(
 ) {
     let now = time.seconds();
     let place = player.translation.truncate();
-    let mut near = [0.0_f32; 3];
+    let mut near = [0.0_f32; 4];
     for hazard in &level.hazards {
         let ice = usize::from(hazard.breakable());
         if let Some(muzzle) = hazard.shot(*before, now) {
@@ -211,6 +212,16 @@ pub fn cannon_shots(
                 ice_shards(&mut commands, place_of_crash);
             }
             near[2] = near[2].max(0.7 * loud);
+        }
+        if let Some(place_of_leap) = hazard.surfaces(*before, now)
+            && !level.water
+            && !level.is_shattered(hazard, now)
+        {
+            let loud = nearness(place.distance(place_of_leap), 14.0);
+            if loud > 0.0 {
+                splash(&mut commands, place_of_leap);
+            }
+            near[3] = near[3].max(0.6 * loud);
         }
     }
     *before = now;

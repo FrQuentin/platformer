@@ -218,6 +218,11 @@ impl Remains {
         Self([(bit, main), second])
     }
 
+    /// Les ecailles et les dents d'un piranha.
+    pub fn of_piranha() -> Self {
+        Self([(Bit::Shard, 0xff7a4a), (Bit::Bone, 0xfff8e8)])
+    }
+
     pub fn of_boss(kind: boss::Kind) -> Self {
         Self(match kind {
             boss::Kind::Scarab => [(Bit::Shard, 0x1e8c8c), (Bit::Star, 0xffcd28)],

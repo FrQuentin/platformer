@@ -1,6 +1,6 @@
 """Genere (pip install pillow) :
 - assets/bonus.png : ce que le heros ramasse, puis ce qu'il porte ;
-- assets/drifters.png : le fantome, la meduse et l'oursin ;
+- assets/drifters.png : le fantome, la meduse, l'oursin et le piranha ;
 - assets/coin.png et assets/medal.png : la piece et la grosse piece, qui
   tournent d'un demi-tour en huit images ;
 - assets/power.png : la boule de feu de renard, quatre images de 16x16 ;
@@ -464,6 +464,47 @@ def urchin(i):
     img.paste((0, 0, 0, 0), (0, floor + 1, N, N))
     return img
 
+# --- Le piranha : il regarde a droite, et claque des dents ---
+def piranha(i):
+    jaw = (0, 2, 4, 5, 4, 2, 0, 0)[i]
+    wag = math.sin(2 * math.pi * i / 4)
+    tail, d = new()
+    d.polygon([(6, 12), (1, 6 + wag * 2), (3, 12 + wag), (1, 18 + wag * 2)], fill=rgb("e0483c"))
+    d.line([(2, 8 + wag * 2), (5, 12)], fill=rgb("ff8c64"))
+    d.polygon([(8, 7), (11, 1), (16, 6)], fill=rgb("e0483c"))
+    d.line([(10, 4), (11, 7)], fill=rgb("ff8c64"))
+    d.polygon([(9, 17), (8, 22), (14, 18)], fill=rgb("e0483c"))
+    img = outlined(tail)
+    body, _ = new()
+    for y in range(N):
+        for x in range(N):
+            dx, dy = (x - 12.5) / 8.6, (y - 12) / 7
+            if dx * dx + dy * dy > 1:
+                continue
+            # La gueule : un coin ouvert vers l'avant.
+            if x > 14 and abs(y - 14) < jaw * (x - 14) / 9:
+                body.putpixel((x, y), rgb("6e1432"))
+                continue
+            color = rgb("2e8fa0") if dy < -0.45 else rgb("48bcc0") if dy < 0.15 else rgb("ff7a4a") if dy < 0.62 else rgb("d84a34")
+            if dy < 0.15 and (x + 2 * y) % 7 == 0 and x < 14:
+                color = rgb("227084")
+            body.putpixel((x, y), color)
+    img.alpha_composite(outlined(body))
+    # Ses dents, en dents de scie, le long des deux machoires.
+    for x in range(15, 21):
+        gap = jaw * (x - 14) / 9
+        if jaw:
+            dots(img, [(x, math.ceil(14 - gap))], WHITE)
+            if x % 2:
+                dots(img, [(x, math.floor(14 + gap))], WHITE)
+        else:
+            dots(img, [(x, 14)], WHITE if x % 2 else INK)
+    d = ImageDraw.Draw(img)
+    d.rectangle((14, 8, 17, 10), fill=WHITE)
+    d.rectangle((16, 9, 17, 10), fill=INK)
+    d.line([(13, 6), (17, 8)], fill=INK)  # un sourcil en colere
+    return img
+
 # --- La boule de feu de renard, qui tourbillonne ---
 def fire_ball(k):
     img, _ = new(16)
@@ -535,7 +576,7 @@ if __name__ == "__main__":
     sheet("bonus", [every(draw) for draw in (
         heart, star, lambda i: wing_pair(i, True), shield, gem, blue_flame, fox, ring, thunder,
         lambda i: sphere(i, 11.4, 0.5), lambda i: wing_pair(i, False), moon)])
-    sheet("drifters", [every(ghost), every(jelly), every(urchin)])
+    sheet("drifters", [every(ghost), every(jelly), every(urchin), every(piranha)])
     # Sans marge : voir `grid` dans src/art.rs.
     strip = Image.new("RGBA", (16 * FRAMES, 16))
     for i in range(FRAMES):
@@ -546,4 +587,4 @@ if __name__ == "__main__":
     sheet("power", [[fire_ball(k) for k in range(4)]])
     sheet("wolf_bubble", [every(lambda i: sphere(i, 34, 0.9, 72))])
     disc(72, 35.5).save("assets/moon.png")
-    print("Bonus, fantome, meduse et oursin generes dans assets/")
+    print("Bonus, fantome, meduse, oursin et piranha generes dans assets/")

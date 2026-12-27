@@ -260,7 +260,8 @@ impl Prey<'_, '_> {
         self.feats
             .write_batch(hits.iter().flat_map(|_| [Feat::Enemy, Feat::Power]));
 
-        // Les blocs de glace fondent, mais ce ne sont pas des ennemis.
+        // Les blocs de glace fondent, mais ce ne sont pas des ennemis ; les
+        // piranhas, si.
         let blocks: Vec<_> = self
             .level
             .hazards
@@ -268,12 +269,17 @@ impl Prey<'_, '_> {
             .filter(|hazard| hazard.breakable() && !self.level.is_shattered(hazard, now))
             .filter_map(|hazard| {
                 let area = hazard.area(now)?;
-                Some((touched(zones, area)?, hazard.home, area.0))
+                Some((touched(zones, area)?, *hazard, area.0))
             })
             .collect();
-        for (zone, home, place) in blocks {
-            self.level.shatter(home, now);
-            ice_shards(&mut self.commands, place);
+        for (zone, hazard, place) in blocks {
+            self.level.shatter(hazard.home, now);
+            if hazard.is_piranha() {
+                violet_bits(&mut self.commands, place);
+                self.feats.write_batch([Feat::Enemy, Feat::Power]);
+            } else {
+                ice_shards(&mut self.commands, place);
+            }
             hits.push((zone, place));
         }
         hits
