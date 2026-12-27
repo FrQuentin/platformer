@@ -2,7 +2,7 @@
 assets/previews/N.png, 304x160, d'apres les fichiers des niveaux. A relancer
 apres avoir change un niveau, ou pour en montrer un autre endroit."""
 import json, math, os
-from PIL import Image, ImageDraw
+from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
 PLACES = {1: 144, 2: 124, 3: 444, 4: 156, 5: 452, 6: 196, 7: 209, 8: 421, 9: 237, 10: 384, 11: 180, 12: 222, 13: 399, 14: 248, 15: 321, 101: 27, 102: 92, 103: 87, 104: 14}
@@ -165,11 +165,16 @@ def preview(number):
                 layer.paste(TRAPS.crop((1, row, 25, row + 24)), (px - 4, py - 4))
                 img.alpha_composite(layer)
                 continue
-            if c == ";":  # la corde, et le bout de sa vergue
-                draw = ImageDraw.Draw(img)
-                draw.rectangle([px - 30, py + 5, px + 10, py + 9], fill=(150, 98, 56), outline=(35, 25, 40))
-                draw.rectangle([px + 7, py + 9, px + 9, py + 86], fill=(232, 200, 140), outline=(35, 25, 40))
-                draw.rectangle([px + 5, py + 82, px + 11, py + 88], fill=(232, 200, 140), outline=(35, 25, 40))
+            if c == ";":  # la corde de ce monde, et le bout de sa vergue
+                row = 2 * FOE_ROWS.index(theme)
+                layer = Image.new("RGBA", img.size)
+                for k in range(11):
+                    piece = cell("ropes", 6 if k == 10 else 5, row)
+                    layer.paste(piece, (px, py + 4 + 8 * k), piece)
+                for part, left in ((2, -32), (2, -16), (3, 0)):
+                    piece = cell("ropes", part, row)
+                    layer.paste(piece, (px + left, py), piece)
+                img.alpha_composite(layer)
                 continue
             if c == "O":
                 layer = Image.new("RGBA", img.size)

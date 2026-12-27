@@ -182,6 +182,7 @@ pub struct Sway {
 }
 
 pub fn spawn_ropes(commands: &mut Commands, art: &Art, level: &Level) {
+    let look = rigging::first(level.theme);
     for (rope, &Rope(top)) in level.ropes.iter().enumerate() {
         let tip = (top / TILE).floor().as_ivec2();
         let foot = mast(level, tip);
@@ -190,7 +191,7 @@ pub fn spawn_ropes(commands: &mut Commands, art: &Art, level: &Level) {
         let mut piece = |image: usize, cell: IVec2, shift: Vec2, z: f32| {
             let sprite = Sprite {
                 flip_x: left,
-                ..art.ropes.sprite(image)
+                ..art.ropes.sprite(look + image)
             };
             let shift = Vec2::new(shift.x * toward as f32, shift.y);
             let place = (cell.as_vec2() + 0.5) * TILE + shift;
@@ -212,7 +213,7 @@ pub fn spawn_ropes(commands: &mut Commands, art: &Art, level: &Level) {
         }
         let flag = piece(rigging::FLAG, head + IVec2::Y, Vec2::new(20.0, -3.0), -0.34);
         commands.entity(flag).insert(Animated {
-            first: rigging::FLAG,
+            first: look + rigging::FLAG,
             frames: LOOP,
             fps: 9.0,
         });
@@ -227,7 +228,7 @@ pub fn spawn_ropes(commands: &mut Commands, art: &Art, level: &Level) {
             commands.spawn((
                 LevelEntity,
                 Strand { rope, part },
-                art.ropes.sprite(image),
+                art.ropes.sprite(look + image),
                 // Le noeud cache le dernier morceau.
                 Transform::from_translation(place.extend(2.4 + part as f32 * 0.001)),
             ));

@@ -181,8 +181,11 @@ pub mod liquid {
     }
 }
 
-/// ropes.png : les mats a corde (voir generate_ropes.py et rope.rs).
+/// ropes.png : les mats a corde de chaque monde (voir generate_ropes.py et
+/// rope.rs).
 pub mod rigging {
+    use crate::level::Theme;
+
     pub const MAST: usize = 0;
     pub const TOP: usize = 1;
     pub const YARD: usize = 2;
@@ -193,7 +196,13 @@ pub mod rigging {
     pub const STAY: usize = 7;
     /// `LOOP` images.
     pub const FLAG: usize = 8;
-    pub const ROWS: usize = 2;
+    /// Deux lignes par monde.
+    pub const ROWS: usize = 2 * (Theme::DIMENSIONS.len() + 2);
+
+    /// La premiere image de ce monde.
+    pub fn first(theme: Theme) -> usize {
+        2 * super::LOOP * theme.row()
+    }
 }
 
 /// spikes.png : par monde, deux variantes au sol, puis deux au plafond.

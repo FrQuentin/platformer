@@ -1558,7 +1558,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         },
         'm' => platform_sprite(art, platform::SLIDE),
         'w' => platform_sprite(art, platform::LIFT),
-        ';' => art.ropes.sprite(rigging::TIP),
+        ';' => art.ropes.sprite(rigging::first(theme) + rigging::TIP),
         'O' => Sprite {
             custom_size: Some(WHALE),
             ..art.whale.sprite(1)
