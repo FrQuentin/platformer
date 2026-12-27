@@ -199,24 +199,7 @@ save("ambience/laser", hum(2, [(120 * k, 1 / k) for k in range(1, 10)], 24, 0.35
 save("ambience/bonus", bells([84, 0, 91, 0, 88, 0, 96, 0], 0.3, 0.9, 0.12, loop=2.4))
 save("ambience/star", bells([72, 79, 84, 88, 74, 81, 86, 89], 0.1, 0.25, 0.2, loop=0.8))
 
-# Musique : 8 mesures de 8 croches, composees pour ce jeu (0 = silence).
-EIGHTH = 60 / 140 / 2
-MELODY = [
-    76, 0, 79, 76, 72, 0, 74, 76,   77, 0, 81, 77, 74, 0, 72, 74,
-    76, 0, 79, 83, 84, 0, 83, 79,   81, 79, 77, 74, 79, 0, 0, 0,
-    76, 0, 79, 76, 72, 0, 74, 76,   77, 0, 81, 84, 83, 0, 81, 79,
-    84, 0, 79, 76, 77, 81, 79, 74,  72, 0, 76, 79, 72, 0, 0, 0,
-]
-ROOTS = [48, 53, 48, 55, 48, 53, 48, 48]
-
-melody, bass = [], []
-for m in MELODY:
-    melody += notes([m], EIGHTH, volume=0.16) if m else [0.0] * int(RATE * EIGHTH)
-for root in ROOTS:
-    bass += notes([root, root + 12, root + 7, root + 12] * 2, EIGHTH,
-                  shape="triangle", volume=0.22)
-save("music", mix(melody, bass))
-# Les musiques des niveaux : voir generate_music.py.
+# Les musiques, celle de l'accueil comprise : voir generate_music.py.
 print("Sons generes dans assets/sounds/")
 
 # Une stalactite qui se detache : la glace craque, par petits coups secs.

@@ -1,4 +1,5 @@
-"""Compose les musiques des niveaux, de la carte et de l'histoire dans assets/sounds/levels/
+"""Compose les musiques des niveaux, de la carte et de l'histoire dans assets/sounds/levels/,
+et celle de l'accueil, "music", dans assets/sounds/ (voir `lounge`)
 (pip install numpy, et ffmpeg : brew install ffmpeg).
 
 Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A.
@@ -10,7 +11,7 @@ import numpy as np
 
 RATE = 44100
 OUT = "assets/sounds/levels"
-LOUDNESS = 0.17  # le meme pour toutes, comme music.ogg
+LOUDNESS = 0.17  # le meme pour toutes, sauf celle de l'accueil
 
 SCALES = {
     "majeur": [0, 2, 4, 5, 7, 9, 11],
@@ -269,6 +270,115 @@ def compose(number):
     song *= LOUDNESS / loudness(song)
     return np.tanh(song * 1.1) / 1.1  # arrondit les cretes
 
+# L'accueil : une musique calme, a part. Un piano electrique, une basse ronde, une
+# batterie aux balais et une flute, qui reprend au ralenti l'ancien air du jeu.
+CALM = 76  # le tempo
+SOFT = 0.13  # moins forte que les autres
+SWING = 0.16  # le retard des contretemps, en croches
+# La basse, puis les notes du piano. Les accords bougent le moins possible.
+CHORDS = {
+    "C": (36, 52, 55, 57, 62), "F": (41, 55, 57, 60, 62), "Am": (45, 55, 57, 60, 64),
+    "Dm": (38, 53, 57, 60, 62), "G": (43, 53, 57, 59, 64), "Em": (40, 55, 59, 62, 64),
+}
+# L'instrument, les accords de chaque mesure (deux : un par moitie), et la melodie.
+CALM_PARTS = [
+    ("flute", "C | F | Am | Dm G",
+     "E5 - G5 E5 C5 - - . | F5 - A5 F5 D5 - - . | E5 - G5 B5 C6 - B5 - | A5 - - D5 G5 - - ."),
+    ("flute", "C | F | Em Am | Dm G",
+     "E5 - G5 E5 C5 - D5 E5 | F5 - A5 C6 A5 - G5 F5 | E5 - - G5 E5 - D5 C5 | D5 - E5 - D5 - - ."),
+    ("kalimba", "F | Em | Dm | C",
+     "A5 - C6 - E6 - C6 . | G5 - B5 - D6 - B5 . | F5 - A5 - C6 - A5 . | E5 - G5 - B5 - - ."),
+    ("kalimba", "F | G | Em | Dm G",
+     "A5 - - G5 A5 - C6 - | B5 - - A5 B5 - D6 - | G5 - - E5 G5 - B5 - | A5 - - - G5 - - ."),
+    ("flute", "C | F | Am | Dm G",
+     "E5 - G5 E5 C5 - - . | F5 - A5 F5 D5 - - . | E5 - G5 B5 C6 - B5 - | A5 - - D5 G5 - - ."),
+    ("flute", "C | F | Dm G | C",
+     "E5 - G5 E5 C5 - D5 E5 | F5 - A5 C6 A5 - G5 F5 | D5 - F5 A5 G5 - F5 D5 | C5 - - - - - . ."),
+]
+
+def pitch(name):
+    """"C5" donne 72."""
+    return 12 * (int(name[1]) + 1) + {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[name[0]]
+
+def soft_note(track, start, seconds, midi, voice, volume):
+    """Des notes rondes, qui s'eteignent doucement."""
+    t = np.arange(int(RATE * (seconds + 0.35))) / RATE
+    f = 440 * 2 ** ((midi - 69) / 12)
+    turn = 2 * np.pi * f * t
+    if voice == "piano":  # le tremblement d'un piano electrique
+        sound = np.sin(turn + 0.7 * np.exp(-t * 5) * np.sin(2 * turn)) * np.exp(-t / 1.6)
+        sound *= 1 + 0.12 * np.sin(2 * np.pi * 4.2 * t)
+        attack = 0.012
+    elif voice == "kalimba":
+        sound = np.sin(turn) * np.exp(-t / 0.55) + 0.18 * np.sin(2 * turn) * np.exp(-t / 0.2)
+        attack = 0.004
+    elif voice == "flute":
+        shake = 0.05 * np.sin(2 * np.pi * 4.8 * t) * np.clip((t - 0.25) / 0.4, 0, 1) * f / 100
+        sound = np.sin(turn + shake) + 0.16 * np.sin(2 * (turn + shake)) + 0.05 * np.sin(3 * (turn + shake))
+        sound *= np.exp(-t / 2.5)
+        attack = 0.05
+    else:  # la basse
+        sound = (np.sin(turn) + 0.3 * np.sin(2 * turn) + 0.1 * np.sin(3 * turn)) * np.exp(-t / 1.2)
+        attack = 0.015
+    release = np.clip((seconds + 0.35 - t) / 0.35, 0, 1) ** 2
+    add(track, start, sound * np.minimum(1, t / attack) * release * volume)
+
+def brush(kind):
+    """Une grosse caisse feutree, un balai, ou un grain de sable."""
+    rng = np.random.default_rng(ord(kind))
+    t = np.arange(int(RATE * {"G": 0.3, "C": 0.22, "h": 0.07}[kind])) / RATE
+    if kind == "G":
+        return np.sin(2 * np.pi * (48 * t + 2.2 * (1 - np.exp(-t * 30)))) * np.exp(-t * 13) * np.minimum(1, t / 0.004) * 0.5
+    size, fade, volume = {"C": (7, 20, 0.16), "h": (3, 60, 0.05)}[kind]
+    hiss = np.convolve(np.diff(rng.uniform(-1, 1, len(t) + 1)), np.ones(size) / size ** 0.5, "same")
+    return hiss * np.exp(-t * fade) * np.minimum(1, t / 0.006) * volume
+
+def room(track, seconds=1.6):
+    """L'echo d'une petite salle. Il revient au debut, comme les notes."""
+    rng = np.random.default_rng(4)
+    t = np.arange(int(RATE * seconds)) / RATE
+    tail = np.convolve(rng.normal(0, 1, len(t)), np.ones(12) / 12, "same") * np.exp(-t * 4.5)
+    tail *= np.minimum(1, t / 0.02)
+    tail /= np.sqrt(np.sum(tail ** 2))
+    return np.fft.irfft(np.fft.rfft(track) * np.fft.rfft(tail, len(track)), len(track))
+
+def lounge():
+    eighth = 60 / CALM / 2
+    size = int(RATE * eighth * 8 * 4 * len(CALM_PARTS))
+    wet, dry = np.zeros(size), np.zeros(size)
+    when = lambda i: (i + SWING * (i % 2)) * eighth
+    for part, (lead, chords, theme) in enumerate(CALM_PARTS):
+        begin = part * 32
+        bars = [bar.split() for bar in theme.split("|")]
+        assert [len(bar) for bar in bars] == [8] * 4, part
+        for i, length, name in events(theme.replace("|", " ")):
+            volume = {"flute": 0.17, "kalimba": 0.24}[lead]
+            soft_note(wet, when(begin + i), length * eighth, pitch(name), lead, volume)
+        for bar, names in enumerate(chords.split("|")):
+            names = names.split()
+            for half in range(2):
+                low, *hand = CHORDS[names[half % len(names)]]
+                first = begin + bar * 8 + half * 4
+                # Le piano pose l'accord, puis le rappelle tout bas.
+                for start, length, force in ((0, 3, 0.085), (3, 1, 0.045)):
+                    for finger, midi in enumerate(hand):
+                        late = 0.018 * finger if start == 0 else 0
+                        soft_note(wet, when(first + start) + late, length * eighth, midi, "piano", force)
+                soft_note(dry, when(first), 2.6 * eighth, low, "basse", 0.3)
+                if half:
+                    soft_note(dry, when(first + 3), 0.8 * eighth, low + 7, "basse", 0.17)
+            # La batterie n'entre qu'a la deuxieme partie, et sort pour la derniere mesure.
+            if part == 0 or (part == len(CALM_PARTS) - 1 and bar == 3):
+                continue
+            for i, symbol in enumerate("G h C h G h C h".split()):
+                add(dry, when(begin + bar * 8 + i), brush(symbol))
+    song = wet + dry + 0.3 * room(wet)
+    song *= SOFT / loudness(song)
+    return np.tanh(song * 1.1) / 1.1
+
+def folder_of(number):
+    return "assets/sounds" if number == "music" else OUT
+
 def save(number, song):
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "s.wav")
@@ -278,12 +388,13 @@ def save(number, song):
             f.setframerate(RATE)
             f.writeframes((song * 32767).astype("<i2").tobytes())
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
-                        "-c:a", "libvorbis", f"{OUT}/{number}.ogg"], check=True)
+                        "-c:a", "libvorbis", f"{folder_of(number)}/{number}.ogg"], check=True)
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     # Sans rien dire de plus : toutes. Sinon, seulement celles-la.
-    wanted = [n for n in SONGS if str(n) in sys.argv[1:]] or SONGS
+    everything = [*SONGS, "music"]
+    wanted = [n for n in everything if str(n) in sys.argv[1:]] or everything
     for number in wanted:
-        save(number, compose(number))
-    print(f"{len(wanted)} musiques generees dans {OUT}/")
+        save(number, lounge() if number == "music" else compose(number))
+    print(f"{len(wanted)} musiques generees")
