@@ -288,6 +288,25 @@ def deep_blast(duration=1.1):
 
 save("explosion", deep_blast())
 
+def dry_blast(duration=0.9):
+    """La TNT : un claquement sec, puis un grondement et des gravats."""
+    dice = random.Random(7)  # a part : les autres sons ne changent pas
+    chunks = [(dice.uniform(0.2, 0.7), dice.uniform(140, 320)) for _ in range(9)]
+    out, low = [], 0.0
+    for i in range(int(RATE * duration)):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * (0.06 + 0.6 * math.exp(-t * 14))
+        boom = math.sin(2 * math.pi * (45 * t + 5 * (1 - math.exp(-t * 24))))
+        v = 0.7 * boom * math.exp(-t * 6) + 1.3 * low * math.exp(-t * 5) + 0.35 * noise * math.exp(-t * 40)
+        for start, f in chunks:
+            if start < t < start + 0.05:
+                v += 0.1 * math.sin(2 * math.pi * f * (t - start)) * (1 - (t - start) / 0.05)
+        out.append(v * min(1.0, i / 40) * (1 - t / duration))
+    return out
+
+save("tnt", dry_blast())
+
 def thunder(duration=1.0):
     """Un claquement, puis un grondement qui s'eloigne."""
     n, low, out = int(RATE * duration), 0.0, []

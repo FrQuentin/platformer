@@ -38,6 +38,7 @@ use crate::{
     rope::{Rope, spawn_ropes},
     scroll::Scroll,
     times::LevelTime,
+    tnt::Fuse,
 };
 
 /// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
@@ -113,7 +114,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq34567890&:=";
+const SOLID: &str = "#B?TIS<>()Qq34567890&:=_'";
 /// Les deux bouts de chaque porte.
 pub const DOORS: [(char, char); 2] = [('[', ']'), ('{', '}')];
 /// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
@@ -130,7 +131,8 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 ///
 /// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
 /// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
-/// (des blocs de glace dans le theme ice)
+/// (des blocs de glace dans le theme ice), _ acier que rien ne casse,
+/// ' TNT : une attaque vers le bas la fait sauter (voir tnt.rs)
 ///
 /// Pentes, posees sur du sol : / monte vers la droite, | descend vers la droite
 ///
@@ -665,8 +667,10 @@ pub struct Level {
     /// Ferme les grilles tant que le boss n'est pas battu. Faux pour le
     /// solveur, qui verifie seulement le reste du niveau.
     pub guarded: bool,
-    /// Les entites des blocs "?", des briques et des ressorts.
+    /// Les entites des blocs "?", des briques, de la TNT et des ressorts.
     pub blocks: HashMap<IVec2, Entity>,
+    /// La TNT allumee.
+    pub fuses: Vec<Fuse>,
 }
 
 impl Level {
@@ -735,6 +739,7 @@ impl Level {
             boss: None,
             guarded: false,
             blocks: HashMap::default(),
+            fuses: Vec::new(),
         };
         // D'abord les blocs : certains pieges cherchent le sol sous eux.
         for (cell, symbol) in file.cells() {
@@ -1157,7 +1162,16 @@ impl Level {
 
     /// Retire une brique, et rend son entite a detruire.
     pub fn break_brick(&mut self, cell: IVec2) -> Option<Entity> {
-        if self.solid(cell) != 'B' {
+        self.remove_block(cell, 'B')
+    }
+
+    /// La meme chose pour de la TNT.
+    pub fn remove_tnt(&mut self, cell: IVec2) -> Option<Entity> {
+        self.remove_block(cell, '\'')
+    }
+
+    fn remove_block(&mut self, cell: IVec2, symbol: char) -> Option<Entity> {
+        if self.solid(cell) != symbol {
             return None;
         }
         let index = self.index(cell);
@@ -1232,7 +1246,7 @@ pub fn spawn_level(
                 });
                 level.blocks.insert(cell, entity.id());
             }
-            'B' => {
+            'B' | '\'' => {
                 level.blocks.insert(cell, entity.id());
             }
             'S' => {
@@ -1404,7 +1418,8 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
                 let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
                 Sprite::from_color(color, Vec2::splat(TILE))
-            } else if level.solid(cell) == 'B' || (y < 0 && level.solid(cell) == '.') {
+            } else if matches!(level.solid(cell), 'B' | '\'') || (y < 0 && level.solid(cell) == '.')
+            {
                 // Le bord des trous continue jusqu'en bas.
                 let hole = |x: usize| level.deep.get(x) == Some(&false);
                 let left = usize::from(x > 0 && hole(x - 1)) * ground::LEFT;
@@ -1576,6 +1591,8 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         _ if is_lucky(symbol) => lucky_sprite(art, symbol),
         '#' => ground_sprite(art, theme, IVec2::ZERO, ground::TOP),
         'B' => brick_sprite(art, theme),
+        '_' => art.blocks.sprite(block::STEEL + theme.row()),
+        '\'' => art.blocks.sprite(block::TNT),
         'T' => art.pipes.sprite(4 * theme.row()),
         'I' => art.blocks.sprite(block::ICE),
         'S' => Sprite {
@@ -1706,6 +1723,7 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         }
         '/' | '|' => slope_sprite(art, file.theme, cell, false, symbol),
         'B' => brick_sprite(art, file.theme),
+        '_' | '\'' => symbol_sprite(art, file.theme, symbol),
         'Q' | 'q' => {
             let sheet = match file.theme {
                 Theme::Ice => &art.ice_cannon,
@@ -2008,7 +2026,7 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level("##_#")).contains("symbole inconnu '_'"));
+        assert!(error(&level(r"##\\#")).contains(r"symbole inconnu '\'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
@@ -2024,7 +2042,7 @@ mod tests {
         };
         assert!(tower(3, &["##"]).is_err());
         assert!(tower(1, &["##", "#"]).is_err());
-        assert!(tower(1, &["#_"]).is_err());
+        assert!(tower(1, &[r"#\"]).is_err());
         let file = tower(1, &["#o", ".#"]).unwrap();
         let (low, high) = (HEIGHT as i32, HEIGHT as i32 + 1);
         assert_eq!(file.at(IVec2::new(1, high)), '#');

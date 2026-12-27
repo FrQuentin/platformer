@@ -29,7 +29,7 @@ const BEEPS: [f32; 5] = [0.0, 0.3, 0.52, 0.68, 0.8];
 const BLAST: f32 = 0.15;
 const BLAST_REACH: f32 = 62.0;
 /// Le temps que dure son image.
-const FLASH: f32 = 0.4;
+pub const FLASH: f32 = 0.4;
 /// Elle fait sauter les mines plus proches que ca, un instant apres.
 const CHAIN_REACH: f32 = 3.2 * TILE;
 const CHAIN_DELAY: f32 = 0.15;
@@ -42,9 +42,9 @@ const BODY: Vec2 = Vec2::splat(26.0);
 /// Les images de mine.png : eteinte, puis allumee.
 pub const LOOKS: usize = 2;
 const SIZE: Vec2 = Vec2::splat(44.0);
-/// Les images de blast.png.
+/// Les images de blast.png, sous l'eau. Autant suivent pour la TNT.
 pub const FLASHES: usize = 4;
-const FLASH_SIZE: Vec2 = Vec2::splat(144.0);
+pub const FLASH_SIZE: Vec2 = Vec2::splat(144.0);
 
 #[derive(Clone, Copy)]
 pub struct Mine {

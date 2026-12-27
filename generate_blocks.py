@@ -1,6 +1,7 @@
 """Dessine les blocs et les plateformes (pip install pillow) :
 - assets/blocks.png : huit images par ligne (bloc "?", bloc mystere, glace,
-  tapis roulant), puis une brique par monde et les blocs vides ;
+  tapis roulant), puis une brique par monde et les blocs vides, puis l'acier
+  de chaque monde et la TNT (eteinte, allumee) ;
 - assets/platforms.png : huit images par ligne, et quatre lignes par sorte de
   plateforme (bout gauche, milieu, bout droit, toute seule) ;
 - assets/springs.png et assets/cloud.png.
@@ -211,6 +212,57 @@ def crate(pirate):
                     img.putpixel((x + 5, y + 5), rgb("f4ead2") if c == "w" else INK)
     return img
 
+# L'acier de chaque monde, dans l'ordre de foes.png : plus vif que ses briques.
+STEELS = ["6fae5c", "8a78c8", "e0a83c", "58b4e8", "7a5cae", "8fa4f0", "c87a3c", "5c7cc8", "f07cb0", "2fa8a0", "d83cc8", "b83c4c", "38b890", "4c78a8"]
+
+def steel(color):
+    """Incassable : une plaque d'acier teintee, renforcee en croix."""
+    face = mix(rgb(color), rgb("9aa6bf"), 0.25)
+    light, low, dark = mix(face, WHITE, 0.7), mix(face, INK, 0.25), mix(face, INK, 0.6)
+    img, d = new(color=INK)
+    d.rectangle([1, 1, 14, 14], fill=face)
+    d.rectangle([3, 3, 12, 12], fill=dark)
+    for y in range(3, 13):  # la croix, eclairee par le haut
+        for x in range(3, 13):
+            for gap in (x - y, x + y - 15):
+                if abs(gap) <= 1:
+                    img.putpixel((x, y), light if gap == (1 if gap == x - y else -1) else face if gap == 0 else low)
+    d.rectangle([6, 6, 9, 9], fill=face, outline=INK)
+    d.line([7, 7, 8, 7], fill=WHITE)
+    d.line([1, 1, 14, 1], fill=light)
+    d.line([1, 1, 1, 14], fill=light)
+    d.line([2, 14, 14, 14], fill=low)
+    d.line([14, 2, 14, 14], fill=low)
+    for x in (2, 13):
+        for y in (2, 13):
+            d.point((x, y), fill=INK)
+    return img
+
+def tnt(lit):
+    """Des batons de dynamite, et leur etiquette."""
+    img, d = new(color=INK)
+    light, face, dark = map(rgb, ("ffd0a0", "ff8a50", "e0502c") if lit else ("ff8a6c", "e03c34", "9c1c2c"))
+    for left in (1, 5, 8, 12):
+        wide = 3 if left in (1, 12) else 2
+        right = min(left + wide - 1, 14)
+        d.rectangle([left, 1, right, 14], fill=face)
+        d.line([left, 1, left, 14], fill=light)
+        d.line([right, 2, right, 14], fill=dark)
+        d.line([left, 1, right, 1], fill=light)
+    d.line([4, 1, 4, 14], fill=INK)
+    d.line([7, 1, 7, 14], fill=INK)
+    d.line([11, 1, 11, 14], fill=INK)
+    d.line([10, 1, 10, 14], fill=dark)
+    d.rectangle([0, 4, 15, 11], fill=INK)
+    d.rectangle([0, 5, 15, 10], fill=WHITE if lit else rgb("fff0d0"))
+    d.line([0, 10, 15, 10], fill=rgb("ffd45e") if lit else rgb("d8b890"))
+    for left, letter in ((1, ("www", ".w.", ".w.", ".w.")), (5, ("w..w", "ww.w", "w.ww", "w..w")), (10, ("www", ".w.", ".w.", ".w."))):
+        for y, row in enumerate(letter):
+            for x, c in enumerate(row):
+                if c == "w":
+                    img.putpixel((left + x + (left == 10), y + 6), rgb("c02818") if lit else INK)
+    return img
+
 # ---------------------------------------------------------------- Plateformes
 def parts(draw):
     """Bout gauche, milieu, bout droit, et une plateforme d'une seule case."""
@@ -417,8 +469,9 @@ if __name__ == "__main__":
     empty = new()[0]
     solids = [brick(color) for color in BRICKS] + [crate(False), crate(True)]
     solids += [used("a8907c", "84695a", "553f3a"), used("9a86b8", "72608f", "453660")]
+    steels = [steel(color) for color in STEELS] + [tnt(False), tnt(True)]
     sheet("blocks", [[draw(i) for i in range(FRAMES)] for draw in (lucky, mystery, ice, belt)]
-          + [solids[:FRAMES], solids[FRAMES:]])
+          + [solids[:FRAMES], solids[FRAMES:], steels[:FRAMES], steels[FRAMES:]])
     colors = ("2fd0e6", "ff4f9a")
     cracked = rows(crumble, 4)
     ghosts = [parts(lambda w: blink(w, None, color)) for color in colors]

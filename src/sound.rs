@@ -36,6 +36,7 @@ pub enum Sfx {
     /// Un bloc de glace casse.
     Shatter,
     Smash,
+    Tnt,
     Boing,
     Coin,
     /// Celui de la piece, plus aigu a chaque ennemi d'une serie.
@@ -96,13 +97,14 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 46] = [
+    const ALL: [(Self, &str); 47] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
         (Self::Shatter, "shatter"),
         (Self::Splash, "splash"),
         (Self::Smash, "smash"),
+        (Self::Tnt, "tnt"),
         (Self::Boing, "boing"),
         (Self::Coin, "coin"),
         (Self::Stomp, "stomp"),

@@ -110,7 +110,7 @@ impl FoxFire {
 pub struct Prey<'w, 's> {
     commands: Commands<'w, 's>,
     time: Res<'w, LevelTime>,
-    level: ResMut<'w, Level>,
+    pub level: ResMut<'w, Level>,
     enemies: Query<
         'w,
         's,
@@ -118,7 +118,7 @@ pub struct Prey<'w, 's> {
         Without<Player>,
     >,
     hazards: Query<'w, 's, (Entity, &'static Hazard)>,
-    feats: MessageWriter<'w, Feat>,
+    pub feats: MessageWriter<'w, Feat>,
 }
 
 /// Les meduses et les fantomes touches quittent le niveau. Donne la zone, la
@@ -223,8 +223,8 @@ impl Prey<'_, '_> {
     }
 
     /// Bat tout ce que touchent ces zones. Donne, pour chaque victime, la zone
-    /// et l'endroit.
-    fn strike(&mut self, zones: &[Zone]) -> Vec<(usize, Vec2)> {
+    /// et l'endroit. `power` : c'est un pouvoir du heros, pour les succes.
+    pub fn strike(&mut self, zones: &[Zone], power: bool) -> Vec<(usize, Vec2)> {
         let mut hits = Vec::new();
         if zones.is_empty() {
             return hits;
@@ -259,8 +259,9 @@ impl Prey<'_, '_> {
                 }
             }
         }
-        self.feats
-            .write_batch(hits.iter().flat_map(|_| [Feat::Enemy, Feat::Power]));
+        self.feats.write_batch(hits.iter().map(|_| Feat::Enemy));
+        let powers = if power { hits.len() } else { 0 };
+        self.feats.write_batch((0..powers).map(|_| Feat::Power));
 
         // Les blocs de glace fondent, mais ce ne sont pas des ennemis ; les
         // piranhas, si.
@@ -278,7 +279,8 @@ impl Prey<'_, '_> {
             self.level.shatter(hazard.home, now);
             if hazard.is_piranha() {
                 violet_bits(&mut self.commands, place);
-                self.feats.write_batch([Feat::Enemy, Feat::Power]);
+                self.feats.write(Feat::Enemy);
+                self.feats.write_batch(power.then_some(Feat::Power));
             } else {
                 ice_shards(&mut self.commands, place);
             }
@@ -455,7 +457,7 @@ pub fn use_powers(
         ));
     }
 
-    let hits = prey.strike(&zones);
+    let hits = prey.strike(&zones, true);
     if !hits.is_empty() {
         sfx.write(Sfx::Stomp);
     }

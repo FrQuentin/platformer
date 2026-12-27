@@ -436,7 +436,7 @@ fn judge(file: &LevelFile, stop: &AtomicBool) -> Option<Verdict> {
     for skill in [Skill::Basic, Skill::Moves, Skill::Bricks] {
         let mut level = Level::new(file);
         if skill == Skill::Bricks {
-            if file.count(&['B']) == 0 {
+            if file.count(&['B', '\'']) == 0 {
                 break;
             }
             break_all(&mut level);
@@ -626,6 +626,7 @@ fn break_all(level: &mut Level) {
     for y in -DEPTH..level.height {
         for x in 0..level.width {
             level.break_brick(IVec2::new(x, y));
+            level.remove_tnt(IVec2::new(x, y));
         }
     }
 }

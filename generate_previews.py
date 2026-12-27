@@ -99,7 +99,7 @@ def preview(number):
             return soil(theme, 16 + 2 * ("|" in (c, above)) + (c == "#"), x, y)
         if c == "#":
             # Ses bords a l'air libre : voir `ground_edges` dans src/level.rs.
-            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=/|"
+            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=_'/|"
             top = above not in "#Lf" and y > 0
             return soil(theme, top + 2 * (not solid(x - 1, y)) + 4 * (not solid(x + 1, y)) + 8 * (not solid(x, y + 1)), x, y)
         if c == "T":
@@ -116,6 +116,9 @@ def preview(number):
         if c == "B":
             row = FOE_ROWS.index(theme)
             return cell("blocks", row % 8, 4 + row // 8)
+        if c in "_'":
+            image = 14 if c == "'" else row
+            return cell("blocks", image % 8, 6 + image // 8)
         if c in BLOCK:
             block = cell("blocks", 0, BLOCK[c])
             return block.transpose(Image.FLIP_LEFT_RIGHT) if c == "<" else block
@@ -153,7 +156,7 @@ def preview(number):
             c = at(x, y)
             px, py = (x - first) * 16, (y - FIRST) * 16
             if c == "l":  # l'emetteur, et son rayon jusqu'au sol
-                end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>"), 15)
+                end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>_'"), 15)
                 for k in range(max(y + 1, FIRST), end):
                     img.alpha_composite(cell("gadgets", 0, 3), (px, (k - FIRST) * 16))
                 img.alpha_composite(cell("gadgets", 0, 4), (px, (end - 1 - FIRST) * 16))

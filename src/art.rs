@@ -270,7 +270,11 @@ pub mod block {
     /// Les blocs surprise et mystere, une fois vides.
     pub const USED: usize = BRICKS + Theme::DIMENSIONS.len() + 2;
     pub const USED_MYSTERY: usize = USED + 1;
-    pub const ROWS: usize = 6;
+    /// L'acier : un par monde, comme les briques. Puis la TNT, eteinte et allumee.
+    pub const STEEL: usize = USED_MYSTERY + 1;
+    pub const TNT: usize = STEEL + Theme::DIMENSIONS.len() + 2;
+    pub const TNT_LIT: usize = TNT + 1;
+    pub const ROWS: usize = 8;
 }
 
 /// platforms.png : par sorte, une ligne pour le bout gauche, une pour le
@@ -644,7 +648,7 @@ pub fn load_art(
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
-    let blast = strip("blast.png", UVec2::splat(72), mine::FLASHES);
+    let blast = strip("blast.png", UVec2::splat(72), 2 * mine::FLASHES);
     let powers = strip(
         "power.png",
         UVec2::splat(16),

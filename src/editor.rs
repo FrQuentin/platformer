@@ -65,6 +65,12 @@ const TABS: [Tab; 8] = [
         &[
             ('#', "Sol", "Ground"),
             ('B', "Brique", "Brick"),
+            ('_', "Acier : rien ne le casse", "Steel: nothing breaks it"),
+            (
+                '\'',
+                "TNT : l'attaque vers le bas la fait sauter",
+                "TNT: a ground pound blows it up",
+            ),
             ('T', "Tuyau", "Pipe"),
             ('I', "Glace", "Ice"),
             ('S', "Ressort", "Spring"),

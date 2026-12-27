@@ -558,8 +558,10 @@ def mine(lit):
         put(img, 11, 14, INK)
     return img
 
-def blast(step):
-    """Un eclair, une boule de feu, puis un anneau de bulles."""
+SMOKE = [rgb("4a4456"), rgb("7c7488"), rgb("b4acbc")]
+
+def blast(step, dry=False):
+    """Un eclair, une boule de feu, puis un anneau de bulles, ou de la fumee."""
     def edge(angle, seed):
         return 1 + 0.09 * math.sin(7 * angle + seed) + 0.06 * math.sin(12 * angle - 2 * seed)
     def paint(x, y):
@@ -575,14 +577,27 @@ def blast(step):
                     return color
             return CLEAR
         if step == 2:
-            if 31 < far < 34.5:
+            if 31 < far < 34.5 and not dry:
                 return rgb("e8fbff" if far > 33 else "9ad4f4")
             hole = math.sin(5 * angle + 1) + math.sin(3 * angle + far * 0.4) > 0.5 and far > 9
             if hole or r > 26:
+                if dry:
+                    return SMOKE[0] if r < 30 else CLEAR
                 return rgb("7fb8e8", 150) if far < 31 else CLEAR
             return FIRE[2] if r < 11 else FIRE[1] if r < 19 else FIRE[0]
         return CLEAR
     img = picture(72, 72, paint)
+    if dry:
+        for k in range(14 if step >= 2 else 0):  # des bouffees, plus petites a la fin
+            a, r = k * TAU / 14 + 0.1, (6 if step == 2 else 4) + k % 3
+            far = (25 if k % 2 else 28) if step == 2 else (27 if k % 2 else 31) - r / 2
+            cx, cy = 35.5 + far * math.cos(a), 35.5 + far * math.sin(a)
+            for x in range(int(cx - r), int(cx + r) + 2):
+                for y in range(int(cy - r), int(cy + r) + 2):
+                    if 0 <= x < 72 and 0 <= y < 72 and math.hypot(x - cx, y - cy) <= r:
+                        near = math.hypot(x - cx + r / 3, y - cy + r / 3)
+                        img.putpixel((x, y), SMOKE[2 if near < r * 0.6 else 1 if near < r * 1.05 else 0])
+        return img
     for k in range(16 if step >= 2 else 0):
         a, r = k * TAU / 16 + 0.2, 1.8 + k % 3
         far = (31 if k % 2 else 24) + (step == 3) * (k % 3 - 1)
@@ -730,7 +745,7 @@ if __name__ == "__main__":
     shapes = [(7.5, 6.6, 24)], [(5, 4.8, 24), (12, 2.9, 15)]
     sheet("icicle", [[icicle(world, shape) for shape in shapes] for world in HANGING])
     sheet("mine", [[mine(False), mine(True)]])
-    sheet("blast", [[blast(step) for step in range(4)]])
+    sheet("blast", [[blast(step, dry) for dry in (False, True) for step in range(4)]])
     chain().save("assets/chain.png")
     jets = [[jet(i, top, colors) for top in (False, True) for i in range(4)] for colors in (SAND, WATER)]
     sheet("geyser", [jets[0] + [vent()], jets[1] + [Image.new("RGBA", (24, 16))]])

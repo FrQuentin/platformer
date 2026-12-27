@@ -34,7 +34,7 @@ Les outils sont rangés par onglets :
 
 | Onglet | Ce qu'on y trouve |
 |---|---|
-| **Sol** | Sol, briques, tuyaux, glace, ressorts, tapis roulants, pentes |
+| **Sol** | Sol, briques, acier incassable, TNT, tuyaux, glace, ressorts, tapis roulants, pentes |
 | **Plateformes** | Mobiles, fragiles ou clignotantes, nuages, cordes où se balancer |
 | **Ennemis** | Marcheurs, volants, tortues, golems, requins, piranhas, plantes des tuyaux… |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, mines, geysers… |

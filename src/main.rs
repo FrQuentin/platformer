@@ -72,6 +72,7 @@ mod stats;
 mod story;
 mod times;
 mod title;
+mod tnt;
 mod transition;
 mod ui;
 mod wolf;
@@ -138,6 +139,7 @@ use crate::{
     story::StoryPlugin,
     times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
+    tnt::{blow_tnt, show_blasts},
     transition::TransitionPlugin,
     ui::FontPlugin,
     wolf::{bite, is_morphing, play_morph, swallow},
@@ -251,6 +253,7 @@ fn main() {
                         rope_movement,
                     ),
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
+                    (blow_tnt, show_blasts).chain(),
                     enemy_look,
                     (play_death, play_finale),
                     (revive, remove_dying),

@@ -28,6 +28,7 @@ use crate::{
     smash::{Bump, Knocked, raise_dust, shatter},
     sound::Sfx,
     times::LevelTime,
+    tnt,
     wolf::{self, Bite, Morph, spawn_moon},
 };
 
@@ -794,7 +795,7 @@ pub fn advance(
         cells.dedup();
         cells.retain(|&cell| hits.ground && level.solid(cell) != '.');
         let through = !cells.is_empty() && cells.iter().all(|&cell| level.solid(cell) == 'B');
-        cells.retain(|&cell| matches!(level.solid(cell), 'B' | '?'));
+        cells.retain(|&cell| matches!(level.solid(cell), 'B' | '?' | '\''));
         moved.smashed = cells;
         if through && player.riding.is_none() {
             player.grounded = false; // les briques cedent, il continue
@@ -1050,6 +1051,7 @@ pub fn player_movement(
         raise_dust(&mut commands, feet);
     }
     for &cell in &moved.smashed {
+        tnt::light(&mut level, cell);
         if let Some(brick) = level.break_brick(cell) {
             commands.entity(brick).despawn();
             let look = brick_sprite(&art, level.theme);
