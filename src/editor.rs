@@ -1,6 +1,8 @@
 //! L'editeur de niveaux : on dessine sur le vrai niveau, avec les symboles de
 //! level.rs, puis on l'essaie aussitot.
 
+mod hand;
+
 use std::collections::HashSet;
 
 use bevy::{
@@ -9,7 +11,9 @@ use bevy::{
         keyboard::{Key, KeyboardInput},
         mouse::{MouseMotion, MouseScrollUnit, MouseWheel},
     },
+    picking::hover::Hovered,
     prelude::*,
+    ui::VisualBox,
     window::PrimaryWindow,
 };
 
@@ -22,6 +26,7 @@ use crate::{
     clip::{Area, Clip},
     draft,
     game::Game,
+    gamepad::{PadIcon, icon_index, pad_icon},
     hazard::{self, cloud_movement, gun_movement, whale_movement},
     item::{content, is_lucky, wrapped},
     lang::tr,
@@ -35,9 +40,11 @@ use crate::{
     plant,
     settings::Settings,
     solver::{Search, Skill, Verdict},
-    ui::{BIG, MEDIUM, SMALL, UiArt, label},
+    ui::{BIG, MEDIUM, SMALL, UiArt, framed, label},
     workshop::{Workshop, save_error},
 };
+
+use hand::Hand;
 
 /// Un outil : son symbole, et ses noms en francais et en anglais.
 type Tool = (char, &'static str, &'static str);
@@ -315,13 +322,17 @@ fn exists(symbol: char, level: &LevelFile) -> bool {
     match symbol {
         // Dans le noir, ce sont des lumieres.
         '!' if level.dark.is_some() => true,
-        KRAKEN => level.water,
-        SCARAB..=CAPTAIN => !level.water,
         ',' => theme.has_sea(),
         'u' => level.water || theme == Theme::Island,
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
         _ => true,
     }
+}
+
+/// Un boss qui ne vit pas dans ce monde : on le montre, mais eteint. En le
+/// posant, on lit pourquoi.
+fn is_stranger(symbol: char, level: &LevelFile) -> bool {
+    areas::boss(symbol).is_some_and(|kind| level.wrong_boss(kind).is_some())
 }
 
 fn tool_name(symbol: char) -> &'static str {
@@ -392,7 +403,7 @@ enum Aim {
 }
 
 /// Ce que demande un bouton ou une touche.
-#[derive(Message, Clone, Copy, PartialEq)]
+#[derive(Message, Clone, Copy, PartialEq, Debug)]
 enum Order {
     Tab(usize),
     Pick(char),
@@ -420,14 +431,78 @@ enum Order {
     Scroll(Option<f32>),
     /// La zone sombre, et sa longueur.
     Dark(Option<usize>),
+    /// Le clavier a l'ecran, pour ecrire le nom a la manette.
+    Keyboard,
+    Letter(char),
+    /// Efface la derniere lettre.
+    Rub,
+    /// Le nom est ecrit : retour aux reglages.
+    Written,
+    /// Ferme les reglages.
+    Close,
     /// Echap : referme ce qui est ouvert, ou s'en va.
     Escape,
+    /// Pareil, sans jamais s'en aller.
+    Cancel,
     Leave,
 }
 
-/// L'outil sous la souris, dont on montre le nom.
+impl Order {
+    /// Un bouton de la fenetre des reglages.
+    fn is_in_sheet(self) -> bool {
+        matches!(
+            self,
+            Self::World(_)
+                | Self::Resize(_)
+                | Self::Rise(_)
+                | Self::Scroll(_)
+                | Self::Dark(_)
+                | Self::Keyboard
+                | Self::Letter(_)
+                | Self::Rub
+                | Self::Written
+                | Self::Close
+        )
+    }
+
+    /// Ce qu'on lit en passant dessus.
+    fn name(self) -> Option<String> {
+        let command = if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Ctrl"
+        };
+        let with = |name: &str, key: &str| format!("{name} ({command} + {key})");
+        Some(match self {
+            Self::Tab(tab) => tr(TABS[tab].0, TABS[tab].1).into(),
+            Self::Pick(symbol) => tool_name(symbol).into(),
+            Self::Mode(mode) => {
+                let (_, french, english) = MODES.iter().find(|choice| choice.0 == mode)?;
+                tr(*french, *english).into()
+            }
+            Self::Undo => with(tr("Annuler", "Undo"), "Z"),
+            Self::Redo => with(tr("Rétablir", "Redo"), "Y"),
+            Self::Copy => with(tr("Copier", "Copy"), "C"),
+            Self::Cut => with(tr("Couper", "Cut"), "X"),
+            Self::Paste => with(tr("Coller", "Paste"), "V"),
+            Self::Clear => tr("Vider (Suppr)", "Clear (Delete)").into(),
+            Self::Judge => tr(
+                "Le jeu cherche s'il peut finir le niveau",
+                "The game checks if the level can be beaten",
+            )
+            .into(),
+            Self::Begin => tr("Tester à partir d'ici", "Test from here").into(),
+            Self::Test => tr("Tester (Tab)", "Test (Tab)").into(),
+            Self::Sheet => tr("Réglages du niveau", "Level settings").into(),
+            Self::Leave => tr("Retour à mes niveaux", "Back to my levels").into(),
+            _ => return None,
+        })
+    }
+}
+
+/// Le bouton sous la souris, ou choisi a la manette : on montre son nom.
 #[derive(Resource, Default)]
-struct Hinted(Option<&'static str>);
+struct Hinted(Option<Order>);
 
 /// Ce qu'on voit du niveau.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -470,6 +545,8 @@ pub struct Desk {
     hover: Option<IVec2>,
     /// Le nom en train d'etre ecrit, quand les reglages sont ouverts.
     name: Option<String>,
+    /// Le clavier a l'ecran est ouvert.
+    typing: bool,
     view: Option<View>,
     message: Option<(String, f32)>,
     /// L'image ne correspond plus au niveau.
@@ -684,6 +761,7 @@ impl Desk {
 
     /// Ferme les reglages, et garde le nom ecrit.
     fn close_sheet(&mut self, level: &mut LevelFile) {
+        self.typing = false;
         let Some(name) = self.name.take() else {
             return;
         };
@@ -698,6 +776,9 @@ impl Desk {
 
     /// Echap : ce qu'il y avait a refermer. Faux s'il n'y avait rien.
     fn step_out(&mut self, level: &mut LevelFile) -> bool {
+        if std::mem::take(&mut self.typing) {
+            return true;
+        }
         if self.name.is_some() {
             self.close_sheet(level);
             return true;
@@ -708,16 +789,17 @@ impl Desk {
             || self.verdict.take().is_some()
     }
 
-    /// Ce que fera le prochain clic.
-    fn hint(&self) -> &'static str {
+    /// Ce que fera le prochain clic, quand ce n'est pas dessiner.
+    fn hint(&self, pad: bool) -> Option<&'static str> {
         if self.search.is_some() && self.aim.is_none() {
-            return tr("Je cherche un chemin...", "Looking for a way...");
+            return Some(tr("Je cherche un chemin...", "Looking for a way..."));
         }
-        match (self.aim, self.mode) {
+        Some(match (self.aim, self.mode) {
             (Some(Aim::Begin), _) => tr(
                 "Clique là où commencer le test",
                 "Click where the test should start",
             ),
+            (Some(Aim::Paste), _) if pad => tr("Choisis où coller", "Choose where to paste"),
             (Some(Aim::Paste), _) => tr(
                 "Clic : coller   Clic droit : arrêter",
                 "Click: paste   Right click: stop",
@@ -726,9 +808,12 @@ impl Desk {
                 "Trace un cadre autour d'un morceau",
                 "Draw a frame around something",
             ),
-            (None, Mode::Select) => tr("Morceau choisi", "Piece selected"),
-            _ => tool_name(self.symbol()),
-        }
+            (None, Mode::Select) if pad => tr(
+                "Ouvre les outils pour copier, couper ou vider",
+                "Open the tools to copy, cut or clear",
+            ),
+            _ => return None,
+        })
     }
 }
 
@@ -758,8 +843,8 @@ fn stamp(symbol: char, start: IVec2, cell: IVec2) -> impl Iterator<Item = IVec2>
 }
 
 /// Hauteur des barres, dans la taille de reference de l'interface.
-const TOP_BAR: f32 = 52.0;
-const BOTTOM_BAR: f32 = 158.0;
+const TOP_BAR: f32 = 58.0;
+const BOTTOM_BAR: f32 = 170.0;
 
 /// La fenetre, et la partie ou l'on dessine.
 #[derive(Clone, Copy)]
@@ -839,12 +924,13 @@ impl Plugin for EditorPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Desk>()
             .init_resource::<Hinted>()
+            .init_resource::<Hand>()
             .add_message::<Order>()
             .add_systems(OnEnter(AppState::Editor), enter)
             .add_systems(
                 Update,
                 (
-                    shortcuts,
+                    (hand::drive, shortcuts).chain(),
                     apply_orders,
                     hear_verdict,
                     move_view,
@@ -863,9 +949,12 @@ impl Plugin for EditorPlugin {
                     (
                         show_sheet,
                         fill_palette,
+                        find_hint,
+                        fill_card,
                         light_buttons,
-                        write_status,
+                        write_toast,
                         write_fields,
+                        show_help,
                     ),
                     autosave,
                 )
@@ -874,6 +963,7 @@ impl Plugin for EditorPlugin {
                     .before(scroll_background)
                     .run_if(in_state(AppState::Editor)),
             )
+            .add_systems(OnEnter(AppState::Playing), tell_the_way_back)
             .add_systems(Update, stop_test.run_if(in_state(AppState::Playing)))
             // Fermer la fenetre ne perd rien.
             .add_systems(Last, save_on_exit.run_if(on_message::<AppExit>));
@@ -888,8 +978,35 @@ struct Trigger(Order);
 #[derive(Component)]
 struct Palette(Option<(Option<usize>, Theme, bool)>);
 
+/// Le plateau des outils, de la couleur de l'onglet.
 #[derive(Component)]
-struct Status;
+struct Tray;
+
+/// L'outil choisi, en grand : ce que la fiche montre deja.
+#[derive(Component)]
+struct Card(Option<(Order, Theme)>);
+#[derive(Component)]
+struct CardName;
+
+/// La bulle au-dessus du niveau, et son texte.
+#[derive(Component)]
+struct Toast;
+#[derive(Component)]
+struct ToastText;
+
+/// Une ligne d'aide, et quand la montrer.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+enum Help {
+    Mouse,
+    /// La manette dessine.
+    Canvas,
+    /// La manette choisit un bouton.
+    Buttons,
+    /// Dans les reglages.
+    Sheet,
+    /// Au clavier a l'ecran.
+    Keys,
+}
 
 /// Un texte tenu a jour.
 #[derive(Component, Clone, Copy)]
@@ -901,27 +1018,60 @@ enum Field {
     Height,
 }
 
-/// Les reglages du niveau.
+/// Les reglages du niveau ; vrai avec le clavier a l'ecran.
 #[derive(Component)]
-struct Sheet;
+struct Sheet(bool);
 
 /// L'outil au bout de la souris.
 #[derive(Component)]
 struct Ghost;
 
 const BAR: Color = Color::srgb(0.14, 0.10, 0.20);
+/// Le creux ou sont poses les outils.
+const WELL: Color = Color::srgb(0.09, 0.06, 0.13);
+const EDGE: Color = Color::srgb(0.92, 0.49, 0.14);
 const PLAIN: Color = Color::srgb(0.27, 0.21, 0.38);
 const CHOSEN: Color = Color::srgb(0.92, 0.49, 0.14);
+const GO: Color = Color::srgb(0.16, 0.56, 0.28);
+const FOCUS: Color = Color::srgb(0.45, 0.95, 1.0);
+const YELLOW: Color = Color::srgb(1.0, 0.80, 0.16);
 const ICON: f32 = 44.0;
-/// Le bord des boutons des deux barres, ou la place manque.
-const TIGHT: f32 = 6.0;
+/// La fiche de l'outil choisi.
+const CARD: f32 = 196.0;
+
+/// Une couleur par onglet, dans l'ordre de `TABS`.
+const TAB_COLORS: [Color; TABS.len()] = [
+    Color::srgb(0.30, 0.60, 0.24),
+    Color::srgb(0.20, 0.50, 0.74),
+    Color::srgb(0.78, 0.26, 0.26),
+    Color::srgb(0.44, 0.47, 0.60),
+    Color::srgb(0.80, 0.58, 0.10),
+    Color::srgb(0.82, 0.36, 0.56),
+    Color::srgb(0.86, 0.44, 0.14),
+    Color::srgb(0.52, 0.32, 0.80),
+];
+
+/// Un bouton en relief : clair en haut, sombre en bas.
+fn relief(color: Color) -> BorderColor {
+    let (light, dark) = (
+        color.mix(&Color::WHITE, 0.28),
+        color.mix(&Color::BLACK, 0.42),
+    );
+    let alpha = color.alpha();
+    BorderColor {
+        top: light.with_alpha(alpha),
+        left: light.with_alpha(alpha),
+        bottom: dark.with_alpha(alpha),
+        right: dark.with_alpha(alpha),
+    }
+}
 
 fn enter(
     mut commands: Commands,
     mut levels: ResMut<Levels>,
     mut game: ResMut<Game>,
     mut desk: ResMut<Desk>,
-    mut hinted: ResMut<Hinted>,
+    (mut hinted, mut hand): (ResMut<Hinted>, ResMut<Hand>),
     mut workshop: ResMut<Workshop>,
     art: Res<UiArt>,
 ) {
@@ -930,117 +1080,195 @@ fn enter(
     desk.finish_stroke();
     levels.custom_start = None;
     hinted.0 = None;
+    hand.rest();
     if let Some(news) = workshop.news.take() {
         desk.say(news);
     }
-    let bar = |top: bool| Node {
-        position_type: PositionType::Absolute,
-        width: Val::Percent(100.0),
-        height: Val::Px(if top { TOP_BAR } else { BOTTOM_BAR }),
-        top: if top { Val::Px(0.0) } else { Val::Auto },
-        bottom: if top { Val::Auto } else { Val::Px(0.0) },
-        padding: UiRect::axes(Val::Px(12.0), Val::Px(7.0)),
-        ..default()
-    };
-    let here = || {
+    let bar = |top: bool| {
+        let line = UiRect {
+            top: Val::Px(if top { 0.0 } else { 3.0 }),
+            bottom: Val::Px(if top { 3.0 } else { 0.0 }),
+            ..default()
+        };
         (
             DespawnOnExit(AppState::Editor),
             GlobalZIndex(1),
             BackgroundColor(BAR),
+            BorderColor::all(EDGE),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Px(if top { TOP_BAR } else { BOTTOM_BAR }),
+                top: if top { Val::Px(0.0) } else { Val::Auto },
+                bottom: if top { Val::Auto } else { Val::Px(0.0) },
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+                border: line,
+                align_items: if top {
+                    AlignItems::Center
+                } else {
+                    AlignItems::Stretch
+                },
+                column_gap: Val::Px(if top { 6.0 } else { 14.0 }),
+                ..default()
+            },
         )
     };
-    commands
-        .spawn((
-            here(),
+    let gap = || Node {
+        width: Val::Px(12.0),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    commands.spawn(bar(true)).with_children(|bar| {
+        icon_button(bar, &art, "", Order::Leave);
+        bar.spawn((
+            Field::Title,
+            label("", MEDIUM, YELLOW),
             Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
-                ..bar(true)
+                flex_grow: 1.0,
+                margin: UiRect::horizontal(Val::Px(8.0)),
+                max_height: Val::Px(30.0),
+                overflow: Overflow::clip(),
+                ..default()
             },
-        ))
-        .with_children(|bar| {
-            icon_button(bar, &art, tr("Mes niveaux", "My levels"), Order::Leave);
-            bar.spawn((
-                Field::Title,
-                label("", MEDIUM, Color::WHITE),
-                Node {
-                    flex_grow: 1.0,
-                    margin: UiRect::horizontal(Val::Px(12.0)),
-                    max_height: Val::Px(30.0),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-            ));
-            icon_button(bar, &art, tr("Réglages", "Settings"), Order::Sheet);
-            for (name, order) in [
-                (tr("Annuler", "Undo"), Order::Undo),
-                (tr("Rétablir", "Redo"), Order::Redo),
-            ] {
-                icon_button(bar, &art, "", order)
-                    .observe(show_name(name))
-                    .observe(hide_name(name));
-            }
-            icon_button(bar, &art, tr("Faisable ?", "Beatable?"), Order::Judge);
-            icon_button(
-                bar,
-                &art,
-                tr("Tester d'ici", "Test from here"),
-                Order::Begin,
-            );
-            icon_button(bar, &art, tr("Tester (Tab)", "Test (Tab)"), Order::Test);
-        });
-    commands
-        .spawn((
-            here(),
+        ));
+        icon_button(bar, &art, "", Order::Undo);
+        icon_button(bar, &art, "", Order::Redo);
+        bar.spawn(gap());
+        icon_button(bar, &art, tr("Réglages", "Settings"), Order::Sheet);
+        icon_button(bar, &art, tr("Faisable ?", "Beatable?"), Order::Judge);
+        bar.spawn(gap());
+        icon_button(bar, &art, tr("D'ici", "From here"), Order::Begin);
+        icon_button(bar, &art, tr("Tester", "Test"), Order::Test);
+    });
+    commands.spawn(bar(false)).with_children(|bar| {
+        // La fiche de l'outil choisi.
+        bar.spawn((
             Node {
+                width: Val::Px(CARD),
+                flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                ..bar(false)
-            },
-        ))
-        .with_children(|bar| {
-            bar.spawn(Node {
-                column_gap: Val::Px(4.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: Val::Px(12.0),
+                padding: UiRect::all(Val::Px(6.0)),
+                border: UiRect::all(Val::Px(3.0)),
                 ..default()
-            })
-            .with_children(|row| {
-                for (index, (french, english, _)) in TABS.iter().enumerate() {
-                    icon_button(row, &art, tr(french, english), Order::Tab(index));
-                }
-                // A droite : comment dessiner.
-                row.spawn(Node {
-                    flex_grow: 1.0,
-                    ..default()
-                });
-                for (mode, french, english) in MODES {
-                    let name = tr(french, english);
-                    icon_button(row, &art, name, Order::Mode(mode))
-                        .observe(show_name(name))
-                        .observe(hide_name(name));
-                }
-            });
-            bar.spawn((
-                Palette(None),
+            },
+            BackgroundColor(WELL),
+            BorderColor::all(PLAIN),
+        ))
+        .with_children(|card| {
+            card.spawn((
+                Card(None),
                 Node {
-                    column_gap: Val::Px(6.0),
+                    width: Val::Px(ICON),
                     height: Val::Px(ICON),
+                    margin: UiRect::top(Val::Px(8.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                UiTransform::from_scale(Vec2::splat(1.5)),
+            ));
+            card.spawn((
+                CardName,
+                label("", SMALL, Color::WHITE),
+                TextLayout::justify(Justify::Center),
+                Node {
+                    min_height: Val::Px(40.0),
                     ..default()
                 },
             ));
-            bar.spawn(Node {
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
+        });
+        bar.spawn(Node {
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Column,
+            ..default()
+        })
+        .with_children(|column| {
+            column
+                .spawn(Node {
+                    column_gap: Val::Px(4.0),
+                    align_items: AlignItems::End,
+                    ..default()
+                })
+                .with_children(|row| {
+                    for (index, (french, english, _)) in TABS.iter().enumerate() {
+                        icon_button(row, &art, tr(french, english), Order::Tab(index));
+                    }
+                    // A droite : comment dessiner.
+                    row.spawn(Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    });
+                    for (mode, french, english) in MODES {
+                        icon_button(row, &art, tr(french, english), Order::Mode(mode));
+                    }
+                    row.spawn(gap());
+                    icon_button(row, &art, "", Order::Pick(ERASER));
+                });
+            column
+                .spawn((
+                    Tray,
+                    Node {
+                        height: Val::Px(ICON + 17.0),
+                        padding: UiRect::all(Val::Px(6.0)),
+                        border: UiRect::top(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(WELL),
+                    BorderColor::all(PLAIN),
+                ))
+                .with_child((
+                    Palette(None),
+                    Node {
+                        column_gap: Val::Px(6.0),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    },
+                ));
+            column
+                .spawn(Node {
+                    flex_grow: 1.0,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::top(Val::Px(6.0)),
+                    ..default()
+                })
+                .with_children(|row| help_lines(row, &art));
+        });
+    });
+    // La bulle des messages, au-dessus du niveau.
+    commands
+        .spawn((
+            DespawnOnExit(AppState::Editor),
+            GlobalZIndex(3),
+            Pickable::IGNORE,
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(TOP_BAR + 14.0),
+                bottom: Val::Px(8.0),
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
                 ..default()
-            })
-            .with_children(|row| {
-                row.spawn((Status, label("", MEDIUM, Color::WHITE)));
-                let command = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
-                let help = tr(
-                    format!("Clic : poser   Clic droit : effacer   Molette : défiler   {command} + molette : zoom"),
-                    format!("Click: place   Right click: erase   Wheel: scroll   {command} + wheel: zoom"),
-                );
-                row.spawn(label(&help, SMALL, Color::srgb(0.75, 0.70, 0.85)));
-            });
+            },
+        ))
+        .with_children(|line| {
+            line.spawn((
+                Toast,
+                framed(art.panel.clone()).with_visual_box(VisualBox::PaddingBox),
+                Pickable::IGNORE,
+                Node {
+                    display: Display::None,
+                    align_self: AlignSelf::Start,
+                    padding: UiRect::axes(Val::Px(24.0), Val::Px(12.0)),
+                    ..default()
+                },
+            ))
+            .with_child((
+                ToastText,
+                label("", MEDIUM, Color::WHITE),
+                Pickable::IGNORE,
+            ));
         });
     // Il vit avec l'ecran, pas avec le niveau qu'on redessine sans cesse.
     commands.spawn((
@@ -1052,17 +1280,157 @@ fn enter(
     ));
 }
 
-/// Le nom d'un bouton, en bas, quand la souris passe dessus.
-fn show_name(name: &'static str) -> impl Fn(On<PointerOver>, ResMut<Hinted>) {
-    move |_, mut hinted| hinted.0 = Some(name)
+const FAINT: Color = Color::srgb(0.78, 0.73, 0.88);
+
+fn help_line() -> Node {
+    Node {
+        display: Display::None,
+        align_items: AlignItems::Center,
+        column_gap: Val::Px(12.0),
+        ..default()
+    }
 }
 
-fn hide_name(name: &'static str) -> impl Fn(On<PointerOut>, ResMut<Hinted>) {
-    move |_, mut hinted| {
-        if hinted.0 == Some(name) {
-            hinted.0 = None;
+/// Une ligne par facon de se servir de l'editeur. `show_help` en montre une.
+fn help_lines(row: &mut ChildSpawnerCommands, art: &UiArt) {
+    use GamepadButton::*;
+    let command = if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Ctrl"
+    };
+    let help = tr(
+        format!(
+            "Clic : poser     Clic droit : effacer     Molette : défiler     {command} + molette : zoom"
+        ),
+        format!(
+            "Click: place     Right click: erase     Wheel: scroll     {command} + wheel: zoom"
+        ),
+    );
+    row.spawn((Help::Mouse, help_line()))
+        .with_child(label(&help, SMALL, FAINT));
+    let canvas: &[(&[GamepadButton], &str)] = &[
+        (&[South], tr("Poser", "Place")),
+        (&[West], tr("Effacer", "Erase")),
+        (&[North], tr("Outils", "Tools")),
+        (&[LeftTrigger, RightTrigger], tr("Changer", "Switch")),
+        (
+            &[LeftTrigger2, RightTrigger2],
+            tr("Annuler / Refaire", "Undo / Redo"),
+        ),
+        (&[RightThumb], tr("Vue, zoom", "View, zoom")),
+        (&[Select], tr("Menu", "Menu")),
+        (&[Start], tr("Tester", "Test")),
+    ];
+    let buttons: &[(&[GamepadButton], &str)] = &[
+        (&[South], tr("Choisir", "Select")),
+        (
+            &[LeftTrigger, RightTrigger],
+            tr("Autre famille", "Other family"),
+        ),
+        (&[East], tr("Revenir au niveau", "Back to the level")),
+        (&[Start], tr("Tester", "Test")),
+    ];
+    pad_help(row, art, Help::Canvas, canvas);
+    pad_help(row, art, Help::Buttons, buttons);
+}
+
+/// Des boutons de manette, et ce qu'ils font.
+fn pad_help(
+    row: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    help: Help,
+    entries: &[(&[GamepadButton], &str)],
+) {
+    row.spawn((help, help_line())).with_children(|line| {
+        for (icons, text) in entries {
+            line.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(3.0),
+                ..default()
+            })
+            .with_children(|entry| {
+                for &button in *icons {
+                    entry.spawn(pad_icon(art, icon_index(button)));
+                }
+                entry.spawn(label(text, SMALL, FAINT));
+            });
+        }
+    });
+}
+
+fn show_help(
+    hand: Res<Hand>,
+    desk: Res<Desk>,
+    mut lines: Query<(&Help, &mut Node), Without<PadIcon>>,
+) {
+    let wanted = match (hand.active, hand.focus) {
+        (false, _) => Help::Mouse,
+        _ if desk.typing => Help::Keys,
+        _ if desk.name.is_some() => Help::Sheet,
+        (true, None) => Help::Canvas,
+        (true, Some(_)) => Help::Buttons,
+    };
+    for (help, mut node) in &mut lines {
+        let display = if *help == wanted {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
         }
     }
+}
+
+/// Le bouton dont on montre le nom.
+fn find_hint(hand: Res<Hand>, buttons: Query<(&Trigger, &Hovered)>, mut hinted: ResMut<Hinted>) {
+    let hovered = buttons.iter().find(|(_, hovered)| hovered.0);
+    let hovered = hovered.map(|(trigger, _)| trigger.0);
+    let wanted = if hand.active { hand.focus } else { hovered };
+    if hinted.0 != wanted {
+        hinted.0 = wanted;
+    }
+}
+
+/// La fiche : le bouton montre, sinon l'outil choisi.
+fn fill_card(
+    mut commands: Commands,
+    (art, boss_art, ui): (Res<Art>, Res<BossArt>, Res<UiArt>),
+    levels: Res<Levels>,
+    desk: Res<Desk>,
+    hinted: Res<Hinted>,
+    card: Single<(Entity, &mut Card)>,
+    mut name: Single<(&mut Text, &mut TextFont), With<CardName>>,
+) {
+    let Some(theme) = levels.custom.as_ref().map(|level| level.theme) else {
+        return;
+    };
+    let current = match desk.mode {
+        Mode::Select => Order::Mode(Mode::Select),
+        _ => Order::Pick(desk.symbol()),
+    };
+    let shown = hinted.0.filter(|order| order.name().is_some());
+    let shown = shown.unwrap_or(current);
+    let (entity, mut card) = card.into_inner();
+    if card.0 == Some((shown, theme)) {
+        return;
+    }
+    card.0 = Some((shown, theme));
+    let (text, font) = &mut *name;
+    text.0 = shown.name().unwrap_or_default();
+    // Les noms courts s'ecrivent en grand.
+    let short = text.0.chars().count() <= 14;
+    font.font_size = FontSize::Px(if short { MEDIUM } else { SMALL });
+    let mut card = commands.entity(entity);
+    card.despawn_children().with_children(|card| match shown {
+        Order::Pick(symbol) => add_icon(card, (&art, &boss_art, &ui), theme, symbol),
+        order => {
+            if let Some(index) = icon(order) {
+                card.spawn(icon_image(&ui, index, 36.0));
+            }
+        }
+    });
 }
 
 /// Les icones des reglages.
@@ -1173,9 +1541,9 @@ fn image_button<'a>(
     order: Order,
 ) -> EntityCommands<'a> {
     let node = Node {
-        height: Val::Px(36.0),
-        padding: UiRect::horizontal(Val::Px(TIGHT)),
-        column_gap: Val::Px(5.0),
+        height: Val::Px(38.0),
+        padding: UiRect::horizontal(Val::Px(6.0)),
+        column_gap: Val::Px(6.0),
         ..default()
     };
     let mut button = parent.spawn(small_button(order, node));
@@ -1194,19 +1562,26 @@ fn image_button<'a>(
 fn small_button(order: Order, node: Node) -> impl Bundle {
     (
         Trigger(order),
+        Hovered::default(),
         Node {
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
-            border_radius: BorderRadius::all(Val::Px(4.0)),
+            border: UiRect {
+                bottom: Val::Px(4.0),
+                ..UiRect::all(Val::Px(2.0))
+            },
+            flex_shrink: 0.0,
             ..node
         },
         BackgroundColor(PLAIN),
+        relief(PLAIN),
+        Outline::new(Val::Px(3.0), Val::Px(0.0), Color::NONE),
     )
 }
 
 fn text_button(parent: &mut ChildSpawnerCommands, text: &str, order: Order) {
     let node = Node {
-        height: Val::Px(36.0),
+        height: Val::Px(38.0),
         padding: UiRect::horizontal(Val::Px(10.0)),
         ..default()
     };
@@ -1358,6 +1733,7 @@ fn fill_palette(
     levels: Res<Levels>,
     desk: Res<Desk>,
     palette: Single<(Entity, &mut Palette)>,
+    mut tray: Single<&mut BorderColor, With<Tray>>,
 ) {
     let (entity, mut palette) = palette.into_inner();
     let Some(level) = &levels.custom else {
@@ -1370,26 +1746,19 @@ fn fill_palette(
         return;
     }
     palette.0 = Some((tab, theme, dark));
+    let color = tab.map_or(CHOSEN, |tab| TAB_COLORS[tab]);
+    **tray = BorderColor::all(color);
     if tab.is_none() {
-        let command = if cfg!(target_os = "macos") {
-            "Cmd"
-        } else {
-            "Ctrl"
-        };
         let mut row = commands.entity(entity);
         row.despawn_children().with_children(|row| {
-            let copy = format!("{} ({command} + C)", tr("Copier", "Copy"));
-            let cut = format!("{} ({command} + X)", tr("Couper", "Cut"));
-            let paste = format!("{} ({command} + V)", tr("Coller", "Paste"));
-            icon_button(row, &ui, &copy, Order::Copy);
-            icon_button(row, &ui, &cut, Order::Cut);
-            icon_button(row, &ui, &paste, Order::Paste);
-            icon_button(
-                row,
-                &ui,
-                tr("Vider (Suppr)", "Clear (Delete)"),
-                Order::Clear,
-            );
+            for (name, order) in [
+                (tr("Copier", "Copy"), Order::Copy),
+                (tr("Couper", "Cut"), Order::Cut),
+                (tr("Coller", "Paste"), Order::Paste),
+                (tr("Vider", "Clear"), Order::Clear),
+            ] {
+                icon_button(row, &ui, name, order);
+            }
         });
         return;
     }
@@ -1400,7 +1769,7 @@ fn fill_palette(
         .entity(entity)
         .despawn_children()
         .with_children(|row| {
-            for symbol in [ERASER].into_iter().chain(symbols) {
+            for symbol in symbols {
                 let node = Node {
                     width: Val::Px(ICON),
                     height: Val::Px(ICON),
@@ -1408,17 +1777,24 @@ fn fill_palette(
                 };
                 row.spawn(small_button(Order::Pick(symbol), node))
                     .with_children(|button| add_icon(button, (&art, &boss_art, &ui), theme, symbol))
-                    .observe(send(Order::Pick(symbol)))
-                    .observe(show_name(tool_name(symbol)))
-                    .observe(hide_name(tool_name(symbol)));
+                    .observe(send(Order::Pick(symbol)));
             }
         });
 }
 
+#[allow(clippy::type_complexity)]
 fn light_buttons(
     desk: Res<Desk>,
     levels: Res<Levels>,
-    mut buttons: Query<(&Trigger, &mut BackgroundColor, Option<&Children>)>,
+    hand: Res<Hand>,
+    mut buttons: Query<(
+        &Trigger,
+        &Hovered,
+        &mut BackgroundColor,
+        &mut BorderColor,
+        &mut Outline,
+        Option<&Children>,
+    )>,
     mut icons: Query<&mut ImageNode>,
     mut names: Query<&mut Node, With<Text>>,
 ) {
@@ -1426,7 +1802,7 @@ fn light_buttons(
     let theme = level.map(|level| level.theme);
     let scroll = level.and_then(|level| level.scroll);
     let dark = level.and_then(LevelFile::dark_length);
-    for (Trigger(order), mut color, children) in &mut buttons {
+    for (Trigger(order), hovered, mut color, mut border, mut outline, children) in &mut buttons {
         let chosen = match order {
             Order::Tab(tab) => *tab == desk.tab && desk.mode != Mode::Select,
             Order::Pick(symbol) => *symbol == desk.symbol(),
@@ -1446,21 +1822,35 @@ fn light_buttons(
             Order::Redo => desk.redo.is_empty(),
             Order::Copy | Order::Cut | Order::Clear => desk.selection.is_none(),
             Order::Paste => desk.clip.is_none(),
+            Order::Pick(symbol) => level.is_some_and(|level| is_stranger(*symbol, level)),
             _ => false,
         };
-        let wanted = match (chosen, empty) {
-            (true, _) => CHOSEN,
-            (_, true) => PLAIN.with_alpha(0.35),
+        let mut wanted = match (order, chosen, empty) {
+            (Order::Tab(tab), true, _) => TAB_COLORS[*tab],
+            (_, true, _) => CHOSEN,
+            (_, _, true) => PLAIN.with_alpha(0.35),
+            (Order::Test | Order::Close | Order::Written, ..) => GO,
             _ => PLAIN,
         };
+        let focused = hand.focus == Some(*order);
+        if focused || hovered.0 && !hand.active && !empty {
+            wanted = wanted.mix(&Color::WHITE, 0.16);
+        }
         color.set_if_neq(BackgroundColor(wanted));
-        if icon(*order).is_none() {
+        border.set_if_neq(relief(wanted));
+        let ring = if focused { FOCUS } else { Color::NONE };
+        if outline.color != ring {
+            outline.color = ring;
+        }
+        // Les boss aussi s'eteignent.
+        let is_boss = matches!(order, Order::Pick(symbol) if areas::boss(*symbol).is_some());
+        if icon(*order).is_none() && !is_boss {
             continue;
         }
         let shade = Color::WHITE.with_alpha(if empty { 0.35 } else { 1.0 });
         for &child in children.into_iter().flatten() {
-            // Seul l'outil choisi ecrit son nom : la ligne est pleine.
-            if let (Order::Mode(_), Ok(mut name)) = (order, names.get_mut(child)) {
+            // Seuls ceux qui sont choisis ecrivent leur nom.
+            if let (Order::Mode(_) | Order::Tab(_), Ok(mut name)) = (order, names.get_mut(child)) {
                 let display = if chosen { Display::Flex } else { Display::None };
                 if name.display != display {
                     name.display = display;
@@ -1517,11 +1907,12 @@ fn hear_verdict(mut desk: ResMut<Desk>, levels: Res<Levels>) {
     desk.verdict = verdict;
 }
 
-fn write_status(
+fn write_toast(
     time: Res<Time<Real>>,
     mut desk: ResMut<Desk>,
-    hinted: Res<Hinted>,
-    status: Single<(&mut Text, &mut TextColor), With<Status>>,
+    hand: Res<Hand>,
+    mut toast: Single<&mut Node, With<Toast>>,
+    text: Single<(&mut Text, &mut TextColor), With<ToastText>>,
 ) {
     let desk = desk.bypass_change_detection();
     if let Some((_, left)) = &mut desk.message {
@@ -1530,13 +1921,29 @@ fn write_status(
             desk.message = None;
         }
     }
-    let (mut text, mut color) = status.into_inner();
-    let (wanted, shade) = match (&desk.message, hinted.0) {
-        (_, Some(name)) => (name, Color::WHITE),
-        (Some((message, _)), None) => (message.as_str(), Color::srgb(1.0, 0.80, 0.16)),
-        (None, None) => (desk.hint(), Color::WHITE),
+    let (mut text, mut color) = text.into_inner();
+    let (wanted, shade) = match &desk.message {
+        Some((message, _)) => (Some(message.as_str()), YELLOW),
+        None => (desk.hint(hand.active), Color::WHITE),
     };
-    if text.0 != wanted {
+    let display = if wanted.is_some() {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    // Sous les reglages, pour ne pas les cacher.
+    let side = if desk.name.is_some() {
+        AlignSelf::End
+    } else {
+        AlignSelf::Start
+    };
+    if toast.display != display || toast.align_self != side {
+        toast.display = display;
+        toast.align_self = side;
+    }
+    if let Some(wanted) = wanted
+        && text.0 != wanted
+    {
         text.0 = wanted.into();
     }
     color.set_if_neq(TextColor(shade));
@@ -1552,18 +1959,33 @@ const COMMAND: [KeyCode; 4] = [
 /// Les noms tiennent dans la barre du haut.
 const NAME_LENGTH: usize = 30;
 
+/// Ecrit cette lettre a la fin du nom, s'il reste de la place.
+fn add_letter(name: &mut String, letter: char) {
+    // Les lettres que la police sait dessiner.
+    let known = !letter.is_control() && letter < '\u{180}';
+    if known && name.chars().count() < NAME_LENGTH {
+        name.push(letter);
+    }
+}
+
+/// Les touches du clavier a l'ecran sont en majuscules : seules celles qui
+/// commencent un mot le restent.
+fn add_key(name: &mut String, letter: char) {
+    if name.is_empty() || name.ends_with(' ') {
+        add_letter(name, letter);
+    } else {
+        letter.to_lowercase().for_each(|c| add_letter(name, c));
+    }
+}
+
 /// Ecrit cette touche a la fin du nom.
 fn type_name(name: &mut String, event: &KeyboardInput) {
     if event.logical_key == Key::Backspace {
         name.pop();
         return;
     }
-    // Les lettres que la police sait dessiner.
-    let text = event.text.as_deref().unwrap_or("").chars();
-    for c in text.filter(|c| !c.is_control() && *c < '\u{180}') {
-        if name.chars().count() < NAME_LENGTH {
-            name.push(c);
-        }
+    for letter in event.text.as_deref().unwrap_or("").chars() {
+        add_letter(name, letter);
     }
 }
 
@@ -1582,7 +2004,7 @@ fn shortcuts(
         if let Some(name) = &mut desk.name {
             match event.logical_key {
                 Key::Enter | Key::Escape if !event.repeat => {
-                    orders.write(Order::Sheet);
+                    orders.write(Order::Close);
                     // Une seule fois, meme si deux touches arrivent ensemble.
                     return;
                 }
@@ -1649,6 +2071,39 @@ fn apply_orders(
             Order::Pick(symbol) => {
                 desk.symbol = Some(symbol);
                 desk.aim = None;
+                // Avec la selection, on ne dessine pas.
+                if desk.mode == Mode::Select {
+                    desk.mode = Mode::Brush;
+                    desk.selection = None;
+                }
+                continue;
+            }
+            Order::Keyboard => {
+                desk.typing = desk.name.is_some();
+                continue;
+            }
+            Order::Written => {
+                desk.typing = false;
+                continue;
+            }
+            Order::Letter(letter) => {
+                if let Some(name) = &mut desk.name {
+                    add_key(name, letter);
+                }
+                continue;
+            }
+            Order::Rub => {
+                if let Some(name) = &mut desk.name {
+                    name.pop();
+                }
+                continue;
+            }
+            Order::Close => {
+                desk.close_sheet(level);
+                continue;
+            }
+            Order::Cancel => {
+                desk.step_out(level);
                 continue;
             }
             Order::Mode(mode) => {
@@ -1729,8 +2184,8 @@ fn apply_orders(
                     desk.say(problem);
                 } else if !tall && level.is_tall() {
                     desk.say(tr(
-                        "Le ciel est ouvert ! Flèches haut et bas pour s'y déplacer",
-                        "The sky is open! Up and down arrows to move there",
+                        "Le ciel est ouvert ! Monte la vue pour y dessiner",
+                        "The sky is open! Move the view up to draw there",
                     ));
                 }
                 continue;
@@ -1815,16 +2270,56 @@ fn apply_orders(
     }
 }
 
-/// Tab : du jeu, on revient a l'editeur.
+/// Tab ou Select : du jeu, on revient a l'editeur.
 fn stop_test(
     keys: Res<ButtonInput<KeyCode>>,
+    pads: Query<&Gamepad>,
+    settings: Res<Settings>,
     game: Res<Game>,
     workshop: Res<Workshop>,
     mut next: ResMut<NextState<AppState>>,
 ) {
-    if keys.just_pressed(KeyCode::Tab) && game.level == CUSTOM && workshop.is_testing() {
+    let asked = keys.just_pressed(KeyCode::Tab) || hand::leaves_test(&pads, &settings);
+    if asked && game.level == CUSTOM && workshop.is_testing() {
         next.set(AppState::Editor);
     }
+}
+
+/// Pendant un essai : comment revenir.
+fn tell_the_way_back(
+    mut commands: Commands,
+    art: Res<UiArt>,
+    game: Res<Game>,
+    workshop: Res<Workshop>,
+    hand: Res<Hand>,
+) {
+    if game.level != CUSTOM || !workshop.is_testing() {
+        return;
+    }
+    commands
+        .spawn((
+            DespawnOnExit(AppState::Playing),
+            Pickable::IGNORE,
+            BackgroundColor(BAR.with_alpha(0.75)),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(14.0),
+                bottom: Val::Px(14.0),
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                column_gap: Val::Px(8.0),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
+        .with_children(|line| {
+            let text = tr("Retour à l'éditeur", "Back to the editor");
+            if hand.active {
+                line.spawn(pad_icon(&art, icon_index(GamepadButton::Select)));
+                line.spawn(label(text, SMALL, Color::WHITE));
+            } else {
+                line.spawn(label(&format!("Tab : {text}"), SMALL, Color::WHITE));
+            }
+        });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1837,7 +2332,7 @@ fn move_view(
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
     levels: Res<Levels>,
-    mut desk: ResMut<Desk>,
+    (mut desk, mut hand): (ResMut<Desk>, ResMut<Hand>),
     camera: Single<(&mut Transform, &mut Projection), With<GameCamera>>,
 ) {
     let size = window.size();
@@ -1876,6 +2371,24 @@ fn move_view(
             view.center += Vec2::new(-x, y) * unit;
         }
     }
+    if hand.active {
+        let dt = time.delta_secs().min(0.1);
+        // Le stick droit : defiler vers les cotes, zoomer en hauteur. Le
+        // curseur accompagne la vue.
+        let slide = hand.pan.x * view.height * 1.4 * dt;
+        view.center.x += slide;
+        if let Some(place) = &mut hand.cursor {
+            let right = (level.width() as f32 - 0.5) * TILE;
+            place.x = (place.x + slide).clamp(0.5 * TILE, right);
+            if hand.pan.y != 0.0 {
+                let middle = Vec2::new(size.x, frame.top + size.y - frame.bottom) / 2.0;
+                view.zoom(frame, middle, (-hand.pan.y * 1.6 * dt).exp());
+            }
+        }
+        if let Some(place) = hand.cursor {
+            hand::follow(&mut view, frame, place);
+        }
+    }
     view.keep(frame, level);
     desk.bypass_change_detection().view = Some(view);
 
@@ -1902,18 +2415,30 @@ fn draw(
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
+    hand: Res<Hand>,
     mut desk: ResMut<Desk>,
     mut levels: ResMut<Levels>,
     mut orders: MessageWriter<Order>,
 ) {
+    // La main qui dessine : ou elle est, ce qu'elle vient d'appuyer.
+    let (cell, pressed, held) = if hand.active {
+        (hand.cell(), hand.pressed, hand.held)
+    } else {
+        let buttons = [MouseButton::Left, MouseButton::Right];
+        (
+            pointed(&window, scale.0, &desk),
+            buttons.map(|button| mouse.just_pressed(button)),
+            mouse.any_pressed(buttons),
+        )
+    };
     // Les reglages cachent le dessin.
-    let cell = pointed(&window, scale.0, &desk).filter(|_| desk.name.is_none());
+    let cell = cell.filter(|_| desk.name.is_none());
     let Some(level) = &mut levels.custom else {
         return;
     };
     desk.bypass_change_detection().hover = cell.filter(|&cell| level.contains(cell));
-    for (button, erases) in [(MouseButton::Left, false), (MouseButton::Right, true)] {
-        if !mouse.just_pressed(button) {
+    for (pressed, erases) in pressed.into_iter().zip([false, true]) {
+        if !pressed {
             continue;
         }
         let Some(cell) = cell else {
@@ -1946,7 +2471,7 @@ fn draw(
     if desk.stroke.is_none() {
         return;
     }
-    if !mouse.any_pressed([MouseButton::Left, MouseButton::Right]) {
+    if !held {
         desk.release(level);
         return;
     }
@@ -2041,6 +2566,7 @@ fn show_grid(
     levels: Res<Levels>,
     built: Res<Level>,
     art: Res<Art>,
+    hand: Res<Hand>,
     ghost: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Ghost>>,
 ) {
     let (Some(level), Some(view)) = (&levels.custom, desk.view) else {
@@ -2129,6 +2655,12 @@ fn show_grid(
         None => {}
     }
 
+    // Sans souris, il faut bien voir ou l'on est.
+    if let Some(cell) = hand.cell() {
+        for grow in [10.0, 11.0, 12.0, 13.0] {
+            gizmos.rect_2d(center(cell), Vec2::splat(TILE + grow), FOCUS);
+        }
+    }
     let yellow = Color::srgb(1.0, 0.85, 0.25);
     let mut frame = |area: Area, color: Color| {
         let (min, max) = (area.min.as_vec2() * TILE, (area.max + 1).as_vec2() * TILE);
@@ -2190,119 +2722,233 @@ fn show_grid(
     transform.translation = place(symbol, cell, &sprite).extend(6.0);
 }
 
+/// Le clavier a l'ecran.
+const KEYS: [&str; 4] = [
+    "ABCDEFGHIJKLM",
+    "NOPQRSTUVWXYZ",
+    "ÉÈÊÀÂÇÎÔÙ'-!?",
+    "0123456789",
+];
+
 /// Ouvre ou ferme les reglages du niveau.
 fn show_sheet(
     mut commands: Commands,
     art: Res<Art>,
     ui: Res<UiArt>,
     desk: Res<Desk>,
-    sheets: Query<Entity, With<Sheet>>,
+    sheets: Query<(Entity, &Sheet)>,
 ) {
-    if desk.name.is_none() {
-        for sheet in &sheets {
-            commands.entity(sheet).despawn();
+    let wanted = desk.name.is_some().then_some(desk.typing);
+    let mut found = false;
+    for (entity, sheet) in &sheets {
+        if Some(sheet.0) == wanted {
+            found = true;
+        } else {
+            commands.entity(entity).despawn();
         }
-        return;
     }
-    if !sheets.is_empty() {
+    let Some(typing) = wanted.filter(|_| !found) else {
         return;
-    }
-    let row = || Node {
+    };
+    commands
+        .spawn((
+            DespawnOnExit(AppState::Editor),
+            Sheet(typing),
+            GlobalZIndex(2),
+            // Le niveau s'assombrit derriere.
+            BackgroundColor(Color::srgba(0.05, 0.03, 0.09, 0.6)),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_children(|screen| {
+            screen
+                .spawn((
+                    framed(ui.panel.clone()).with_visual_box(VisualBox::PaddingBox),
+                    Node {
+                        width: Val::Px(980.0),
+                        padding: UiRect::all(Val::Px(26.0)),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(12.0),
+                        ..default()
+                    },
+                ))
+                .with_children(|sheet| {
+                    if typing {
+                        fill_keyboard(sheet, &ui);
+                    } else {
+                        fill_sheet(sheet, &art, &ui);
+                    }
+                    let (help, back) = if typing {
+                        (Help::Keys, tr("Fini", "Done"))
+                    } else {
+                        (Help::Sheet, tr("Fermer", "Close"))
+                    };
+                    let mut entries: Vec<(&[GamepadButton], &str)> = vec![
+                        (&[GamepadButton::South], tr("Choisir", "Select")),
+                        (&[GamepadButton::East], back),
+                    ];
+                    if typing {
+                        let erase = tr("Effacer une lettre", "Erase a letter");
+                        entries.push((&[GamepadButton::West], erase));
+                    }
+                    let center = Node {
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    };
+                    sheet
+                        .spawn(center)
+                        .with_children(|row| pad_help(row, &ui, help, &entries));
+                });
+        });
+}
+
+fn sheet_row() -> Node {
+    Node {
         align_items: AlignItems::Center,
         flex_wrap: FlexWrap::Wrap,
         column_gap: Val::Px(6.0),
         row_gap: Val::Px(6.0),
         ..default()
+    }
+}
+
+/// Le nom d'un reglage, dans la colonne de gauche.
+fn sheet_name(row: &mut ChildSpawnerCommands, ui: &UiArt, image: usize, text: &str) {
+    row.spawn(icon_image(ui, image, 24.0));
+    row.spawn((
+        label(text, MEDIUM, YELLOW),
+        Node {
+            width: Val::Px(180.0),
+            ..default()
+        },
+    ));
+}
+
+/// Le nom du niveau, en train d'etre ecrit.
+fn name_box(row: &mut ChildSpawnerCommands) {
+    row.spawn((
+        Node {
+            height: Val::Px(40.0),
+            flex_grow: 1.0,
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            border: UiRect::all(Val::Px(2.0)),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        BackgroundColor(WELL),
+        BorderColor::all(PLAIN),
+        children![(Field::Name, label("", MEDIUM, Color::WHITE))],
+    ));
+}
+
+fn fill_keyboard(sheet: &mut ChildSpawnerCommands, ui: &UiArt) {
+    sheet.spawn(sheet_row()).with_children(|row| {
+        sheet_name(row, ui, PENCIL, tr("Nom", "Name"));
+        name_box(row);
+    });
+    let key = |width: f32| Node {
+        width: Val::Px(width),
+        height: Val::Px(48.0),
+        ..default()
     };
-    let title = |text| label(text, MEDIUM, Color::srgb(1.0, 0.80, 0.16));
-    commands
-        .spawn((
-            DespawnOnExit(AppState::Editor),
-            Sheet,
-            GlobalZIndex(1),
-            BackgroundColor(BAR),
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(TOP_BAR + 12.0),
-                left: Val::Percent(50.0),
-                margin: UiRect::left(Val::Px(-450.0)),
-                width: Val::Px(900.0),
-                padding: UiRect::all(Val::Px(20.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(10.0),
-                border_radius: BorderRadius::all(Val::Px(6.0)),
+    let centered = || Node {
+        justify_content: JustifyContent::Center,
+        ..sheet_row()
+    };
+    for keys in KEYS {
+        sheet.spawn(centered()).with_children(|row| {
+            for letter in keys.chars() {
+                let order = Order::Letter(letter);
+                row.spawn(small_button(order, key(58.0)))
+                    .with_child(label(&letter.to_string(), MEDIUM, Color::WHITE))
+                    .observe(send(order));
+            }
+        });
+    }
+    sheet.spawn(centered()).with_children(|row| {
+        for (text, order) in [
+            (tr("Espace", "Space"), Order::Letter(' ')),
+            (tr("Effacer", "Erase"), Order::Rub),
+            (tr("Fini", "Done"), Order::Written),
+        ] {
+            row.spawn(small_button(order, key(200.0)))
+                .with_child(label(text, MEDIUM, Color::WHITE))
+                .observe(send(order));
+        }
+    });
+}
+
+fn fill_sheet(sheet: &mut ChildSpawnerCommands, art: &Art, ui: &UiArt) {
+    sheet
+        .spawn(Node {
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_child(label(
+            tr("Réglages du niveau", "Level settings"),
+            BIG,
+            Color::WHITE,
+        ));
+    sheet.spawn(sheet_row()).with_children(|row| {
+        sheet_name(row, ui, PENCIL, tr("Nom", "Name"));
+        name_box(row);
+        text_button(row, tr("Écrire", "Write"), Order::Keyboard);
+    });
+    sheet
+        .spawn(sheet_row())
+        .with_children(|row| sheet_name(row, ui, PLANET, tr("Monde", "World")));
+    sheet.spawn(sheet_row()).with_children(|row| {
+        for (theme, french, english) in WORLDS {
+            // Toutes de la meme largeur, cinq par ligne.
+            let node = Node {
+                width: Val::Px(180.0),
+                height: Val::Px(38.0),
+                column_gap: Val::Px(8.0),
                 ..default()
-            },
-        ))
-        .with_children(|sheet| {
-            // Un titre seul sur sa ligne.
-            let heading = |row: &mut ChildSpawnerCommands, image, text| {
-                row.spawn(icon_image(&ui, image, 24.0));
-                row.spawn(title(text));
             };
-            // Le nom du reglage, puis ses boutons.
-            let named = |row: &mut ChildSpawnerCommands, image, text| {
-                row.spawn(icon_image(&ui, image, 24.0));
-                row.spawn((
-                    title(text),
-                    Node {
-                        width: Val::Px(160.0),
-                        ..default()
-                    },
-                ));
-            };
-            sheet.spawn(row()).with_children(|row| {
-                let text = tr("Nom (écris-le au clavier)", "Name (just type it)");
-                heading(row, PENCIL, text);
-            });
-            sheet.spawn((
-                Node {
-                    height: Val::Px(40.0),
-                    padding: UiRect::horizontal(Val::Px(12.0)),
-                    align_items: AlignItems::Center,
-                    ..default()
-                },
-                BackgroundColor(Color::srgb(0.07, 0.05, 0.11)),
-                children![(Field::Name, label("", MEDIUM, Color::WHITE))],
-            ));
-            sheet
-                .spawn(row())
-                .with_children(|row| heading(row, PLANET, tr("Monde", "World")));
-            sheet.spawn(row()).with_children(|row| {
-                for (theme, french, english) in WORLDS {
-                    let image = ground_image(&art, theme, 24.0);
-                    image_button(row, Some(image), tr(french, english), Order::World(theme));
-                }
-            });
-            sheet.spawn(row()).with_children(|row| {
-                named(row, RULER, tr("Longueur", "Length"));
-                size_buttons(row, Field::Length, Order::Resize, [10, 50]);
-            });
-            sheet.spawn(row()).with_children(|row| {
-                named(row, TALL, tr("Hauteur", "Height"));
-                size_buttons(row, Field::Height, Order::Rise, [5, 15]);
-            });
-            sheet.spawn(row()).with_children(|row| {
-                named(row, SCREEN, tr("L'écran avance", "Moving screen"));
-                for (speed, french, english) in SPEEDS {
-                    icon_button(row, &ui, tr(french, english), Order::Scroll(speed));
-                }
-            });
-            sheet.spawn(row()).with_children(|row| {
-                named(row, MOON, tr("Zone sombre", "Dark area"));
-                for (length, french, english) in DARKS {
-                    icon_button(row, &ui, tr(french, english), Order::Dark(length));
-                }
-            });
-            sheet
-                .spawn(Node {
-                    justify_content: JustifyContent::End,
-                    ..default()
+            let order = Order::World(theme);
+            row.spawn(small_button(order, node))
+                .with_children(|button| {
+                    button.spawn(ground_image(art, theme, 24.0));
+                    button.spawn(label(tr(french, english), MEDIUM, Color::WHITE));
                 })
-                .with_children(|row| {
-                    let image = icon_image(&ui, CHECK, 24.0);
-                    image_button(row, Some(image), "OK", Order::Sheet);
-                });
+                .observe(send(order));
+        }
+    });
+    sheet.spawn(sheet_row()).with_children(|row| {
+        sheet_name(row, ui, RULER, tr("Longueur", "Length"));
+        size_buttons(row, Field::Length, Order::Resize, [10, 50]);
+    });
+    sheet.spawn(sheet_row()).with_children(|row| {
+        sheet_name(row, ui, TALL, tr("Hauteur", "Height"));
+        size_buttons(row, Field::Height, Order::Rise, [5, 15]);
+    });
+    sheet.spawn(sheet_row()).with_children(|row| {
+        sheet_name(row, ui, SCREEN, tr("L'écran avance", "Moving screen"));
+        for (speed, french, english) in SPEEDS {
+            icon_button(row, ui, tr(french, english), Order::Scroll(speed));
+        }
+    });
+    sheet.spawn(sheet_row()).with_children(|row| {
+        sheet_name(row, ui, MOON, tr("Zone sombre", "Dark area"));
+        for (length, french, english) in DARKS {
+            icon_button(row, ui, tr(french, english), Order::Dark(length));
+        }
+    });
+    sheet
+        .spawn(Node {
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|row| {
+            let image = icon_image(ui, CHECK, 24.0);
+            image_button(row, Some(image), tr("Terminé", "Done"), Order::Close);
         });
 }
 
@@ -2413,6 +3059,7 @@ mod tests {
         world.insert_resource(UiScale(2.0));
         let size = Vec2::new(2560.0, 1440.0);
         world.init_resource::<Messages<Order>>();
+        world.init_resource::<Hand>();
         let mut desk = Desk::default();
         desk.open("essai.json".into());
         desk.symbol = Some('B');
@@ -2549,6 +3196,77 @@ mod tests {
         desk.name = Some("  ".into());
         desk.close_sheet(&mut level);
         assert_eq!(level.name(), "Mon niveau");
+    }
+
+    /// Le clavier a l'ecran n'a que des majuscules.
+    #[test]
+    fn screen_keys_write_words() {
+        let mut name = String::new();
+        for letter in "MA ÉTOILE".chars() {
+            add_key(&mut name, letter);
+        }
+        assert_eq!(name, "Ma Étoile");
+        let keys: Vec<char> = KEYS.iter().flat_map(|row| row.chars()).collect();
+        for (i, letter) in keys.iter().enumerate() {
+            assert!(!keys[..i].contains(letter), "{letter}");
+            let mut name = String::new();
+            add_key(&mut name, *letter);
+            assert_eq!(name, letter.to_string());
+        }
+    }
+
+    /// Poser puis effacer avec la manette, sans la souris.
+    #[test]
+    fn the_pad_draws_at_its_cursor() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        let mut levels = Levels::load();
+        levels.custom = Some(LevelFile::blank("Essai".into()));
+        world.insert_resource(levels);
+        world.insert_resource(UiScale(1.0));
+        world.init_resource::<Messages<Order>>();
+        world.init_resource::<ButtonInput<MouseButton>>();
+        world.insert_resource(Desk {
+            symbol: Some('B'),
+            ..default()
+        });
+        world.spawn((Window::default(), PrimaryWindow));
+        let mut hold = |x: i32, pressed: [bool; 2], held: bool| {
+            world.insert_resource(Hand {
+                active: true,
+                cursor: Some(center(IVec2::new(x, 6))),
+                pressed,
+                held,
+                ..default()
+            });
+            world.run_system_once(draw).unwrap();
+            let level = world.resource::<Levels>().custom.as_ref().unwrap();
+            level.count(&['B'])
+        };
+        assert_eq!(hold(10, [true, false], true), 1);
+        assert_eq!(hold(14, [false; 2], true), 5);
+        assert_eq!(hold(14, [false; 2], false), 5);
+        assert_eq!(hold(20, [false; 2], false), 5);
+        assert_eq!(hold(12, [false, true], true), 4);
+    }
+
+    /// Tous les boss sont dans l'onglet, meme ceux d'un autre monde.
+    #[test]
+    fn every_boss_is_shown_in_every_world() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        for (theme, at_home) in [(Theme::Meadow, false), (Theme::Ocean, true)] {
+            level.set_theme(theme);
+            for boss in [SCARAB, QUEEN, JELLY, KURO, CAPTAIN] {
+                assert!(exists(boss, &level) && is_stranger(boss, &level) == at_home);
+            }
+            assert!(exists(KRAKEN, &level));
+            assert_eq!(is_stranger(KRAKEN, &level), !at_home);
+            desk.message = None;
+            desk.edit(&mut level, |level| level.paint(IVec2::new(60, 5), KRAKEN));
+            assert_eq!(desk.message.is_none(), at_home);
+            assert_eq!(level.has_boss(), at_home);
+        }
     }
 
     /// Deux moities, toujours alignees, meme en revenant vers la gauche.

@@ -267,15 +267,15 @@ impl LevelFile {
     }
 
     /// Le calmar vit dans l'eau, et les autres n'y vont pas.
-    fn wrong_boss(&self, kind: Kind) -> Option<&'static str> {
+    pub fn wrong_boss(&self, kind: Kind) -> Option<&'static str> {
         match (self.water, kind == Kind::Kraken) {
             (true, false) => Some(tr(
-                "Sous l'eau, le seul boss est le calmar géant",
-                "Underwater, the only boss is the giant squid",
+                "Dans le monde Océan, le seul boss est le calmar géant",
+                "In the Ocean world, the only boss is the giant squid",
             )),
             (false, true) => Some(tr(
-                "Le calmar géant ne vit que sous l'eau",
-                "The giant squid only lives underwater",
+                "Le calmar géant vit sous l'eau : choisis le monde Océan dans les réglages",
+                "The giant squid lives underwater: pick the Ocean world in the settings",
             )),
             _ => None,
         }
