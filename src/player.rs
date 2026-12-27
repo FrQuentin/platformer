@@ -957,7 +957,7 @@ pub fn player_movement(
         }
     }
     if moved.grabbed {
-        sfx.write(Sfx::Slide);
+        sfx.write(Sfx::Rope);
     }
     if moved.dashed {
         feats.write(Feat::Dash);

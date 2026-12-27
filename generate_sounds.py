@@ -404,3 +404,38 @@ def studio(duration=1.9):
     return mix(out, bells([76, 81, 88], 0.16, 1.4, 0.24))
 
 save("studio", studio())
+
+# Il attrape une corde (voir rope.rs) : ses pattes claquent dessus, le chanvre
+# frotte, puis la vergue grince sous son poids.
+def rope(duration=0.62):
+    dice = random.Random(8)
+    n, out = int(RATE * duration), []
+    low = high = thump = 0.0
+    beat = 0.0  # le bois colle, puis glisse : une secousse a chaque tour
+    knocks = []
+    for i in range(n):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * 0.3
+        high += (low - high) * 0.06
+        hemp = low - high  # ni trop grave, ni trop aigu
+        thump += (210 - 420 * min(t, 0.25)) / RATE
+        v = 0.55 * math.sin(2 * math.pi * thump) * math.exp(-t * 32) + 1.1 * hemp * math.exp(-t * 60)
+        # Les fibres accrochent par petits coups.
+        rub = max(0.0, 1 - abs(t - 0.09) / 0.09)
+        v += 0.6 * hemp * rub * (0.6 + 0.4 * math.sin(2 * math.pi * 55 * t))
+        way = (t - 0.12) / (duration - 0.16)
+        if 0 < way < 1:
+            beat += (62 + 58 * math.sin(math.pi * way) + 5 * noise) / RATE
+            if beat >= 1:
+                beat -= 1
+                knocks.append((t, dice.uniform(0.7, 1) * math.sin(math.pi * way) ** 0.7))
+        knocks = [(start, force) for start, force in knocks if t - start < 0.05]
+        for start, force in knocks:
+            u = t - start
+            v += 0.2 * force * sum(part * math.sin(2 * math.pi * f * u) * math.exp(-u * fall)
+                                   for f, part, fall in ((390, 1, 90), (830, 0.8, 120), (1460, 0.45, 170)))
+        out.append(v * 0.75 * min(1.0, i / 60, (n - i) / (RATE * 0.05)))
+    return out
+
+save("rope", rope())
