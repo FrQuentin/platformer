@@ -90,7 +90,7 @@ pub fn erase_progress(
     progress.store();
     *stats = Stats::default();
     stats.store();
-    *journey = Journey::default();
+    journey.erase();
 }
 
 /// L'inverse : tous les niveaux finis (les records restent), toutes les grosses

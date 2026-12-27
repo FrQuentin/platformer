@@ -1,6 +1,8 @@
 //! Le choix du niveau : une carte ou le heros marche d'etape en etape. Elle est
 //! dessinee par generate_map.py ; le chemin est dans assets/map.json.
 
+use std::{fs, io};
+
 use bevy::{
     asset::io::file::FileAssetReader,
     image::{ImageLoaderSettings, ImageSampler},
@@ -19,12 +21,16 @@ use crate::{
     medal::{Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
     menu::{Action, AppState, Hovered, Selection, add_back},
     pet,
-    save::Save,
+    save::{Save, write_json},
+    settings::data_path,
     shop::{Doll, OutfitArt, Wardrobe, spawn_doll},
     sound::Sfx,
     times::{BestTimes, format_time},
     ui::{MEDIUM, SMALL, UiArt, framed, label},
 };
+
+/// Le niveau devant lequel il attend, d'un lancement du jeu a l'autre.
+const FILE: &str = "map.json";
 
 /// Pixels de la carte -> pixels de l'interface.
 const ZOOM: f32 = 3.0;
@@ -124,9 +130,28 @@ impl Journey {
         self.stop = Some(level - 1);
     }
 
+    /// Retient sa place pour le prochain lancement.
+    fn store(&self) {
+        if let Some(stop) = self.stop
+            && let Err(error) = write_json(FILE, &(stop + 1))
+        {
+            warn!("Impossible d'enregistrer la place sur la carte : {error}");
+        }
+    }
+
+    /// Oublie tout, comme avant la premiere visite.
+    pub fn erase(&mut self) {
+        *self = Self::default();
+        if let Err(error) = fs::remove_file(data_path(FILE))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            warn!("Impossible d'effacer la place sur la carte : {error}");
+        }
+    }
+
     fn arrive(&mut self, open: usize, leash: f32) {
         self.open = open;
-        let stop = self.stop.unwrap_or(open - 1).min(open - 1);
+        let stop = self.stop.unwrap_or(0).min(open - 1);
         (self.stop, self.goal, self.spot) = (Some(stop), stop, stop as f32);
         (self.leash, self.pet) = (leash, self.spot - leash);
         self.left = false;
@@ -244,6 +269,7 @@ fn remember_level(
         return;
     }
     journey.wait_at(game.level);
+    journey.store();
     // Partie lancee sans passer par la carte : elle saura quand meme ce qui
     // s'est ouvert entre-temps.
     if journey.seen.is_none() {
@@ -258,6 +284,24 @@ pub fn unlocked(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize
     let finished = (1..=count).rev().find(|&n| best.is_finished(n));
     let reached = save.map_or(1, |save| save.level);
     reached.max(finished.unwrap_or(0) + 1).min(count)
+}
+
+/// Le niveau ou il attend a la premiere visite depuis le lancement.
+fn stored_level() -> Option<usize> {
+    let text = fs::read_to_string(data_path(FILE)).ok()?;
+    let level = serde_json::from_str(&text)
+        .inspect_err(|error| warn!("Place sur la carte illisible : {error}"))
+        .ok()?;
+    (level > 0).then_some(level)
+}
+
+/// Sans place retenue : le niveau de la partie en cours, ou le premier qui
+/// n'est pas fini. Tout est fini : le debut.
+fn first_level(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize {
+    let mut all = 1..=levels.names().count();
+    save.map(|save| save.level)
+        .or_else(|| all.find(|&level| !best.is_finished(level)))
+        .unwrap_or(1)
 }
 
 /// Un noeud centre sur ce point de la carte.
@@ -289,11 +333,16 @@ fn spawn_map(
     wardrobe: Res<Wardrobe>,
 ) {
     let count = levels.names().count().min(trail.places.len());
+    let save = Save::load(&levels);
     let open = if debug.opens_map() {
         count
     } else {
-        unlocked(&levels, &best, Save::load(&levels).as_ref()).min(count)
+        unlocked(&levels, &best, save.as_ref()).min(count)
     };
+    if journey.stop.is_none() {
+        let level = stored_level().unwrap_or_else(|| first_level(&levels, &best, save.as_ref()));
+        journey.wait_at(level);
+    }
     let leash = if wardrobe.has_tails() {
         TAILS_LEASH
     } else {
@@ -621,6 +670,9 @@ fn travel(
         )
     };
     let arrived = journey.walk(&trail, dt);
+    if arrived {
+        journey.store();
+    }
     if journey.moving() {
         return;
     }
@@ -846,6 +898,7 @@ mod tests {
     fn he_walks_but_not_past_a_locked_level() {
         let trail = Trail::load();
         let mut journey = Journey::default();
+        journey.wait_at(3);
         journey.arrive(3, LEASH);
         assert_eq!(journey.stop, Some(2));
         assert!(!journey.go(3) && !journey.moving() && journey.refused > 0.0);
@@ -857,6 +910,20 @@ mod tests {
         // Le meme endroit a la visite suivante.
         journey.arrive(4, LEASH);
         assert_eq!(journey.stop, Some(0));
+    }
+
+    /// Et non devant le dernier niveau ouvert.
+    #[test]
+    fn he_first_waits_where_the_game_is() {
+        let levels = Levels::load();
+        let mut best = BestTimes::default();
+        assert_eq!(first_level(&levels, &best, None), 1);
+        best.finish(1);
+        assert_eq!(first_level(&levels, &best, None), 2);
+        (1..=levels.names().count()).for_each(|level| best.finish(level));
+        assert_eq!(first_level(&levels, &best, None), 1);
+        let save = Save { level: 4, coins: 0 };
+        assert_eq!(first_level(&levels, &best, Some(&save)), 4);
     }
 
     #[test]
