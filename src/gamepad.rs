@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// Identifiant USB de Sony.
-const SONY: u16 = 0x054c;
+pub const SONY: u16 = 0x054c;
 /// En dessous, le stick est considere comme au repos.
 const DEAD_ZONE: f32 = 0.2;
 /// A partir d'ici, on court a pleine vitesse.

@@ -20,6 +20,8 @@ mod defeat;
 mod difficulty;
 mod display;
 mod draft;
+#[cfg(any(windows, test))]
+mod dualsense;
 mod editor;
 mod enemy;
 mod finish;
@@ -135,13 +137,15 @@ use crate::{
     workshop::WorkshopPlugin,
 };
 
-/// Ce que Bevy ne fait pas sur Mac.
-struct MacPlugins;
+/// Ce que Bevy ne fait pas sur Mac, ou pas bien sous Windows.
+struct SystemPlugins;
 
-impl Plugin for MacPlugins {
+impl Plugin for SystemPlugins {
     fn build(&self, _app: &mut App) {
         #[cfg(target_os = "macos")]
         _app.add_plugins(haptics::HapticsPlugin);
+        #[cfg(windows)]
+        _app.add_plugins(dualsense::DualsensePlugin);
     }
 }
 
@@ -184,7 +188,7 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins(MacPlugins)
+        .add_plugins(SystemPlugins)
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,
