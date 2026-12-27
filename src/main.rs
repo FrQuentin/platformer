@@ -45,6 +45,7 @@ mod level;
 mod medal;
 mod menu;
 mod mine;
+mod muffle;
 mod options;
 mod particles;
 mod pause;

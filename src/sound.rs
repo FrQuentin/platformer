@@ -16,6 +16,7 @@ use crate::{
     item::Item,
     level::{Level, Levels, Theme},
     menu::{Action, AppState},
+    muffle::{MufflePlugin, Song, set_muffled},
     player::Player,
     select::Journey,
     settings::Settings,
@@ -174,13 +175,14 @@ struct Waiting;
 /// La musique de l'accueil, puis celle de chaque niveau, puis celles de
 /// `SPECIAL`.
 #[derive(Resource)]
-struct Playlist(Vec<Handle<AudioSource>>);
+struct Playlist(Vec<Handle<Song>>);
 
 pub struct SoundPlugin;
 
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<Sfx>()
+        app.add_plugins(MufflePlugin)
+            .add_message::<Sfx>()
             .add_systems(Startup, setup_sounds)
             .add_systems(OnEnter(AppState::Lost), play_lose)
             .add_systems(
@@ -189,7 +191,7 @@ impl Plugin for SoundPlugin {
                     watch_focus,
                     play_sfx,
                     play_clicks,
-                    (choose_music, update_music).chain(),
+                    (choose_music, update_music, muffle_music).chain(),
                 ),
             );
     }
@@ -310,9 +312,10 @@ fn choose_music(
     };
     commands.spawn((
         wanted,
-        AudioPlayer::new(song.clone()),
+        AudioPlayer(song.clone()),
         PlaybackSettings {
-            mode: PlaybackMode::Loop,
+            // Elle tourne deja en boucle (voir muffle.rs).
+            mode: PlaybackMode::Once,
             // update_music la lance, au volume des reglages.
             paused: true,
             ..default()
@@ -404,6 +407,30 @@ fn music_speed(player: Option<&Player>) -> f32 {
     1.0 + (RUSH - 1.0) * (star / CALM_DOWN).min(1.0)
 }
 
+/// Le heros a-t-il plonge dans la mer ? `was` : il y etait deja. A la surface,
+/// la musique n'hesite pas. Un niveau tout sous l'eau garde sa musique : elle
+/// est faite pour.
+fn is_under(level: &Level, place: Vec2, was: bool) -> bool {
+    let height = if was { 0.0 } else { 14.0 };
+    !level.water && level.swims(place + Vec2::Y * height)
+}
+
+/// Etouffe la musique tant qu'il nage sous la surface.
+fn muffle_music(
+    state: Res<State<AppState>>,
+    level: Option<Res<Level>>,
+    hero: Option<Single<(&Transform, &Player)>>,
+    mut under: Local<bool>,
+) {
+    let in_level = matches!(state.get(), AppState::Playing | AppState::Paused);
+    *under = in_level
+        && level.zip(hero).is_some_and(|(level, hero)| {
+            let (place, player) = *hero;
+            player.death.is_none() && is_under(&level, place.translation.truncate(), *under)
+        });
+    set_muffled(*under);
+}
+
 /// La musique tourne a l'accueil, en jeu, dans l'histoire et dans les reglages. Elle se tait
 /// quand il attrape le drapeau.
 fn update_music(
@@ -443,7 +470,7 @@ fn update_music(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{hero::Death, item::STAR_TIME};
+    use crate::{hero::Death, item::STAR_TIME, physics::TILE};
     use bevy::ecs::system::RunSystemOnce;
 
     /// Un nouveau niveau sans musique : l'ajouter dans generate_music.py.
@@ -479,6 +506,23 @@ mod tests {
         assert_eq!(speeds.len(), 10);
         assert!(speeds[..8].windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!((speeds[0], speeds[7], speeds[9]), (1.0, 2.0, 2.0));
+    }
+
+    /// La mer de l'ile etouffe la musique, pas les abysses ni la terre ferme.
+    #[test]
+    fn only_a_dive_muffles_the_music() {
+        let levels = Levels::load();
+        let level = |number| Level::new(levels.get(number).unwrap());
+        let at = |x: f32, y: f32| Vec2::new(x, y) * TILE;
+        let island = level(14);
+        assert!(is_under(&island, at(34.0, -1.0), false));
+        assert!(!is_under(&island, at(34.0, 3.0), true));
+        assert!(!is_under(&island, at(50.0, -1.0), false));
+        // A la surface, il garde le son qu'il avait.
+        let surface = at(34.0, 1.6);
+        assert!(!is_under(&island, surface, false) && is_under(&island, surface, true));
+        let abyss = level(11);
+        assert!(abyss.swims(abyss.spawn) && !is_under(&abyss, abyss.spawn, true));
     }
 
     /// La musique ne se presse que pour l'etoile, et finit a sa vitesse.
