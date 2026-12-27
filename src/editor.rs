@@ -424,6 +424,9 @@ enum Order {
     Pick(char),
     /// La pipette : prend l'outil de la case visee.
     Sample,
+    /// Reprend un des derniers outils, par son bouton ou par sa place.
+    Recall(char),
+    Slot(usize),
     Mode(Mode),
     Undo,
     Redo,
@@ -494,7 +497,7 @@ impl Order {
         let with = |name: &str, key: &str| format!("{name} ({command} + {key})");
         Some(match self {
             Self::Tab(tab) => tr(TABS[tab].0, TABS[tab].1).into(),
-            Self::Pick(symbol) => tool_name(symbol).into(),
+            Self::Pick(symbol) | Self::Recall(symbol) => tool_name(symbol).into(),
             Self::Mode(mode) => {
                 let (_, french, english) = MODES.iter().find(|choice| choice.0 == mode)?;
                 tr(*french, *english).into()
@@ -587,14 +590,56 @@ pub struct Desk {
     trace: Trace,
     /// Le bruit de ce qui vient de changer.
     noise: Option<Sfx>,
+    /// Les derniers outils utilises.
+    recent: Recent,
+}
+
+/// Combien d'outils il retient.
+const RECENT: usize = 5;
+
+/// Les derniers outils utilises. Chacun garde sa place : un nouveau prend celle
+/// du plus ancien, sans pousser les autres.
+#[derive(Default)]
+struct Recent {
+    /// L'outil, et quand il a servi.
+    tools: Vec<(char, u32)>,
+    uses: u32,
+}
+
+impl Recent {
+    fn add(&mut self, symbol: char) {
+        // La gomme a deja son bouton.
+        if symbol == ERASER {
+            return;
+        }
+        self.uses += 1;
+        let new = (symbol, self.uses);
+        if let Some(tool) = self.tools.iter_mut().find(|tool| tool.0 == symbol) {
+            *tool = new;
+        } else if self.tools.len() < RECENT {
+            self.tools.push(new);
+        } else if let Some(oldest) = self.tools.iter_mut().min_by_key(|tool| tool.1) {
+            *oldest = new;
+        }
+    }
+
+    /// Ceux qui servent dans ce niveau.
+    fn shown(&self, level: &LevelFile) -> Vec<char> {
+        let tools = self.tools.iter().map(|tool| tool.0);
+        tools
+            .filter(|&symbol| exists(symbol, level) && !is_stranger(symbol, level))
+            .collect()
+    }
 }
 
 impl Desk {
-    /// Un autre niveau. On garde ce qu'on a copie, pour le coller dedans.
+    /// Un autre niveau. On garde ce qu'on a copie, pour le coller dedans, et les
+    /// derniers outils.
     pub fn open(&mut self, file: String) {
         *self = Self {
             file,
             clip: self.clip.take(),
+            recent: std::mem::take(&mut self.recent),
             ..default()
         };
     }
@@ -758,6 +803,10 @@ impl Desk {
             Mode::Select if stroke.moves => self.shift(level, stroke.last - stroke.start),
             Mode::Select => self.selection = Some(area),
         }
+        // Il a vraiment change quelque chose.
+        if self.before.is_some() {
+            self.recent.add(symbol);
+        }
         self.commit();
     }
 
@@ -807,6 +856,10 @@ impl Desk {
             self.say(tr("Rien à prendre ici", "Nothing to pick here"));
             return;
         };
+        self.take(tab, symbol);
+    }
+
+    fn take(&mut self, tab: usize, symbol: char) {
         self.finish_stroke();
         self.tab = tab;
         self.symbol = Some(symbol);
@@ -933,9 +986,12 @@ fn tool_at(level: &LevelFile, cell: IVec2) -> Option<(usize, char)> {
         let mut bosses = [SCARAB, QUEEN, JELLY, KURO, CAPTAIN, KRAKEN].into_iter();
         symbol = bosses.find(|&tool| areas::boss(tool) == level.boss())?;
     }
+    Some((tab_of(symbol)?, symbol))
+}
+
+fn tab_of(symbol: char) -> Option<usize> {
     let has = |tools: &[Tool]| tools.iter().any(|tool| tool.0 == symbol);
-    let tab = TABS.iter().position(|(_, _, tools)| has(tools))?;
-    Some((tab, symbol))
+    TABS.iter().position(|(_, _, tools)| has(tools))
 }
 
 /// Le niveau refuserait-il cet outil ici ?
@@ -1085,6 +1141,7 @@ impl Plugin for EditorPlugin {
                     (
                         show_sheet,
                         fill_palette,
+                        fill_shortlist,
                         find_hint,
                         fill_card,
                         light_buttons,
@@ -1116,6 +1173,10 @@ struct Trigger(Order);
 /// Les outils de l'onglet ouvert.
 #[derive(Component)]
 struct Palette(Option<(Option<usize>, Theme, bool)>);
+
+/// Les derniers outils : ceux qu'il montre, et le monde.
+#[derive(Component)]
+struct Shortlist(Option<(Vec<char>, Theme)>);
 
 /// Le plateau des outils, de la couleur de l'onglet.
 #[derive(Component)]
@@ -1346,6 +1407,14 @@ fn enter(
                         flex_grow: 1.0,
                         ..default()
                     });
+                    row.spawn((
+                        Shortlist(None),
+                        Node {
+                            column_gap: Val::Px(4.0),
+                            ..default()
+                        },
+                    ));
+                    row.spawn(gap());
                     for (mode, french, english) in MODES {
                         icon_button(row, &art, tr(french, english), Order::Mode(mode));
                     }
@@ -1446,10 +1515,10 @@ fn help_lines(row: &mut ChildSpawnerCommands, art: &UiArt) {
     };
     let help = tr(
         format!(
-            "Clic : poser     Clic droit : effacer     Alt + clic : pipette     Molette : défiler     {command} + molette : zoom"
+            "Clic : poser     Clic droit : effacer     Alt + clic : pipette     1 à 5 : derniers outils     Molette : défiler     {command} + molette : zoom"
         ),
         format!(
-            "Click: place     Right click: erase     Alt + click: pick a tool     Wheel: scroll     {command} + wheel: zoom"
+            "Click: place     Right click: erase     Alt + click: pick a tool     1 to 5: last tools     Wheel: scroll     {command} + wheel: zoom"
         ),
     );
     row.spawn((Help::Mouse, help_line()))
@@ -1570,7 +1639,9 @@ fn fill_card(
     font.font_size = FontSize::Px(if short { MEDIUM } else { SMALL });
     let mut card = commands.entity(entity);
     card.despawn_children().with_children(|card| match shown {
-        Order::Pick(symbol) => add_icon(card, (&art, &boss_art, &ui), theme, symbol),
+        Order::Pick(symbol) | Order::Recall(symbol) => {
+            add_icon(card, (&art, &boss_art, &ui), theme, symbol)
+        }
         order => {
             if let Some(index) = icon(order) {
                 card.spawn(icon_image(&ui, index, 36.0));
@@ -1932,6 +2003,59 @@ fn fill_palette(
         });
 }
 
+/// Refait la rangee des derniers outils quand elle change.
+fn fill_shortlist(
+    mut commands: Commands,
+    art: Res<Art>,
+    boss_art: Res<BossArt>,
+    ui: Res<UiArt>,
+    levels: Res<Levels>,
+    desk: Res<Desk>,
+    list: Single<(Entity, &mut Shortlist)>,
+) {
+    let (entity, mut list) = list.into_inner();
+    let Some(level) = &levels.custom else {
+        return;
+    };
+    let wanted = Some((desk.recent.shown(level), level.theme));
+    if list.0 == wanted {
+        return;
+    }
+    list.0 = wanted;
+    let symbols = desk.recent.shown(level);
+    let mut row = commands.entity(entity);
+    row.despawn_children().with_children(|row| {
+        for symbol in symbols {
+            let order = Order::Recall(symbol);
+            let size = Val::Px(38.0);
+            let node = Node {
+                width: size,
+                height: size,
+                ..default()
+            };
+            row.spawn(small_button(order, node))
+                .with_children(|button| {
+                    // La meme image que dans la palette, en plus petit.
+                    let place = Node {
+                        width: Val::Px(ICON),
+                        height: Val::Px(ICON),
+                        flex_shrink: 0.0,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    };
+                    let small = UiTransform::from_scale(Vec2::splat(0.8));
+                    button
+                        .spawn((place, small, Pickable::IGNORE))
+                        .with_children(|place| {
+                            add_icon(place, (&art, &boss_art, &ui), level.theme, symbol);
+                        });
+                })
+                .observe(send(order));
+        }
+    });
+}
+
 #[allow(clippy::type_complexity)]
 fn light_buttons(
     desk: Res<Desk>,
@@ -1956,6 +2080,7 @@ fn light_buttons(
         let chosen = match order {
             Order::Tab(tab) => *tab == desk.tab && desk.mode != Mode::Select,
             Order::Pick(symbol) => *symbol == desk.symbol(),
+            Order::Recall(symbol) => *symbol == desk.symbol() && desk.mode != Mode::Select,
             Order::Mode(mode) => *mode == desk.mode,
             Order::Paste => desk.aim == Some(Aim::Paste),
             Order::Begin => desk.aim == Some(Aim::Begin),
@@ -2100,6 +2225,15 @@ fn write_toast(
     color.set_if_neq(TextColor(shade));
 }
 
+/// Les touches des derniers outils.
+const DIGITS: [KeyCode; RECENT] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+];
+
 const COMMAND: [KeyCode; 4] = [
     KeyCode::ControlLeft,
     KeyCode::ControlRight,
@@ -2186,6 +2320,11 @@ fn shortcuts(
             Key::Delete | Key::Backspace if !event.repeat => {
                 orders.write(Order::Clear);
             }
+            // Les chiffres, d'apres leur place : en AZERTY, ils demandent Maj.
+            _ if !command && DIGITS.contains(&event.key_code) => {
+                let slot = DIGITS.iter().position(|key| *key == event.key_code);
+                orders.write(Order::Slot(slot.unwrap_or(0)));
+            }
             _ if event.key_code == KeyCode::Tab && !event.repeat && !command => {
                 orders.write(if shift { Order::Begin } else { Order::Test });
             }
@@ -2229,6 +2368,17 @@ fn apply_orders(
                 if desk.mode == Mode::Select {
                     desk.mode = Mode::Brush;
                     desk.selection = None;
+                }
+                continue;
+            }
+            Order::Recall(_) | Order::Slot(_) => {
+                let symbol = match order {
+                    Order::Recall(symbol) => Some(symbol),
+                    Order::Slot(slot) => desk.recent.shown(level).get(slot).copied(),
+                    _ => None,
+                };
+                if let Some((tab, symbol)) = symbol.and_then(|c| Some((tab_of(c)?, c))) {
+                    desk.take(tab, symbol);
                 }
                 continue;
             }
@@ -2628,6 +2778,7 @@ fn draw(
             None if !erases && desk.mode != Mode::Select && is_area(desk.symbol()) => {
                 let tool = desk.symbol();
                 if desk.edit(level, |level| level.paint(cell, tool)) {
+                    desk.recent.add(tool);
                     let razes = tool == RAZE;
                     desk.noise = Some(if razes { Sfx::Erase } else { Sfx::Place });
                 }
@@ -3562,6 +3713,36 @@ mod tests {
         assert_eq!(hold(14, [false; 2], false), 5);
         assert_eq!(hold(20, [false; 2], false), 5);
         assert_eq!(hold(12, [false, true], true), 4);
+    }
+
+    /// Un outil garde sa place tant qu'il sert ; le plus ancien laisse la
+    /// sienne.
+    #[test]
+    fn the_last_tools_are_kept() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        for (x, symbol) in (20..).zip("#BoE?".chars()) {
+            stroke(&mut desk, &mut level, symbol, at(x, 6), at(x, 6));
+        }
+        // Rien ne change, ou la gomme : on n'ajoute rien.
+        stroke(&mut desk, &mut level, 'P', at(20, 40), at(20, 40));
+        stroke(&mut desk, &mut level, ERASER, at(20, 6), at(20, 6));
+        let shown = |desk: &Desk, level: &LevelFile| -> String {
+            desk.recent.shown(level).into_iter().collect()
+        };
+        assert_eq!(shown(&desk, &level), "#BoE?");
+        stroke(&mut desk, &mut level, '#', at(30, 6), at(30, 6));
+        stroke(&mut desk, &mut level, '^', at(31, 6), at(31, 6));
+        assert_eq!(shown(&desk, &level), "#^oE?");
+        // Un boss d'un autre monde se cache, et revient.
+        desk.recent.add(KRAKEN);
+        assert_eq!(shown(&desk, &level), "#^E?");
+        level.set_theme(Theme::Ocean);
+        assert!(shown(&desk, &level).contains(KRAKEN));
+        // Ils suivent dans un autre niveau.
+        desk.open("autre.json".into());
+        assert_eq!(desk.recent.tools.len(), RECENT);
     }
 
     /// Ce qu'on prend redessine la meme chose.

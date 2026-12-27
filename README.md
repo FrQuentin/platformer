@@ -24,7 +24,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran.
 - 🌕 **Une pleine lune** qui change Kitsu en loup géant : il renverse les ennemis, casse les briques en courant, gobe les monstres, et encaisse un coup sans perdre de vie.
 - 🐢 **Des tortues** : saute dessus, puis pousse leur carapace pour faucher les ennemis et casser des briques.
-- 👑 **5 boss**, chacun avec sa façon d'être battu.
+- 👑 **6 boss**, chacun avec sa façon d'être battu.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
 - 🚪 **Une forêt sans lumière**, derrière une porte du bois hanté : seuls les yeux des animaux y brillent.
@@ -122,6 +122,8 @@ Et quatre façons de s'en servir :
 Pour aider :
 
 - **La pipette** reprend l'outil de ce qui est déjà posé.
+- **Tes 5 derniers outils** restent à portée de main, à gauche de **Pinceau**. Chacun garde
+  sa place tant que tu t'en sers.
 - **Le cadre devient rouge** là où le pinceau, un boss ou un morceau déplacé serait refusé.
 - **La mini-carte**, en haut, montre tout le niveau. Clique dessus ou glisse pour t'y déplacer.
 - **Annuler** revient jusqu'à 100 changements en arrière.
@@ -137,6 +139,7 @@ Pour aider :
 | Se déplacer dans le niveau | Molette, flèches, `Z` `Q` `S` `D`, clic du milieu ou mini-carte | Stick droit (enfoncé : plus vite) | Stick droit (enfoncé : plus vite) |
 | Zoomer | `Ctrl` + molette | Stick droit, haut et bas | Stick droit, haut et bas |
 | Pipette | `Alt` + clic | L3 | Clic du stick gauche |
+| Reprendre un des derniers outils | `1` à `5` | Leur bouton | Leur bouton |
 | Outil d'à côté | | L1, R1 | LB, RB |
 | Aller aux outils | | △ | Y |
 | Aller aux boutons du haut | | Create | Affichage |

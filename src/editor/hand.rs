@@ -156,7 +156,12 @@ fn first_focus(desk: &Desk, level: &LevelFile) -> Order {
 /// Ce que devient la case choisie une fois ce bouton valide.
 fn after(order: Order) -> Option<Order> {
     match order {
-        Order::Pick(_) | Order::Mode(_) | Order::Paste | Order::Judge | Order::Begin => None,
+        Order::Pick(_)
+        | Order::Recall(_)
+        | Order::Mode(_)
+        | Order::Paste
+        | Order::Judge
+        | Order::Begin => None,
         Order::Sheet => Some(Order::Close),
         Order::Close => None,
         Order::Keyboard => Some(Order::Letter('A')),
