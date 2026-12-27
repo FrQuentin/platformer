@@ -1120,6 +1120,8 @@ fn posture(player: &Player) -> &'static str {
         tr("attaque vers le bas", "ground pound")
     } else if player.gliding {
         tr("glissade", "slide")
+    } else if player.is_hanging() {
+        tr("à une corde", "on a rope")
     } else if player.sliding {
         tr("contre un mur", "on a wall")
     } else if player.grounded {

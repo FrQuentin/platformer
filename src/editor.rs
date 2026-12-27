@@ -83,6 +83,11 @@ const TABS: [Tab; 8] = [
                 "Plateforme qui clignote, en alternance",
                 "Blinking platform, the other half",
             ),
+            (
+                ';',
+                "Corde où se balancer, et son mât",
+                "Rope to swing on, and its mast",
+            ),
         ],
     ),
     (

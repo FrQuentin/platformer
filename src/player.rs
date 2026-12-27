@@ -19,6 +19,7 @@ use crate::{
     particles::{blow_bubbles, puff, sparkle, splash},
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, is_stuck, move_and_collide, overlaps, step},
     power::spawn_glows,
+    rope::Swing,
     settings::{GameKey, Settings},
     shop::Dressed,
     smash::{Bump, Knocked, raise_dust, shatter},
@@ -85,6 +86,10 @@ const DASH_REST: f32 = 0.35;
 const CLOUD_DEPTH: f32 = 24.0;
 const CLOUD_SINK: f32 = 15.0;
 
+/// De la corde, il saute un peu moins haut ; plus s'il remontait.
+const ROPE_JUMP: f32 = 490.0;
+const ROPE_LIFT: f32 = 0.3;
+
 /// Un mur : son cote (-1 gauche, 1 droite) et sa colonne.
 #[derive(Clone, Copy, PartialEq)]
 struct Wall {
@@ -150,6 +155,10 @@ pub struct Player {
     /// Attaque vers le bas en cours : depuis combien de temps.
     pub pound: Option<f32>,
     impact: f32,
+    /// La derniere corde ou il s'est balance.
+    pub swing: Option<Swing>,
+    /// Lance par elle : il garde son elan jusqu'au sol.
+    flung: bool,
     /// Faux pour verifier que les niveaux sont faisables sans (solver.rs).
     pub wall_jumps: bool,
     /// La plateforme sur laquelle il est.
@@ -207,6 +216,8 @@ impl Default for Player {
             wall_lock: 0.0,
             pound: None,
             impact: 0.0,
+            swing: None,
+            flung: false,
             wall_jumps: true,
             riding: None,
             sunk: 0.0,
@@ -243,6 +254,18 @@ impl Player {
         (self.grounded, self.sliding, self.gliding) = (false, false, false);
         (self.dash, self.pound, self.riding) = (0.0, None, None);
         (self.crushed, self.launched) = (false, false);
+        self.let_go();
+    }
+
+    /// Il se balance a une corde (voir rope.rs).
+    pub fn is_hanging(&self) -> bool {
+        self.death.is_none() && self.swing.is_some_and(|swing| swing.held)
+    }
+
+    fn let_go(&mut self) {
+        if let Some(swing) = &mut self.swing {
+            swing.held = false;
+        }
     }
 
     /// Il fonce : les ennemis qu'il touche sont assommes.
@@ -327,6 +350,8 @@ pub struct Moved {
     pub bounced: Option<IVec2>,
     /// Un geyser vient de l'emporter.
     pub blown: bool,
+    /// Il vient d'attraper une corde.
+    pub grabbed: bool,
     pub dashed: bool,
     /// Il commence a glisser dans une pente.
     pub glided: bool,
@@ -362,6 +387,16 @@ pub fn advance(
 ) -> Moved {
     let mut moved = Moved::default();
     let feet = PLAYER_SIZE.y / 2.0;
+    if let Some(swing) = &mut player.swing {
+        swing.advance(level, input.direction, dt);
+    }
+    if player.is_hanging()
+        && hang(
+            player, position, velocity, input, level, time, dt, &mut moved,
+        )
+    {
+        return moved;
+    }
     let under = |position: Vec2| {
         let below = position - Vec2::Y * (feet + 2.0);
         level.solid((below / TILE).floor().as_ivec2())
@@ -403,7 +438,9 @@ pub fn advance(
         player.facing_left = velocity.x < 0.0;
     } else if player.wall_lock <= 0.0 {
         let change = input.direction * speed - velocity.x;
-        velocity.x += change.clamp(-accel * dt, accel * dt);
+        if !player.flung || input.direction * velocity.x <= speed {
+            velocity.x += change.clamp(-accel * dt, accel * dt);
+        }
     }
 
     if player.grounded {
@@ -651,6 +688,26 @@ pub fn advance(
     }
 
     player.sunk = sunk;
+    player.flung &= !player.grounded && !hits.wall && !water;
+
+    // Une corde a portee : il s'y accroche tout seul.
+    if !player.grounded
+        && !water
+        && !pounding
+        && !moved.dashed
+        && let Some(swing) = Swing::grab(level, player.swing, *position, *velocity)
+    {
+        *position = swing.place(level);
+        *velocity = swing.velocity();
+        player.swing = Some(swing);
+        (player.dash, player.wall_lock, player.jump_buffer) = (0.0, 0.0, 0.0);
+        (player.coyote, player.wall_coyote) = (0.0, 0.0);
+        (player.air_jump, player.air_dash) = (true, true);
+        (player.launched, player.sliding, player.flung) = (false, false, false);
+        (player.rampage, player.used_wall) = (false, None);
+        player.gliding = false;
+        moved.grabbed = true;
+    }
 
     if pounding && player.grounded {
         // Ce qu'il y a sous ses deux pieds.
@@ -709,6 +766,55 @@ pub fn advance(
         player.crushed = scroll.hold(position, velocity, level, time);
     }
     moved
+}
+
+/// Accroche a une corde. Faux s'il la lache pour un dash : la suite est celle
+/// de n'importe quel vol.
+#[allow(clippy::too_many_arguments)]
+fn hang(
+    player: &mut Player,
+    position: &mut Vec2,
+    velocity: &mut Vec2,
+    input: Input,
+    level: &Level,
+    time: f32,
+    dt: f32,
+    moved: &mut Moved,
+) -> bool {
+    let Some(swing) = player.swing else {
+        return false;
+    };
+    *position = swing.place(level);
+    *velocity = swing.velocity();
+    player.dash_wait -= dt;
+    player.impact -= dt;
+    if input.direction != 0.0 {
+        player.facing_left = input.direction < 0.0;
+    }
+    if input.jump_pressed {
+        player.let_go();
+        velocity.y = ROPE_JUMP + ROPE_LIFT * velocity.y.max(0.0);
+        player.flung = true;
+        moved.jumped = true;
+    } else if input.pound_pressed {
+        player.let_go();
+        player.flung = true;
+    } else if input.dash_pressed && player.dashes > 0 && player.dash_wait <= 0.0 {
+        player.let_go();
+        return false;
+    }
+    if let Some(scroll) = &level.scroll {
+        let place = position.x;
+        player.crushed = scroll.hold(position, velocity, level, time);
+        if position.x > place {
+            player.let_go(); // le bord gauche de l'ecran l'en arrache
+        } else if position.x < place
+            && let Some(swing) = &mut player.swing
+        {
+            swing.stop_at(level, position.x);
+        }
+    }
+    true
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -849,6 +955,9 @@ pub fn player_movement(
         {
             scroll.restart(position, level_time.seconds());
         }
+    }
+    if moved.grabbed {
+        sfx.write(Sfx::Slide);
     }
     if moved.dashed {
         feats.write(Feat::Dash);

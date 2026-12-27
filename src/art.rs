@@ -101,6 +101,8 @@ pub struct Art {
     /// Les grands decors de l'ile et du bateau.
     pub palm: Sheet,
     pub mast: Sheet,
+    /// Voir `rigging`.
+    pub ropes: Sheet,
     /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
     pub whale: Sheet,
     pub crusher: Sheet,
@@ -175,6 +177,21 @@ pub mod liquid {
         let inside = if surface { 0 } else { 4 + 4 * place(-cell.y) };
         kind * LINES + inside + place(cell.x)
     }
+}
+
+/// ropes.png : les mats a corde (voir generate_ropes.py et rope.rs).
+pub mod rigging {
+    pub const MAST: usize = 0;
+    pub const TOP: usize = 1;
+    pub const YARD: usize = 2;
+    pub const TIP: usize = 3;
+    pub const CROSS: usize = 4;
+    pub const ROPE: usize = 5;
+    pub const KNOT: usize = 6;
+    pub const STAY: usize = 7;
+    /// `LOOP` images.
+    pub const FLAG: usize = 8;
+    pub const ROWS: usize = 2;
 }
 
 /// spikes.png : par monde, deux variantes au sol, puis deux au plafond.
@@ -537,6 +554,7 @@ pub fn load_art(
     let platforms = lines("platforms.png", LOOP, platform::ROWS);
     let gadgets = lines("gadgets.png", LOOP, gadget::ROWS);
     let liquids = lines("liquids.png", LOOP, liquid::ROWS);
+    let ropes = lines("ropes.png", LOOP, rigging::ROWS);
     let spikes = lines("spikes.png", LOOP, spike::ROWS);
     let grounds = lines("grounds.png", ground::COLUMNS, ground::ROWS);
     let worlds = Theme::DIMENSIONS.len() + 2;
@@ -600,6 +618,7 @@ pub fn load_art(
         coin: sheet("coin.png", COIN_FRAMES as u32),
         liquids,
         spikes,
+        ropes,
         blocks,
         platforms,
         flag: sheet("flag.png", 2),
@@ -730,6 +749,7 @@ mod tests {
             ("crusher", 18 * 2 * hazard::PRESS_LOOK, 18),
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
+            ("ropes", 18 * LOOP, 18 * rigging::ROWS),
             ("cactus", 26 * LOOP, 34),
             ("fireball", 16 * LOOP, 16),
             ("grounds", 18 * ground::COLUMNS, 18 * ground::ROWS),

@@ -49,6 +49,7 @@ mod plant;
 mod player;
 mod power;
 mod results;
+mod rope;
 mod save;
 mod scene;
 mod scroll;
@@ -113,6 +114,7 @@ use crate::{
     plant::{load_growls, plant_movement},
     player::player_movement,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
+    rope::rope_movement,
     scene::ScenePlugin,
     scroll::measure_view,
     select::SelectPlugin,
@@ -224,7 +226,12 @@ fn main() {
                         plant_movement,
                         mine_movement,
                     ),
-                    (platform_movement, cloud_movement, whale_movement),
+                    (
+                        platform_movement,
+                        cloud_movement,
+                        whale_movement,
+                        rope_movement,
+                    ),
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
                     enemy_look,
                     (play_death, play_finale),

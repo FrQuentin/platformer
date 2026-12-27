@@ -188,6 +188,9 @@ pub struct Effect;
 /// Du milieu du heros au bas de son image.
 pub const FEET: f32 = 15.0;
 
+/// Accroche a une corde, son image recule d'autant.
+const PAWS: f32 = 15.0;
+
 const EFFECT_SIZE: UVec2 = UVec2::new(16, 24);
 
 pub fn effect_layout() -> TextureAtlasLayout {
@@ -334,7 +337,7 @@ pub fn animate_hero(
         } else {
             (pose::DIVE, 2, 16.0)
         }
-    } else if player.sliding {
+    } else if player.sliding || player.is_hanging() {
         (pose::WALL, 2, 8.0)
     } else if player.gliding {
         (pose::SIT, 4, 14.0)
@@ -422,7 +425,7 @@ pub fn animate_hero(
 
     if player.finale.is_some() {
         sprite.flip_x = false; // le mat est a sa droite
-    } else if player.sliding {
+    } else if player.sliding || player.is_hanging() {
         sprite.flip_x = player.facing_left;
     } else if velocity.x.abs() > 1.0 {
         sprite.flip_x = velocity.x < 0.0;
@@ -434,6 +437,7 @@ pub fn animate_hero(
         Some(Stage::Slide) => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
         Some(_) => 0.0,
         None if player.sliding => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
+        None if player.is_hanging() => wolf::CLAWS,
         None => {
             let gap = wolf::wall_ahead(&level, position, side, player.rampage);
             (wolf::MUZZLE * acting.shrink - gap).max(0.0)
@@ -445,7 +449,12 @@ pub fn animate_hero(
         acting.back + (too_far - acting.back) * (1.0 - (-14.0 * dt).exp())
     };
     // Son corps est dessine un pixel derriere le milieu de l'image.
-    let ahead = if is_wolf { 2.0 } else { 0.0 } - acting.back;
+    let ahead = match is_wolf {
+        true => 2.0 - acting.back,
+        // La corde passe entre ses pattes de devant.
+        false if player.is_hanging() => -PAWS,
+        false => -acting.back,
+    };
     anchor.0.x = -side * ahead / size.x;
     // Assis, il est couche contre la pente ; debout, il se penche un peu.
     let steep = if player.gliding { 0.7 } else { 0.25 };
@@ -462,6 +471,7 @@ pub fn animate_hero(
         None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
             -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
         }
+        None if player.is_hanging() => player.swing.map_or(0.0, |swing| swing.angle),
         _ => acting.lean,
     };
     transform.rotation = Quat::from_rotation_z(tilt);

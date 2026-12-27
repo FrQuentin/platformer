@@ -162,7 +162,9 @@ impl State {
             round(self.position.y, 10.0),
             round(self.velocity.x, 130.0),
             round(self.velocity.y, 120.0),
-            i32::from(self.player.grounded) * 2 + i32::from(self.jump_held),
+            i32::from(self.player.is_hanging()) * 4
+                + i32::from(self.player.grounded) * 2
+                + i32::from(self.jump_held),
             self.frame as i32 / 20,
             self.enemies.len() as i32,
             self.player.dashes as i32 * 2 + i32::from(self.player.is_dashing()),

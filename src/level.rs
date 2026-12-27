@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     art::{
         Animated, Art, FLAG_FRAMES, FLAG_SIZE, LOOP, SAW_FRAMES, SAW_SIZE, Sheet, Swaying, block,
-        drifter, gadget, ground, light, liquid, platform, spike, trap, tuft,
+        drifter, gadget, ground, light, liquid, platform, rigging, spike, trap, tuft,
     },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     checkpoint,
@@ -35,6 +35,7 @@ use crate::{
     physics::{TILE, overlaps},
     plant::{self, Plant, Species, spawn_plants},
     player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
+    rope::{Rope, spawn_ropes},
     scroll::Scroll,
     times::LevelTime,
 };
@@ -123,7 +124,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -136,6 +137,9 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// Plateformes : m horizontale, w verticale, ~ sable fragile,
 /// % nuage ou l'on s'enfonce,
 /// 1 et 2 clignotent en alternance
+///
+/// ; corde ou se balancer, longue de cinq cases : le bout de la vergue d'ou
+/// elle pend. Son mat se pose tout seul sur le sol le plus proche (voir rope.rs)
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover ;
@@ -595,6 +599,7 @@ pub struct Level {
     /// Les pentes, et si elles montent vers la droite.
     slopes: HashMap<IVec2, bool>,
     pub geysers: Vec<Geyser>,
+    pub ropes: Vec<Rope>,
     pub icicles: Vec<Icicle>,
     pub plants: Vec<Plant>,
     pub mines: Vec<Mine>,
@@ -668,6 +673,7 @@ impl Level {
             platforms: Vec::new(),
             slopes: HashMap::default(),
             geysers: Vec::new(),
+            ropes: Vec::new(),
             icicles: Vec::new(),
             plants: Vec::new(),
             mines: Vec::new(),
@@ -767,6 +773,7 @@ impl Level {
             'v' => trap(Trap::CeilingSpikes),
             'X' => trap(Trap::Saw),
             'Y' => self.geysers.push(Geyser(home)),
+            ';' => self.ropes.push(Rope(home)),
             'O' => {
                 self.add_platform(Kind::Whale, home - Vec2::Y * 0.7 * TILE, 3.0);
                 // add_platform compte a partir de la premiere case.
@@ -1162,6 +1169,7 @@ pub fn spawn_level(
         spawn_hazard(&mut commands, &art, file, hazard);
     }
     spawn_geysers(&mut commands, &art, &level);
+    spawn_ropes(&mut commands, &art, &level);
     spawn_icicles(&mut commands, &art, &level);
     spawn_plants(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
@@ -1495,6 +1503,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         },
         'm' => platform_sprite(art, platform::SLIDE),
         'w' => platform_sprite(art, platform::LIFT),
+        ';' => art.ropes.sprite(rigging::TIP),
         'O' => Sprite {
             custom_size: Some(WHALE),
             ..art.whale.sprite(1)
