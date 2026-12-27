@@ -35,7 +35,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🪙 **45 grosses pièces** à dénicher, trois par niveau, avec une tenue de légende pour qui les trouve toutes.
 - 🏆 **40 succès** et un chrono pour battre tes records.
 - 📊 **Une page de statistiques** : temps de jeu, sauts, ennemis battus, morts, et bien plus.
-- 🎵 **Une musique différente** dans chaque niveau.
+- 🎵 **Une musique différente** dans chaque niveau, et une autre, pleine de questions, dans les souterrains.
 - 🎮 **Clavier ou manette** Xbox et PlayStation, avec toutes les touches réglables.
 - ⚙️ **Des réglages très complets** : FSR 1, anticrénelage, lueurs, filtre écran cathodique, limite de FPS, ralenti, filtres pour daltoniens…
 - 🌍 En **français** et en **anglais**.

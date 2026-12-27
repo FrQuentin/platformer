@@ -622,6 +622,8 @@ pub struct Level {
     /// Pour chaque colonne : la derniere ligne n'est pas un trou. Un piranha y
     /// nage.
     deep: Vec<bool>,
+    /// Pour chaque colonne : une salle fermee du sous-sol y passe.
+    cellars: Vec<bool>,
     pub gravity: f32,
     pub water: bool,
     pub scroll: Option<Scroll>,
@@ -703,6 +705,7 @@ impl Level {
             deep: (0..width)
                 .map(|x| !matches!(file.at(IVec2::new(x, 0)), '.' | ','))
                 .collect(),
+            cellars: Vec::new(),
             gravity: file.gravity,
             water: file.water,
             scroll: None,
@@ -749,6 +752,7 @@ impl Level {
                 }
             }
         }
+        level.cellars = level.find_cellars();
         for (cell, symbol) in file.cells() {
             level.place(file, cell, symbol);
         }
@@ -970,6 +974,34 @@ impl Level {
         let column = usize::try_from((x / TILE).floor() as i32).ok();
         let ground = column.and_then(|x| self.deep.get(x));
         self.theme.has_sea() && ground == Some(&false)
+    }
+
+    /// Les salles sous le sol, avant qu'une brique ne casse : des colonnes
+    /// creuses qui se suivent, avec un fond, et un plafond sur plus de la
+    /// moitie. Ni un trou, ni la mer.
+    fn find_cellars(&self) -> Vec<bool> {
+        let solid = |x: usize, y: i32| self.solid(IVec2::new(x as i32, y)) != '.';
+        let hollow = |&x: &usize| {
+            let mut rows = -DEPTH..0;
+            rows.any(|y| solid(x, y) && (y + 1..0).any(|above| !solid(x, above)))
+        };
+        let mut cellars = vec![false; self.width as usize];
+        let mut x = 0;
+        while x < cellars.len() {
+            let end = (x..cellars.len()).take_while(hollow).count() + x;
+            let roofed = (x..end).filter(|&x| self.deep[x]).count();
+            cellars[x..end].fill(2 * roofed > end - x);
+            x = end + 1;
+        }
+        cellars
+    }
+
+    /// Le heros est-il dans un souterrain ? `was` : il y etait deja. Il n'en
+    /// sort qu'une fois au-dessus du sol, pas en sautant sous le trou.
+    pub fn in_cellar(&self, place: Vec2, was: bool) -> bool {
+        let column = usize::try_from((place.x / TILE).floor() as i32).ok();
+        let below = column.is_some_and(|x| self.cellars.get(x) == Some(&true));
+        below && place.y < if was { 2.0 * TILE } else { 0.0 }
     }
 
     /// Autour de l'ile, on nage dans la mer. Celle des pirates est mortelle.
@@ -1902,6 +1934,32 @@ mod tests {
         let files = fs::read_dir("assets/levels").unwrap().count();
         assert_eq!(levels.all().count(), files, "numero manquant ?");
         assert_eq!(levels.secrets().count(), SECRETS);
+    }
+
+    /// Les salles dont le sol est en briques sont des souterrains ; les trous,
+    /// la mer et les fosses n'en sont pas.
+    #[test]
+    fn cellars_are_not_holes() {
+        let levels = Levels::load();
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            let starts = |x: &usize| level.cellars[*x] && (*x == 0 || !level.cellars[x - 1]);
+            let rooms = (0..level.cellars.len()).filter(starts).count();
+            let wanted = match number {
+                15.. => 0,
+                6 => 1,
+                1 | 13 => 3,
+                _ => 2,
+            };
+            assert_eq!(rooms, wanted, "niveau {number}");
+        }
+        let level = Level::new(levels.get(1).unwrap());
+        let at = |x: f32, y: f32| Vec2::new(x, y) * TILE;
+        // Dans la salle ; au-dessus ; dans un trou ; au bord de la sortie.
+        assert!(level.in_cellar(at(50.0, -3.0), false));
+        assert!(!level.in_cellar(at(50.0, 2.5), true));
+        assert!(!level.in_cellar(at(29.0, -3.0), false));
+        assert!(!level.in_cellar(at(50.0, 1.0), false) && level.in_cellar(at(50.0, 1.0), true));
     }
 
     /// Un nouveau monde : lui dessiner un embleme dans generate_sprites.py.

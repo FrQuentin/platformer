@@ -53,10 +53,11 @@ DRUMS = {
     "abordage": "G h C G G G C C",
     "balade": "G . h h C . h .",
     "coeur": "G G . . . . . .",
+    "goutte": "h . . h . . h .",
     "aucune": ". . . . . . . .",
 }
 
-# numero du niveau, "boss", "captain", "map", "stars", "story", "credits" ou "dark" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
+# numero du niveau, "boss", "captain", "map", "stars", "story", "credits", "dark" ou "cellar" : (tempo, tonique MIDI, gamme, melodie, basse, batterie, echo,
 #           accords A, theme A, accords B, theme B)
 SONGS = {
     1: (132, 60, "majeur", "carre", "saute", "marche", 0.1,  # La prairie
@@ -137,6 +138,10 @@ SONGS = {
     "dark": (76, 50, "harmonique", "cloche", "bourdon", "coeur", 0.5,  # La foret sans lumiere : une boite a musique
         [0, 5, 0, 4], "7 - . 4 2 - . . | 5 - . 4 9 - 7 . | 7 - . 8 9 - . 4 | 8 - 6 - 4 - - .",
         [3, 0, 1, 4], "10 - . 9 7 - 5 . | 9 - . 8 7 - 4 . | 8 - . 7 5 - 3 . | 6 - - 5 4 - . ."),
+    # Un souterrain : des questions. Presque chaque phrase monte et reste en suspens.
+    "cellar": (104, 52, "dorien", "flute", "pas", "goutte", 0.45,
+        [0, 3, 0, 4], "0 . 2 4 . . 6 - | 3 . 5 7 . . 8 - | 7 . 6 4 . . 2 . | 4 . 6 8 . . 10 -",
+        [5, 1, 3, 4], "9 - . 7 . 9 . 8 | 8 - . 5 . 8 . 10 | 7 . 7 . 5 . 7 9 | 8 . . 6 . . 11 -"),
 }
 
 # Basses, en croches : 0 = fondamentale, 4 = quinte, 7 = octave.
@@ -151,6 +156,7 @@ BASSES = {
     "roulis": "0 . 7 0 4 . 7 4",
     "balade": "0 . 4 . 7 . 4 2",
     "moteur": "0 0 7 0 0 7 0 7",
+    "pas": "0 . . 4 . . 7 .",
 }
 
 noise = np.random.default_rng(1)

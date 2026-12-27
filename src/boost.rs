@@ -1,6 +1,8 @@
 //! Un pouvoir ramasse : le jeu se fige un instant, comme pour le loup (voir
 //! wolf.rs). Le heros brandit le bonus et grossit par a-coups, en clignotant,
 //! devant une lueur ; puis le bonus fond sur lui, et le pouvoir apparait.
+//! Quand sa bulle encaisse un coup, c'est l'inverse : il rapetisse, le bouclier
+//! lui echappe en clignotant, et elle eclate.
 
 use bevy::prelude::*;
 
@@ -13,10 +15,13 @@ use crate::{
     physics::step,
     player::{PLAYER_SIZE, Player},
     settings::{GameKey, Settings},
+    sound::Sfx,
 };
 
 /// Sa taille en plus, un a-coup apres l'autre.
 const SWELL: [f32; 9] = [0.12, 0.0, 0.22, 0.06, 0.32, 0.14, 0.38, 0.24, 0.1];
+/// Le meme nombre d'a-coups quand il perd sa bulle : il rapetisse.
+const SHRINK: [f32; SWELL.len()] = [0.3, 0.1, 0.24, 0.02, 0.14, -0.08, 0.04, -0.14, -0.04];
 const BEAT: f32 = 0.065;
 const LENGTH: f32 = SWELL.len() as f32 * BEAT;
 /// Le loup est deja bien assez grand.
@@ -34,6 +39,8 @@ pub const HALO_FRAMES: usize = 4;
 pub struct Boost {
     item: Item,
     elapsed: f32,
+    /// Il perd ce pouvoir.
+    lost: bool,
 }
 
 impl Boost {
@@ -42,7 +49,8 @@ impl Boost {
     }
 
     fn swell(&self) -> f32 {
-        SWELL.get(self.beat()).copied().unwrap_or(0.0)
+        let sizes = if self.lost { SHRINK } else { SWELL };
+        sizes.get(self.beat()).copied().unwrap_or(0.0)
     }
 
     /// Un a-coup sur deux, il s'illumine de la couleur du bonus.
@@ -55,8 +63,18 @@ impl Boost {
         Color::linear_rgb(light(tone.red), light(tone.green), light(tone.blue))
     }
 
+    /// Le pouvoir perdu clignote, d'abord sur lui, puis en s'en allant.
+    fn blinks(&self) -> bool {
+        self.lost && self.beat() % 2 == 1
+    }
+
     /// La hauteur et la taille du bonus brandi.
     fn held(&self, height: f32) -> (f32, f32) {
+        if self.lost {
+            // Il quitte le heros, de plus en plus lentement.
+            let left = 1.0 - (self.elapsed / LENGTH).min(1.0);
+            return (height * (1.0 - left * left), 0.7 + 0.5 * (1.0 - left));
+        }
         if self.elapsed < HOLD {
             // Il jaillit un peu trop haut, puis se pose.
             let part = (self.elapsed / 0.12).min(1.0);
@@ -81,7 +99,33 @@ impl Player {
     }
 
     pub fn start_boost(&mut self, item: Item) {
-        self.boost = Some(Boost { item, elapsed: 0.0 });
+        self.boost = Some(Boost {
+            item,
+            elapsed: 0.0,
+            lost: false,
+        });
+    }
+
+    /// Sa bulle a pris le coup pour lui.
+    pub fn lose_bubble(&mut self) {
+        self.bubble = false;
+        self.boost = Some(Boost {
+            item: Item::Bubble,
+            elapsed: 0.0,
+            lost: true,
+        });
+    }
+
+    /// La bulle a montrer autour de lui : elle clignote avant d'eclater.
+    pub fn shows_bubble(&self) -> bool {
+        match self.boost {
+            Some(boost) if boost.lost => !boost.blinks(),
+            _ => self.bubble && !self.awaits(Item::Bubble),
+        }
+    }
+
+    pub fn is_losing(&self) -> bool {
+        self.boost.is_some_and(|boost| boost.lost)
     }
 
     /// Ce pouvoir est encore dans ses mains : on ne le montre pas sur lui.
@@ -135,10 +179,11 @@ pub fn play_boost(
     pad: Res<Pad>,
     settings: Res<Settings>,
     hero: Single<(&Transform, &mut Player), Without<Show>>,
+    mut sfx: MessageWriter<Sfx>,
     mut shows: Query<(&Show, &mut Sprite, &mut Transform, &mut Visibility)>,
 ) {
     let (place, mut player) = hero.into_inner();
-    let wolf = player.wolf;
+    let (wolf, grounded) = (player.wolf, player.grounded);
     let jumps = keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed;
     if jumps && player.boost.is_some() {
         player.remember_jump(); // il sautera des que le jeu reprend
@@ -148,7 +193,9 @@ pub fn play_boost(
         if boost.elapsed >= LENGTH {
             let center = place.translation.truncate();
             sparkle(&mut commands, center, boost.item);
-            if player.grounded {
+            if boost.lost {
+                sfx.write(Sfx::Pop);
+            } else if grounded {
                 let feet = center - Vec2::Y * PLAYER_SIZE.y / 2.0;
                 puff(&mut commands, feet, level.theme, true);
             }
@@ -161,7 +208,12 @@ pub fn play_boost(
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
-        visibility.set_if_neq(Visibility::Inherited);
+        let gone = boost.blinks() && matches!(show, Show::Held);
+        visibility.set_if_neq(if gone {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         let (height, scale) = match show {
             Show::Halo => {
                 let fade = (boost.elapsed / 0.1).min((LENGTH - boost.elapsed) / 0.15);
@@ -204,12 +256,38 @@ mod tests {
         assert_eq!(most, 0.38);
     }
 
+    /// Le coup lui prend sa bulle : elle clignote, il rapetisse, et le bouclier
+    /// s'en va.
+    #[test]
+    fn a_lost_bubble_blinks_away() {
+        let mut player = Player::default();
+        player.bubble = true;
+        assert!(player.shows_bubble() && !player.is_losing());
+        player.lose_bubble();
+        assert!(!player.bubble && player.is_losing() && player.shows_bubble());
+        let start = player.boost.unwrap();
+        assert!(start.held(46.0).0 < 0.1 && start.swell() > 0.2);
+        let late = Boost {
+            elapsed: LENGTH - 0.01,
+            ..start
+        };
+        assert!(late.held(46.0).0 > 45.0 && late.swell() < 0.0);
+        player.boost = Some(Boost {
+            elapsed: 1.5 * BEAT,
+            ..start
+        });
+        assert!(!player.shows_bubble());
+        player.boost = None;
+        assert!(!player.shows_bubble());
+    }
+
     /// Le bonus finit sur lui ; ce qu'il porte deja ne fige pas le jeu.
     #[test]
     fn only_new_powers_stop_the_game() {
         let boost = |elapsed| Boost {
             item: Item::Fox,
             elapsed,
+            lost: false,
         };
         assert!(boost(0.2).held(46.0).0 > 40.0);
         assert!(boost(LENGTH).held(46.0).0 < 0.1);

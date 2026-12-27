@@ -13,6 +13,7 @@ use bevy::{
 use crate::{
     boss::Kind,
     game::{Game, Status},
+    item::Item,
     level::{Level, Levels, Theme},
     menu::{Action, AppState},
     player::Player,
@@ -47,8 +48,9 @@ pub enum Sfx {
     Star,
     Wings,
     Bubble,
-    /// La bulle eclate en encaissant un coup.
+    /// La bulle eclate, apres avoir encaisse un coup (voir boost.rs).
     Pop,
+    Unshield,
     Flame,
     /// Un pouvoir ramasse, un feu lance, la foudre (voir power.rs).
     Power,
@@ -93,7 +95,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 46] = [
+    const ALL: [(Self, &str); 47] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -112,6 +114,7 @@ impl Sfx {
         (Self::Wings, "wings"),
         (Self::Bubble, "bubble"),
         (Self::Pop, "pop"),
+        (Self::Unshield, "unshield"),
         (Self::Flame, "flame"),
         (Self::Power, "power"),
         (Self::Fire, "fire"),
@@ -165,6 +168,10 @@ struct Sounds {
 #[derive(Component, PartialEq)]
 struct Music(usize);
 
+/// La musique du niveau attend, pendant qu'il est dans un souterrain.
+#[derive(Component)]
+struct Waiting;
+
 /// La musique de l'accueil, puis celle de chaque niveau, puis celles de
 /// `SPECIAL`.
 #[derive(Resource)]
@@ -210,8 +217,9 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
 }
 
 /// Les musiques qui ne sont pas celles d'un niveau.
-const SPECIAL: [&str; 11] = [
-    "map", "boss", "captain", "story", "credits", "dark", "stars", "101", "102", "103", "104",
+const SPECIAL: [&str; 12] = [
+    "map", "boss", "captain", "story", "credits", "dark", "cellar", "stars", "101", "102", "103",
+    "104",
 ];
 
 /// La place d'une de ces musiques, dans une liste de `count` musiques.
@@ -228,7 +236,7 @@ fn level_song(number: usize) -> Option<String> {
 }
 
 /// Change de musique en arrivant dans un niveau, sur la carte, dans l'histoire ou a
-/// l'accueil. Une mort ou une pause ne la font pas repartir du debut.
+/// l'accueil. Une mort, une pause ou un souterrain ne la font pas repartir du debut.
 #[allow(clippy::too_many_arguments)]
 fn choose_music(
     mut commands: Commands,
@@ -239,20 +247,31 @@ fn choose_music(
     story: Res<Story>,
     (levels, journey): (Res<Levels>, Res<Journey>),
     level: Option<Res<Level>>,
-    hero: Option<Single<&Transform, With<Player>>>,
-    playing: Query<(Entity, &Music)>,
+    hero: Option<Single<(&Transform, &Player)>>,
+    playing: Query<(Entity, &Music, Has<Waiting>)>,
+    mut below: Local<bool>,
 ) {
     // Elle commence avec l'accueil.
     if *state.get() == AppState::Splash {
         return;
     }
     let special = |name| special_song(name, playlist.0.len());
-    // Un combat de boss, ou la foret sans lumiere. La cale garde la musique du
+    // Touche, il traverse le sol en tombant : ca ne compte pas.
+    let hero = hero.as_deref().copied();
+    if let (Some(level), Some((place, player))) = (&level, hero)
+        && player.death.is_none()
+    {
+        *below = level.in_cellar(place.translation.truncate(), *below);
+    }
+    // Un combat de boss, un souterrain, ou la foret sans lumiere. La cale garde la musique du
     // bateau.
     let moment = level.and_then(|level| {
         let haunted = level.theme == Theme::Haunted;
-        if haunted && hero.is_some_and(|hero| level.is_dark(hero.translation.x)) {
+        if haunted && hero.is_some_and(|(place, _)| level.is_dark(place.translation.x)) {
             return Some(special("dark"));
+        }
+        if *below {
+            return Some(special("cellar"));
         }
         let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;
         let captain = boss.kind == Kind::Captain;
@@ -271,11 +290,21 @@ fn choose_music(
             None => levels.song(game.level),
         },
     });
-    if playing.iter().any(|(_, music)| *music == wanted) {
-        return;
+    let mut ready = false;
+    for (entity, music, waits) in &playing {
+        if *music == wanted {
+            ready = true;
+            if waits {
+                commands.entity(entity).remove::<Waiting>();
+            }
+        } else if wanted.0 != special("cellar") {
+            commands.entity(entity).despawn();
+        } else if !waits {
+            commands.entity(entity).insert(Waiting);
+        }
     }
-    for (entity, _) in &playing {
-        commands.entity(entity).despawn();
+    if ready {
+        return;
     }
     let Some(song) = playlist.0.get(wanted.0) else {
         return;
@@ -362,18 +391,40 @@ fn play_lose(mut commands: Commands, sounds: Res<Sounds>, settings: Res<Settings
     play(&mut commands, &sounds.lose, 1.0, &settings);
 }
 
+/// L'etoile presse la musique, qui monte aussi de quatre demi-tons ; elle
+/// ralentit doucement a la fin, pour prevenir.
+const RUSH: f32 = 1.26;
+const CALM_DOWN: f32 = 0.7;
+
+/// La vitesse de la musique : seule l'etoile la change, une fois sa mise en
+/// scene finie (voir boost.rs).
+fn music_speed(player: Option<&Player>) -> f32 {
+    let star = player
+        .filter(|player| player.death.is_none() && !player.awaits(Item::Star))
+        .map_or(0.0, |player| player.star);
+    1.0 + (RUSH - 1.0) * (star / CALM_DOWN).min(1.0)
+}
+
 /// La musique tourne a l'accueil, en jeu, dans l'histoire et dans les reglages. Elle se tait
 /// quand il attrape le drapeau.
 fn update_music(
     state: Res<State<AppState>>,
     settings: Res<Settings>,
     game: Res<Game>,
-    mut music: Query<&mut AudioSink, With<Music>>,
+    hero: Option<Single<&Player>>,
+    mut music: Query<(&mut AudioSink, Has<Waiting>), With<Music>>,
 ) {
+    let in_level = matches!(state.get(), AppState::Playing | AppState::Paused);
+    let hero = hero.as_deref().copied().filter(|_| in_level);
+    let speed = music_speed(hero);
     // L'AudioSink n'existe qu'une fois le fichier charge.
-    for mut sink in &mut music {
+    for (mut sink, waits) in &mut music {
         sink.set_volume(volume(&settings, settings.music));
+        if sink.speed() != speed {
+            sink.set_speed(speed);
+        }
         match state.get() {
+            _ if waits => sink.pause(),
             AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
             | AppState::Difficulty
@@ -393,6 +444,7 @@ fn update_music(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{hero::Death, item::STAR_TIME};
     use bevy::ecs::system::RunSystemOnce;
 
     /// Un nouveau niveau sans musique : l'ajouter dans generate_music.py.
@@ -428,6 +480,27 @@ mod tests {
         assert_eq!(speeds.len(), 10);
         assert!(speeds[..8].windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!((speeds[0], speeds[7], speeds[9]), (1.0, 2.0, 2.0));
+    }
+
+    /// La musique ne se presse que pour l'etoile, et finit a sa vitesse.
+    #[test]
+    fn only_the_star_rushes_the_music() {
+        let mut player = Player::default();
+        (player.wings, player.ring) = (true, 5.0);
+        assert_eq!(music_speed(None), 1.0);
+        assert_eq!(music_speed(Some(&player)), 1.0);
+        player.star = STAR_TIME;
+        assert_eq!(music_speed(Some(&player)), RUSH);
+        player.star = CALM_DOWN / 2.0;
+        let slower = music_speed(Some(&player));
+        assert!(slower > 1.0 && slower < RUSH);
+        // Il brandit encore l'etoile, ou il vient d'etre touche.
+        player.star = STAR_TIME;
+        player.start_boost(Item::Star);
+        assert_eq!(music_speed(Some(&player)), 1.0);
+        player.boost = None;
+        player.death = Some(Death::new(true));
+        assert_eq!(music_speed(Some(&player)), 1.0);
     }
 
     /// Un son qui manque ne se remarquerait qu'en jouant.

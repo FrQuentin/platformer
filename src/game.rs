@@ -424,9 +424,9 @@ pub fn interactions(
 
     if hurt && !player.is_safe() {
         if player.bubble {
-            player.bubble = false;
+            player.lose_bubble();
             player.invincible = INVINCIBLE_TIME;
-            sfx.write(Sfx::Pop);
+            sfx.write(Sfx::Unshield);
         } else if player.wolf {
             // Il redevient renard, sans perdre de vie.
             player.become_fox();

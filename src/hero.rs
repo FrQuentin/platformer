@@ -321,6 +321,8 @@ pub fn animate_hero(
         } else {
             (pose::HURT, 2, 10.0)
         }
+    } else if player.is_losing() {
+        (pose::HURT, 2, 10.0)
     } else if player.boost.is_some() {
         (pose::WIN, 4, 9.0)
     } else if let Some(death) = player.death {

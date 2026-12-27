@@ -93,6 +93,10 @@ save("star", notes([72, 76, 79, 84, 88, 91], 0.06, volume=0.2) + notes([96], 0.3
 save("wings", mix(tone(420, 1250, 0.4, "triangle", 0.3), bells([79, 86, 91], 0.1, 0.35, 0.2)))
 save("bubble", tone(300, 700, 0.12, "triangle", 0.4) + tone(420, 1000, 0.16, "triangle", 0.4))
 save("pop", mix(tone(900, 180, 0.12, "triangle", 0.35), tone(1, 1, 0.06, "noise", 0.18)))
+# Sa bulle encaisse un coup : une petite melodie qui degringole en trebuchant,
+# le temps de la mise en scene (voir boost.rs), avant que la bulle n'eclate.
+save("unshield", mix(notes([84, 79, 82, 77, 79, 74, 75, 70, 67], 0.062, volume=0.17),
+                     notes([60, 58, 55, 51, 48], 0.1116, shape="triangle", volume=0.3)))
 save("flame", mix(tone(1, 1, 0.25, "noise", 0.12), tone(330, 880, 0.25, "triangle", 0.35)))
 save("checkpoint", bells([79, 84, 91], 0.12, 0.6))
 save("achievement", bells([72, 76, 79, 84, 79, 84, 88, 91], 0.08, 0.7, 0.28))
