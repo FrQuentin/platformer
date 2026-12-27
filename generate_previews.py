@@ -136,6 +136,8 @@ def preview(number):
             return simple[c]
         if c == "-":
             return load("turtle").crop((1, -3, 25, 21)).resize((16, 16), Image.NEAREST)
+        if c == "`":
+            return load("golem").crop((1, 9, 41, 49)).resize((28, 28), Image.NEAREST)
         if c in "EHRNKV":
             return foe(theme, c)
         return None

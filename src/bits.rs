@@ -205,6 +205,7 @@ impl Remains {
             Kind::Stag => (Bit::Fur, 0xa0683c),
             Kind::Shark => (Bit::Shard, 0x7d9bc3),
             Kind::Turtle => (Bit::Shard, 0x3cb46e),
+            Kind::Golem => (Bit::Shard, 0xa47062),
             foe => FOES[theme as usize][foe as usize],
         };
         let second = match (bit, kind) {
@@ -212,6 +213,8 @@ impl Remains {
             (Bit::Gear, _) => (Bit::Bolt, paler(main)),
             (_, Kind::Spitter) => (Bit::Leaf, 0x5abe50),
             (Bit::Quill, _) => (Bit::Fur, paler(main)),
+            // La lave qui l'animait.
+            (_, Kind::Golem) => (Bit::Flame, 0xff7a24),
             // Ses dents.
             (_, Kind::Shark) => (Bit::Bone, 0xfff8e8),
             _ => (bit, paler(main)),

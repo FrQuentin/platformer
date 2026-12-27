@@ -3,7 +3,9 @@
 use bevy::prelude::*;
 
 use crate::{
-    bits, geyser, hazard,
+    bits, geyser,
+    golem::TURNS,
+    hazard,
     hero::{self, effect_layout, pose},
     icicle,
     level::Theme,
@@ -130,6 +132,9 @@ pub struct Art {
     pub shark: Sheet,
     /// Voir `turtle`.
     pub turtle: Sheet,
+    /// Voir `golem`, et sa pierre qui roule.
+    pub golem: Sheet,
+    pub boulder: Sheet,
     pub night_eyes: Sheet,
     pub night_lights: Sheet,
     pub door: Sheet,
@@ -397,6 +402,19 @@ pub mod turtle {
     pub const COUNT: usize = 11;
 }
 
+/// golem.png, dans l'ordre de generate_golem.py. Deux images par geste.
+pub mod golem {
+    pub const STEPS: usize = 8;
+    pub const GRAB: usize = 8;
+    pub const LIFT: usize = 10;
+    pub const THROW: usize = 12;
+    pub const STUNNED: usize = 14;
+    /// Les memes, fissure.
+    pub const HURT: usize = 16;
+    pub const FLAT: usize = 32;
+    pub const COUNT: usize = 33;
+}
+
 /// night.png : une ligne par animal, dans l'ordre de generate_night.py.
 /// D'abord huit images pour bouger.
 pub mod night {
@@ -597,6 +615,8 @@ pub fn load_art(
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
     let turtle = strip("turtle.png", UVec2::new(24, 20), turtle::COUNT);
+    let golem = strip("golem.png", UVec2::new(40, 48), golem::COUNT);
+    let boulder = strip("boulder.png", UVec2::splat(18), TURNS);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
@@ -685,6 +705,8 @@ pub fn load_art(
         night,
         shark,
         turtle,
+        golem,
+        boulder,
         night_eyes,
         night_lights,
         door,
@@ -763,6 +785,8 @@ mod tests {
             ("night_eyes", 34 * night::COLUMNS, 34 * night::ROWS),
             ("rover", 30 * rover::COUNT, 42),
             ("turtle", 26 * turtle::COUNT, 22),
+            ("golem", 42 * golem::COUNT, 50),
+            ("boulder", 20 * TURNS, 20),
             ("shark", 46 * night::COLUMNS, 28),
             ("saw", 24 * SAW_FRAMES, 24),
             ("coin", 16 * COIN_FRAMES, 16),

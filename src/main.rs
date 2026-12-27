@@ -28,6 +28,7 @@ mod finish;
 mod game;
 mod gamepad;
 mod geyser;
+mod golem;
 mod graphics;
 #[cfg(target_os = "macos")]
 mod haptics;
@@ -94,6 +95,7 @@ use crate::{
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
+    golem::roll_boulders,
     graphics::GraphicsPlugin,
     hazard::{
         animate_springs, cloud_movement, gun_movement, hazard_movement, laser_movement,
@@ -221,7 +223,9 @@ fn main() {
                     tick_time,
                     measure_view,
                     (player_movement.run_if(is_on_foot), knock_off).chain(),
-                    (enemy_movement, roll_shells).chain().run_if(foes_move),
+                    (enemy_movement, roll_shells, roll_boulders)
+                        .chain()
+                        .run_if(foes_move),
                     boss_fight,
                     (
                         (

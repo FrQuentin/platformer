@@ -124,6 +124,11 @@ const TABS: [Tab; 8] = [
             ),
             ('j', "Rover", "Rover"),
             (
+                '`',
+                "Golem : ses pierres roulent",
+                "Golem: its boulders roll",
+            ),
+            (
                 'u',
                 "Requin, seulement dans l'eau",
                 "Shark, only in the water",

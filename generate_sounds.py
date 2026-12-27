@@ -455,6 +455,40 @@ def shell(duration=0.2):
 
 save("shell", shell())
 
+# Le golem (voir golem.rs) : la pierre racle en sortant du sol, sur un
+# grondement qui monte ; puis elle tombe, un gros choc sourd et ses gravats.
+def scrape(duration=0.75):
+    dice = random.Random(8)
+    n, low, slow, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.09
+        slow += (low - slow) * 0.02
+        # Elle accroche, puis lache, de plus en plus vite.
+        grip = 0.35 + 0.65 * abs(math.sin(math.pi * (9 * t + 9 * t * t)))
+        growl = math.sin(2 * math.pi * (52 * t + 16 * t * t)) + 0.5 * math.sin(2 * math.pi * (104 * t + 32 * t * t))
+        v = 1.9 * (low - slow) * grip + 0.28 * growl
+        out.append(v * 0.6 * min(1.0, i / 1500, (n - i) / (RATE * 0.2)))
+    return out
+
+def thud(duration=0.38):
+    dice = random.Random(9)
+    n, low, phase, out = int(RATE * duration), 0.0, 0.0, []
+    pebbles = [(0.05 + 0.05 * k + dice.uniform(0, 0.03), dice.uniform(500, 1100)) for k in range(5)]
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.25
+        phase += (48 + 95 * math.exp(-t * 28)) / RATE
+        v = 0.95 * math.sin(2 * math.pi * phase) * math.exp(-t * 13) + 0.9 * low * math.exp(-t * 24)
+        for start, f in pebbles:
+            if t > start:
+                v += 0.13 * math.sin(2 * math.pi * f * (t - start)) * math.exp(-(t - start) * 90)
+        out.append(max(-1, min(1, v * 0.6)) * min(1.0, i / 40, (n - i) / (RATE * 0.05)))
+    return out
+
+save("golem", scrape())
+save("boulder", thud())
+
 # L'editeur de niveaux (voir editor.rs). On les entend sans arret : courts et
 # doux. Poser fait un "toc" de bois, effacer un petit souffle qui descend.
 def knock(duration=0.09):

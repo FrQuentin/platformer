@@ -1199,7 +1199,8 @@ fn draw_hitboxes(
     }
     for foe in &foes {
         draw((foe.position, foe.size()), red);
-        if let Some(area) = foe.seed_area() {
+        let stone = foe.boulder.as_ref().map(|boulder| boulder.area());
+        for area in foe.seed_area().into_iter().chain(stone) {
             draw(area, red);
         }
     }

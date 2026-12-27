@@ -23,6 +23,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🦊 **Des mouvements qui s'enchaînent** : glissade dans les pentes, saut contre les murs, dash à recharger avec des flammes bleues, et briques à casser d'un coup de tête ou d'une attaque vers le bas.
 - 🔥 **Trois pouvoirs** : le feu de renard à lancer, la ronde de flammes qui protège, et l'éclair qui frappe tout l'écran.
 - 🌕 **Une pleine lune** qui change Kitsu en loup géant : il renverse les ennemis, casse les briques en courant, gobe les monstres, et encaisse un coup sans perdre de vie.
+- 🪨 **Des golems** : leurs pierres roulent vers toi, saute par-dessus, puis saute-leur deux fois sur la tête.
 - 🐢 **Des tortues** : saute dessus, puis pousse leur carapace pour faucher les ennemis et casser des briques.
 - 👑 **6 boss**, chacun avec sa façon d'être battu.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
@@ -96,7 +97,7 @@ Les outils sont rangés par onglets :
 |---|---|
 | **Sol** | Sol, briques, tuyaux, glace, ressorts, tapis roulants, pentes |
 | **Plateformes** | Mobiles, fragiles ou clignotantes, nuages, cordes où se balancer |
-| **Ennemis** | Marcheurs, volants, tortues, requins, piranhas, plantes des tuyaux… |
+| **Ennemis** | Marcheurs, volants, tortues, golems, requins, piranhas, plantes des tuyaux… |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, mines, geysers… |
 | **Surprises** | Les blocs `?`, avec le bonus de ton choix. Le violet en donne un au hasard à chaque partie |
 | **Bonus** | Pièces, gemmes, grosses pièces (trois au maximum), cœurs et pouvoirs |

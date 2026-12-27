@@ -4,10 +4,11 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     achievements::Feat,
-    art::{Animated, Art, foe, night, rover, turtle},
+    art::{Animated, Art, foe, golem, night, rover, turtle},
     bits::{Remains, cloud},
     dark::eyes,
     game::{Game, Status},
+    golem::{Boulder, End},
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
@@ -120,6 +121,28 @@ const ANGRY: Mood = Mood {
     end: 1.8,
 };
 
+/// Le golem marche a pas lourds. En voyant le heros, il arrache une pierre, la
+/// leve, et la lance devant lui : elle roule (voir golem.rs). Un premier saut le
+/// fissure, il devient plus vif.
+const GOLEM_SIZE: Vec2 = Vec2::new(44.0, 52.0);
+/// Une image de golem.png, a l'ecran.
+const GOLEM_IMAGE: Vec2 = Vec2::new(80.0, 96.0);
+const GOLEM_SIGHT: Vec2 = Vec2::new(10.0 * TILE, 4.5 * TILE);
+/// Le temps du geste, juste apres le lancer.
+const FOLLOW: f32 = 0.4;
+const HEAVY: Mood = Mood {
+    speed: 24.0,
+    aim: 1.1,
+    end: 2.7,
+};
+const CRACKED: Mood = Mood {
+    speed: 42.0,
+    aim: 0.8,
+    end: 2.1,
+};
+const BOULDER_SPEED: f32 = 165.0;
+const CRACKED_SPEED: f32 = 200.0;
+
 /// Un comportement. L'animal, lui, depend du monde (voir generate_foes.py).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -148,6 +171,8 @@ pub enum Kind {
     Shark,
     /// Sa carapace se lance (voir shell.rs).
     Turtle,
+    /// Il lance des pierres qui roulent. Lui aussi demande deux sauts.
+    Golem,
 }
 
 impl Kind {
@@ -165,6 +190,7 @@ impl Kind {
             'p' => Self::Stag,
             'u' => Self::Shark,
             '-' => Self::Turtle,
+            '`' => Self::Golem,
             _ => return None,
         })
     }
@@ -175,6 +201,7 @@ impl Kind {
             Self::Snake => SNAKE_SIZE,
             Self::Stag => STAG_SIZE,
             Self::Shark => SHARK_SIZE,
+            Self::Golem => GOLEM_SIZE,
             _ => ENEMY_SIZE,
         }
     }
@@ -209,6 +236,11 @@ impl Kind {
                 custom_size: Some(TURTLE_IMAGE),
                 ..art.turtle.sprite(first)
             }
+        } else if self == Self::Golem {
+            Sprite {
+                custom_size: Some(GOLEM_IMAGE),
+                ..art.golem.sprite(first)
+            }
         } else if self.night_row().is_some() {
             Sprite {
                 custom_size: Some(NIGHT_IMAGE),
@@ -220,7 +252,7 @@ impl Kind {
     }
 
     fn first_image(self, theme: Theme) -> usize {
-        if matches!(self, Self::Rover | Self::Shark | Self::Turtle) {
+        if matches!(self, Self::Rover | Self::Shark | Self::Turtle | Self::Golem) {
             return 0;
         }
         if let Some(row) = self.night_row() {
@@ -264,7 +296,10 @@ pub struct Enemy {
     clock: f32,
     /// Une graine, ou un laser.
     pub seed: Option<Seed>,
-    /// Rover : deja abime, et encore sonne pour ce temps.
+    /// Golem : sa pierre, et les cases du mur ou elle vient de se briser.
+    pub boulder: Option<Boulder>,
+    pub crash: Vec<IVec2>,
+    /// Rover, golem : deja abime, et encore sonne pour ce temps.
     hurt: bool,
     stun: f32,
     /// Chauve-souris : ou elle plonge, depuis son plafond, et d'ou elle rentre.
@@ -287,6 +322,8 @@ pub enum Contact {
     Kick,
     Body,
     Seed,
+    /// La pierre d'un golem.
+    Boulder,
 }
 
 impl Kind {
@@ -310,6 +347,8 @@ impl Enemy {
             grounded: false,
             clock: 0.0,
             seed: None,
+            boulder: None,
+            crash: Vec::new(),
             hurt: false,
             stun: 0.0,
             dive: Vec2::ZERO,
@@ -322,6 +361,11 @@ impl Enemy {
 
     pub fn is_rover(&self) -> bool {
         self.kind == Kind::Rover
+    }
+
+    /// Il lui faut deux sauts.
+    pub fn is_tough(&self) -> bool {
+        matches!(self.kind, Kind::Rover | Kind::Golem)
     }
 
     pub fn size(&self) -> Vec2 {
@@ -340,7 +384,7 @@ impl Enemy {
             }
             return false;
         }
-        if self.kind != Kind::Rover || self.hurt {
+        if !self.is_tough() || self.hurt {
             return true;
         }
         self.hurt = true;
@@ -391,7 +435,12 @@ impl Enemy {
     }
 
     fn mood(&self) -> Mood {
-        if self.hurt { ANGRY } else { LOST }
+        match (self.kind, self.hurt) {
+            (Kind::Golem, false) => HEAVY,
+            (Kind::Golem, true) => CRACKED,
+            (_, false) => LOST,
+            (_, true) => ANGRY,
+        }
     }
 
     /// Un pas de temps. Ne depend que de ses arguments : le solveur
@@ -417,6 +466,7 @@ impl Enemy {
             Kind::Shark => self.stalk(gap, level, dt),
             Kind::Rover => self.drive(gap, level, dt),
             Kind::Turtle => self.roll(level, dt),
+            Kind::Golem => self.lob(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
                 self.position = self.flight(self.clock);
@@ -560,6 +610,55 @@ impl Enemy {
         }
     }
 
+    fn lob(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        match self.boulder.as_mut().and_then(|stone| stone.act(level, dt)) {
+            Some(End::Wall(cells)) => (self.boulder, self.crash) = (None, cells),
+            Some(End::Gone) => self.boulder = None,
+            None => {}
+        }
+        if self.stun > 0.0 {
+            self.stun -= dt;
+            self.velocity.x = 0.0;
+            self.fall(level, dt);
+            return;
+        }
+        let mood = self.mood();
+        let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
+        if self.clock == 0.0 {
+            self.walk(mood.speed, level, dt);
+            let sees = gap.x.abs() < GOLEM_SIGHT.x && gap.y.abs() < GOLEM_SIGHT.y;
+            // Une seule pierre a la fois.
+            if sees && self.grounded && self.boulder.is_none() {
+                self.direction = toward;
+                self.clock = dt;
+            }
+            return;
+        }
+        let before = self.clock;
+        self.clock += dt;
+        if self.clock < 0.6 * mood.aim {
+            self.direction = toward;
+        }
+        if before < mood.aim && self.clock >= mood.aim {
+            let speed = if self.hurt {
+                CRACKED_SPEED
+            } else {
+                BOULDER_SPEED
+            };
+            let hands = self.position + Vec2::new(self.direction * 6.0, 30.0);
+            self.boulder = Some(Boulder::thrown(hands, self.direction * speed));
+        }
+        if self.clock > mood.aim + FOLLOW {
+            self.walk(mood.speed, level, dt);
+        } else {
+            self.velocity.x = 0.0;
+            self.fall(level, dt);
+        }
+        if self.clock > mood.end {
+            self.clock = 0.0;
+        }
+    }
+
     fn roll(&mut self, level: &Level, dt: f32) {
         self.stun -= dt;
         match self.shell {
@@ -592,6 +691,13 @@ impl Enemy {
             Kind::Bat => return starts.then_some(Sfx::Squeak),
             Kind::Snake => return starts.then_some(Sfx::Hiss),
             Kind::Stag => return starts.then_some(Sfx::Bellow),
+            Kind::Golem => {
+                let landed = |enemy: &Self| enemy.boulder.as_ref().is_some_and(|b| b.landed);
+                if landed(self) && !landed(before) {
+                    return Some(Sfx::Boulder);
+                }
+                return starts.then_some(Sfx::Golem);
+            }
             Kind::Shark => {
                 let bites = self.is_charging() && !before.is_charging();
                 return bites.then_some(Sfx::Bite);
@@ -819,6 +925,24 @@ impl Enemy {
         }
     }
 
+    fn golem_look(&self) -> (usize, usize, f32) {
+        let first = if self.hurt { golem::HURT } else { 0 };
+        let aim = self.mood().aim;
+        let (image, frames, fps) = if self.stun > 0.0 {
+            (golem::STUNNED, 2, 6.0)
+        } else if self.clock == 0.0 || self.clock > aim + FOLLOW {
+            (0, golem::STEPS, self.mood().speed / 4.0)
+        } else if self.clock < 0.45 * aim {
+            // Il se penche, puis la pierre sort du sol.
+            (golem::GRAB + usize::from(self.clock > 0.2 * aim), 1, 1.0)
+        } else if self.clock < aim {
+            (golem::LIFT, 2, 16.0)
+        } else {
+            (golem::THROW + usize::from(self.clock > aim + 0.14), 1, 1.0)
+        };
+        (first + image, frames, fps)
+    }
+
     fn is_charging(&self) -> bool {
         let rush = self.rush();
         (rush.start..rush.end).contains(&self.clock)
@@ -852,8 +976,12 @@ impl Enemy {
                 });
             }
         }
-        let seed = self.seed?;
-        overlaps(hero, PLAYER_SIZE, seed.position, SEED_SIZE).then_some(Contact::Seed)
+        let touches = |(center, size)| overlaps(hero, PLAYER_SIZE, center, size);
+        if self.seed_area().is_some_and(touches) {
+            return Some(Contact::Seed);
+        }
+        let stone = self.boulder.as_ref()?;
+        touches(stone.area()).then_some(Contact::Boulder)
     }
 }
 
@@ -907,6 +1035,8 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
                     rover::WRECK
                 } else if enemy.kind == Kind::Turtle {
                     turtle::FLAT
+                } else if enemy.kind == Kind::Golem {
+                    golem::FLAT
                 } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
                     night::FLAT
                 } else {
@@ -1095,6 +1225,7 @@ pub fn enemy_look(
             Kind::Charger => walk(12.0),
             Kind::Flyer => walk(20.0),
             Kind::Rover => enemy.rover_look(),
+            Kind::Golem => enemy.golem_look(),
             Kind::Turtle => match enemy.shell {
                 Shell::Out => (look.first, turtle::STEPS, 8.0),
                 // Ses pattes ressortent : elle va se reveiller.

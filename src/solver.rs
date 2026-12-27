@@ -112,6 +112,10 @@ impl State {
             if self.player.is_charging() && contact == Some(Contact::Body) {
                 return false; // le dash le bat
             }
+            if self.player.is_charging() && contact == Some(Contact::Boulder) {
+                enemy.boulder = None;
+                return true;
+            }
             if contact == Some(Contact::Kick) {
                 enemy.kick(hero);
                 return true;

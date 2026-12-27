@@ -284,6 +284,12 @@ pub fn interactions(
             continue;
         }
         let charging = player.is_charging();
+        if charging && contact == Contact::Boulder {
+            // Un dash la brise.
+            enemy.boulder = None;
+            stop.hit();
+            continue;
+        }
         let stomp = contact == Contact::Stomp;
         if stomp || (charging && contact == Contact::Body) {
             // Une charge le bat toujours ; un simple saut, pas forcement.
@@ -300,7 +306,7 @@ pub fn interactions(
                 } else if stomp {
                     reward(&mut commands, &mut game, &mut player, position, &mut sfx);
                 }
-            } else if enemy.is_rover() {
+            } else if enemy.is_tough() {
                 // Seulement cabosse.
                 Remains::of(enemy.kind, level.theme).scatter(&mut commands, enemy.position, 4);
             }

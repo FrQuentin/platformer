@@ -71,6 +71,9 @@ pub enum Sfx {
     Rope,
     /// Une carapace part, ou cogne un mur (voir shell.rs).
     Shell,
+    /// Le golem arrache sa pierre, puis elle tombe ou se brise.
+    Golem,
+    Boulder,
     /// Les portes, puis les animaux du bois hante.
     Door,
     /// Les portes en metal.
@@ -90,7 +93,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 44] = [
+    const ALL: [(Self, &str); 46] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -124,6 +127,8 @@ impl Sfx {
         (Self::Slide, "slide"),
         (Self::Rope, "rope"),
         (Self::Shell, "shell"),
+        (Self::Golem, "golem"),
+        (Self::Boulder, "boulder"),
         (Self::Door, "door"),
         (Self::Airlock, "airlock"),
         (Self::Squeak, "squeak"),
