@@ -1223,8 +1223,9 @@ mod tests {
     fn cross(level: &Level, x: f32, direction: f32, glide: bool, dt: f32) -> Vec<(Vec2, Player)> {
         let mut player = Player::default();
         let mut position = Vec2::new(x * TILE, 2.0 * TILE + PLAYER_SIZE.y / 2.0);
-        let mut heights = [7.0, 5.0, 3.0].into_iter();
-        if let Some(slope) = heights.find_map(|y| level.slope(Vec2::new(position.x, y * TILE))) {
+        let mut heights = (3..level.height).rev();
+        let slope = |y| level.slope(Vec2::new(position.x, y as f32 * TILE));
+        if let Some(slope) = heights.find_map(slope) {
             position.y = slope.top + PLAYER_SIZE.y / 2.0;
         }
         let mut velocity = Vec2::ZERO;

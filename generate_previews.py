@@ -5,7 +5,9 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 144, 2: 124, 3: 192, 4: 106, 5: 100, 6: 194, 7: 49, 8: 108, 9: 62, 10: 20, 11: 60, 12: 104, 13: 122, 14: 110, 15: 153}
+PLACES = {1: 144, 2: 124, 3: 444, 4: 156, 5: 452, 6: 196, 7: 209, 8: 421, 9: 237, 10: 384, 11: 180, 12: 222, 13: 399, 14: 248, 15: 321}
+# Les lignes a sauter en bas, quand le sol y est haut.
+LIFTS = {3: 1, 4: 5, 5: 6, 6: 7, 7: 4, 8: 10, 9: 6, 10: 10, 12: 5, 13: 10}
 COLUMNS, ROWS, FIRST = 19, 10, 5
 W, H = COLUMNS * 16, ROWS * 16
 
@@ -78,6 +80,15 @@ def preview(number):
     with open(f"assets/levels/{number}.json") as file:
         level = json.load(file)
     theme, tiles = level.get("theme", "meadow"), level["tiles"]
+    lift = LIFTS.get(number, 0)
+    if lift:  # les tours au-dessus, puis quinze lignes plus haut
+        towers = level.get("towers", [])
+        above = [["#"] * len(tiles[0]) for _ in range(lift)]
+        for tower in towers:
+            for y in range(1, min(lift, len(tower["tiles"])) + 1):
+                row = tower["tiles"][-y]
+                above[-y][tower["x"]:tower["x"] + len(row)] = row
+        tiles = (["".join(row) for row in above] + tiles)[:15]
     first = PLACES.get(number, 0)
     img = backdrop(theme)
     at = lambda x, y: tiles[y][x] if 0 <= y < 15 and 0 <= x < len(tiles[0]) else "."
