@@ -35,7 +35,7 @@ pub enum Sfx {
     Smash,
     Boing,
     Coin,
-    /// Celui de la piece, plus aigu a chaque ennemi renverse en glissant.
+    /// Celui de la piece, plus aigu a chaque ennemi d'une serie.
     Combo(u32),
     Stomp,
     Hurt,

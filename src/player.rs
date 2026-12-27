@@ -143,6 +143,8 @@ pub struct Player {
     pub gliding: bool,
     /// Les ennemis renverses dans cette glissade.
     combo: u32,
+    /// Les ennemis ecrases depuis qu'il a quitte le sol.
+    chain: u32,
     /// Le cote ou descend la pente sous ses pieds : -1, 1, ou 0 sur du plat.
     pub downhill: f32,
     /// Le dernier mur touche, et le temps pour encore sauter dessus.
@@ -210,6 +212,7 @@ impl Default for Player {
             sliding: false,
             gliding: false,
             combo: 0,
+            chain: 0,
             downhill: 0.0,
             wall: None,
             wall_coyote: 0.0,
@@ -290,6 +293,20 @@ impl Player {
     pub fn strike(&mut self) -> u32 {
         self.combo += 1;
         self.combo
+    }
+
+    /// Un ennemi ecrase sans retoucher le sol : 1 piece, puis 2, 4, et 8 au
+    /// plus. Donne son rang dans la serie, et les pieces.
+    pub fn stomp(&mut self) -> (u32, u32) {
+        self.chain += 1;
+        (self.chain, 1 << (self.chain - 1).min(3))
+    }
+
+    /// Pose, accroche a une corde ou dans l'eau, il finit sa serie.
+    pub fn end_chain(&mut self, swims: bool) {
+        if self.grounded || self.is_hanging() || swims {
+            self.chain = 0;
+        }
     }
 
     /// Il se laisse glisser dans la pente.
@@ -1025,6 +1042,23 @@ pub fn player_movement(
 mod tests {
     use super::*;
     use crate::level::{LevelFile, Levels, Theme};
+
+    #[test]
+    fn a_chain_of_stomps_pays_more_and_more() {
+        let mut player = Player::default();
+        let gains: Vec<_> = (0..5)
+            .map(|_| {
+                player.end_chain(false); // en l'air, elle continue
+                player.stomp()
+            })
+            .collect();
+        assert_eq!(gains, [(1, 1), (2, 2), (3, 4), (4, 8), (5, 8)]);
+        player.end_chain(true);
+        assert_eq!(player.stomp(), (1, 1));
+        player.grounded = true;
+        player.end_chain(false);
+        assert_eq!(player.stomp(), (1, 1));
+    }
 
     /// Devant une porte, il ne se passe rien tant qu'on n'appuie pas ; un
     /// portail, lui, n'attend pas.

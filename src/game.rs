@@ -134,7 +134,7 @@ impl Game {
         self.bonus += coins;
     }
 
-    /// Les pieces du niveau trouvees, sans celles gagnees en glissant.
+    /// Les pieces du niveau trouvees, sans celles gagnees en battant des ennemis.
     pub fn found_coins(&self) -> u32 {
         self.level_coins() - self.bonus
     }
@@ -177,6 +177,20 @@ pub fn restart(
     }
     game.restart_level(settings.difficulty);
     commands.run_system_cached(spawn_level);
+}
+
+/// Un ennemi ecrase : des pieces, et une note de plus en plus haute.
+fn reward(
+    commands: &mut Commands,
+    game: &mut Game,
+    player: &mut Player,
+    place: Vec2,
+    sfx: &mut MessageWriter<Sfx>,
+) {
+    let (rank, coins) = player.stomp();
+    game.add_bonus(coins);
+    float_gain(commands, place, coins);
+    sfx.write(Sfx::Combo(rank));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -258,9 +272,12 @@ pub fn interactions(
     let mut hurt = false;
     let mut burning = false;
 
+    player.end_chain(level.swims(position));
+    // Son elan d'avant le rebond : il peut en ecraser deux d'un coup.
+    let fall = velocity.0;
     let big = body(&player, &level, position);
     for (entity, mut enemy, look, mut sprite) in &mut enemies {
-        let Some(contact) = enemy.meet(position, big, velocity.0) else {
+        let Some(contact) = enemy.meet(position, big, fall) else {
             continue;
         };
         if contact == Contact::Kick {
@@ -282,6 +299,8 @@ pub fn interactions(
                     float_gain(&mut commands, position, coins);
                     feats.write(Feat::Strike(coins));
                     sfx.write(Sfx::Combo(coins));
+                } else if stomp {
+                    reward(&mut commands, &mut game, &mut player, position, &mut sfx);
                 }
             } else if enemy.is_rover() {
                 // Seulement cabosse.
@@ -311,6 +330,9 @@ pub fn interactions(
                 if stomp || charging {
                     if stomp {
                         velocity.0.y = STOMP_BOUNCE;
+                    }
+                    if stomp && hazard.is_piranha() {
+                        reward(&mut commands, &mut game, &mut player, position, &mut sfx);
                     }
                     broken = Some((*hazard, center));
                     continue;
