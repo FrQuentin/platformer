@@ -159,12 +159,10 @@ pub fn crusher_impacts(
         .map(|impact| {
             let near = nearness(place.distance(impact), 12.0);
             if near > 0.0 {
-                puff(
-                    &mut commands,
-                    impact - Vec2::Y * TILE / 2.0,
-                    level.theme,
-                    true,
-                );
+                for side in [-0.5, 0.5] {
+                    let foot = impact + Vec2::new(side, -0.5) * TILE;
+                    puff(&mut commands, foot, level.theme, true);
+                }
             }
             near
         })

@@ -322,44 +322,51 @@ PRESSES = {  # reflet, face, ombre, creux, dents
     "pierre": ("c49aa0", "8a5c66", "5e3a46", "3e2430", "f0dcc0"),
 }
 
+PRESS = 32  # deux cases de large
+
 def crusher(style, mood):
     light, face, shade, deep, tooth = map(rgb, PRESSES[style])
-    img = Image.new("RGBA", (16, 16))
+    img = Image.new("RGBA", (PRESS, 16))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, 15, 12], 1, fill=face, outline=INK)
-    d.line([1, 1, 14, 1], fill=light)
+    end = PRESS - 1
+    d.rounded_rectangle([0, 0, end, 12], 1, fill=face, outline=INK)
+    d.line([1, 1, end - 1, 1], fill=light)
     d.line([1, 2, 1, 9], fill=light)
-    d.line([14, 2, 14, 10], fill=shade)
-    d.line([2, 10, 13, 10], fill=shade)
+    d.line([end - 1, 2, end - 1, 10], fill=shade)
+    d.line([2, 10, end - 2, 10], fill=shade)
     if style == "acier":
-        for x in range(2, 14):
+        for x in (3, end - 4):  # les rivets
+            for y in (4, 8):
+                d.rectangle([x, y, x + 1, y + 1], fill=shade)
+                put(img, x, y, light)
+        for x in range(2, end - 1):
             put(img, x, 2, rgb("ffc83c") if (x // 2) % 2 else rgb("30343e"))
     else:  # des joints, et une fissure
-        for x, y in ((5, 2), (10, 2), (13, 8), (2, 8), (12, 9), (8, 2), (8, 3)):
+        for x, y in ((5, 2), (5, 3), (4, 3), (3, 4), (16, 2), (16, 3), (15, 4), (26, 2), (26, 3), (27, 4),
+                     (2, 8), (3, 8), (4, 9), (29, 8), (28, 8), (27, 9), (16, 8), (15, 9)):
             put(img, x, y, deep)
     red, hot, pale = rgb("ff5a3c"), rgb("ffd24a"), rgb("fff6d8")
-    for left, side in ((3, 1), (10, -1)):
-        d.rectangle([left - 1, 4, left + 3, 8], fill=deep)
+    for left, side in ((8, 1), (19, -1)):
+        d.rectangle([left - 1, 4, left + 5, 8], fill=deep)
         if mood == "choc":
-            d.line([left - 1, 7, left + 3, 7], fill=INK)
-            put(img, left, 6, INK)
-            put(img, left + 2, 6, INK)
+            d.line([left - 1, 7, left + 5, 7], fill=INK)
+            d.line([left + 1, 6, left + 3, 6], fill=INK)
             continue
         glow = {"alerte": hot, "chute": hot, "fatigue": rgb("b04a3c")}.get(mood, red)
-        d.rectangle([left, 5, left + 2, 7], fill=glow)
-        put(img, left + 1, 6, pale if mood in ("alerte", "chute") else rgb("ffb08c") if mood != "fatigue" else glow)
+        d.rectangle([left, 5, left + 4, 7], fill=glow)
+        d.line([left + 2, 6, left + 2 + side, 6], fill=pale if mood in ("alerte", "chute") else rgb("ffb08c") if mood != "fatigue" else glow)
         if mood == "fatigue":
-            d.rectangle([left - 1, 4, left + 3, 5], fill=shade)
+            d.rectangle([left - 1, 4, left + 5, 5], fill=shade)
         else:  # les sourcils
-            for x, y in ((2, 3), (3, 3), (3, 4), (4, 4), (5, 4), (5, 5), (6, 5)):
-                put(img, x if side > 0 else 15 - x, y, INK)
+            for x, y in ((6, 3), (7, 3), (8, 3), (8, 4), (9, 4), (10, 4), (11, 4), (11, 5), (12, 5), (13, 5)):
+                put(img, x if side > 0 else end - x, y, INK)
     # Les dents : serrees, ou la gueule ouverte.
     if mood in ("chute", "alerte"):
-        d.rectangle([1, 9, 14, 12], fill=rgb("4a1c28"))
-        for x in range(1, 15, 3):
+        d.rectangle([1, 9, end - 1, 12], fill=rgb("4a1c28"))
+        for x in range(1, end, 3):
             d.line([x, 9, x + 1, 9], fill=mix(tooth, shade, 0.4))
-    d.line([0, 11, 15, 11], fill=INK)
-    for x in range(0, 16, 4):  # quatre crocs
+    d.line([0, 11, end, 11], fill=INK)
+    for x in range(0, PRESS, 4):  # huit crocs
         for y, (a, b) in enumerate(((0, 3), (0, 3), (1, 2), (1, 2))):
             for px in range(x + a, x + b + 1):
                 put(img, px, 12 + y, WHITE if px == x + 1 and y < 2 else tooth if px < x + 2 else mix(tooth, shade, 0.5))
@@ -370,7 +377,7 @@ def rod(style):
     """Le verin : la meme ligne partout, pour l'etirer."""
     light, face, shade, _, _ = map(rgb, PRESSES[style])
     colors = [INK, face, light, WHITE if style == "acier" else light, face, shade, INK]
-    return picture(16, 16, lambda x, y: colors[x - 4] if 4 <= x <= 10 else CLEAR)
+    return picture(PRESS, 16, lambda x, y: colors[x - 12] if 12 <= x <= 18 else CLEAR)
 
 # --------------------------------------------------------- Les stalactites
 # Une ligne par monde, dans l'ordre de Theme::row (src/level.rs) : contour,

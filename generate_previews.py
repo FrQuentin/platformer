@@ -130,8 +130,6 @@ def preview(number):
         if c in "Qq":
             gun = cell("gadgets", 0, 5)
             return gun if c == "Q" else gun.transpose(Image.FLIP_LEFT_RIGHT)
-        if c == "C":
-            return cell("crusher", 7 * (theme == "castle"), 0)
         if c in simple:
             return simple[c]
         if c == "-":
@@ -221,6 +219,12 @@ def preview(number):
                 name, row = ("bonus", BONUS[c]) if c in BONUS else ("drifters", DRIFTERS[c])
                 layer = Image.new("RGBA", img.size)
                 layer.paste(load(name).crop((1, 26 * row + 1, 25, 26 * row + 25)), (px - 4, py - 4))
+                img.alpha_composite(layer)
+                continue
+            if c == "C":  # deux cases de large
+                left = 34 * 7 * (theme == "castle") + 1
+                layer = Image.new("RGBA", img.size)
+                layer.paste(load("crusher").crop((left, 1, left + 32, 17)), (px - 8, py))
                 img.alpha_composite(layer)
                 continue
             if c == "X":

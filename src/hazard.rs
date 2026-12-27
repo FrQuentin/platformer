@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 
 use crate::{
-    art::{LOOP, gadget, platform},
+    art::{Art, LOOP, gadget, platform},
     level::{SEA_LEVEL, Theme},
     physics::TILE,
     times::LevelTime,
@@ -299,7 +299,7 @@ impl Hazard {
             Trap::Urchin => (-5.0, Vec2::new(26.0, 22.0)),
             Trap::Fireball => (0.0, Vec2::splat(18.0)),
             Trap::Saw => (0.0, Vec2::splat(22.0)),
-            Trap::Crusher { .. } => (0.0, Vec2::new(26.0, 30.0)),
+            Trap::Crusher { .. } => (0.0, PRESS - Vec2::new(6.0, 2.0)),
             Trap::Meteor { .. } => (-3.0, Vec2::splat(18.0)),
             Trap::Cannon { ice: true, .. } => (-3.0, Vec2::new(22.0, 24.0)),
             Trap::Cannon { .. } => (0.0, Vec2::splat(14.0)),
@@ -667,6 +667,8 @@ pub fn laser_movement(time: Res<LevelTime>, mut parts: Query<(&LaserPart, &mut S
 #[derive(Component)]
 pub struct Rod(pub Hazard);
 
+/// Taille d'une presse : deux cases de large.
+pub const PRESS: Vec2 = Vec2::new(2.0 * TILE, TILE);
 /// Les images de crusher.png : repos, alerte (deux), chute, choc, remontee.
 /// Le verin vient apres.
 pub const PRESS_FRAMES: usize = 6;
@@ -681,6 +683,14 @@ pub fn press_first(theme: Theme) -> usize {
         PRESS_LOOK
     } else {
         0
+    }
+}
+
+/// Une presse au repos.
+pub fn press_sprite(art: &Art, theme: Theme) -> Sprite {
+    Sprite {
+        custom_size: Some(PRESS),
+        ..art.crusher.sprite(press_first(theme))
     }
 }
 
@@ -719,7 +729,7 @@ pub fn press_movement(
             continue;
         }
         let (image, shake, stretch) = press_look(hazard.clock(now) % CRUSH_CYCLE);
-        let size = Vec2::new(1.0 - 0.7 * stretch, 1.0 + stretch) * TILE;
+        let size = Vec2::new(1.0 - 0.7 * stretch, 1.0 + stretch) * PRESS;
         // Ses dents restent ou est le piege.
         let center = hazard.pose(now).center;
         transform.translation.x = center.x + shake;
@@ -734,7 +744,7 @@ pub fn press_movement(
         let ceiling = hazard.home.y + TILE / 2.0;
         let length = ceiling - hazard.pose(now).center.y;
         transform.translation.y = ceiling - length / 2.0;
-        sprite.custom_size = Some(Vec2::new(TILE, length));
+        sprite.custom_size = Some(Vec2::new(PRESS.x, length));
     }
 }
 
@@ -870,6 +880,23 @@ pub fn cloud_movement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une presse est plus large que sa case : elle s'arrete sur une marche a
+    /// cote, mais un mur contre elle ne la retient pas.
+    #[test]
+    fn a_crusher_stops_on_the_highest_floor() {
+        let drop = |rows: [&str; 5]| {
+            let json = serde_json::json!({ "name": "test", "tiles": rows }).to_string();
+            let level = crate::level::Level::new(&serde_json::from_str(&json).unwrap());
+            match level.hazards[0].trap {
+                Trap::Crusher { drop } => drop / TILE,
+                _ => unreachable!(),
+            }
+        };
+        assert_eq!(drop(["..C..", ".....", ".....", ".....", "#####"]), 3.0);
+        assert_eq!(drop(["..C..", ".....", ".....", "...##", "#####"]), 2.0);
+        assert_eq!(drop(["..C#.", "...#.", "...#.", "...#.", "#####"]), 3.0);
+    }
 
     /// Une dalle se fend, tombe, puis revient entiere ; intacte, elle ne bouge
     /// pas.

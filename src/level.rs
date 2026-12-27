@@ -23,7 +23,7 @@ use crate::{
     hazard::{
         CLOUD, CLOUD_FACE, CloudPuff, FISH_REACH, GUN, Gun, Hazard, INTACT, Kind, LaserPart,
         PRESS_FRAMES, Platform, PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part,
-        cloud_image, platform_part, press_first,
+        cloud_image, platform_part, press_first, press_sprite,
     },
     hero,
     icicle::{self, Icicle, spawn_icicles},
@@ -872,10 +872,20 @@ impl Level {
             }
             'C' | 'M' | 'l' | 'i' | 'e' => {
                 // La place libre en dessous, jusqu'au sol ou au vide.
-                let free = (cell.y.min(0)..cell.y)
-                    .rev()
-                    .take_while(|&y| !self.is_solid(IVec2::new(cell.x, y)));
-                let free = free.count();
+                let below = |x: i32| {
+                    let rows = (cell.y.min(0)..cell.y).rev();
+                    rows.take_while(|&y| !self.is_solid(IVec2::new(x, y)))
+                        .count()
+                };
+                let mut free = below(cell.x);
+                if symbol == 'C' {
+                    // Elle deborde de chaque cote : elle s'arrete au plus haut.
+                    for x in [cell.x - 1, cell.x + 1] {
+                        if !self.is_solid(IVec2::new(x, cell.y)) {
+                            free = free.min(below(x));
+                        }
+                    }
+                }
                 if symbol == 'i' {
                     self.icicles.push(Icicle::new(home, free));
                     return;
@@ -1610,7 +1620,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
             .spikes
             .sprite(LOOP * spike::row(theme, 0, symbol == 'v')),
         'X' => saw_sprite(art),
-        'C' => art.crusher.sprite(press_first(theme)),
+        'C' => press_sprite(art, theme),
         'M' if theme == Theme::Pirate => art.traps.looped(trap::SHELL),
         'M' => art.traps.looped(trap::METEOR),
         'G' => art.drifters.looped(drifter::GHOST),
@@ -1753,7 +1763,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
                 fps: 24.0,
             }),
         ),
-        Trap::Crusher { .. } => (art.crusher.sprite(press_first(file.theme)), None),
+        Trap::Crusher { .. } => (press_sprite(art, file.theme), None),
         Trap::Meteor { .. } if file.theme == Theme::Pirate => trap(trap::SHELL, 14.0),
         Trap::Meteor { .. } => trap(trap::METEOR, 14.0),
         Trap::Cannon { ice: true, .. } => trap(trap::ICE_SHOT, 10.0),
