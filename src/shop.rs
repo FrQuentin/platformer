@@ -168,7 +168,7 @@ impl Wardrobe {
         })
     }
 
-    fn store(&self) {
+    pub fn store(&self) {
         if let Err(error) = write_json(FILE, self) {
             warn!("Impossible d'enregistrer la garde-robe : {error}");
         }

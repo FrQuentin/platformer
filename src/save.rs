@@ -5,7 +5,10 @@ use std::{fs, io};
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{level::Levels, settings::data_path};
+use crate::{
+    achievements::Progress, level::Levels, medal::Medals, select::Journey, settings::data_path,
+    shop::Wardrobe, stats::Stats, times::BestTimes,
+};
 
 const FILE: &str = "save.json";
 
@@ -56,4 +59,30 @@ impl Save {
             warn!("Impossible d'effacer la sauvegarde : {error}");
         }
     }
+}
+
+/// Comme au premier lancement : partie, records, grosses pieces, boutique,
+/// succes et statistiques. Les reglages et les niveaux du joueur restent.
+pub fn erase_progress(
+    mut best: ResMut<BestTimes>,
+    mut medals: ResMut<Medals>,
+    mut wardrobe: ResMut<Wardrobe>,
+    mut progress: ResMut<Progress>,
+    mut stats: ResMut<Stats>,
+    mut journey: ResMut<Journey>,
+) {
+    Save::delete();
+    // Des fichiers vides plutot qu'effaces : sans eux, on relirait les anciens
+    // temps (voir times.rs).
+    *best = BestTimes::default();
+    best.store();
+    *medals = Medals::default();
+    medals.store();
+    *wardrobe = Wardrobe::default();
+    wardrobe.store();
+    *progress = Progress::default();
+    progress.store();
+    *stats = Stats::default();
+    stats.store();
+    *journey = Journey::default();
 }

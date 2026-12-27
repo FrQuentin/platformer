@@ -25,7 +25,7 @@ use crate::{
     physics::{TILE, Velocity, is_stuck, step},
     player::{PLAYER_SIZE, Player, player_movement},
     power::{RING_TIME, SHOTS},
-    save::Save,
+    save::{Save, erase_progress},
     settings::{GameKey, Rebinding, Settings},
     times::LevelTime,
     title::OnTitle,
@@ -85,6 +85,7 @@ enum Row {
     Infos,
     Zoom,
     Reset,
+    EraseSave,
 }
 
 impl Tab {
@@ -107,7 +108,7 @@ impl Tab {
             Self::Level => &[
                 Start, GoTo, Restart, KillFoes, FreezeFoes, BeatBoss, OpenMap,
             ],
-            Self::Tools => &[Speed, Step, Hitboxes, Infos, Zoom, Reset],
+            Self::Tools => &[Speed, Step, Hitboxes, Infos, Zoom, Reset, EraseSave],
         }
     }
 
@@ -144,6 +145,7 @@ impl Row {
             Self::Infos => tr("Infos en direct", "Live info"),
             Self::Zoom => tr("Vue élargie", "Wider view"),
             Self::Reset => tr("Tout remettre à zéro", "Turn everything off"),
+            Self::EraseSave => tr("Effacer la sauvegarde", "Erase the save"),
         }
     }
 
@@ -185,6 +187,8 @@ pub struct Debug {
     order: Option<Order>,
     /// Le panneau montre autre chose : il est a redessiner.
     stale: bool,
+    /// "Effacer la sauvegarde" attend un deuxieme appui.
+    asked: bool,
 
     invincible: bool,
     fly: bool,
@@ -208,6 +212,7 @@ impl Default for Debug {
             selected: 0,
             order: None,
             stale: true,
+            asked: false,
             invincible: false,
             fly: false,
             dashes: false,
@@ -304,6 +309,7 @@ impl Debug {
             Row::OpenMap => switch(self.open_map),
             Row::Hitboxes => switch(self.hitboxes),
             Row::Infos => switch(self.infos),
+            Row::EraseSave if self.asked => Some(Value::Question),
             Row::Speed => choice(format!("{} %", self.speed)),
             Row::Zoom => choice(format!("{} %", self.zoom)),
             Row::Start => {
@@ -322,6 +328,8 @@ impl Debug {
 enum Value {
     Switch(bool),
     Choice(String),
+    /// L'action attend d'etre confirmee.
+    Question,
 }
 
 /// La valeur voisine, sans depasser les bouts.
@@ -518,6 +526,11 @@ fn apply_order(
     hero: Option<Single<(&mut Transform, &mut Velocity, &mut Player), Without<Enemy>>>,
     mut foes: Query<(Entity, &Look, &mut Sprite), With<Enemy>>,
 ) {
+    // Partir ailleurs, ou fermer le panneau, vaut un non.
+    let on_erase = debug.tab.rows()[debug.selected] == Row::EraseSave;
+    if debug.asked && !(debug.open && on_erase) {
+        (debug.asked, debug.stale) = (false, true);
+    }
     if debug.order.is_none() {
         return;
     }
@@ -644,6 +657,20 @@ fn apply_order(
                 transform.translation = place.extend(transform.translation.z);
             }
             debug.reset();
+        }
+        Row::EraseSave if !debug.asked => debug.asked = true,
+        Row::EraseSave => {
+            commands.run_system_cached(erase_progress);
+            // La partie en cours ne doit rien reecrire.
+            game.debugged = true;
+            (debug.asked, debug.open) = (false, false);
+            // Ces ecrans-la menent deja ailleurs, sans la partie.
+            if !matches!(
+                state,
+                AppState::Transition | AppState::Story | AppState::Editor
+            ) {
+                next.set(AppState::MainMenu);
+            }
         }
         // Un clic passe a la valeur suivante, puis revient a la premiere.
         Row::Speed => {
@@ -855,6 +882,7 @@ fn spawn_row(panel: &mut ChildSpawnerCommands, index: usize, row: Row, value: Op
         }
     })
     .observe(move |_: On<PointerPress>, mut debug: ResMut<Debug>| {
+        debug.selected = index;
         debug.order = Some(Order::Press(row));
     })
     .with_children(|line| {
@@ -881,6 +909,11 @@ fn spawn_row(panel: &mut ChildSpawnerCommands, index: usize, row: Row, value: Op
                     choice.spawn((label(&text, SMALL, Color::WHITE), Pickable::IGNORE));
                     spawn_arrow(choice, row, 1);
                 });
+            }
+            Some(Value::Question) => {
+                let text = tr("Sûr ? Valider encore", "Sure? Press again");
+                let color = Color::srgb(1.0, 0.45, 0.45);
+                line.spawn((label(text, SMALL, color), Pickable::IGNORE));
             }
             None => {}
         }

@@ -60,6 +60,12 @@ impl Stats {
         })
     }
 
+    pub fn store(&self) {
+        if let Err(error) = write_json(FILE, self) {
+            warn!("Impossible d'enregistrer les statistiques : {error}");
+        }
+    }
+
     fn count(&mut self, feat: Feat, level: usize) {
         match feat {
             Feat::Jump => self.jumps += 1,
@@ -108,9 +114,7 @@ impl Plugin for StatsPlugin {
 }
 
 fn store_stats(stats: Res<Stats>) {
-    if let Err(error) = write_json(FILE, &*stats) {
-        warn!("Impossible d'enregistrer les statistiques : {error}");
-    }
+    stats.store();
 }
 
 fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut stats: ResMut<Stats>) {

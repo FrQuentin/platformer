@@ -121,7 +121,7 @@ impl Progress {
         })
     }
 
-    fn store(&self) {
+    pub fn store(&self) {
         if let Err(error) = write_json(FILE, self) {
             warn!("Impossible d'enregistrer les succes : {error}");
         }
