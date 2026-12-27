@@ -305,7 +305,8 @@ pub mod bonus {
 pub mod drifter {
     pub const GHOST: usize = 0;
     pub const JELLY: usize = 1;
-    pub const ROWS: usize = 2;
+    pub const URCHIN: usize = 2;
+    pub const ROWS: usize = 3;
 }
 
 /// power.png

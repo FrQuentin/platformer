@@ -136,6 +136,7 @@ const TABS: [Tab; 8] = [
             ('M', "Météorites", "Meteors"),
             ('G', "Fantôme", "Ghost"),
             ('J', "Méduse", "Jellyfish"),
+            ('@', "Oursin", "Sea urchin"),
             ('l', "Laser", "Laser"),
             ('Q', "Canon vers la gauche", "Cannon, left"),
             ('q', "Canon vers la droite", "Cannon, right"),

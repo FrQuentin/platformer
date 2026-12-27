@@ -123,7 +123,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -148,7 +148,7 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// Plantes carnivores, au-dessus de la moitie gauche d'un tuyau : x croque,
 /// y crache du feu, z jaillit d'un coup
 ///
-/// e mine sous-marine, accrochee au fond
+/// e mine sous-marine, accrochee au fond ; @ oursin, pose sur le sol
 ///
 /// Y geyser de sable, pose sur le sol : il lance le heros sans le blesser
 ///
@@ -802,6 +802,7 @@ impl Level {
             }
             'G' => trap(Trap::Ghost),
             'J' => trap(Trap::Jelly),
+            '@' => trap(Trap::Urchin),
             'C' | 'M' | 'l' | 'i' | 'e' => {
                 // La place libre en dessous, jusqu'au sol ou au vide.
                 let free = (cell.y.min(0)..cell.y)
@@ -1511,6 +1512,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'M' => art.traps.looped(trap::METEOR),
         'G' => art.drifters.looped(drifter::GHOST),
         'J' => art.drifters.looped(drifter::JELLY),
+        '@' => art.drifters.looped(drifter::URCHIN),
         'l' => art.gadgets.sprite(gadget::EMITTER * LOOP),
         'i' => icicle::sprite(art, theme, 0),
         'e' => mine::sprite(art),
@@ -1646,6 +1648,10 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
             art.drifters.looped(drifter::JELLY),
             Some(Animated::looped(drifter::JELLY, 8.0)),
         ),
+        Trap::Urchin => (
+            art.drifters.looped(drifter::URCHIN),
+            Some(Animated::looped(drifter::URCHIN, 6.0)),
+        ),
         Trap::Laser { .. } => looped(&art.gadgets, gadget::BEAM, 14.0),
     };
     let mut anchor = Anchor::CENTER;
@@ -1664,7 +1670,7 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Cannon { ice: true, .. } => 0.2,
         // Derriere la lave, pour en sortir.
         Trap::Fireball => -1.0,
-        Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes => 0.0,
+        Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => 0.0,
         _ => 2.5,
     };
     if hazard.trap == Trap::Lava && above == '.' {
@@ -1842,7 +1848,7 @@ mod tests {
         let error = |text: &str| LevelFile::parse(text).err().unwrap();
         assert!(LevelFile::parse(&level("####")).is_ok());
         assert!(error(&level("###")).contains("ligne 15 : 3 cases"));
-        assert!(error(&level("##@#")).contains("symbole inconnu '@'"));
+        assert!(error(&level("##_#")).contains("symbole inconnu '_'"));
         assert!(LevelFile::parse(&level("^Lfv")).is_ok());
         assert!(error(&level("#A##")).contains("portail A"));
         assert!(error(&level("##P#")).contains("depart"));
@@ -1858,7 +1864,7 @@ mod tests {
         };
         assert!(tower(3, &["##"]).is_err());
         assert!(tower(1, &["##", "#"]).is_err());
-        assert!(tower(1, &["#@"]).is_err());
+        assert!(tower(1, &["#_"]).is_err());
         let file = tower(1, &["#o", ".#"]).unwrap();
         let (low, high) = (HEIGHT as i32, HEIGHT as i32 + 1);
         assert_eq!(file.at(IVec2::new(1, high)), '#');

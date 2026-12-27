@@ -19,6 +19,8 @@ pub enum Trap {
     /// Les piques du desert, hautes de deux cases.
     Cactus,
     CeilingSpikes,
+    /// Un oursin, pose au fond de l'eau.
+    Urchin,
     /// Saute hors de la lave.
     Fireball,
     /// Va et vient a l'horizontale.
@@ -160,7 +162,7 @@ impl Hazard {
             deadly: true,
         };
         match self.trap {
-            Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes => {}
+            Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => {}
             Trap::Fireball => {
                 // Une parabole, puis un repos sous la lave.
                 let t = (clock % 2.5 / 1.3).min(1.0);
@@ -225,6 +227,7 @@ impl Hazard {
             Trap::FloorSpikes => (-8.0, Vec2::new(22.0, 16.0)),
             Trap::Cactus => (10.0, Vec2::new(22.0, 52.0)),
             Trap::CeilingSpikes => (8.0, Vec2::new(22.0, 16.0)),
+            Trap::Urchin => (-5.0, Vec2::new(26.0, 22.0)),
             Trap::Fireball => (0.0, Vec2::splat(18.0)),
             Trap::Saw => (0.0, Vec2::splat(22.0)),
             Trap::Crusher { .. } => (0.0, Vec2::new(26.0, 30.0)),

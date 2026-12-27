@@ -1,6 +1,6 @@
 """Genere (pip install pillow) :
 - assets/bonus.png : ce que le heros ramasse, puis ce qu'il porte ;
-- assets/drifters.png : le fantome et la meduse ;
+- assets/drifters.png : le fantome, la meduse et l'oursin ;
 - assets/coin.png et assets/medal.png : la piece et la grosse piece, qui
   tournent d'un demi-tour en huit images ;
 - assets/power.png : la boule de feu de renard, quatre images de 16x16 ;
@@ -428,6 +428,42 @@ def jelly(i):
     dots(img, [(11, y + 2), (12, y + 2)], rgb("7d3296"))
     return img
 
+# --- L'oursin : pose au sol, il agite ses epines ---
+def urchin(i):
+    middle, floor = 14.5, 19  # le bas de sa case
+    spines = new()[0]
+    for k in range(11):
+        angle = math.pi * (k / 10 * 1.16 - 0.08) + 0.09 * wave(i, k * 0.3)
+        long = (10.4 if k % 2 else 8.6) + 0.5 * wave(i, k * 0.37)
+        for n in range(8, round(long * 2) + 1):
+            x, y = round(MID + math.cos(angle) * n / 2), round(middle - math.sin(angle) * n / 2)
+            if y <= floor:
+                up = n / 2 / long
+                dots(spines, [(x, y)], rgb("ffe6fa") if up > 0.86 else rgb("d08cff") if up > 0.62 else rgb("9650dc"))
+    img = outlined(spines)
+    body, _ = new()
+    for y in range(floor + 1):
+        for x in range(N):
+            dx, dy = (x - MID) / 6.2, (y - middle) / 5.6
+            if dx * dx + dy * dy > 1:
+                continue
+            light = -dx - dy
+            color = rgb("a064e6") if light > 0.75 else rgb("7a3cc0") if light > -0.6 else rgb("58288f")
+            body.putpixel((x, y), color)
+    img.alpha_composite(outlined(body))
+    dots(img, [(9, 11), (10, 11), (14, 11)], rgb("d2a5ff"))
+    for x in (8, 14):
+        if i == 5:
+            dots(img, [(x, 15), (x + 1, 15)], INK)
+        else:
+            dots(img, [(x, 14), (x + 1, 14), (x, 15), (x + 1, 15)], INK)
+            dots(img, [(x, 14)], WHITE)
+    dots(img, [(7, 16), (16, 16)], rgb("ff82b4"))
+    dots(img, [(11, 16), (12, 16)], INK)
+    # Rien ne depasse sous le sol.
+    img.paste((0, 0, 0, 0), (0, floor + 1, N, N))
+    return img
+
 # --- La boule de feu de renard, qui tourbillonne ---
 def fire_ball(k):
     img, _ = new(16)
@@ -499,7 +535,7 @@ if __name__ == "__main__":
     sheet("bonus", [every(draw) for draw in (
         heart, star, lambda i: wing_pair(i, True), shield, gem, blue_flame, fox, ring, thunder,
         lambda i: sphere(i, 11.4, 0.5), lambda i: wing_pair(i, False), moon)])
-    sheet("drifters", [every(ghost), every(jelly)])
+    sheet("drifters", [every(ghost), every(jelly), every(urchin)])
     # Sans marge : voir `grid` dans src/art.rs.
     strip = Image.new("RGBA", (16 * FRAMES, 16))
     for i in range(FRAMES):
@@ -510,4 +546,4 @@ if __name__ == "__main__":
     sheet("power", [[fire_ball(k) for k in range(4)]])
     sheet("wolf_bubble", [every(lambda i: sphere(i, 34, 0.9, 72))])
     disc(72, 35.5).save("assets/moon.png")
-    print("Bonus, fantome et meduse generes dans assets/")
+    print("Bonus, fantome, meduse et oursin generes dans assets/")

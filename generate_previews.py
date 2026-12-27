@@ -39,7 +39,7 @@ BLOCK = {"?": 0, "=": 1, "I": 2, "<": 3, ">": 3}
 PLATFORM = {"m": 0, "w": 4, "1": 8, "2": 12, "~": 16}
 # Une ligne de bonus.png, ou de drifters.png.
 BONUS = {"h": 0, "s": 1, "W": 2, "b": 3, "$": 4, "*": 5, "r": 6, "n": 7, "t": 8, "+": 11}
-DRIFTERS = {"G": 0, "J": 1}
+DRIFTERS = {"G": 0, "J": 1, "@": 2}
 # foes.png : une ligne par monde, quinze images par ennemi (voir generate_foes.py).
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
