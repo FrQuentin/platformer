@@ -7,7 +7,7 @@ use crate::{
     game::{Game, Status},
     item::Item,
     level::Level,
-    particles::{puff, sparkle},
+    particles::{float_gain, puff, sparkle},
     physics::{TILE, Velocity, step},
     player::{PLAYER_SIZE, Player},
     sound::Sfx,
@@ -27,6 +27,10 @@ const LANDING: f32 = 74.0;
 /// saute assez haut pour glisser.
 const LOWEST: f32 = 3.5 * TILE;
 const HIGHEST: f32 = POLE - 0.5 * TILE;
+
+/// Ce que rapporte le drapeau selon la hauteur ou il l'attrape, en tuiles au-
+/// dessus du sol. Le meilleur demande un grand saut, pris au bon moment.
+const PRIZES: [(f32, u32); 5] = [(4.6, 10), (3.4, 5), (2.2, 3), (1.0, 2), (f32::MIN, 1)];
 
 const LEAP_SPEED: f32 = 700.0;
 const SLIDE_SPEED: f32 = 230.0;
@@ -59,6 +63,14 @@ impl Finale {
             stage: Stage::Leap,
             elapsed: 0.0,
         }
+    }
+
+    /// Le rang de sa prise, 0 pour la plus haute, et ses pieces.
+    fn prize(&self, flag: Vec2) -> (usize, u32) {
+        let height = (self.from.y - flag.y) / TILE + 0.5;
+        let rank = PRIZES.iter().position(|&(least, _)| height >= least);
+        let rank = rank.unwrap_or(PRIZES.len() - 1);
+        (rank, PRIZES[rank].1)
     }
 
     /// Ou il en est, sa place, et ce que le drapeau est descendu (de 0 a 1).
@@ -118,6 +130,7 @@ pub fn play_finale(
     finale.elapsed += step(&time);
     let (stage, place, lowered) = finale.at(level.flag);
     let changed = stage != finale.stage;
+    let (rank, coins) = finale.prize(level.flag);
     finale.stage = stage;
     velocity.0 = Vec2::ZERO;
     transform.translation.x = place.x;
@@ -130,6 +143,21 @@ pub fn play_finale(
         Stage::Leap => {}
         Stage::Slide => {
             sfx.write(Sfx::Slide);
+            // La note monte avec la hauteur, comme pour les ennemis.
+            sfx.write(if rank == 0 {
+                Sfx::Medal
+            } else {
+                Sfx::Combo(2 * (PRIZES.len() - rank) as u32 - 1)
+            });
+            game.add_bonus(coins);
+            // A gauche du mat, sans cacher le drapeau.
+            let side = place - Vec2::X * 40.0;
+            float_gain(&mut commands, side - Vec2::Y * 60.0, coins);
+            if rank == 0 {
+                for (x, y) in [(0.0, 0.0), (-26.0, 18.0), (26.0, 18.0)] {
+                    sparkle(&mut commands, place + Vec2::new(x, y), Item::Star);
+                }
+            }
         }
         Stage::Hop => {
             sfx.write(Sfx::Jump);
@@ -151,7 +179,7 @@ pub fn play_finale(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Levels;
+    use crate::{level::Levels, physics::GRAVITY, player::JUMP_SPEED};
 
     /// A pied, en l'air ou par-dessus le mat : il glisse toujours, sans
     /// a-coup, et finit debout sur le sol.
@@ -177,6 +205,22 @@ mod tests {
             assert!(finale.elapsed < 3.0);
             assert_eq!(before.y, flag.y - TILE / 2.0 + PLAYER_SIZE.y / 2.0);
         }
+    }
+
+    /// Plus il l'attrape haut, plus il gagne ; un simple saut suffit pour le
+    /// meilleur prix, s'il touche le mat tout en haut.
+    #[test]
+    fn a_higher_grip_pays_more() {
+        let flag = Vec2::new(100.5, 2.5) * TILE;
+        let ground = flag.y - TILE / 2.0 + PLAYER_SIZE.y / 2.0;
+        let prize = |rise: f32| Finale::new(Vec2::new(flag.x, ground + rise)).prize(flag).1;
+        assert_eq!(prize(0.0), 1);
+        let coins: Vec<_> = (0..200).map(|rise| prize(rise as f32)).collect();
+        assert!(coins.is_sorted() && coins.contains(&5));
+        let jump = JUMP_SPEED * JUMP_SPEED / (2.0 * GRAVITY);
+        assert_eq!((prize(jump - 4.0), prize(jump - 25.0)), (10, 5));
+        // Par-dessus le mat aussi.
+        assert_eq!(prize(20.0 * TILE), 10);
     }
 
     /// Il faut du sol, et de la place, la ou il retombe.

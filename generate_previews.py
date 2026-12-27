@@ -230,7 +230,7 @@ def preview(number):
                 continue
             if c == "i":
                 layer = Image.new("RGBA", img.size)
-                layer.paste(load("icicle").crop((37, 1, 53, 25) if theme == "cave" else (1, 1, 17, 25)), (px, py))
+                layer.paste(load("icicle").crop((1, 26 * FOE_ROWS.index(theme) + 1, 17, 26 * FOE_ROWS.index(theme) + 25)), (px, py))
                 img.alpha_composite(layer)
                 continue
             if c == "Y":  # le jet, sommet compris

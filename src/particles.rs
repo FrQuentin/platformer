@@ -80,14 +80,32 @@ pub fn ice_shards(commands: &mut Commands, place: Vec2) {
     shards(commands, place, Bit::Shard, colors);
 }
 
-/// Les cailloux d'une stalactite de la grotte.
-pub fn stone_shards(commands: &mut Commands, place: Vec2) {
-    let colors = [
-        Color::srgb_u8(138, 129, 166),
-        Color::srgb_u8(192, 184, 212),
-        Color::srgb_u8(101, 93, 128),
-    ];
+/// Les morceaux d'une stalactite, aux couleurs de son monde (voir HANGING dans
+/// generate_traps.py).
+pub fn icicle_shards(commands: &mut Commands, place: Vec2, theme: Theme) {
+    let colors = match theme {
+        Theme::Meadow => [0xb47c4c, 0x7cd048, 0x684028],
+        Theme::Cave => [0x7c6c90, 0xff8a2c, 0x42365a],
+        Theme::Desert => [0xeab868, 0xffe8b0, 0xa06830],
+        Theme::Ice => [0x8fd4f6, 0xffffff, 0x5aa4dc],
+        Theme::Haunted => [0x9858c8, 0x7ca050, 0x4c2470],
+        Theme::Clouds => [0xffe460, 0xffffff, 0xe8922c],
+        Theme::Factory => [0xb4c0d0, 0xffc830, 0x586480],
+        Theme::Space => [0x80f0d0, 0xe0fff4, 0x1c8088],
+        Theme::Candy => [0xf04c70, 0xffffff, 0xffb0d0],
+        Theme::Ocean => [0xf4a0d0, 0xff9c80, 0x904088],
+        Theme::Neon => [0xff48b8, 0x60f8ff, 0x6c2c9c],
+        Theme::Castle => [0x8c8898, 0xff6048, 0x484454],
+        Theme::Island => [0xb8b888, 0x68c858, 0x68684c],
+        Theme::Pirate => [0xdce4f0, 0xffd84c, 0x78849c],
+    };
+    let colors = colors.map(|hex| Srgba::from_u8_array_no_alpha(rgb(hex)).into());
     shards(commands, place, Bit::Shard, colors);
+}
+
+fn rgb(hex: u32) -> [u8; 3] {
+    let [_, red, green, blue] = hex.to_be_bytes();
+    [red, green, blue]
 }
 
 /// Ce qui reste d'une meduse.

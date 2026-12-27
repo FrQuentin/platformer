@@ -107,8 +107,8 @@ use crate::{
     hero::{animate_hero, dash_trail, play_death},
     home::HomePlugin,
     hud::{
-        choose_hud, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer, update_dashes,
-        update_help_tag, update_hud, update_progress, update_timer,
+        beat_last_heart, choose_hud, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer,
+        update_dashes, update_help_tag, update_hud, update_progress, update_timer,
     },
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
@@ -288,7 +288,7 @@ fn main() {
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
                 (scroll_background, breathe, set_speed),
-                update_hud,
+                (update_hud, beat_last_heart),
                 update_dashes,
                 update_timer,
                 (

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     difficulty::Difficulty,
-    game::Game,
+    game::{Game, Status},
     gamepad::{PadIcon, ShownWithPad, icon_index, pad_icon},
     item::Item,
     keycap::{KeyCap, key_cap},
@@ -477,6 +477,44 @@ pub fn update_hud(
     }
 }
 
+/// Le dernier coeur bat, deux coups puis une pause.
+const PULSE: f32 = 0.95;
+
+/// Sa taille a cet instant : 1 au repos.
+fn heartbeat(time: f32) -> f32 {
+    let time = time % PULSE;
+    let beat = |start: f32, force: f32| {
+        let part = (time - start) / 0.2;
+        if (0.0..1.0).contains(&part) {
+            force * (part * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        }
+    };
+    1.0 + beat(0.0, 0.34) + beat(0.22, 0.2)
+}
+
+/// Plus qu'une vie : le coeur s'affole. Il s'arrete avec le jeu.
+pub fn beat_last_heart(
+    time: Res<Time>,
+    game: Res<Game>,
+    state: Res<State<AppState>>,
+    mut since: Local<f32>,
+    mut hearts: Query<(&Heart, &mut UiTransform)>,
+) {
+    let danger = game.lives == 1 && game.status == Status::Playing;
+    *since = match state.get() {
+        _ if !danger => 0.0,
+        AppState::Playing => *since + step(&time),
+        _ => *since,
+    };
+    let size = if danger { heartbeat(*since) } else { 1.0 };
+    for (heart, mut transform) in &mut hearts {
+        let size = if heart.0 == 0 { size } else { 1.0 };
+        transform.set_if_neq(UiTransform::from_scale(Vec2::splat(size)));
+    }
+}
+
 /// L'aide affichee sur une pente, jusqu'a la premiere glissade, et devant une
 /// porte.
 #[derive(Component)]
@@ -590,6 +628,15 @@ pub fn update_help_tag(
 mod tests {
     use super::*;
     use crate::level::Levels;
+
+    /// Deux battements, le premier plus fort, puis le calme.
+    #[test]
+    fn the_last_heart_beats_twice() {
+        assert_eq!(heartbeat(0.0), 1.0);
+        assert!(heartbeat(0.1) > heartbeat(0.32) && heartbeat(0.32) > 1.1);
+        assert_eq!(heartbeat(0.6), 1.0);
+        assert!((heartbeat(PULSE + 0.1) - heartbeat(0.1)).abs() < 0.001);
+    }
 
     /// Du depart au drapeau, avec tous les points de controle entre les deux.
     #[test]

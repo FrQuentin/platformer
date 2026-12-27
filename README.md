@@ -26,6 +26,7 @@ de sa prairie jusqu'au galion du capitaine pirate.
 - 🪨 **Des golems** : leurs pierres roulent vers toi, saute par-dessus, puis saute-leur deux fois sur la tête.
 - 🐢 **Des tortues** : saute dessus, puis pousse leur carapace pour faucher les ennemis et casser des briques.
 - 👑 **6 boss**, chacun avec sa façon d'être battu.
+- 🚩 **Un drapeau à attraper le plus haut possible** : de 1 pièce, à pied, jusqu'à 10 tout en haut du mât.
 - 💎 **Des salles secrètes** cachées sous les niveaux.
 - 🎩 **Une boutique** : chapeaux, manteaux, bottes, écharpes, pelages, et des compagnons qui te suivent partout.
 - 🚪 **Une forêt sans lumière**, derrière une porte du bois hanté : seuls les yeux des animaux y brillent.

@@ -602,6 +602,16 @@ pub fn load_art(
     let grounds = lines("grounds.png", ground::COLUMNS, ground::ROWS);
     let worlds = Theme::DIMENSIONS.len() + 2;
     let tufts = lines("tufts.png", tuft::COLUMNS, worlds);
+    let icicle = Sheet {
+        image: assets.load("icicle.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::new(16, 24),
+            icicle::LOOKS as u32,
+            worlds as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -634,7 +644,6 @@ pub fn load_art(
     let wolf = strip("wolf.png", wolf::SIZE, wolf::POSES);
     let medal = strip("medal.png", UVec2::splat(24), MEDAL_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
-    let icicle = strip("icicle.png", UVec2::new(16, 24), icicle::LOOKS);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
     let crusher = strip("crusher.png", UVec2::splat(16), 2 * hazard::PRESS_LOOK);
     let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
@@ -792,6 +801,11 @@ mod tests {
             ("golem", 42 * golem::COUNT, 50),
             ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
+            (
+                "icicle",
+                18 * icicle::LOOKS,
+                26 * (Theme::DIMENSIONS.len() + 2),
+            ),
             ("shark", 46 * night::COLUMNS, 28),
             ("saw", 24 * SAW_FRAMES, 24),
             ("coin", 16 * COIN_FRAMES, 16),

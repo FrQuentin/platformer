@@ -372,27 +372,142 @@ def rod(style):
     colors = [INK, face, light, WHITE if style == "acier" else light, face, shade, INK]
     return picture(16, 16, lambda x, y: colors[x - 4] if 4 <= x <= 10 else CLEAR)
 
-# ----------------------------------------------------------- La stalactite
-def icicle(spikes, colors, root):
-    """Pour chaque pointe, son milieu, sa largeur et sa longueur."""
-    edge, pale, light, middle, dark = map(rgb, colors)
+# --------------------------------------------------------- Les stalactites
+# Une ligne par monde, dans l'ordre de Theme::row (src/level.rs) : contour,
+# eclat, clair, moyen, sombre ; puis ce qui la tient au plafond, haut et bas.
+HANGING = {
+    "prairie": ("3c2418", "e0b482", "b47c4c", "8c5a36", "684028", "7cd048", "3f9438"),
+    "grotte": ("231928", "b8a4c0", "7c6c90", "5c4e70", "42365a", "8a80a8", "5f5878"),
+    "desert": ("5c3018", "ffe8b0", "eab868", "cc9048", "a06830", "ffe0a0", "d8a050"),
+    "glace": ("2c5490", "ffffff", "b8e8ff", "78c0f0", "4c90d4", "ffffff", "cfeaff"),
+    "hante": ("2a1238", "d8a4f4", "9858c8", "70389c", "4c2470", "7ca050", "4c6c38"),
+    "nuages": ("a0601c", "fffbd0", "ffe460", "ffc030", "e8922c", "ffffff", "d4d8f8"),
+    "usine": ("262838", "ffffff", "b4c0d0", "8490a8", "586480", "ffc830", "30303c"),
+    "lune": ("0c4450", "e0fff4", "80f0d0", "38bca8", "1c8088", "b0b0c4", "74748c"),
+    "bonbon": ("8c2048", "ffffff", "fff4f4", "f04c70", "c02c54", "ffb0d0", "f078a8"),
+    "ocean": ("4c1c5c", "ffe4f4", "f4a0d0", "cc68b0", "904088", "ff9c80", "d85c68"),
+    "neon": ("ff48b8", "ffffff", "6c2c9c", "48207c", "30145c", "60f8ff", "28a8e0"),
+    "chateau": ("1c1824", "e8e4f0", "8c8898", "686474", "484454", "504858", "302a38"),
+    "ile": ("3c3c28", "f0f0c8", "b8b888", "909068", "68684c", "68c858", "2f8c48"),
+    "pirate": ("2c2430", "ffffff", "dce4f0", "a8b4cc", "78849c", "b07840", "784c28"),
+}
+
+def spike(world, center, half, length):
+    """Les pixels d'une pointe : de quel cote de son axe (de -1 a 1), a quelle
+    part de sa longueur, et sa demi-largeur a cet endroit."""
+    shape = {}
+    for y in range(length):
+        down, axis = y / length, center
+        w = half * (1 - down) ** 0.75
+        if world in ("prairie", "hante"):  # une racine, une ronce
+            axis += (1.3 if world == "hante" else 0.9) * math.sin(y * 0.5) * min(1, 1.6 * (1 - down))
+            w = half * 0.85 * (1 - down) ** 0.65
+        elif world in ("grotte", "ile"):  # une roche cassee, par paliers
+            w = half * (1 - (y // 3 * 3) / length) ** 0.8 + (0.4 if y % 3 == 0 else 0)
+        elif world == "desert":  # des couches de gres, usees par le vent
+            w = half * (1 - down) ** 0.6 * (1.0 if y // 3 % 2 else 0.84)
+        elif world == "glace":
+            w *= 1 + 0.08 * math.sin(y * 1.4)
+        elif world == "nuages":  # un eclair
+            part = down * 3 % 1  # trois traits penches, qui se decalent d'un coup
+            axis += half * 0.42 * (1 - 2 * part) * (1 - 0.5 * down)
+            w = half * 0.55 * (1 - down) ** 0.6
+        elif world in ("lune", "neon"):  # un cristal : droit, puis pointu
+            w = half * 0.8 * min(1, 1.9 * (1 - down))
+        elif world == "usine":
+            w = half * (1 - down) ** 0.85
+        elif world == "chateau":  # une lance de grille
+            w = half * 0.3 if down < 0.45 else half * 0.95 * (1 - (down - 0.45) / 0.55) ** 0.8
+        elif world == "pirate":  # une lame, sous sa garde
+            w = half * (0.3 if y < 6 else 0.5 * min(1, 3.4 * (1 - down)))
+        for x in range(16):
+            if abs(x - axis) <= max(w, 0.5):
+                shape[(x, y)] = (x - axis) / max(w, 1), down
+    return shape
+
+def shade(world, x, y, side, down, tones):
+    """La couleur de l'interieur."""
+    edge, pale, light, middle, dark = tones
+    color = pale if -0.62 < side < -0.3 else light if side < 0.1 else middle if side < 0.5 else dark
+    if world == "prairie" and (y + round(1.5 * side)) % 5 == 4:
+        color = mix(color, edge, 0.35)
+    if world == "grotte":  # la lave brille dans une fissure
+        crack = [0, 1, 1, 0, -1, -1][y // 2 % 6] * 0.28
+        if abs(side - crack) < 0.17 and y > 4:
+            color = rgb("ffe070") if y % 5 == 2 else rgb("ff8a2c")
+    if world == "desert":
+        color = mix(color, [edge, pale, edge][y // 3 % 3], [0.28, 0.12, 0.05][y // 3 % 3])
+    if world == "glace" and (y + round(2 * side)) % 6 == 5 and side > -0.3:
+        color = mix(color, edge, 0.25)
+    if world == "usine":  # le filet d'une vis
+        turn = (y + round(2.4 * side)) % 4
+        color = pale if turn == 0 and side < 0.2 else light if turn in (0, 1) else dark if turn == 3 else middle
+    if world in ("lune", "neon"):  # des facettes nettes
+        color = light if side < -0.25 else middle if side < 0.35 else dark
+        if world == "lune" and -0.45 < side < -0.05 and down < 0.7:
+            color = pale
+        if world == "neon" and abs(side) < 0.2 and down < 0.8:
+            color = rgb("60f8ff")
+    if world == "bonbon":  # un sucre d'orge
+        stripe = (y + round(2.5 * side)) % 6 < 3
+        color = (middle if side < 0.45 else dark) if stripe else (pale if side < 0.45 else rgb("f0c8d4"))
+    if world == "ocean" and (y - round(2.2 * side)) % 4 == 3:  # une corne torsadee
+        color = dark
+    if world == "chateau" and down > 0.8:
+        color = rgb("ff6048") if side < 0 else rgb("c02c34")
+    if world == "ile" and (x * 5 + y * 3) % 11 == 0:
+        color = rgb("68c858")
+    if world == "pirate":
+        color = pale if side < -0.35 else light if side < 0.2 else middle
+    return color
+
+def icicle(world, spikes):
+    """Pour chaque pointe, son milieu, sa demi-largeur et sa longueur."""
+    *tones, top, under = map(rgb, HANGING[world])
+    edge = tones[0]
     img = Image.new("RGBA", (16, 24))
     shape = {}
-    for center, half, length in spikes:
-        for y in range(length):
-            w = half * (1 - y / length) ** 0.75 * (1 + 0.07 * math.sin(y * 1.5))
-            for x in range(16):
-                if abs(x - center) <= w:
-                    shape[(x, y)] = (x - center) / max(w, 1), y / length
+    for one in spikes:
+        shape.update(spike(world, *one))
     for (x, y), (side, down) in shape.items():
         rim = any(place not in shape for place in ((x - 1, y), (x + 1, y), (x, y + 1))) and (y or x in (0, 15))
-        color = pale if -0.62 < side < -0.3 else light if side < 0.1 else middle if side < 0.5 else dark
-        if (y + round(2 * side)) % 6 == 5 and side > -0.3:  # des anneaux
-            color = mix(color, edge, 0.3)
-        img.putpixel((x, y), pale if rim and down > 0.9 else edge if rim else color)
-    for x in range(1, 15):  # ce qui la tient au plafond
-        for y in range(1 + [1, 2, 1, 1, 2, 3, 1][x % 7]):
-            put(img, x, y, rgb(root[0]) if y < 2 else rgb(root[1]))
+        img.putpixel((x, y), edge if rim else shade(world, x, y, side, down, tones))
+        tip = {"glace": tones[1], "grotte": rgb("ffe070"), "lune": tones[1], "neon": tones[1]}.get(world)
+        if rim and down > 0.9 and tip:
+            put(img, x, y, tip)
+    if world == "hante":  # des epines
+        for center, half, length in spikes:
+            for k, y in enumerate(range(5, length - 5, 4)):
+                xs = [x for x in range(16) if (x, y) in shape and abs(x - center) <= half + 2]
+                x, out = (max(xs) + 1, 1) if k % 2 else (min(xs) - 1, -1)
+                put(img, x, y, edge)
+                put(img, x + out, y - 1, edge)
+    if world == "pirate":  # la poignee et la garde, plantees dans le bois
+        for center, half, length in spikes:
+            for x in range(math.ceil(center - half * 0.8), math.floor(center + half * 0.8) + 1):
+                put(img, x, 6, rgb("ffd84c"))
+                put(img, x, 7, rgb("b87420"))
+            for y in range(6):
+                for x in range(16):
+                    if (x, y) in shape:
+                        put(img, x, y, rgb("6c3040") if y % 2 else rgb("94485a"))
+    # Ce qui la tient au plafond.
+    drops = {"prairie": [3, 1, 4, 2, 1, 3, 2], "nuages": [2, 3, 4, 4, 3, 2, 3], "bonbon": [2, 4, 5, 3, 1, 3, 2],
+             "ile": [2, 5, 2, 1, 3, 6, 2], "hante": [2, 1, 3, 4, 1, 2, 1], "ocean": [3, 2, 1, 3, 4, 2, 1]}
+    flat = world in ("usine", "chateau", "neon", "pirate")
+    for x, y in [(x, y) for x in (0, 15) for y in range(3)]:
+        put(img, x, y, CLEAR)  # des coins ronds
+    for x in range(0 if flat else 1, 16 if flat else 15):
+        deep = 2 if flat else drops.get(world, [1, 2, 1, 1, 2, 3, 1])[x % 7]
+        for y in range(1 + deep):
+            color = top if y < max(1, deep) else under
+            if world == "usine":
+                color = edge if y == 2 else top if (x + y) % 6 < 3 else under
+            elif flat and y == 2:
+                color = under
+            put(img, x, y, color)
+        if world == "chateau" and x % 5 == 2:
+            put(img, x, 1, tones[1])
     return img
 
 # ---------------------------------------------------------------- La mine
@@ -605,10 +720,8 @@ if __name__ == "__main__":
     sheet("ice_cannon", [shots(ice_gun, "frost")])
     moods = "repos", "alerte", "alerte2", "chute", "choc", "fatigue"
     sheet("crusher", [[frame for style in PRESSES for frame in [crusher(style, mood) for mood in moods] + [rod(style)]]])
-    shapes = [(7.5, 6.6, 24)], [(5.5, 5, 24), (12, 3.2, 14)]
-    frozen = ("2c5490", "ffffff", "b8e8ff", "78c0f0", "4c90d4"), ("ffffff", "cfeaff")
-    stone = ("2a2440", "dcd4ec", "a89ec4", "7e749c", "5a5078"), ("8a80a8", "5f5878")
-    sheet("icicle", [[icicle(shape, *colors) for colors in (frozen, stone) for shape in shapes]])
+    shapes = [(7.5, 6.6, 24)], [(5, 4.8, 24), (12, 2.9, 15)]
+    sheet("icicle", [[icicle(world, shape) for shape in shapes] for world in HANGING])
     sheet("mine", [[mine(False), mine(True)]])
     sheet("blast", [[blast(step) for step in range(4)]])
     chain().save("assets/chain.png")

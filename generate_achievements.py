@@ -170,7 +170,7 @@ ICONS = [
     mine(),
     bonus(6),                            # feu de renard
     rover(),
-    load("icicle").crop((1, 1, 17, 25)).resize((32, 48), Image.NEAREST),
+    load("icicle").crop((1, 79, 17, 103)).resize((32, 48), Image.NEAREST),
     slide(),
     stag(),
     lantern(),

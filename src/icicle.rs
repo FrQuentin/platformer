@@ -1,4 +1,4 @@
-//! Les stalactites du pic gele et de la grotte : elles tremblent quand le heros approche,
+//! Les stalactites, differentes dans chaque monde : elles tremblent quand le heros approche,
 //! tombent, assomment les ennemis dessous, se brisent, puis repoussent.
 
 use bevy::{audio::Volume, prelude::*};
@@ -10,7 +10,7 @@ use crate::{
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     level::{Level, LevelEntity, Theme},
-    particles::{ice_shards, stone_shards},
+    particles::icicle_shards,
     physics::{TILE, overlaps, step},
     player::Player,
     settings::Settings,
@@ -26,8 +26,8 @@ const FALL: f32 = 1100.0;
 const AWAY: f32 = 2.5;
 const GROW: f32 = 0.6;
 
-/// Les images de icicle.png : une grande et une double, en glace puis en pierre.
-pub const LOOKS: usize = 4;
+/// Les images de icicle.png : une grande et une double, une ligne par monde.
+pub const LOOKS: usize = 2;
 pub const SIZE: Vec2 = Vec2::new(TILE, 1.5 * TILE);
 /// La partie qui blesse.
 const CORE: Vec2 = Vec2::new(14.0, 38.0);
@@ -124,7 +124,7 @@ impl Icicle {
 #[derive(Component)]
 pub struct Hanging(usize);
 
-/// Elle craque, puis se brise : la glace, ou la pierre.
+/// Elle craque, puis se brise : le verre, ou la pierre.
 #[derive(Resource)]
 pub struct Cracks([Handle<AudioSource>; 3]);
 
@@ -136,10 +136,9 @@ pub fn load_cracks(mut commands: Commands, assets: Res<AssetServer>) {
 }
 
 pub fn sprite(art: &Art, theme: Theme, index: usize) -> Sprite {
-    let first = if theme == Theme::Cave { 2 } else { 0 };
     Sprite {
         custom_size: Some(SIZE),
-        ..art.icicle.sprite(first + index % 2)
+        ..art.icicle.sprite(LOOKS * theme.row() + index % LOOKS)
     }
 }
 
@@ -169,7 +168,11 @@ pub fn icicle_movement(
     mut feats: MessageWriter<Feat>,
 ) {
     let place = hero.translation.truncate();
-    let stone = level.theme == Theme::Cave;
+    let theme = level.theme;
+    let glass = matches!(
+        theme,
+        Theme::Ice | Theme::Clouds | Theme::Space | Theme::Candy | Theme::Neon
+    );
     let mut near = [0.0_f32; 3];
     let mut struck = Vec::new();
     for icicle in &mut level.icicles {
@@ -188,9 +191,8 @@ pub fn icicle_movement(
             }
             // Au fond d'un trou, on ne la voit pas se briser.
             Some(Event::Crash(tip)) if tip.y > 0.0 => {
-                let shards = if stone { stone_shards } else { ice_shards };
-                shards(&mut commands, tip + Vec2::Y * 8.0);
-                let sound = 1 + usize::from(stone);
+                icicle_shards(&mut commands, tip + Vec2::Y * 8.0, theme);
+                let sound = 1 + usize::from(!glass);
                 near[sound] = near[sound].max(0.8 * nearness(place.distance(tip), 14.0));
             }
             _ => {}
