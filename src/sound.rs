@@ -462,6 +462,7 @@ fn update_music(
             | AppState::Story
             | AppState::Shop
             | AppState::Achievements
+            | AppState::Podium
             | AppState::Stats
             | AppState::MyLevels
             | AppState::Playing

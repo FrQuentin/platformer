@@ -348,6 +348,24 @@ pub fn spawn_menu_bar(parent: &mut ChildSpawnerCommands, art: &UiArt, back: bool
     spawn_bars(parent, art, entries(pad), entries(keys));
 }
 
+/// Pareil, dans un ecran a onglets.
+pub fn spawn_tab_bar(parent: &mut ChildSpawnerCommands, art: &UiArt) {
+    let tab = tr("Autre onglet", "Other tab");
+    let (choose, back) = (tr("Choisir", "Select"), tr("Retour", "Back"));
+    let turns = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger];
+    let pad = vec![
+        (turns.map(Icon::pad).into(), tab),
+        (vec![Icon::Pad(Some(STICK))], choose),
+        (vec![Icon::pad(GamepadButton::East)], back),
+    ];
+    let keys = vec![
+        (vec![Icon::key(KeyCode::Tab)], tab),
+        (vec![Icon::Device(Device::Arrows)], choose),
+        (vec![Icon::key(KeyCode::Escape)], back),
+    ];
+    spawn_bars(parent, art, pad, keys);
+}
+
 /// En bas de `parent`, l'un ou l'autre rappel : a la manette, ou au clavier.
 pub fn spawn_bars(
     parent: &mut ChildSpawnerCommands,

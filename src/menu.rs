@@ -41,6 +41,8 @@ pub enum AppState {
     LevelSelect,
     Shop,
     Achievements,
+    /// Son autre onglet : les coupes des niveaux caches (voir cups.rs).
+    Podium,
     Stats,
     /// Les niveaux du joueur (voir workshop.rs), et l'editeur.
     MyLevels,
@@ -77,6 +79,7 @@ pub enum Action {
     StartLevel(usize),
     OpenShop,
     OpenAchievements,
+    OpenPodium,
     OpenStats,
     OpenEditor,
     /// Un bouton de "Mes niveaux" (voir workshop.rs).
@@ -574,6 +577,16 @@ fn menu_navigation(
         actions.write(Action::Shelf(page));
         return;
     }
+    // Deux onglets : l'un mene toujours a l'autre.
+    let other = match state.get() {
+        AppState::Achievements => Some(Action::OpenPodium),
+        AppState::Podium => Some(Action::OpenAchievements),
+        _ => None,
+    };
+    if let Some(other) = other.filter(|_| turn != 0) {
+        actions.write(other);
+        return;
+    }
     if *state.get() == AppState::Shop {
         let (index, open) = shop::navigate(selection.index, tab.0, right, down, turn);
         selection.index = index;
@@ -615,7 +628,11 @@ fn menu_navigation(
             AppState::MyLevels => {
                 actions.write(Action::Shelf(Shelf::Back));
             }
-            AppState::Shop | AppState::Achievements | AppState::Stats | AppState::Difficulty => {
+            AppState::Shop
+            | AppState::Achievements
+            | AppState::Podium
+            | AppState::Stats
+            | AppState::Difficulty => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -713,6 +730,7 @@ fn apply_action(
         | Action::Shelf(_) => {}
         Action::OpenEditor => next.set(AppState::MyLevels),
         Action::OpenAchievements => next.set(AppState::Achievements),
+        Action::OpenPodium => next.set(AppState::Podium),
         Action::OpenStats => next.set(AppState::Stats),
         Action::OpenShop => next.set(AppState::Shop),
         Action::OpenLevels => {

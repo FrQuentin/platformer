@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod hall;
+mod podium;
 pub use hall::step;
 
 const FILE: &str = "achievements.json";
@@ -636,7 +637,7 @@ impl Plugin for AchievementsPlugin {
             .insert_resource(Progress::load())
             .init_resource::<Announced>()
             .add_message::<Feat>()
-            .add_plugins(hall::HallPlugin)
+            .add_plugins((hall::HallPlugin, podium::PodiumPlugin))
             .add_systems(OnExit(AppState::Playing), store_progress)
             // Quitter en pleine partie ne perd rien.
             .add_systems(Last, store_progress.run_if(on_message::<AppExit>))

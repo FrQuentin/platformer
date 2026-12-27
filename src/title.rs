@@ -121,6 +121,7 @@ fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
         | AppState::LevelSelect
         | AppState::Shop
         | AppState::Achievements
+        | AppState::Podium
         | AppState::Stats
         | AppState::MyLevels => on_title.0 = true,
         // Les reglages gardent le fond de l'ecran d'ou l'on vient.

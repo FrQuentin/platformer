@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     achievements::Progress,
+    cups::{Cup, Cups, hiding},
     level::Levels,
     medal::{Medals, PER_LEVEL},
     select::Journey,
@@ -68,7 +69,7 @@ impl Save {
 }
 
 /// Comme au premier lancement : partie, records, grosses pieces, boutique,
-/// succes et statistiques. Les reglages et les niveaux du joueur restent.
+/// succes, coupes et statistiques. Les reglages et les niveaux du joueur restent.
 pub fn erase_progress(
     mut best: ResMut<BestTimes>,
     mut medals: ResMut<Medals>,
@@ -76,6 +77,7 @@ pub fn erase_progress(
     mut progress: ResMut<Progress>,
     mut stats: ResMut<Stats>,
     mut journey: ResMut<Journey>,
+    mut cups: ResMut<Cups>,
 ) {
     Save::delete();
     // Des fichiers vides plutot qu'effaces : sans eux, on relirait les anciens
@@ -90,17 +92,20 @@ pub fn erase_progress(
     progress.store();
     *stats = Stats::default();
     stats.store();
+    *cups = Cups::default();
+    cups.store();
     journey.erase();
 }
 
 /// L'inverse : tous les niveaux finis (les records restent), toutes les grosses
-/// pieces, toute la boutique et tous les succes. Les statistiques ne bougent pas.
+/// pieces, toute la boutique, tous les succes et les coupes d'or. Les statistiques ne bougent pas.
 pub fn unlock_everything(
     levels: Res<Levels>,
     mut best: ResMut<BestTimes>,
     mut medals: ResMut<Medals>,
     mut wardrobe: ResMut<Wardrobe>,
     mut progress: ResMut<Progress>,
+    mut cups: ResMut<Cups>,
 ) {
     for level in levels
         .names()
@@ -116,6 +121,10 @@ pub fn unlock_everything(
     wardrobe.store();
     progress.unlock_all();
     progress.store();
+    for level in hiding(&levels) {
+        cups.keep(level, Cup::Gold);
+    }
+    cups.store();
 }
 
 #[cfg(test)]

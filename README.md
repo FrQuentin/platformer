@@ -20,6 +20,12 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 **L'aventure**
 - **15 mondes** reliés par une carte, avec 6 boss et une histoire en images.
 - **45 grosses pièces** bien cachées. Trouve-les toutes, et un portail s'éveille…
+- **Des tuyaux secrets** dans 12 niveaux : un petit éclat les trahit. La plupart mènent à
+  une salle au trésor sous le sol…
+- **5 niveaux cachés** au bout de certains tuyaux, dans le même monde que leur niveau, avec
+  leurs propres pièges et un trésor à la fin.
+- **Des coupes de bronze, d'argent et d'or** à gagner dans chaque niveau caché, et un podium
+  pour les exposer.
 - **41 succès**, des chronos à battre et un carnet de statistiques.
 - **3 difficultés**, à changer quand tu veux.
 
@@ -58,6 +64,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 | Attaque vers le bas, en l'air | `S` ou `↓` | ◯ | B |
 | Ramasser, puis lancer une carapace | `S` ou `↓` | ◯ | B |
 | Lancer le feu, avec le pouvoir | `F` | R1 | RB |
+| Entrer dans un tuyau, debout dessus | `S` ou `↓` | ◯ ou bas | B ou bas |
 | Prendre une porte | `Z` | △ | Y |
 | Gober un monstre, en loup | `C` | L1 | LB |
 | Recommencer le niveau | `R` | | |
@@ -106,7 +113,7 @@ cargo run --release
 - **Tout est généré par du code** : images, musiques et bruitages sortent de scripts
   Python. Pour les refaire : `pip install pillow numpy`, et `ffmpeg` pour les sons.
 - **Un robot joue aux niveaux** : `cargo test` vérifie que chacun peut être fini, et que
-  toutes ses pièces peuvent être ramassées.
+  toutes ses pièces peuvent être ramassées. Il traverse aussi les niveaux cachés.
 - **Les symboles des niveaux** sont expliqués au-dessus de `LevelFile`, dans
   [`src/level.rs`](src/level.rs).
 

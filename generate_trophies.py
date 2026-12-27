@@ -5,12 +5,15 @@ src/achievements/hall.rs) :
 - banner.png : une banniere ;
 - niche.png : l'alcove et son piedestal ;
 - trophy_frame.png : le cadre d'un succes, a gagner, gagne, puis choisi ;
-- padlock.png : le cadenas."""
+- padlock.png : le cadenas ;
+- cups.png et small_cups.png : les coupes de bronze, d'argent et d'or, en grand
+  sur le podium, puis en petit ;
+- cup_podium.png : ses trois marches."""
 import math
 import random
 from PIL import Image, ImageDraw
 from generate_bosses import outlined, relief
-from generate_results import BRONZE, DARK, GOLD, INK, RED, SHINE, WHITE, ribbon, save, strip
+from generate_results import BRONZE, DARK, GOLD, INK, RED, SHINE, WHITE, ribbon, save, star, strip
 
 ROYAL, ROYAL_DARK, ROYAL_DEEP = (92, 62, 168, 255), (66, 42, 128, 255), (44, 28, 90, 255)
 MARBLE = (186, 180, 212, 255)
@@ -172,6 +175,78 @@ def padlock():
     d.line((6, 9, 6, 11), INK)
     return img
 
+# Clair, moyen, sombre : bronze, argent, or (voir src/cups.rs).
+METALS = [
+    ((246, 178, 122, 255), (205, 122, 66, 255), (138, 72, 40, 255)),
+    ((250, 252, 255, 255), (184, 192, 216, 255), (112, 118, 152, 255)),
+    ((255, 246, 176, 255), (255, 200, 60, 255), (206, 130, 30, 255)),
+]
+
+def cup(rank):
+    """Une grande coupe : plus elle est belle, plus elle est decoree."""
+    light, main, dark = METALS[rank]
+    img = Image.new("RGBA", (32, 32))
+    d = ImageDraw.Draw(img)
+    for box in ((2, 4, 11, 14), (20, 4, 29, 14)):  # les anses
+        d.ellipse(box, None, dark, 2)
+    d.polygon([(7, 2), (24, 2), (23, 11), (19, 17), (12, 17), (8, 11)], main)
+    d.rectangle((14, 18, 17, 23), dark)
+    d.rectangle((12, 20, 19, 21), main)
+    d.rectangle((10, 24, 21, 26), main)
+    img = outlined(img)
+    d = ImageDraw.Draw(img)
+    d.rectangle((7, 27, 24, 30), (74, 50, 92, 255), INK)  # le socle
+    d.line((8, 28, 23, 28), (112, 82, 134, 255))
+    d.rectangle((7, 2, 24, 3), light)
+    d.line((10, 5, 10, 10), light)
+    d.line((11, 5, 11, 12), light)
+    d.point((10, 4), WHITE)
+    d.line((22, 5, 21, 11), dark)
+    d.line((21, 12, 18, 16), dark)
+    d.line((11, 24, 20, 24), light)
+    if rank == 0:
+        d.rectangle((15, 7, 16, 12), dark)
+    elif rank == 1:
+        d.polygon([(15, 6), (16, 6), (19, 9), (16, 13), (15, 13), (12, 9)], light, dark)
+    else:
+        star(d, 15.5, 9.5, 5, (224, 60, 74, 255), dark)
+    return img
+
+def small_cup(rank):
+    light, main, dark = METALS[rank]
+    img = Image.new("RGBA", (16, 16))
+    d = ImageDraw.Draw(img)
+    d.ellipse((1, 2, 6, 8), None, dark, 1)
+    d.ellipse((9, 2, 14, 8), None, dark, 1)
+    d.polygon([(4, 1), (11, 1), (10, 7), (8, 9), (7, 9), (5, 7)], main)
+    d.rectangle((7, 10, 8, 11), dark)
+    d.rectangle((5, 12, 10, 13), main)
+    img = outlined(img)
+    d = ImageDraw.Draw(img)
+    d.line((4, 1, 11, 1), light)
+    d.line((6, 3, 6, 6), light)
+    d.line((5, 12, 10, 12), light)
+    return img
+
+def cup_podium():
+    """Argent a gauche, or au milieu, bronze a droite."""
+    w, h, wide = 144, 58, 46
+    img = Image.new("RGBA", (w, h))
+    for rank, left, top in ((1, 3, 20), (0, 95, 30), (2, 49, 4)):
+        light, main, dark = METALS[rank]
+        step = Image.new("RGBA", (w, h))
+        d = ImageDraw.Draw(step)
+        d.rectangle((left + 1, top + 5, left + wide - 2, h - 2), ROYAL)
+        step = outlined(relief(step))
+        d = ImageDraw.Draw(step)
+        for x in range(left + 5, left + wide - 4, 6):
+            d.line((x, top + 8, x, h - 3), ROYAL_DARK)
+        d.rectangle((left - 1, top, left + wide, top + 5), main, INK)
+        d.line((left, top + 1, left + wide - 1, top + 1), light)
+        d.line((left, top + 4, left + wide - 1, top + 4), dark)
+        img.alpha_composite(step)
+    return img
+
 if __name__ == "__main__":
     save(wall(), "hall_wall")
     save(ribbon(ROYAL, ROYAL_DARK, ROYAL_DEEP), "hall_ribbon")
@@ -179,3 +254,6 @@ if __name__ == "__main__":
     save(niche(), "niche")
     save(frames(), "trophy_frame")
     save(padlock(), "padlock")
+    save(strip([cup(rank) for rank in range(3)]), "cups")
+    save(strip([small_cup(rank) for rank in range(3)]), "small_cups")
+    save(cup_podium(), "cup_podium")

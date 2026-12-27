@@ -5,6 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     bits::{Bit, Toss, throw},
+    cups::{Cup, CupWon},
     lang::tr,
     level::Level,
     physics::TILE,
@@ -42,6 +43,11 @@ impl Trip {
             to,
             clock: 0.0,
         }
+    }
+
+    /// D'ou il part, et ou il va.
+    pub fn ends(&self) -> (Vec2, Vec2) {
+        (self.from, self.to)
     }
 
     /// Donne sa place, et s'il vient de passer de l'autre cote.
@@ -151,12 +157,16 @@ pub fn spawn_welcome(mut commands: Commands, ui: Res<UiArt>) {
         });
 }
 
-/// A l'arrivee dans un niveau cache, son nom s'affiche.
+/// A l'arrivee dans un niveau cache, son nom s'affiche. A la sortie, la coupe
+/// gagnee.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_welcome(
     time: Res<Time>,
     level: Res<Level>,
     hero: Single<&Transform, With<Player>>,
-    (mut left, mut inside): (Local<f32>, Local<bool>),
+    mut won: MessageReader<CupWon>,
+    // Le temps qui reste, s'il est dedans, et si c'est une coupe.
+    (mut left, mut inside, mut prize): (Local<f32>, Local<bool>, Local<bool>),
     mut tag: Single<&mut Node, With<Welcome>>,
     mut title: Single<&mut Text, (With<WelcomeTitle>, Without<WelcomeName>)>,
     mut name: Single<&mut Text, With<WelcomeName>>,
@@ -165,13 +175,27 @@ pub fn draw_welcome(
     let entered = hidden.filter(|_| !*inside);
     *inside = hidden.is_some();
     if let Some(hidden) = entered {
-        *left = WELCOME;
+        (*left, *prize) = (WELCOME, false);
         // La langue a pu changer.
         title.0 = tr("Niveau caché !", "Hidden level!").into();
         name.0 = hidden.name().into();
     }
+    if let Some(CupWon { cup, step }) = won.read().last() {
+        (*left, *prize) = (WELCOME, true);
+        title.0 = match cup {
+            Cup::Bronze => tr("Coupe de bronze !", "Bronze cup!"),
+            Cup::Silver => tr("Coupe d'argent !", "Silver cup!"),
+            Cup::Gold => tr("Coupe d'or !", "Gold cup!"),
+        }
+        .into();
+        if *step {
+            name.0 = tr("Une marche du podium est gagnée", "A podium step is yours").into();
+        } else if let Some(hidden) = &level.hidden {
+            name.0 = hidden.name().into();
+        }
+    }
     *left -= time.delta_secs();
-    let shown = *left > 0.0 && *inside;
+    let shown = *left > 0.0 && (*inside || *prize);
     let display = if shown { Display::Flex } else { Display::None };
     if tag.display != display {
         tag.display = display;

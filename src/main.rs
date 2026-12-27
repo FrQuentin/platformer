@@ -15,6 +15,7 @@ mod boss;
 mod camera;
 mod checkpoint;
 mod clip;
+mod cups;
 mod dark;
 mod debug;
 mod defeat;
@@ -89,6 +90,7 @@ use crate::{
     boost::{is_boosted, play_boost},
     boss::{BossPlugin, boss_fight},
     camera::{Shake, camera_follow, spawn_camera},
+    cups::CupsPlugin,
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     defeat::DefeatPlugin,
@@ -208,7 +210,7 @@ fn main() {
             DisplayPlugin,
             (GamepadPlugin, KeycapPlugin),
             SelectPlugin,
-            (ShopPlugin, AchievementsPlugin, StatsPlugin),
+            (ShopPlugin, AchievementsPlugin, StatsPlugin, CupsPlugin),
             (SettingsPlugin, OptionsPlugin, GraphicsPlugin),
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin),

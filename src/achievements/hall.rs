@@ -4,7 +4,7 @@
 use super::*;
 use crate::{
     editor::{self, icon_image},
-    gamepad::spawn_menu_bar,
+    gamepad::spawn_tab_bar,
     menu::{Action, BUTTON, Hovered, Selection, add_back},
     physics::step as tick,
     results::{CREAM, Clock, FAINT, How, SCREEN, add_ribbon, at, enter, overshoot, play, sized},
@@ -33,13 +33,17 @@ const STAND: f32 = 58.0;
 /// La taille du succes expose.
 const SHOWN: f32 = ICON * 3.0;
 const BANNER: Vec2 = Vec2::new(26.0, 42.0);
-const BAR: f32 = 560.0;
+const BAR: f32 = 280.0;
+const TAB: Vec2 = Vec2::new(156.0, 40.0);
+/// La barre du haut commence apres les onglets.
+const TOTAL: f32 = 2.0 * (TAB.x + 8.0) + 12.0;
+const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const PLAQUE_BAR: f32 = 344.0;
 
 /// Le mur sous les ecrans hauts : le tapis continue.
 const CARPET: Color = Color::srgb_u8(214, 52, 62);
 /// Un succes a gagner n'est qu'une ombre.
-const SHADOW: Color = Color::srgb(0.28, 0.25, 0.36);
+pub const SHADOW: Color = Color::srgb(0.28, 0.25, 0.36);
 const TROUGH: Color = Color::srgb(0.14, 0.10, 0.20);
 
 /// Quand les cadres arrivent : ils se posent en diagonale.
@@ -117,10 +121,16 @@ impl Plugin for HallPlugin {
         app.add_systems(OnEnter(AppState::Achievements), spawn_hall)
             .add_systems(
                 Update,
-                (look, move_cells, show, write_plaque, sway)
+                (
+                    (look, move_cells, show, write_plaque)
+                        .chain()
+                        .run_if(in_state(AppState::Achievements)),
+                    sway.run_if(
+                        in_state(AppState::Achievements).or_else(in_state(AppState::Podium)),
+                    ),
+                )
                     .chain()
-                    .before(play)
-                    .run_if(in_state(AppState::Achievements)),
+                    .before(play),
             );
     }
 }
@@ -208,9 +218,65 @@ fn spawn_hall(
     let glint = strip("glint", UVec2::splat(5), 4);
     let image = |name: &str| ImageNode::new(assets.load(format!("ui/{name}.png")));
 
+    let room = add_room(&mut commands, &assets, &ui, Tab::Trophies, |screen| {
+        add_niche(screen, &icons, &image, &glint);
+        add_plaque(screen, &ui);
+        add_total(screen, &ui, done);
+        for (index, &state) in hall.states.iter().enumerate() {
+            add_cell(screen, &icons, (&frame, &glint), index, state);
+        }
+        screen
+            .spawn((
+                at(GRID.x + (WIDTH - BUTTON.x) / 2.0, 600.0),
+                enter(0.2, How::Slide(Vec2::Y * 160.0)),
+            ))
+            .with_children(|place| add_back(place, &ui, BACK, BUTTON));
+    });
+    commands.entity(room).insert(hall);
+}
+
+/// Les deux onglets de la salle.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tab {
+    Trophies,
+    Podium,
+}
+
+impl Tab {
+    fn state(self) -> AppState {
+        match self {
+            Self::Trophies => AppState::Achievements,
+            Self::Podium => AppState::Podium,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Trophies => tr("Succès", "Achievements"),
+            Self::Podium => tr("Podium", "Podium"),
+        }
+    }
+
+    fn open(self) -> Action {
+        match self {
+            Self::Trophies => Action::OpenAchievements,
+            Self::Podium => Action::OpenPodium,
+        }
+    }
+}
+
+/// Le mur, le titre, les onglets et le rappel des touches, autour de `content`.
+pub fn add_room(
+    commands: &mut Commands,
+    assets: &AssetServer,
+    ui: &UiArt,
+    tab: Tab,
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) -> Entity {
+    let image = |name: &str| ImageNode::new(assets.load(format!("ui/{name}.png")));
     commands
         .spawn((
-            DespawnOnExit(AppState::Achievements),
+            DespawnOnExit(tab.state()),
             Clock::default(),
             GlobalZIndex(1),
             Node {
@@ -257,24 +323,40 @@ fn spawn_hall(
                     let place = sized(x - size.x / 2.0, -8.0, size);
                     screen.spawn((Banner(x), image("banner"), place));
                 }
-                let title = tr("Succès", "Achievements");
-                add_ribbon(screen, image("hall_ribbon"), title, 0.05);
-                add_niche(screen, &icons, &image, &glint);
-                add_plaque(screen, &ui);
-                add_total(screen, &ui, done);
-                for (index, &state) in hall.states.iter().enumerate() {
-                    add_cell(screen, &icons, (&frame, &glint), index, state);
-                }
-                screen
-                    .spawn((
-                        at(GRID.x + (WIDTH - BUTTON.x) / 2.0, 600.0),
-                        enter(0.2, How::Slide(Vec2::Y * 160.0)),
-                    ))
-                    .with_children(|place| add_back(place, &ui, BACK, BUTTON));
-                spawn_menu_bar(screen, &ui, true);
+                add_ribbon(screen, image("hall_ribbon"), tab.name(), 0.05);
+                add_tabs(screen, ui, tab);
+                content(screen);
+                spawn_tab_bar(screen, ui);
             });
         })
-        .insert(hall);
+        .id()
+}
+
+fn add_tabs(screen: &mut ChildSpawnerCommands, ui: &UiArt, open: Tab) {
+    for (i, tab) in [Tab::Trophies, Tab::Podium].into_iter().enumerate() {
+        let image = if tab == open {
+            &ui.button_selected
+        } else {
+            &ui.button
+        };
+        let mut button = screen.spawn((
+            framed(image.clone()),
+            Node {
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..sized(GRID.x + i as f32 * (TAB.x + 8.0), 156.0, TAB)
+            },
+            enter(0.1, How::Pop),
+            children![label(tab.name(), MEDIUM, INK)],
+        ));
+        if tab != open {
+            button.observe(
+                move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                    actions.write(tab.open());
+                },
+            );
+        }
+    }
 }
 
 fn filled(size: Vec2, color: Color) -> impl Bundle {
@@ -295,7 +377,7 @@ fn add_total(screen: &mut ChildSpawnerCommands, ui: &UiArt, done: usize) {
             Node {
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                ..sized(GRID.x, 160.0, Vec2::new(WIDTH, 34.0))
+                ..sized(GRID.x + TOTAL, 160.0, Vec2::new(WIDTH - TOTAL, 34.0))
             },
             enter(0.15, How::Slide(Vec2::X * 840.0)),
         ))
@@ -545,7 +627,7 @@ fn look(
 }
 
 /// Avance de 0 a 1, de plus en plus doucement.
-fn eased(age: f32, time: f32) -> f32 {
+pub fn eased(age: f32, time: f32) -> f32 {
     1.0 - (1.0 - (age / time).clamp(0.0, 1.0)).powi(3)
 }
 
