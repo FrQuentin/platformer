@@ -9,8 +9,16 @@ use bevy::{
     prelude::*,
 };
 
-use crate::{menu::AppState, physics::step, sound::Sfx};
+use crate::{
+    home::{LETTER, LETTERS, TAIL, TAIL_FRAMES},
+    menu::AppState,
+    physics::step,
+    results::overshoot,
+    sound::Sfx,
+};
 
+/// Le logo est orange : il ressort sur la nuit.
+const NIGHT: Color = Color::srgb_u8(44, 30, 62);
 const ORANGE: Color = Color::srgb_u8(235, 125, 35);
 const CREAM: Color = Color::srgb_u8(255, 245, 225);
 
@@ -27,7 +35,12 @@ const SKY: Color = Color::srgb(0.45, 0.70, 0.98);
 /// Le carillon attend un peu que la fenetre soit ouverte.
 const CHIME: f32 = 0.2;
 
-const LOGO: f32 = 204.0;
+/// Le logo de l'accueil, en plus grand.
+const ZOOM: f32 = 5.0;
+/// D'une lettre a la suivante : elles se touchent presque.
+const SPACING: f32 = 27.0 * ZOOM;
+/// Ou s'accroche la queue.
+const TAIL_PLACE: Vec2 = Vec2::new(129.6 * ZOOM, 5.5 * ZOOM);
 const BAR: Vec2 = Vec2::new(520.0, 26.0);
 
 /// Tout ce que le jeu charge. Garde ensuite : rien n'est a relire plus tard.
@@ -46,16 +59,24 @@ pub struct Splash {
 #[derive(Component)]
 struct Fill;
 
+/// Une lettre du logo, qui tombe a son tour.
+#[derive(Component)]
+struct Letter(usize);
+
+/// La queue, qui remue derriere la derniere lettre.
+#[derive(Component)]
+struct Tail;
+
 pub struct SplashPlugin;
 
 impl Plugin for SplashPlugin {
     fn build(&self, app: &mut App) {
         // Des la premiere image, avant meme que l'ecran soit pret.
-        app.insert_resource(ClearColor(ORANGE))
+        app.insert_resource(ClearColor(NIGHT))
             .add_systems(OnEnter(AppState::Splash), (load_everything, spawn_splash))
             .add_systems(OnExit(AppState::Splash), show_sky)
             // Il finit de s'effacer sur l'accueil.
-            .add_systems(Update, (advance, fade).chain());
+            .add_systems(Update, (advance, move_logo, fade).chain());
     }
 }
 
@@ -98,19 +119,48 @@ fn load_everything(mut commands: Commands, assets: Res<AssetServer>) {
 }
 
 /// Le logo est dans le programme : il s'affiche avant tout le reste.
-fn logo() -> Image {
+fn embedded(png: &[u8]) -> Image {
     Image::from_buffer(
-        include_bytes!("../assets/ui/studio.png"),
+        png,
         ImageType::Extension("png"),
         CompressedImageFormats::NONE,
         true,
         ImageSampler::nearest(),
         RenderAssetUsages::default(),
     )
-    .expect("studio.png est valide")
+    .expect("le logo est valide")
+}
+
+fn letters() -> Image {
+    embedded(include_bytes!("../assets/ui/logo.png"))
+}
+
+fn tail() -> Image {
+    embedded(include_bytes!("../assets/ui/logo_tail.png"))
+}
+
+/// Une image d'une bande : elles ont un pixel de marge tout autour.
+fn cut(size: UVec2, index: usize) -> Rect {
+    let corner = UVec2::new(index as u32 * (size.x + 2) + 1, 1);
+    Rect::from_corners(corner.as_vec2(), (corner + size).as_vec2())
 }
 
 fn spawn_splash(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    let piece = |image: &Handle<Image>, size: UVec2, index: usize, place: Vec2| {
+        (
+            ImageNode::new(image.clone()).with_rect(cut(size, index)),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(place.x),
+                top: Val::Px(place.y),
+                width: Val::Px(size.x as f32 * ZOOM),
+                height: Val::Px(size.y as f32 * ZOOM),
+                ..default()
+            },
+            Visibility::Hidden,
+        )
+    };
+    let (letters, tail) = (images.add(letters()), images.add(tail()));
     let bar = (
         Node {
             width: Val::Px(BAR.x),
@@ -128,10 +178,16 @@ fn spawn_splash(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
                 height: Val::Percent(100.0),
                 ..default()
             },
-            BackgroundColor(CREAM),
+            BackgroundColor(ORANGE),
         )],
     );
-    commands.spawn((
+    let logo = Node {
+        width: Val::Px(TAIL_PLACE.x + TAIL.x as f32 * ZOOM),
+        height: Val::Px(LETTER.y as f32 * ZOOM),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let screen = (
         Splash::default(),
         // Devant tout : l'accueil s'installe derriere.
         GlobalZIndex(20),
@@ -144,20 +200,19 @@ fn spawn_splash(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             row_gap: Val::Px(20.0),
             ..default()
         },
-        BackgroundColor(ORANGE),
+        BackgroundColor(NIGHT),
         Pickable::IGNORE,
-        children![
-            (
-                ImageNode::new(images.add(logo())).with_color(CREAM),
-                Node {
-                    width: Val::Px(LOGO),
-                    height: Val::Px(LOGO),
-                    ..default()
-                },
-            ),
-            bar,
-        ],
-    ));
+    );
+    commands.spawn(screen).with_children(|screen| {
+        screen.spawn(logo).with_children(|logo| {
+            logo.spawn((Tail, piece(&tail, TAIL, 0, TAIL_PLACE)));
+            for i in 0..LETTERS {
+                let place = Vec2::X * SPACING * i as f32;
+                logo.spawn((Letter(i), piece(&letters, LETTER, i, place)));
+            }
+        });
+        screen.spawn(bar);
+    });
 }
 
 fn show_sky(mut color: ResMut<ClearColor>) {
@@ -206,6 +261,48 @@ fn advance(
     if splash.shown >= 1.0 && splash.elapsed >= SHORTEST {
         splash.leaving = Some(0.0);
         next.set(AppState::MainMenu);
+    }
+}
+
+/// Depuis quand cette lettre tombe. La queue vient apres la derniere.
+fn falling(elapsed: f32, index: usize) -> f32 {
+    elapsed - 0.1 - 0.09 * index as f32
+}
+
+/// Les lettres tombent l'une apres l'autre, puis la queue sort et remue.
+#[allow(clippy::type_complexity)]
+fn move_logo(
+    time: Res<Time>,
+    splash: Single<&Splash>,
+    mut letters: Query<(&Letter, &mut UiTransform, &mut Visibility)>,
+    tail: Single<
+        (&mut ImageNode, &mut UiTransform, &mut Visibility),
+        (With<Tail>, Without<Letter>),
+    >,
+    mut wagged: Local<f32>,
+) {
+    let shown = |since: f32| {
+        if since >= 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        }
+    };
+    for (&Letter(index), mut transform, mut visibility) in &mut letters {
+        let since = falling(splash.elapsed, index);
+        visibility.set_if_neq(shown(since));
+        let height = 420.0 * (1.0 - overshoot(since / 0.45));
+        transform.translation = Val2::px(0.0, -height);
+    }
+    // Elle remue encore pendant le fondu.
+    *wagged += step(&time);
+    let (mut image, mut transform, mut visibility) = tail.into_inner();
+    let since = falling(splash.elapsed, LETTERS) - 0.25;
+    visibility.set_if_neq(shown(since));
+    transform.scale = Vec2::splat(overshoot(since / 0.32));
+    let rect = cut(TAIL, (*wagged * 8.0) as usize % TAIL_FRAMES);
+    if image.rect != Some(rect) {
+        image.rect = Some(rect);
     }
 }
 
@@ -281,8 +378,11 @@ mod tests {
     }
 
     #[test]
-    fn the_logo_is_square() {
-        let size = logo().size();
-        assert_eq!(size.x, size.y);
+    fn the_logo_is_whole_before_leaving() {
+        let last = |size: UVec2, count: usize| cut(size, count - 1).max + 1.0;
+        assert_eq!(letters().size().as_vec2(), last(LETTER, LETTERS));
+        assert_eq!(tail().size().as_vec2(), last(TAIL, TAIL_FRAMES));
+        // Tout est en place bien avant la fin du plus court chargement.
+        assert!(falling(SHORTEST, LETTERS) - 0.25 > 0.32 + 0.5);
     }
 }

@@ -30,10 +30,10 @@ const FAINT: Color = Color::srgb(0.6, 0.55, 0.7);
 /// Le contour du logo : lisible meme devant un nuage.
 const NIGHT: Color = Color::srgba_u8(35, 25, 40, 215);
 
-const LETTER: UVec2 = UVec2::new(30, 46);
-const LETTERS: usize = 5;
-const TAIL: UVec2 = UVec2::new(36, 40);
-const TAIL_FRAMES: usize = 6;
+pub const LETTER: UVec2 = UVec2::new(30, 46);
+pub const LETTERS: usize = 5;
+pub const TAIL: UVec2 = UVec2::new(36, 40);
+pub const TAIL_FRAMES: usize = 6;
 const ICON: UVec2 = UVec2::splat(24);
 const GLINT_FRAMES: usize = 4;
 
