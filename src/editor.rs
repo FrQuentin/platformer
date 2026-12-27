@@ -119,8 +119,8 @@ const TABS: [Tab; 8] = [
             ('V', "Volant", "Flyer"),
             (
                 '-',
-                "Tortue : sa carapace se lance",
-                "Turtle: kick its shell",
+                "Tortue : sa carapace se pousse, se ramasse et se lance",
+                "Turtle: kick its shell, or pick it up and throw it",
             ),
             ('j', "Rover", "Rover"),
             (

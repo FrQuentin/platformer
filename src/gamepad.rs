@@ -49,6 +49,7 @@ pub struct Pad {
     pub jump_held: bool,
     pub jump_pressed: bool,
     pub dash_pressed: bool,
+    pub pound_held: bool,
     pub pound_pressed: bool,
     pub throw_pressed: bool,
     pub enter_pressed: bool,
@@ -194,6 +195,7 @@ pub fn read_pads(
     pad.jump_held = held(buttons.jump);
     pad.jump_pressed = pressed(buttons.jump);
     pad.dash_pressed = pressed(buttons.dash);
+    pad.pound_held = held(buttons.pound);
     pad.pound_pressed = pressed(buttons.pound);
     pad.throw_pressed = pressed(buttons.throw);
     pad.enter_pressed = pressed(buttons.enter);

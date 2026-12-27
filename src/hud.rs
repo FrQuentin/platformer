@@ -577,6 +577,8 @@ pub fn update_help_tag(
     mut left: Local<f32>,
     mut learned: Local<bool>,
     mut fed: Local<bool>,
+    // Il porte une carapace ; il en a deja lance une.
+    mut throws: Local<(bool, bool)>,
     mut tag: Single<&mut Node, With<HelpTag>>,
     mut key: Single<&mut KeyCap, With<HelpKey>>,
     mut text: Single<&mut Text, With<HelpText>>,
@@ -586,6 +588,9 @@ pub fn update_help_tag(
     let door = level.door_at(place.translation.truncate()).is_some();
     *learned |= player.gliding;
     *fed |= player.bite.is_some();
+    throws.1 |= throws.0 && !player.carries;
+    throws.0 = player.carries;
+    let shell = (player.near_shell || player.carries) && !throws.1;
     let hungry = player.wolf && player.morph.is_none() && !*fed;
     // Elle reste un instant, pour avoir le temps de la lire.
     *left = if player.downhill != 0.0 {
@@ -593,7 +598,7 @@ pub fn update_help_tag(
     } else {
         *left - step(&time)
     };
-    let useful = door || hungry || (*left > 0.0 && !*learned);
+    let useful = door || hungry || shell || (*left > 0.0 && !*learned);
     // Les menus ont leur propre rappel, au meme endroit.
     let display = if useful && *state.get() == AppState::Playing {
         Display::Flex
@@ -609,6 +614,13 @@ pub fn update_help_tag(
     } else if hungry {
         let help = tr("Gober un monstre !", "Gobble up a monster!");
         (GameKey::Eat, settings.pad.eat, help)
+    } else if shell {
+        let help = if player.carries {
+            tr("Lancer la carapace", "Throw the shell")
+        } else {
+            tr("Ramasser la carapace", "Pick up the shell")
+        };
+        (GameKey::Pound, settings.pad.pound, help)
     } else {
         let help = tr(
             "Glisser dans la pente, et renverser les ennemis !",

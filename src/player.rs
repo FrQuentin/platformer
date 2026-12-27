@@ -201,6 +201,11 @@ pub struct Player {
     pub rampage: bool,
     /// Il est en train de gober un monstre.
     pub bite: Option<Bite>,
+    /// Il porte une carapace, ou il y en a une a ramasser pres de lui ; et sa
+    /// touche vient de servir a ca (voir shell.rs).
+    pub carries: bool,
+    pub near_shell: bool,
+    pub busy: bool,
     /// Il vient d'etre touche (voir hero.rs).
     pub death: Option<Death>,
     /// Il a touche le drapeau (voir finish.rs).
@@ -253,6 +258,9 @@ impl Default for Player {
             boost: None,
             rampage: false,
             bite: None,
+            carries: false,
+            near_shell: false,
+            busy: false,
             death: None,
             finale: None,
         }
@@ -927,7 +935,8 @@ pub fn player_movement(
         jump_held: keys.any_pressed(settings.keys(GameKey::Jump)) || pad.jump_held,
         jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed,
         dash_pressed: keys.any_just_pressed(settings.keys(GameKey::Dash)) || pad.dash_pressed,
-        pound_pressed: keys.any_just_pressed(settings.keys(GameKey::Pound)) || pad.pound_pressed,
+        pound_pressed: !player.busy
+            && (keys.any_just_pressed(settings.keys(GameKey::Pound)) || pad.pound_pressed),
         enter_pressed: keys.any_just_pressed(settings.keys(GameKey::Enter)) || pad.enter_pressed,
     };
 

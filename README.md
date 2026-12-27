@@ -56,6 +56,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 | Sauter | `Espace` ou `↑` | ✕ | A |
 | Dash | `E` | ▢ | X |
 | Attaque vers le bas, en l'air | `S` ou `↓` | ◯ | B |
+| Ramasser, puis lancer une carapace | `S` ou `↓` | ◯ | B |
 | Lancer le feu, avec le pouvoir | `F` | R1 | RB |
 | Prendre une porte | `Z` | △ | Y |
 | Gober un monstre, en loup | `C` | L1 | LB |

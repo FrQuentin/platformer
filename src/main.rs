@@ -129,7 +129,7 @@ use crate::{
     scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
-    shell::roll_shells,
+    shell::{grab_shell, hold_shell, roll_shells},
     shop::{ShopPlugin, update_head},
     smash::{Knocked, adjust_debris, bump_blocks, move_debris},
     sound::SoundPlugin,
@@ -225,10 +225,11 @@ fn main() {
                     restart,
                     tick_time,
                     measure_view,
-                    (player_movement.run_if(is_on_foot), knock_off).chain(),
+                    (grab_shell, player_movement.run_if(is_on_foot), knock_off).chain(),
                     (enemy_movement, roll_shells, roll_boulders)
                         .chain()
                         .run_if(foes_move),
+                    hold_shell,
                     boss_fight,
                     (
                         (

@@ -275,6 +275,8 @@ enum Shell {
     /// Elle marche, la tete dehors.
     Out,
     Still,
+    /// Dans les pattes du heros (voir shell.rs).
+    Held,
     Spinning,
 }
 
@@ -401,6 +403,32 @@ impl Enemy {
         self.direction = if hero.x > self.position.x { -1.0 } else { 1.0 };
         self.stun = SHELL_GRACE;
         self.mowed = 0;
+    }
+
+    /// Une carapace a ramasser.
+    pub fn is_still(&self) -> bool {
+        self.shell == Shell::Still
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.shell == Shell::Held
+    }
+
+    pub fn pick_up(&mut self) {
+        self.shell = Shell::Held;
+        self.velocity = Vec2::ZERO;
+    }
+
+    /// Elle tombe de ses pattes, et ne se reveille pas tout de suite.
+    pub fn drop_shell(&mut self) {
+        self.shell = Shell::Still;
+        self.stun = SHELL_GRACE;
+        self.clock = 0.0;
+    }
+
+    /// Il la lance de ce cote : -1 a gauche, 1 a droite.
+    pub fn throw(&mut self, side: f32) {
+        self.kick(self.position - Vec2::X * side);
     }
 
     pub fn is_spinning(&self) -> bool {
@@ -696,6 +724,7 @@ impl Enemy {
                     self.clock = 0.0;
                 }
             }
+            Shell::Held => {}
             // Lancee, elle ne s'arrete pas au bord des trous.
             Shell::Spinning => {
                 self.velocity.x = self.direction * SHELL_SPEED;
@@ -984,7 +1013,7 @@ impl Enemy {
     /// La meme chose quand son corps est plus grand (voir wolf.rs). Les
     /// graines, elles, visent toujours le renard.
     pub fn meet(&self, hero: Vec2, body: (Vec2, Vec2), hero_velocity: Vec2) -> Option<Contact> {
-        if overlaps(body.0, body.1, self.position, self.size()) {
+        if !self.is_held() && overlaps(body.0, body.1, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
             let turtle = self.kind == Kind::Turtle;
             let ready = self.stun <= if turtle { 0.0 } else { STUN - UNTOUCHED };
@@ -1265,7 +1294,7 @@ pub fn enemy_look(
                 Shell::Still if enemy.clock > SHELL_NAP - SHELL_WAKE => {
                     (look.first + turtle::SHELL, 2, 10.0)
                 }
-                Shell::Still => still(turtle::SHELL),
+                Shell::Still | Shell::Held => still(turtle::SHELL),
                 Shell::Spinning => (look.first + turtle::SPIN, turtle::SPINS, 24.0),
             },
             Kind::Bat if enemy.clock <= 0.0 => (look.first + night::REST, 4, 2.5),
@@ -1534,6 +1563,29 @@ mod tests {
     }
 
     /// Contre un mur, elle repart, et designe les briques a casser.
+    #[test]
+    fn a_shell_can_be_carried_then_thrown() {
+        let (level, mut shell) = turtle_level(&[]);
+        let hero = shell.position - 20.0 * Vec2::X;
+        shell.take_stomp(hero);
+        assert!(shell.is_still());
+        shell.pick_up();
+        let place = shell.position + 40.0 * Vec2::Y;
+        shell.position = place;
+        // Dans ses pattes, elle ne tombe pas, ne se reveille pas, ne le gene pas.
+        (0..60 * 10).for_each(|_| shell.act(hero, &level, DT));
+        assert!(shell.is_held() && shell.position == place);
+        assert_eq!(shell.contact(place, -200.0 * Vec2::Y), None);
+        shell.throw(-1.0);
+        (0..60).for_each(|_| shell.act(hero, &level, DT));
+        assert!(shell.is_spinning() && shell.position.y < place.y);
+        assert!((place.x - shell.position.x - SHELL_SPEED).abs() < 2.0);
+        // Lachee, elle redevient une carapace arretee.
+        shell.pick_up();
+        shell.drop_shell();
+        assert!(shell.is_still());
+    }
+
     #[test]
     fn a_shell_bounces_and_finds_the_bricks() {
         let wall = IVec2::new(26, 2);
