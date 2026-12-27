@@ -22,7 +22,7 @@ use crate::{
     save::Save,
     settings::Settings,
     sound::Sfx,
-    times::LevelTime,
+    times::{HitStop, LevelTime},
     wolf::body,
 };
 
@@ -194,6 +194,7 @@ pub fn interactions(
     mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite), Without<Player>>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
+    mut stop: ResMut<HitStop>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -286,6 +287,7 @@ pub fn interactions(
                 velocity.0.y = STOMP_BOUNCE;
             }
             sfx.write(Sfx::Stomp);
+            stop.hit();
         } else {
             hurt = true;
         }
@@ -336,6 +338,7 @@ pub fn interactions(
         {
             if charging {
                 leaves(&mut commands, plant.defeat());
+                stop.hit();
                 feats.write(Feat::Enemy);
                 sfx.write(Sfx::Stomp);
             } else {
@@ -350,6 +353,7 @@ pub fn interactions(
 
     if let Some((hazard, place)) = broken {
         level.shatter(hazard.home, now);
+        stop.hit();
         if hazard.is_piranha() {
             Remains::of_piranha().scatter(&mut commands, place, 9);
             feats.write(Feat::Enemy);
@@ -364,6 +368,7 @@ pub fn interactions(
         let bounce = velocity.0.y;
         hurt |= boss.strike(position, &mut velocity.0, &mut player);
         if velocity.0.y != bounce {
+            stop.hit();
             sfx.write(Sfx::Stomp);
         }
     }

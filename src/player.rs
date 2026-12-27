@@ -17,7 +17,9 @@ use crate::{
     item::spawn_gift,
     level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
     particles::{blow_bubbles, puff, sparkle, splash},
-    physics::{GRAVITY, MAX_FALL, TILE, Velocity, is_stuck, move_and_collide, overlaps, step},
+    physics::{
+        GRAVITY, MAX_FALL, TILE, Velocity, corner_shift, is_stuck, move_and_collide, overlaps, step,
+    },
     power::spawn_glows,
     rope::Swing,
     settings::{GameKey, Settings},
@@ -618,6 +620,7 @@ pub fn advance(
         }
     }
     let old_feet = position.y - feet;
+    position.x += corner_shift(*position, motion, PLAYER_SIZE, level, dt);
     let hits = move_and_collide(position, &mut motion, PLAYER_SIZE, level, dt);
     velocity.y = motion.y;
     player.rampage = player.wolf && !pounding && velocity.x.abs() > wolf::RAMPAGE * speed;

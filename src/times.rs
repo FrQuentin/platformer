@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    achievements::Feat,
     debug::Debug,
     game::{Game, Status},
     lang::tr,
@@ -56,15 +57,59 @@ impl LevelTime {
     }
 }
 
+/// La micro-pause d'un impact, et le temps avant de pouvoir en refaire une :
+/// une serie de briques ou d'ennemis ne doit pas hacher la course.
+/// La vitesse ne revient qu'a l'image d'apres : a l'ecran, 0,05 s.
+const HIT_TIME: f32 = 0.042;
+const HIT_WAIT: f32 = 0.25;
+/// Pas tout a fait arrete : un saut demande pendant la pause compte.
+const HIT_SPEED: f32 = 0.05;
+
+/// Le jeu se fige un instant quand un coup porte.
+#[derive(Resource, Default)]
+pub struct HitStop {
+    left: f32,
+    wait: f32,
+}
+
+impl HitStop {
+    pub fn hit(&mut self) {
+        if self.wait <= 0.0 {
+            (self.left, self.wait) = (HIT_TIME, HIT_WAIT);
+        }
+    }
+
+    /// `dt` : de vraies secondes.
+    fn tick(&mut self, dt: f32) {
+        self.left -= dt;
+        self.wait -= dt;
+    }
+
+    /// La vitesse du jeu.
+    fn pace(&self) -> f32 {
+        if self.left > 0.0 { HIT_SPEED } else { 1.0 }
+    }
+}
+
+/// Avant la logique du jeu, qui peut donner un nouveau coup.
+pub fn tick_hit_stop(time: Res<Time<Real>>, mut stop: ResMut<HitStop>) {
+    stop.tick(time.delta_secs());
+}
+
 /// Le ralenti choisi dans les reglages ne concerne que le jeu, pas les menus.
 pub fn set_speed(
+    mut feats: MessageReader<Feat>,
+    mut stop: ResMut<HitStop>,
     settings: Res<Settings>,
     debug: Res<Debug>,
     state: Res<State<AppState>>,
     mut time: ResMut<Time<Virtual>>,
 ) {
+    if feats.read().any(|feat| matches!(feat, Feat::Brick)) {
+        stop.hit();
+    }
     let speed = if *state.get() == AppState::Playing {
-        f32::from(settings.game_speed) / 100.0 * debug.speed()
+        f32::from(settings.game_speed) / 100.0 * debug.speed() * stop.pace()
     } else {
         1.0
     };
@@ -168,6 +213,23 @@ mod tests {
         assert_eq!(best.get(1), Some(900));
         assert!(best.is_finished(3) && best.get(3).is_none());
         assert!(!BestTimes::from_old("").is_finished(1));
+    }
+
+    /// Trois images a 60 par seconde ; une serie de coups n'en fait qu'une.
+    #[test]
+    fn a_hit_freezes_the_game_for_an_instant() {
+        let mut stop = HitStop::default();
+        assert_eq!(stop.pace(), 1.0);
+        let mut frozen = 0;
+        for _ in 0..12 {
+            stop.hit();
+            frozen += u32::from(stop.pace() < 1.0);
+            stop.tick(1.0 / 60.0);
+        }
+        assert_eq!(frozen, 3);
+        (0..4).for_each(|_| stop.tick(1.0 / 60.0));
+        stop.hit();
+        assert!(stop.pace() < 1.0);
     }
 
     #[test]

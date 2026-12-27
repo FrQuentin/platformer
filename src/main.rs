@@ -125,7 +125,7 @@ use crate::{
     splash::SplashPlugin,
     stats::StatsPlugin,
     story::StoryPlugin,
-    times::{BestTimes, LevelTime, set_speed, tick_time},
+    times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
     transition::TransitionPlugin,
     ui::FontPlugin,
@@ -162,6 +162,7 @@ fn main() {
         .insert_resource(Medals::load())
         .add_message::<Knocked>()
         .init_resource::<LevelTime>()
+        .init_resource::<HitStop>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
         .init_resource::<Shake>()
@@ -202,6 +203,7 @@ fn main() {
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),
         ))
+        .add_systems(PreUpdate, tick_hit_stop)
         .add_systems(
             Update,
             (
