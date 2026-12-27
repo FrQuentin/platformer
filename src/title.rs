@@ -82,7 +82,7 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
             scene.spawn((
                 Dressed,
                 hero::sprite(&art, pose::RUN),
-                Anchor(Vec2::new(0.0, -1.0 / TILE)),
+                Anchor(Vec2::new(0.0, -9.0 / (1.5 * TILE))),
                 Animated {
                     first: pose::RUN,
                     frames: pose::RUN_FRAMES,
@@ -97,8 +97,11 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                 Visibility::Hidden,
             ));
             scene.spawn((
-                art.slime.sprite(0),
-                Anchor(Vec2::new(0.0, -4.0 / TILE)),
+                Sprite {
+                    custom_size: Some(Vec2::splat(1.5 * TILE)),
+                    ..art.slime.sprite(0)
+                },
+                Anchor(Vec2::new(0.0, -12.0 / (1.5 * TILE))),
                 Animated {
                     first: 0,
                     frames: 2,

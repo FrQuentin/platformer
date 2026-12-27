@@ -169,19 +169,19 @@ const FOES: [[(Bit, u32); 6]; Theme::Pirate as usize + 1] = {
     use Bit::*;
     [
         [(Goo, 0x5fc850), (Quill, 0xa0683c), (Goo, 0x4688e6), (Leaf, 0xe03c5a), (Shard, 0x7a6ed2), (Fur, 0xffcd28)],
-        [(Flame, 0xe6502d), (Quill, 0xff7846), (Goo, 0xc85a46), (Leaf, 0xff823c), (Shard, 0xd25a3c), (Fur, 0x8c5ac8)],
+        [(Flame, 0xe6502d), (Quill, 0xdc5a32), (Goo, 0xc85a46), (Leaf, 0xff823c), (Shard, 0xd25a3c), (Fur, 0x8c5ac8)],
         [(Shard, 0xe0a069), (Quill, 0xd2a05a), (Fur, 0xe6b478), (Leaf, 0xff78a0), (Shard, 0x3ca0aa), (Fur, 0xffcd28)],
-        [(Fur, 0xc3d2e6), (Quill, 0x96d2ff), (Fur, 0xf0f5ff), (Leaf, 0x82c8ff), (Feather, 0x5a6ea8), (Feather, 0xfff8e8)],
-        [(Fur, 0xa38cb4), (Quill, 0x9682be), (Fur, 0x8470b4), (Leaf, 0xa05ad2), (Fur, 0x87644f), (Fur, 0x8c5ac8)],
-        [(Fur, 0xfff8e8), (Quill, 0xffe15a), (Feather, 0xffdc46), (Leaf, 0xe03c5a), (Shard, 0x78b4f0), (Fur, 0xffcd28)],
-        [(Gear, 0xaab4c8), (Quill, 0xdce1eb), (Gear, 0xaab4c8), (Leaf, 0xe03c5a), (Shard, 0xf0963c), (Gear, 0xf0b43c)],
+        [(Fur, 0xc3d2e6), (Quill, 0x78bef5), (Fur, 0xf0f5ff), (Leaf, 0x82c8ff), (Feather, 0x5a6ea8), (Feather, 0xfff8e8)],
+        [(Fur, 0xa38cb4), (Quill, 0x78649b), (Fur, 0x8470b4), (Leaf, 0xf08c32), (Fur, 0x87644f), (Fur, 0x8c5ac8)],
+        [(Fur, 0xfff8e8), (Quill, 0xffd24b), (Feather, 0xffdc46), (Leaf, 0x78a0f0), (Shard, 0x78b4f0), (Fur, 0xffcd28)],
+        [(Gear, 0xaab4c8), (Quill, 0xa0aac3), (Gear, 0xaab4c8), (Gear, 0xc86446), (Shard, 0xf0963c), (Gear, 0xf0b43c)],
         [(Goo, 0x78d25a), (Quill, 0xb4bed2), (Goo, 0xaa78e6), (Leaf, 0x5ae6d2), (Shard, 0x5ac896), (Gear, 0xb4bed2)],
-        [(Goo, 0xff5a78), (Quill, 0xff96c8), (Shard, 0x965a37), (Leaf, 0xff96d2), (Shard, 0xff8cbe), (Leaf, 0xff82d2)],
-        [(Shard, 0xff643c), (Quill, 0x6e4baa), (Goo, 0x4688e6), (Leaf, 0xe03c5a), (Shard, 0x7a6ed2), (Shard, 0xff8c3c)],
-        [(Gear, 0x46dce6), (Quill, 0xff5ac8), (Goo, 0xff5ac8), (Leaf, 0x46dce6), (Shard, 0xb464ff), (Gear, 0xff5ac8)],
-        [(Fur, 0x82788c), (Quill, 0xa0a5b4), (Goo, 0xb43c46), (Leaf, 0xb43c78), (Fur, 0x786c8a), (Flame, 0xf06432)],
+        [(Goo, 0xff5a78), (Quill, 0xf578b4), (Fur, 0x965a37), (Leaf, 0xf05a96), (Shard, 0xff8cbe), (Leaf, 0xff82d2)],
+        [(Shard, 0xff643c), (Quill, 0x6e4baa), (Goo, 0x4688e6), (Leaf, 0xf0648c), (Shard, 0x7a6ed2), (Shard, 0xff8c3c)],
+        [(Gear, 0x46dce6), (Quill, 0xd746b4), (Goo, 0xff5ac8), (Gear, 0x46dce6), (Shard, 0xb464ff), (Gear, 0xff5ac8)],
+        [(Fur, 0x82788c), (Quill, 0x6e6e87), (Goo, 0xb43c46), (Leaf, 0xb43c78), (Fur, 0x786c8a), (Flame, 0xf06432)],
         [(Shard, 0x4696eb), (Quill, 0x6e4baa), (Goo, 0x50be5a), (Leaf, 0xff7850), (Fur, 0xc87d5a), (Feather, 0xeb3c46)],
-        [(Bone, 0xfff8e8), (Quill, 0x78c8c8), (Fur, 0x5a5a78), (Leaf, 0xa05ad2), (Fur, 0x9b8c82), (Feather, 0xfff8e8)],
+        [(Bone, 0xfff8e8), (Quill, 0x50a0a5), (Fur, 0x5a5a78), (Leaf, 0xa05ad2), (Fur, 0x9b8c82), (Feather, 0xfff8e8)],
     ]
 };
 

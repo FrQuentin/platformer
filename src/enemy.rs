@@ -20,6 +20,8 @@ use crate::{
 /// Au-dela de cette distance du heros, ils attendent.
 const SLEEP: f32 = 600.0;
 const ENEMY_SIZE: Vec2 = Vec2::new(28.0, 24.0);
+/// Une image de foes.png, a l'ecran.
+const FOE_IMAGE: Vec2 = Vec2::splat(2.0 * foe::SIDE as f32);
 
 const WALK_SPEED: f32 = 70.0;
 const SPIKY_SPEED: f32 = 45.0;
@@ -247,7 +249,7 @@ impl Kind {
                 ..art.night.sprite(first)
             }
         } else {
-            art.foes.sprite(first)
+            foe_sprite(art, first)
         }
     }
 
@@ -1012,6 +1014,14 @@ impl Enemy {
 #[derive(Component)]
 pub struct Dying(Timer);
 
+/// Une image de foes.png, a sa taille en jeu : elle depasse de sa case.
+fn foe_sprite(art: &Art, image: usize) -> Sprite {
+    Sprite {
+        custom_size: Some(FOE_IMAGE),
+        ..art.foes.sprite(image)
+    }
+}
+
 /// La graine crachee, enfant de sa plante.
 #[derive(Component)]
 pub struct SeedSprite;
@@ -1046,7 +1056,7 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         // Les pieds en bas de son image.
         let height = body.custom_size.map_or(TILE, |size| size.y);
         let anchor = enemy.size().y / 2.0 / height - 0.5;
-        (body, art.foes.sprite(foe::SEED), anchor)
+        (body, foe_sprite(art, foe::SEED), anchor)
     };
     let mut entity = commands.spawn((
         LevelEntity,
@@ -1364,7 +1374,7 @@ mod tests {
         assert_eq!((Kind::Flyer as usize + 1) * foe::FRAMES, foe::COLUMNS);
         let png = include_bytes!("../assets/foes.png");
         let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
-        let wanted = [foe::COLUMNS, foe::ROWS].map(|cells| 18 * cells as u32);
+        let wanted = [foe::COLUMNS, foe::ROWS].map(|cells| (foe::SIDE + 2) * cells as u32);
         assert_eq!([side(16), side(20)], wanted);
     }
 

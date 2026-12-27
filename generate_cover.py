@@ -103,7 +103,7 @@ def add_glints(cover, left, top):
 def main():
     cover = background()
     ground(cover)
-    stand(cover, grow(load("hero.png").crop((2 * 24, 0, 3 * 24, 16)), 5), 74)
+    stand(cover, grow(load("hero.png").crop((2 * 36, 0, 3 * 36, 24)), 4), 74)
     stand(cover, grow(cut("bosses.png", 0, 3, 50), 2), 238)
     flame = load("ui/flame_full.png")
     flame = grow(flame.crop(flame.getbbox()), 2)

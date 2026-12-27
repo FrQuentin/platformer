@@ -306,9 +306,10 @@ pub struct OutfitArt {
 const FRAMES: usize = pose::COUNT;
 /// Taille d'un vetement : le heros, plus la place d'un chapeau au-dessus et de
 /// neuf queues derriere.
-const CLOTH: UVec2 = UVec2::new(32, 24);
-/// Largeur du heros sans sa queue, et d'un compagnon.
-const HERO: f32 = 16.0;
+const CLOTH: UVec2 = UVec2::new(48, 36);
+/// Largeur du heros sans sa queue, et celle d'un compagnon.
+const HERO: f32 = 24.0;
+const PET: f32 = 16.0;
 
 impl FromWorld for OutfitArt {
     fn from_world(world: &mut World) -> Self {
@@ -456,10 +457,14 @@ fn update_clothes(
             index: article * FRAMES + frame,
         };
         (sprite.image, sprite.texture_atlas) = (art.clothes.clone(), Some(atlas));
-        *anchor = Anchor::CENTER;
         // Ils s'etirent avec lui, sans quitter ses pieds.
         let size = CLOTH.as_vec2() * 2.0 * acting.map_or(Vec2::ONE, Acting::shape);
         sprite.custom_size = Some(size);
+        // Et reculent avec lui devant un mur, ou sur une corde.
+        let back = hero
+            .custom_size
+            .map_or(0.0, |hero| hero_anchor.0.x * hero.x);
+        *anchor = Anchor(Vec2::new(back / size.x, 0.0));
         transform.translation.y = size.y / 2.0 - FEET;
     }
 }
@@ -474,26 +479,27 @@ const HATS: usize = 0;
 const COATS: usize = 1;
 const FURS: usize = 4;
 /// Pixels de l'image -> pixels de l'interface.
-const HEAD_ZOOM: f32 = 3.0;
+const HEAD_ZOOM: f32 = 2.0;
 /// La tete dans progress_hero.png, et dans la case d'un vetement : tout ce qui
 /// est au-dessus de l'echarpe, avec la place d'un chapeau.
-const HEAD: Vec2 = Vec2::new(14.0, 9.0);
-const HEAD_CLOTH: Vec2 = Vec2::new(16.0, 18.0);
+const HEAD: Vec2 = Vec2::new(18.0, 15.0);
+const HAT: Vec2 = Vec2::new(26.0, 27.0);
 
 /// Le morceau de outfits.png qui habille la tete, dans la premiere pose.
-fn head_rect(article: usize) -> Rect {
+fn head_rect(article: usize, size: Vec2) -> Rect {
     let cell = CLOTH.y as f32 + 2.0;
-    let left = 1.0 + (CLOTH.x as f32 - HEAD_CLOTH.x) / 2.0;
-    let min = Vec2::new(left, article as f32 * cell + 1.0);
-    Rect::from_corners(min, min + HEAD_CLOTH)
+    let left = 1.0 + (CLOTH.x as f32 - size.x) / 2.0;
+    // Le bas du menton : la derniere ligne d'un chapeau.
+    let bottom = article as f32 * cell + 1.0 + HAT.y;
+    Rect::new(left, bottom - size.y, left + size.x, bottom)
 }
 
 /// La tete, centree sur son parent, puis son pelage et son chapeau.
 pub fn spawn_head(parent: &mut ChildSpawnerCommands, head: Handle<Image>, art: &OutfitArt) {
     let layers = [
         (None, head, HEAD),
-        (Some(FURS), art.clothes.clone(), HEAD_CLOTH),
-        (Some(HATS), art.clothes.clone(), HEAD_CLOTH),
+        (Some(FURS), art.clothes.clone(), HEAD),
+        (Some(HATS), art.clothes.clone(), HAT),
     ];
     for (slot, image, size) in layers {
         let size = size * HEAD_ZOOM;
@@ -532,7 +538,7 @@ pub fn update_head(
             continue;
         };
         let article = wardrobe.row(slot);
-        let rect = article.map(head_rect);
+        let rect = article.map(|row| head_rect(row, if slot == HATS { HAT } else { HEAD }));
         if rect.is_some() && image.rect != rect {
             image.rect = rect;
         }
@@ -668,8 +674,8 @@ pub fn navigate(index: usize, tab: usize, right: i32, down: i32, turn: i32) -> (
     (index, tab)
 }
 
-/// L'apercu agrandit le renard 8 fois.
-const ZOOM: f32 = 8.0;
+/// L'apercu agrandit les pixels 6 fois.
+const ZOOM: f32 = 6.0;
 /// Largeur de l'apercu : le compagnon, puis le renard.
 const STAGE: f32 = 244.0;
 /// Avec les neuf queues, chacun s'ecarte : le compagnon, puis le renard.
@@ -681,15 +687,14 @@ fn has_tails(article: usize) -> bool {
 
 /// La place d'un calque de l'apercu.
 fn preview_left(layer: Option<usize>, apart: bool) -> f32 {
-    let hero = HERO * ZOOM;
     let (middle, shift) = if layer == Some(PETS) {
-        (hero / 2.0, APART.0)
+        (PET * ZOOM / 2.0, APART.0)
     } else {
-        (STAGE - hero / 2.0, APART.1)
+        (STAGE - HERO * ZOOM / 2.0, APART.1)
     };
     let width = match layer {
         None => hero::SIZE.x as f32 * ZOOM,
-        Some(PETS) => hero,
+        Some(PETS) => PET * ZOOM,
         Some(_) => CLOTH.x as f32 * ZOOM,
     };
     middle - width / 2.0 + if apart { shift } else { 0.0 }
@@ -779,7 +784,7 @@ mod tests {
     #[test]
     fn the_preview_keeps_the_pet_off_the_tails() {
         let tails = preview_left(Some(COATS), true);
-        let pet = preview_left(Some(PETS), true) + HERO * ZOOM;
+        let pet = preview_left(Some(PETS), true) + PET * ZOOM;
         assert!(pet < tails, "{pet} {tails}");
         assert_eq!((0..COSTUME).filter(|&index| has_tails(index)).count(), 1);
     }

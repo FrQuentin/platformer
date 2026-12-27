@@ -967,7 +967,7 @@ pub fn player_movement(
         if moved.jumped || *breath > 0.9 {
             *breath = 0.0;
             let side = if player.facing_left { -1.0 } else { 1.0 };
-            let mouth = position + Vec2::new(side * 16.0, 4.0);
+            let mouth = position + Vec2::new(side * 18.0, 9.0);
             blow_bubbles(&mut commands, &art, mouth, count);
         }
     } else {

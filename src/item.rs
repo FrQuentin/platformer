@@ -244,6 +244,10 @@ pub enum Aura {
 }
 
 pub fn spawn_auras(player: &mut ChildSpawnerCommands, art: &Art) {
+    let worn = |sprite: Sprite, size: f32| Sprite {
+        custom_size: Some(Vec2::splat(size)),
+        ..sprite
+    };
     let big = Sprite {
         custom_size: Some(Vec2::splat(144.0)),
         ..art.wolf_bubble.sprite(0)
@@ -251,15 +255,15 @@ pub fn spawn_auras(player: &mut ChildSpawnerCommands, art: &Art) {
     for (aura, sprite, animation, position) in [
         (
             Aura::Wings,
-            art.bonus.looped(bonus::WORN_WINGS),
+            worn(art.bonus.looped(bonus::WORN_WINGS), 60.0),
             Animated::looped(bonus::WORN_WINGS, 12.0),
             Vec3::new(0.0, 9.0, -0.5),
         ),
         (
             Aura::Bubble,
-            art.bonus.looped(bonus::WORN_BUBBLE),
+            worn(art.bonus.looped(bonus::WORN_BUBBLE), 66.0),
             Animated::looped(bonus::WORN_BUBBLE, 8.0),
-            Vec3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 6.0, 0.5),
         ),
         (
             Aura::WolfBubble,
@@ -294,7 +298,7 @@ pub fn update_auras(
                 let place = if wolf {
                     (side * 20.0, 42.0)
                 } else {
-                    (0.0, 9.0)
+                    (side * 4.0, 10.0)
                 };
                 (transform.translation.x, transform.translation.y) = place;
                 player.wings && !player.awaits(Item::Wings)

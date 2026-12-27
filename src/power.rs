@@ -500,7 +500,7 @@ pub fn update_glows(
                 let tip = if player.looks_wolf() {
                     Vec2::new(side * 50.0, 26.0 + sway)
                 } else {
-                    Vec2::new(side * 19.0, 9.0 + sway)
+                    Vec2::new(side * 26.0, 12.0 + sway)
                 };
                 (player.shots > 0 && !player.awaits(Item::Fox), tip)
             }

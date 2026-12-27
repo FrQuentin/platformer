@@ -45,7 +45,12 @@ pub mod pose {
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
-pub const SIZE: UVec2 = UVec2::new(24, 16);
+pub const SIZE: UVec2 = UVec2::new(36, 24);
+/// Sa hauteur a l'ecran, oreilles comprises.
+pub const TALL: f32 = 44.0;
+/// Du milieu de son image au bout de son museau, a peu pres, et a ses pattes
+/// quand il s'accroche a un mur.
+const MUZZLE: f32 = 16.0;
 
 /// Le renard dans cette pose, a sa taille en jeu.
 pub fn sprite(art: &Art, pose: usize) -> Sprite {
@@ -116,6 +121,8 @@ pub struct Acting {
     /// combien son image recule devant un mur.
     low: bool,
     shrink: f32,
+    /// De combien le renard se fait petit sous un plafond bas.
+    tuck: f32,
     back: f32,
     /// Sa taille en plus quand il prend un pouvoir (voir boost.rs).
     swell: f32,
@@ -124,7 +131,9 @@ pub struct Acting {
 impl Acting {
     /// Largeur et hauteur du dessin, 1 au repos. Les vetements suivent.
     pub fn shape(&self) -> Vec2 {
-        Vec2::new(1.0 - 0.8 * self.stretch, 1.0 + self.stretch) * (1.0 + self.swell)
+        Vec2::new(1.0 - 0.8 * self.stretch, 1.0 + self.stretch)
+            * (1.0 + self.swell)
+            * (1.0 - self.tuck)
     }
 
     /// Ce qui vient de le secouer : un elan vers le haut, ou le sol.
@@ -191,7 +200,7 @@ pub struct Effect;
 pub const FEET: f32 = 15.0;
 
 /// Accroche a une corde, son image recule d'autant.
-const PAWS: f32 = 15.0;
+const PAWS: f32 = 13.0;
 
 const EFFECT_SIZE: UVec2 = UVec2::new(16, 24);
 
@@ -378,7 +387,7 @@ pub fn animate_hero(
         resting(acting.idle)
     };
     let free = if is_wolf && player.death.is_none() && player.finale.is_none() {
-        wolf::headroom(&level, position)
+        wolf::headroom(&level, position, wolf::SIDES)
     } else {
         f32::INFINITY
     };
@@ -430,9 +439,26 @@ pub fn animate_hero(
     } else {
         acting.shrink + (wanted - acting.shrink) * (1.0 - (-24.0 * dt).exp())
     };
+    // Les oreilles du renard n'entrent pas dans le plafond : il se fait petit
+    // d'un coup, et se redresse en douceur.
+    let tuck = if is_wolf || player.death.is_some() || player.finale.is_some() {
+        0.0
+    } else {
+        let free = wolf::headroom(&level, position, PLAYER_SIZE.x / 2.0 - 1.0);
+        1.0 - (free / TALL).clamp(0.7, 1.0)
+    };
+    acting.tuck = if tuck > acting.tuck {
+        tuck
+    } else {
+        acting.tuck + (tuck - acting.tuck) * (1.0 - (-16.0 * dt).exp())
+    };
     acting.swell = if player.boost.is_some() {
-        let tall = if is_wolf { wolf::TALL } else { TILE };
-        player.swell(wolf::headroom(&level, position), tall)
+        let (tall, sides) = if is_wolf {
+            (wolf::TALL, wolf::SIDES)
+        } else {
+            (TALL, PLAYER_SIZE.x / 2.0)
+        };
+        player.swell(wolf::headroom(&level, position, sides), tall)
     } else {
         0.0
     };
@@ -448,8 +474,13 @@ pub fn animate_hero(
         sprite.flip_x = velocity.x < 0.0;
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
-    // Le museau du loup n'entre pas dans les murs : son image recule.
+    // Son museau n'entre pas dans les murs : son image recule.
     let too_far = match player.finale.map(|finale| finale.stage) {
+        Some(Stage::Slide) if !is_wolf => MUZZLE - PLAYER_SIZE.x / 2.0,
+        None if !is_wolf && !player.is_hanging() => {
+            let gap = wolf::wall_ahead(&level, position, side, false);
+            (MUZZLE * (1.0 - acting.tuck) - gap).max(0.0)
+        }
         _ if !is_wolf => 0.0,
         Some(Stage::Slide) => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
         Some(_) => 0.0,
@@ -460,7 +491,7 @@ pub fn animate_hero(
             (wolf::MUZZLE * acting.shrink - gap).max(0.0)
         }
     };
-    acting.back = if too_far > acting.back || !is_wolf {
+    acting.back = if too_far > acting.back {
         too_far
     } else {
         acting.back + (too_far - acting.back) * (1.0 - (-14.0 * dt).exp())
@@ -504,7 +535,7 @@ pub fn animate_hero(
     visibility.set_if_neq(Visibility::Inherited);
     // Les flammes couvrent tout le loup ; le reste est pres de sa tete.
     let (x, scale) = match (is_wolf, first == effect::FIRE.0) {
-        (false, _) => (0.0, 1.0),
+        (false, _) => (0.0, 1.35),
         (true, true) => (0.0, 2.0),
         (true, false) => (side * 26.0, 1.5),
     };
@@ -621,7 +652,7 @@ mod tests {
             u32::from_be_bytes(bytes[16..20].try_into().unwrap()) as usize
         };
         assert_eq!(width("hero.png"), pose::COUNT * SIZE.x as usize);
-        assert_eq!(width("outfits.png"), pose::COUNT * 34);
+        assert_eq!(width("outfits.png"), pose::COUNT * 50);
         for row in 0..=40 {
             let wide = (wolf::SIZE.x as usize + 2) * wolf::POSES;
             assert_eq!(width(&format!("wolf/{row}.png")), wide, "{row}");

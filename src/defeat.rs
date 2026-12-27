@@ -237,7 +237,7 @@ fn add_sides(
             place.spawn((image("block"), sized(-size.x / 2.0, -size.y, size)));
             place
                 .spawn((Sulking, Doll::default(), at(0.0, 20.0 - size.y)))
-                .with_children(|hero| spawn_doll(hero, outfits, 8.0));
+                .with_children(|hero| spawn_doll(hero, outfits, 6.0));
             let size = CLOUD.as_vec2() * 5.0;
             place.spawn((Cloud, cloud, sized(-size.x / 2.0, -388.0, size)));
         });

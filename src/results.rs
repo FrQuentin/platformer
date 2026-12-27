@@ -394,7 +394,7 @@ fn add_sides(
             // Ses pieds, sur le haut du podium.
             place
                 .spawn((Dancer, Doll::default(), at(0.0, 8.0 - size.y)))
-                .with_children(|hero| spawn_doll(hero, outfits, 8.0));
+                .with_children(|hero| spawn_doll(hero, outfits, 6.0));
         });
     screen
         .spawn((

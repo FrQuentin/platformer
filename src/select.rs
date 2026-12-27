@@ -35,6 +35,8 @@ const FILE: &str = "map.json";
 
 /// Pixels de la carte -> pixels de l'interface.
 const ZOOM: f32 = 3.0;
+/// Kitsu est dessine plus fin que la carte.
+const HERO_ZOOM: f32 = 2.0;
 /// Une des images de map.png, rangees par lignes : l'eau et le decor bougent.
 const MAP: Vec2 = Vec2::new(640.0, 330.0);
 const MAP_COLUMNS: usize = 8;
@@ -572,7 +574,7 @@ fn spawn_map(
                         centered(Vec2::ZERO, Vec2::ZERO),
                         Pickable::IGNORE,
                     ))
-                    .with_children(|hero| spawn_doll(hero, &outfits, ZOOM));
+                    .with_children(|hero| spawn_doll(hero, &outfits, HERO_ZOOM));
                     // L'un apres l'autre, sans trainer s'il y en a beaucoup.
                     let pause = (1.5 / (open - seen).max(1) as f32).min(0.3);
                     for stop in (seen..count).filter(|&stop| world.level(stop).is_some()) {

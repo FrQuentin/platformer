@@ -18,7 +18,7 @@ MIDDLE = (31.0, 25.0)
 UPPER, LOWER = 7.6, 7.6  # les deux os d'une patte
 
 # En plus des lettres du renard : l (pattes), n (truffe), f (crocs), s (sourcil).
-COLORS = {**FOX_COLORS, "l": FOX_COLORS["o"], "n": FOX_COLORS["k"], "f": (255, 255, 255, 255),
+COLORS = {**FOX_COLORS, "l": FOX_COLORS["o"], "n": FOX_COLORS["k"], "K": FOX_COLORS["k"], "f": (255, 255, 255, 255),
           # Le poil sombre du loup : a (tete, queue), A (dos).
           "a": (104, 90, 112, 255), "A": (104, 90, 112, 255),
           "d": (70, 56, 78, 255), "D": (84, 70, 92, 255),

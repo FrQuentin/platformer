@@ -2879,7 +2879,9 @@ pub fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let shift = match symbol {
         'x' | 'y' | 'z' => Vec2::new(TILE, size.y - TILE),
-        'S' | '!' | '[' | ']' | '{' | '}' => Vec2::new(0.0, size.y - TILE),
+        'S' | '!' | '[' | ']' | '{' | '}' | 'E' | 'H' | 'R' | 'N' | 'K' | 'V' | 'P' => {
+            Vec2::new(0.0, size.y - TILE)
+        }
         'i' => Vec2::new(0.0, TILE - size.y),
         // Son mat est a gauche de l'image.
         'c' => Vec2::new(24.0, size.y - TILE),

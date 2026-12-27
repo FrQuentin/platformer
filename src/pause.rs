@@ -209,7 +209,7 @@ fn add_camp(
             place.spawn((image("cushion"), sized(-size.x / 2.0, -size.y, size)));
             place
                 .spawn((Sleeper, Doll::default(), at(0.0, 26.0 - size.y)))
-                .with_children(|hero| spawn_doll(hero, outfits, 8.0));
+                .with_children(|hero| spawn_doll(hero, outfits, 6.0));
             for i in 0..SNORES {
                 place.spawn((
                     Snore(SNORE_TIME * i as f32 / SNORES as f32),

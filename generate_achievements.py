@@ -11,6 +11,10 @@ def cell(name, x, size=16, y=0):
     """Une case de 16 pixels, agrandie trois fois."""
     return load(name).crop((x, y, x + size, y + size)).resize((size * 3, size * 3), Image.NEAREST)
 
+def big(name, x, y):
+    """Une case de 24 pixels, agrandie deux fois."""
+    return load(name).crop((x, y, x + 24, y + 24)).resize((48, 48), Image.NEAREST)
+
 def boss(kind):
     # Une ligne de poses de 48x48 par boss, avec une marge d'un pixel.
     return load("bosses").crop((1, kind * 50 + 1, 49, kind * 50 + 49))
@@ -55,8 +59,8 @@ def slide():
     img = Image.new("RGBA", (48, 48))
     hill = load("grounds").crop((18 * 72 + 1, 1, 18 * 72 + 17, 17))
     img.alpha_composite(hill.resize((48, 48), Image.NEAREST))
-    x = FIRST["assis"] * WIDTH + 2
-    fox = load("hero").crop((x, 0, x + 19, 16)).resize((38, 32), Image.NEAREST)
+    x = FIRST["assis"] * WIDTH + 3
+    fox = load("hero").crop((x, 0, x + 26, 24)).resize((39, 36), Image.LANCZOS)
     fox = fox.rotate(-45, Image.NEAREST, expand=True)
     img.alpha_composite(fox.crop(fox.getbbox()), (12, 0))
     return img
@@ -112,8 +116,8 @@ def swing():
     for y in range(0, 20, 2):  # la corde
         draw.rectangle((25, y, 30, y + 1), (30, 21, 38, 255))
         draw.rectangle((26, y, 29, y + 1), (214, 160, 84, 255) if y % 4 else (170, 112, 56, 255))
-    x = 51 * WIDTH
-    fox = load("hero").crop((x, 0, x + WIDTH, 16))
+    x = FIRST["mur"] * WIDTH + 6
+    fox = load("hero").crop((x, 0, x + 24, 24))
     fox = fox.crop(fox.getbbox())
     fox = fox.resize((fox.width * 2, fox.height * 2), Image.NEAREST)
     img.alpha_composite(fox, (max(0, 24 - fox.width // 2), 48 - fox.height))
@@ -156,14 +160,14 @@ ICONS = [
     small("ui/heart_full"),
     bonus(4),                            # gemme
     small("ui/clock"),
-    cell("slime", 0),
+    big("slime", 1, 1),
     cell("blocks", 1, y=4 * 18 + 1),      # brique
-    cell("hero", FIRST["mur"] * WIDTH + 6),               # contre un mur
+    big("hero", FIRST["mur"] * WIDTH + 6, 0),               # contre un mur
     cell("springs", 1, y=17),
     cell("blocks", 1, y=1),               # bloc "?"
     cell("fireball", 0),
     cell("coin", 0),
-    cell("outfit_icons", 4 * 18 + 1, y=1),  # couronne
+    big("outfit_icons", 4 * 26 + 1, 1),  # couronne
     cell("pets", 6 * 18 + 1, y=1),                # chien
     cell("pets", 6 * 18 + 1, y=7 * 18 + 1),       # dragon
     geyser(),

@@ -29,7 +29,7 @@ const WOLF_SWELL: f32 = 0.4;
 /// Le bonus reste en l'air jusque-la, puis rejoint le heros.
 const HOLD: f32 = 0.62 * LENGTH;
 /// La hauteur ou il le brandit : renard, puis loup.
-const HEIGHTS: [f32; 2] = [46.0, 104.0];
+const HEIGHTS: [f32; 2] = [58.0, 104.0];
 
 /// La lueur, boost.png : quatre images ou ses rayons tournent.
 pub const HALO: UVec2 = UVec2::splat(72);

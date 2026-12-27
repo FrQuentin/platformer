@@ -664,7 +664,7 @@ fn add_photo(page: &mut ChildSpawnerCommands, pen: &Pen) {
             .with_children(|inside| {
                 inside
                     .spawn((Model, Doll::default(), at(192.0, 43.0 * PIXEL)))
-                    .with_children(|doll| spawn_doll(doll, pen.outfits, 6.0));
+                    .with_children(|doll| spawn_doll(doll, pen.outfits, 4.0));
             });
         photo
             .spawn(Node {

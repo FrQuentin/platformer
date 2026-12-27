@@ -7,7 +7,7 @@ et les decors du jeu : a relancer s'ils changent.
 import math, os, random
 from PIL import Image, ImageDraw
 from generate_bosses import FIRST as BOSS_FIRST
-from generate_hero import FIRST, WIDTH
+from generate_hero import FIRST, HEIGHT, WIDTH
 
 OUT = "assets/story"
 FRAMES = 8
@@ -31,7 +31,7 @@ def tile(world, column, row, top):
     return GROUNDS.crop((x * 18 + 1, y * 18 + 1, x * 18 + 17, y * 18 + 17))
 
 def hero(i):
-    return HERO.crop((i * WIDTH, 0, (i + 1) * WIDTH, 16))
+    return HERO.crop((i * WIDTH, 0, (i + 1) * WIDTH, HEIGHT))
 
 def boss(row, i):
     return BOSSES.crop((i * 50 + 1, row * 50 + 1, i * 50 + 49, row * 50 + 49))
@@ -419,10 +419,10 @@ def night_hill(t, w=160, h=80, floor=68):
 GUARDIAN = 41  # sa ligne dans outfits.png
 
 def guardian(i):
-    """Kitsu dans l'armure d'or : 32x24, les pieds en bas."""
-    img = Image.new("RGBA", (32, 24))
-    img.alpha_composite(hero(i), ((32 - WIDTH) // 2, 8))
-    img.alpha_composite(load("outfits").crop((i * 34 + 1, GUARDIAN * 26 + 1, i * 34 + 33, GUARDIAN * 26 + 25)))
+    """Kitsu dans l'armure d'or : 48x36, les pieds en bas."""
+    img = Image.new("RGBA", (48, 36))
+    img.alpha_composite(hero(i), ((48 - WIDTH) // 2, 12))
+    img.alpha_composite(load("outfits").crop((i * 50 + 1, GUARDIAN * 38 + 1, i * 50 + 49, GUARDIAN * 38 + 37)))
     return img
 
 def scene_trial(t):
@@ -446,10 +446,10 @@ def scene_armor(t):
         d.line((x - 1, y, x + 1, y), (255, 236, 130, 255))
         d.line((x, y - 1, x, y + 1), (255, 236, 130, 255))
         d.point((x, y), (255, 255, 255, 255) if bright else (255, 206, 60, 255))
-    icon = Image.open("assets/outfit_icons.png").convert("RGBA").crop((GUARDIAN * 18 + 1, 1, GUARDIAN * 18 + 17, 17))
-    helmet = icon.resize((32, 32), Image.NEAREST)
+    icon = Image.open("assets/outfit_icons.png").convert("RGBA").crop((GUARDIAN * 26 + 1, 1, GUARDIAN * 26 + 25, 25))
+    helmet = icon.resize((48, 48), Image.NEAREST)
     lift = round(2 * math.sin(2 * math.pi * t))
-    paste(img, helmet, 82, 51 + lift)
+    paste(img, helmet, 82, 58 + lift)
     paste(img, kuro(int(t * 2) * 2, True), 134, 69)
     paste(img, hero(IDLE + int(t * 4) % 4), 26, 68)
     return img

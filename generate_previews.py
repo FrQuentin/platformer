@@ -44,8 +44,8 @@ DRIFTERS = {"G": 0, "J": 1, "@": 2, ",": 3}
 FOE_ROWS = ["meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle", "island", "pirate"]
 
 def foe(theme, symbol):
-    x, y = "EHRNKV".index(symbol) * 15 * 18 + 1, FOE_ROWS.index(theme) * 18 + 1
-    return FOES.crop((x, y, x + 16, y + 16))
+    x, y = "EHRNKV".index(symbol) * 15 * 26 + 1, FOE_ROWS.index(theme) * 26 + 1
+    return FOES.crop((x, y, x + 24, y + 24))
 
 def cell(name, column, row):
     return load(name).crop((18 * column + 1, 18 * row + 1, 18 * column + 17, 18 * row + 17))
@@ -244,7 +244,11 @@ def preview(number):
                 img.alpha_composite(CACTUS, (max(px - 4, 0), py - 16))
                 continue
             image = picture(x, y, c) if y >= FIRST else None
-            if image:
+            if image and c in "EHRNKV":  # plus grands que leur case, les pieds au sol
+                layer = Image.new("RGBA", img.size)
+                layer.paste(image, (px - 4, py - 8))
+                img.alpha_composite(layer)
+            elif image:
                 img.alpha_composite(image, (px, py))
     if theme in ("island", "pirate"):
         for x in range(first, first + COLUMNS):

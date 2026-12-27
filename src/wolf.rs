@@ -109,7 +109,7 @@ impl Swallowed {
 fn mouth(player: &Player, level: &Level, position: Vec2) -> Vec2 {
     let side = if player.facing_left { -1.0 } else { 1.0 };
     // Sous un plafond bas, il a la tete contre le sol.
-    let height = if headroom(level, position) < TALL {
+    let height = if headroom(level, position, SIDES) < TALL {
         6.0
     } else {
         MOUTH.y
@@ -324,11 +324,14 @@ fn cell(position: Vec2) -> IVec2 {
     (position / TILE).floor().as_ivec2()
 }
 
+/// Il a besoin de place au-dessus de lui jusqu'a cette distance de son milieu.
+pub const SIDES: f32 = 28.0;
+
 /// La hauteur libre au-dessus de ses pieds, jusqu'a trois cases.
-pub fn headroom(level: &Level, position: Vec2) -> f32 {
+pub fn headroom(level: &Level, position: Vec2, sides: f32) -> f32 {
     let feet = position.y - PLAYER_SIZE.y / 2.0;
     let mut free = f32::INFINITY;
-    for x in [-28.0, -10.0, 10.0, 28.0] {
+    for x in [-sides, -10.0, 10.0, sides] {
         let base = cell(position + Vec2::X * x);
         if level.is_solid(base) {
             continue; // un mur, pas un plafond
@@ -368,7 +371,7 @@ pub fn body(player: &Player, level: &Level, position: Vec2) -> (Vec2, Vec2) {
         return (position, PLAYER_SIZE);
     }
     // Il ne touche rien a travers un plafond.
-    let height = headroom(level, position).clamp(PLAYER_SIZE.y, BODY.y);
+    let height = headroom(level, position, SIDES).clamp(PLAYER_SIZE.y, BODY.y);
     let back = BODY.x / 2.0;
     let front = if player.is_charging() { REACH } else { back };
     let side = if player.facing_left { -1.0 } else { 1.0 };
@@ -500,9 +503,9 @@ mod tests {
         let feet = |center: Vec2, size: Vec2| center.y - size.y / 2.0;
         assert_eq!(feet(center, size), feet(open.spawn, PLAYER_SIZE));
         let place = low.spawn + Vec2::X * 5.0 * TILE;
-        let free = headroom(&low, place);
+        let free = headroom(&low, place, SIDES);
         assert!(free > FLAT && free < TALL, "{free}");
-        assert_eq!(headroom(&open, place), f32::INFINITY);
+        assert_eq!(headroom(&open, place, SIDES), f32::INFINITY);
     }
 
     #[test]

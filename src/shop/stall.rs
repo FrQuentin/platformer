@@ -408,8 +408,8 @@ fn add_cell(screen: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, inde
                     Icon(index),
                     ImageNode::new(art.icons.clone()),
                     Node {
-                        width: Val::Px(64.0),
-                        height: Val::Px(64.0),
+                        width: Val::Px(72.0),
+                        height: Val::Px(72.0),
                         ..default()
                     },
                     Pickable::IGNORE,
@@ -546,7 +546,7 @@ fn add_booth(
 /// compagnon.
 fn add_models(stack: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art) {
     let size = CLOTH.as_vec2() * ZOOM;
-    let hero = HERO * ZOOM;
+    let pet = PET * ZOOM;
     for layer in [
         None,
         Some(FURS),
@@ -558,10 +558,10 @@ fn add_models(stack: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art) 
     ] {
         let (image, layout, width, height) = match layer {
             None => {
-                let width = hero::SIZE.x as f32 * ZOOM;
-                (&outfits.hero, &outfits.hero_layout, width, hero)
+                let size = hero::SIZE.as_vec2() * ZOOM;
+                (&outfits.hero, &outfits.hero_layout, size.x, size.y)
             }
-            Some(PETS) => (&art.pets.image, &art.pets.layout, hero, hero),
+            Some(PETS) => (&art.pets.image, &art.pets.layout, pet, pet),
             Some(_) => (&outfits.clothes, &outfits.layout, size.x, size.y),
         };
         stack.spawn((
@@ -639,18 +639,26 @@ fn update_page(
     }
     for (&Icon(column), mut image) in &mut icons {
         // Une marge d'un pixel entoure chaque image.
-        let (sheet, corner) = if tab.0 == PETS {
+        let (sheet, corner, side) = if tab.0 == PETS {
             let x = pet::PORTRAIT as f32 * 18.0 + 1.0;
-            (&art.pets.image, Vec2::new(x, column as f32 * 18.0 + 1.0))
+            (
+                &art.pets.image,
+                Vec2::new(x, column as f32 * 18.0 + 1.0),
+                16.0,
+            )
         } else {
             let index = if tab.0 == COSTUMES {
                 COSTUME_ROW + column
             } else {
                 tab.0 * COLUMNS + column
             };
-            (&outfits.icons, Vec2::new(index as f32 * 18.0 + 1.0, 1.0))
+            (
+                &outfits.icons,
+                Vec2::new(index as f32 * 26.0 + 1.0, 1.0),
+                24.0,
+            )
         };
-        let rect = Some(Rect::from_corners(corner, corner + 16.0));
+        let rect = Some(Rect::from_corners(corner, corner + side));
         if image.rect != rect || image.image != *sheet {
             image.rect = rect;
             image.image = sheet.clone();

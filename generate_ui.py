@@ -209,8 +209,11 @@ save(digits, "digits", 3)
 print("Interfaces generees dans assets/ui/")
 
 # --- La barre d'avancement : la tete de Kitsu, le drapeau et le boss ---
-from generate_hero import HEAD, SPARE, draw
-save(draw(0).crop((SPARE + 1, 1, SPARE + 15, 1 + len(HEAD))), "progress_hero", 3)
+from generate_hero import COLORS, PLAIN, Canvas, layout, lit
+face = Canvas()
+face.pixels = {place: pixel for place, pixel in layout(0)[0].items() if pixel[0] in "odwegpmk"}
+face = face.image(lambda part, level, x, y: COLORS[part] if part in PLAIN else lit(COLORS[part], level))
+save(face.crop((9, 0, 27, 15)), "progress_hero", 2)
 icon("progress_flag", [
     "KKKKKKKK..",
     "KWKRRRRKK.",

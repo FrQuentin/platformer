@@ -358,6 +358,8 @@ pub mod power {
 pub mod foe {
     use crate::level::Theme;
 
+    /// Le cote d'une image, en pixels.
+    pub const SIDE: u32 = 24;
     /// Les images par ennemi, dans l'ordre de generate_foes.py : d'abord six
     /// pour bouger.
     pub const FRAMES: usize = 15;
@@ -549,10 +551,20 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let slime = Sheet {
+        image: assets.load("slime.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(foe::SIDE),
+            3,
+            1,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let foes = Sheet {
         image: assets.load("foes.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
-            UVec2::splat(16),
+            UVec2::splat(foe::SIDE),
             foe::COLUMNS as u32,
             foe::ROWS as u32,
             Some(UVec2::splat(2)),
@@ -671,7 +683,7 @@ pub fn load_art(
         moon: assets.load("moon.png"),
         boost,
         effects,
-        slime: sheet("slime.png", 3),
+        slime,
         coin: sheet("coin.png", COIN_FRAMES as u32),
         liquids,
         spikes,
