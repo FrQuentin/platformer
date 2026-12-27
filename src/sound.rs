@@ -79,13 +79,18 @@ pub enum Sfx {
     Hiss,
     Bellow,
     Win,
+    /// Dans l'editeur de niveaux (voir editor.rs).
+    Place,
+    Erase,
+    Undo,
+    Redo,
     /// Le logo de l'ecran de chargement.
     Studio,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 40] = [
+    const ALL: [(Self, &str); 44] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -125,6 +130,10 @@ impl Sfx {
         (Self::Hiss, "hiss"),
         (Self::Bellow, "bellow"),
         (Self::Win, "win"),
+        (Self::Place, "place"),
+        (Self::Erase, "erase"),
+        (Self::Undo, "undo"),
+        (Self::Redo, "redo"),
         (Self::Studio, "studio"),
     ];
 

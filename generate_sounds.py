@@ -454,3 +454,31 @@ def shell(duration=0.2):
     return out
 
 save("shell", shell())
+
+# L'editeur de niveaux (voir editor.rs). On les entend sans arret : courts et
+# doux. Poser fait un "toc" de bois, effacer un petit souffle qui descend.
+def knock(duration=0.09):
+    n, out = int(RATE * duration), []
+    for i in range(n):
+        t = i / RATE
+        v = sum(part * math.sin(2 * math.pi * f * t) * math.exp(-t * fall)
+                for f, part, fall in ((520, 0.6, 48), (1040, 0.25, 75), (1870, 0.12, 120)))
+        out.append(v * 0.42 * min(1.0, i / 40, (n - i) / (RATE * 0.02)))
+    return out
+
+def wipe(duration=0.12):
+    dice = random.Random(5)
+    n, low, phase, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        way = i / n
+        low += (dice.uniform(-1, 1) - low) * (0.35 - 0.25 * way)
+        phase += (430 - 230 * way) / RATE
+        v = 0.45 * low + 0.3 * math.sin(2 * math.pi * phase)
+        out.append(v * 0.6 * min(1.0, i / 150) * (1 - way) ** 1.5)
+    return out
+
+save("place", knock())
+save("erase", wipe())
+# Annuler revient en arriere, retablir repart en avant.
+save("undo", notes([76], 0.05, shape="triangle", volume=0.26) + notes([69], 0.09, shape="triangle", volume=0.26))
+save("redo", notes([69], 0.05, shape="triangle", volume=0.26) + notes([76], 0.09, shape="triangle", volume=0.26))

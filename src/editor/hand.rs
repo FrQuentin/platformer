@@ -176,7 +176,9 @@ pub fn drive(
     buttons: Query<(&Trigger, &ComputedNode, &UiGlobalTransform)>,
     mut orders: MessageWriter<Order>,
 ) {
-    use GamepadButton::{East, LeftTrigger2, North, RightTrigger2, Select, South, Start, West};
+    use GamepadButton::{
+        East, LeftThumb, LeftTrigger2, North, RightTrigger2, Select, South, Start, West,
+    };
     let dt = time.delta_secs().min(0.1);
     let moved: Vec2 = motion.read().map(|motion| motion.delta).sum();
     let hand = &mut *hand;
@@ -225,6 +227,8 @@ pub fn drive(
             hand.focus = Some(Order::Test);
         } else if pressed(East) {
             orders.write(Order::Cancel);
+        } else if pressed(LeftThumb) {
+            orders.write(Order::Sample);
         } else if pressed(LeftTrigger2) {
             orders.write(Order::Undo);
         } else if pressed(RightTrigger2) {

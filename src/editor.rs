@@ -2,6 +2,7 @@
 //! level.rs, puis on l'essaie aussitot.
 
 mod hand;
+mod trace;
 
 use std::collections::HashSet;
 
@@ -40,11 +41,13 @@ use crate::{
     plant,
     settings::Settings,
     solver::{Search, Skill, Verdict},
+    sound::Sfx,
     ui::{BIG, MEDIUM, SMALL, UiArt, framed, label},
     workshop::{Workshop, save_error},
 };
 
 use hand::Hand;
+use trace::Trace;
 
 /// Un outil : son symbole, et ses noms en francais et en anglais.
 type Tool = (char, &'static str, &'static str);
@@ -407,6 +410,8 @@ enum Aim {
 enum Order {
     Tab(usize),
     Pick(char),
+    /// La pipette : prend l'outil de la case visee.
+    Sample,
     Mode(Mode),
     Undo,
     Redo,
@@ -524,6 +529,8 @@ const MEMORY: usize = 100;
 /// Il s'enregistre tout seul apres ce temps sans rien changer.
 const SAVE_DELAY: f32 = 1.0;
 const MESSAGE_TIME: f32 = 4.0;
+/// Entre deux bruits d'un meme trait, en secondes.
+const NOISE_GAP: f32 = 0.07;
 
 /// La table de travail. Le niveau lui-meme est dans `Levels::custom`. Elle
 /// reste en place pendant un essai.
@@ -559,6 +566,10 @@ pub struct Desk {
     search: Option<Search>,
     /// Ce qu'il a trouve, tant que le niveau ne change pas.
     verdict: Option<Verdict>,
+    /// Le dernier essai du joueur.
+    trace: Trace,
+    /// Le bruit de ce qui vient de changer.
+    noise: Option<Sfx>,
 }
 
 impl Desk {
@@ -625,15 +636,16 @@ impl Desk {
         if let Some(old) = from.pop() {
             to.push(std::mem::replace(level, old));
             self.changed();
+            self.noise = Some(if redo { Sfx::Redo } else { Sfx::Undo });
         }
     }
 
-    /// Un changement d'un seul coup.
+    /// Un changement d'un seul coup. Vrai si le niveau a change.
     fn edit(
         &mut self,
         level: &mut LevelFile,
         change: impl FnOnce(&mut LevelFile) -> Result<bool, &'static str>,
-    ) {
+    ) -> bool {
         self.finish_stroke();
         let before = level.clone();
         match change(level) {
@@ -641,11 +653,13 @@ impl Desk {
                 self.before = Some(before);
                 self.commit();
                 self.changed();
+                true
             }
-            Ok(false) => {}
+            Ok(false) => false,
             Err(reason) => {
                 *level = before;
                 self.say(reason);
+                false
             }
         }
     }
@@ -655,15 +669,23 @@ impl Desk {
         let before = self.before.is_none().then(|| level.clone());
         let mut refused = None;
         let mut changed = false;
+        let mut noise = Sfx::Erase;
         for (cell, symbol) in cells {
             match level.paint(cell, symbol) {
-                Ok(change) => changed |= change,
+                Ok(true) => {
+                    changed = true;
+                    if symbol != ERASER {
+                        noise = Sfx::Place;
+                    }
+                }
+                Ok(false) => {}
                 Err(reason) => refused = Some(reason),
             }
         }
         if changed {
             self.before = self.before.take().or(before);
             self.changed();
+            self.noise = Some(noise);
         }
         if let Some(reason) = refused {
             self.say(reason);
@@ -719,6 +741,22 @@ impl Desk {
             Mode::Select => self.selection = Some(area),
         }
         self.commit();
+    }
+
+    /// Choisit l'outil qui a dessine cette case, et ouvre son onglet.
+    fn sample(&mut self, level: &LevelFile, cell: IVec2) {
+        let Some((tab, symbol)) = tool_at(level, cell) else {
+            self.say(tr("Rien à prendre ici", "Nothing to pick here"));
+            return;
+        };
+        self.finish_stroke();
+        self.tab = tab;
+        self.symbol = Some(symbol);
+        self.aim = None;
+        if self.mode == Mode::Select {
+            self.mode = Mode::Brush;
+            self.selection = None;
+        }
     }
 
     fn copy(&mut self, level: &LevelFile) -> bool {
@@ -787,6 +825,7 @@ impl Desk {
             || self.aim.take().is_some()
             || self.selection.take().is_some()
             || self.verdict.take().is_some()
+            || !std::mem::take(&mut self.trace).is_empty()
     }
 
     /// Ce que fera le prochain clic, quand ce n'est pas dessiner.
@@ -815,6 +854,31 @@ impl Desk {
             _ => return None,
         })
     }
+}
+
+/// L'outil de cette case, et son onglet.
+fn tool_at(level: &LevelFile, cell: IVec2) -> Option<(usize, char)> {
+    let mut symbol = level.at(cell);
+    if symbol == ERASER {
+        // Le haut d'une grande image : elle est posee une case plus bas.
+        symbol = level.at(cell - IVec2::Y);
+        if !"S!cF[]{}xyz".contains(symbol) {
+            return None;
+        }
+    }
+    // Le boss et ses grilles.
+    if "()Z".contains(symbol) {
+        let mut bosses = [SCARAB, QUEEN, JELLY, KURO, CAPTAIN, KRAKEN].into_iter();
+        symbol = bosses.find(|&tool| areas::boss(tool) == level.boss())?;
+    }
+    let has = |tools: &[Tool]| tools.iter().any(|tool| tool.0 == symbol);
+    let tab = TABS.iter().position(|(_, _, tools)| has(tools))?;
+    Some((tab, symbol))
+}
+
+/// Le niveau refuserait-il cet outil ici ?
+fn is_refused(level: &LevelFile, symbol: char, cell: IVec2) -> bool {
+    level.clone().paint(cell, symbol).is_err()
 }
 
 /// Toutes les cases entre deux cases : la souris peut aller vite.
@@ -935,6 +999,7 @@ impl Plugin for EditorPlugin {
                     hear_verdict,
                     move_view,
                     draw,
+                    make_noise,
                     refresh,
                     (
                         hazard::settle_hazards,
@@ -964,7 +1029,10 @@ impl Plugin for EditorPlugin {
                     .run_if(in_state(AppState::Editor)),
             )
             .add_systems(OnEnter(AppState::Playing), tell_the_way_back)
-            .add_systems(Update, stop_test.run_if(in_state(AppState::Playing)))
+            .add_systems(
+                Update,
+                (stop_test, trace::record).run_if(in_state(AppState::Playing)),
+            )
             // Fermer la fenetre ne perd rien.
             .add_systems(Last, save_on_exit.run_if(on_message::<AppExit>));
     }
@@ -1083,6 +1151,11 @@ fn enter(
     hand.rest();
     if let Some(news) = workshop.news.take() {
         desk.say(news);
+    } else if !desk.trace.is_empty() {
+        desk.say(tr(
+            "Voici ton trajet, jusqu'au prochain essai",
+            "Here is your path, until the next test",
+        ));
     }
     let bar = |top: bool| {
         let line = UiRect {
@@ -1301,10 +1374,10 @@ fn help_lines(row: &mut ChildSpawnerCommands, art: &UiArt) {
     };
     let help = tr(
         format!(
-            "Clic : poser     Clic droit : effacer     Molette : défiler     {command} + molette : zoom"
+            "Clic : poser     Clic droit : effacer     Alt + clic : pipette     Molette : défiler     {command} + molette : zoom"
         ),
         format!(
-            "Click: place     Right click: erase     Wheel: scroll     {command} + wheel: zoom"
+            "Click: place     Right click: erase     Alt + click: pick a tool     Wheel: scroll     {command} + wheel: zoom"
         ),
     );
     row.spawn((Help::Mouse, help_line()))
@@ -1318,6 +1391,7 @@ fn help_lines(row: &mut ChildSpawnerCommands, art: &UiArt) {
             &[LeftTrigger2, RightTrigger2],
             tr("Annuler / Refaire", "Undo / Redo"),
         ),
+        (&[LeftThumb], tr("Pipette", "Pick")),
         (&[RightThumb], tr("Vue, zoom", "View, zoom")),
         (&[Select], tr("Menu", "Menu")),
         (&[Start], tr("Tester", "Test")),
@@ -2078,6 +2152,12 @@ fn apply_orders(
                 }
                 continue;
             }
+            Order::Sample => {
+                if let Some(cell) = desk.hover {
+                    desk.sample(level, cell);
+                }
+                continue;
+            }
             Order::Keyboard => {
                 desk.typing = desk.name.is_some();
                 continue;
@@ -2103,6 +2183,7 @@ fn apply_orders(
                 continue;
             }
             Order::Cancel => {
+                desk.message = None;
                 desk.step_out(level);
                 continue;
             }
@@ -2264,6 +2345,7 @@ fn apply_orders(
         desk.aim = None;
         desk.search = None;
         levels.custom_start = start;
+        desk.trace = Trace::default();
         let from = AppState::Editor;
         workshop.play(from, &mut commands, &mut game, &settings, &mut next);
         return;
@@ -2413,6 +2495,7 @@ fn pointed(window: &Window, scale: f32, desk: &Desk) -> Option<IVec2> {
 
 fn draw(
     mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
     hand: Res<Hand>,
@@ -2437,6 +2520,11 @@ fn draw(
         return;
     };
     desk.bypass_change_detection().hover = cell.filter(|&cell| level.contains(cell));
+    let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
+    if alt && !hand.active && pressed[0] && cell.is_some() {
+        orders.write(Order::Sample);
+        return;
+    }
     for (pressed, erases) in pressed.into_iter().zip([false, true]) {
         if !pressed {
             continue;
@@ -2455,7 +2543,10 @@ fn draw(
             None if erases && desk.mode == Mode::Select => desk.selection = None,
             None if !erases && desk.mode != Mode::Select && is_area(desk.symbol()) => {
                 let tool = desk.symbol();
-                desk.edit(level, |level| level.paint(cell, tool));
+                if desk.edit(level, |level| level.paint(cell, tool)) {
+                    let razes = tool == RAZE;
+                    desk.noise = Some(if razes { Sfx::Erase } else { Sfx::Place });
+                }
             }
             None => {
                 let symbol = if erases { ERASER } else { desk.symbol() };
@@ -2655,6 +2746,8 @@ fn show_grid(
         None => {}
     }
 
+    desk.trace.draw(&mut gizmos, from.x - TILE..to.x + TILE);
+
     // Sans souris, il faut bien voir ou l'on est.
     if let Some(cell) = hand.cell() {
         for grow in [10.0, 11.0, 12.0, 13.0] {
@@ -2662,6 +2755,7 @@ fn show_grid(
         }
     }
     let yellow = Color::srgb(1.0, 0.85, 0.25);
+    let red = Color::srgb(1.0, 0.2, 0.2);
     let mut frame = |area: Area, color: Color| {
         let (min, max) = (area.min.as_vec2() * TILE, (area.max + 1).as_vec2() * TILE);
         // Plusieurs fois, pour un trait bien visible.
@@ -2697,14 +2791,21 @@ fn show_grid(
         None => desk.symbol(),
     };
     if is_area(symbol) && desk.mode != Mode::Select {
-        // Rouge : la case ou ca ne tient pas.
-        match level.footprint(symbol, cell) {
-            Some(area) => frame(area, yellow),
-            None => frame(Area::new(cell, cell), Color::srgb(1.0, 0.3, 0.3)),
-        }
+        // Rouge : ca ne tient pas ici, ou c'est interdit.
+        let color = if is_refused(level, symbol, cell) {
+            red
+        } else {
+            yellow
+        };
+        let area = level.footprint(symbol, cell);
+        frame(area.unwrap_or(Area::new(cell, cell)), color);
         return;
     }
     let start = stroke.map_or(cell, |stroke| stroke.start);
+    let refused = match desk.aim {
+        Some(_) => built.is_solid(cell),
+        None => desk.mode == Mode::Brush && is_refused(level, symbol, cell),
+    };
     if let Some(stroke) = stroke.filter(|s| matches!(s.mode, Mode::Rectangle | Mode::Select)) {
         frame(Area::new(start, stroke.last), yellow);
     }
@@ -2713,7 +2814,7 @@ fn show_grid(
         return;
     }
     for cell in stamp(symbol, start, cell) {
-        frame(Area::new(cell, cell), yellow);
+        frame(Area::new(cell, cell), if refused { red } else { yellow });
     }
     visibility.set_if_neq(Visibility::Inherited);
     *sprite = symbol_sprite(&art, level.theme, symbol);
@@ -2992,6 +3093,23 @@ fn write_fields(desk: Res<Desk>, levels: Res<Levels>, mut fields: Query<(&Field,
     }
 }
 
+/// Un long trait ne crepite pas : au plus un bruit tous les `NOISE_GAP`.
+fn make_noise(
+    time: Res<Time<Real>>,
+    mut quiet: Local<f32>,
+    mut desk: ResMut<Desk>,
+    mut sounds: MessageWriter<Sfx>,
+) {
+    *quiet -= time.delta_secs();
+    let Some(noise) = desk.bypass_change_detection().noise.take() else {
+        return;
+    };
+    if *quiet <= 0.0 || matches!(noise, Sfx::Undo | Sfx::Redo) {
+        *quiet = NOISE_GAP;
+        sounds.write(noise);
+    }
+}
+
 fn autosave(time: Res<Time<Real>>, levels: Res<Levels>, mut desk: ResMut<Desk>) {
     let desk = desk.bypass_change_detection();
     if let Some(left) = &mut desk.unsaved {
@@ -3060,6 +3178,7 @@ mod tests {
         let size = Vec2::new(2560.0, 1440.0);
         world.init_resource::<Messages<Order>>();
         world.init_resource::<Hand>();
+        world.init_resource::<ButtonInput<KeyCode>>();
         let mut desk = Desk::default();
         desk.open("essai.json".into());
         desk.symbol = Some('B');
@@ -3226,6 +3345,7 @@ mod tests {
         world.insert_resource(UiScale(1.0));
         world.init_resource::<Messages<Order>>();
         world.init_resource::<ButtonInput<MouseButton>>();
+        world.init_resource::<ButtonInput<KeyCode>>();
         world.insert_resource(Desk {
             symbol: Some('B'),
             ..default()
@@ -3248,6 +3368,103 @@ mod tests {
         assert_eq!(hold(14, [false; 2], false), 5);
         assert_eq!(hold(20, [false; 2], false), 5);
         assert_eq!(hold(12, [false, true], true), 4);
+    }
+
+    /// Ce qu'on prend redessine la meme chose.
+    #[test]
+    fn the_pipette_takes_the_tool() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk {
+            mode: Mode::Select,
+            ..default()
+        };
+        let at = IVec2::new;
+        for (tab, (_, _, tools)) in TABS.iter().enumerate() {
+            for &(symbol, ..) in tools.iter().filter(|tool| !is_area(tool.0)) {
+                level.paint(at(50, 5), ERASER).ok();
+                if level.paint(at(50, 5), symbol) != Ok(true) {
+                    continue;
+                }
+                desk.sample(&level, at(50, 5));
+                assert_eq!((desk.tab, desk.symbol()), (tab, symbol));
+                level = LevelFile::blank("Essai".into());
+            }
+        }
+        assert_eq!(desk.mode, Mode::Brush);
+        // Le vide ne change rien.
+        desk.symbol = Some('B');
+        desk.sample(&level, at(50, 9));
+        assert!(desk.symbol() == 'B' && desk.message.is_some());
+        // Le haut d'un ressort, puis un boss.
+        level.paint(at(20, 2), 'S').unwrap();
+        desk.sample(&level, at(20, 3));
+        assert_eq!(desk.symbol(), 'S');
+        level.paint(at(60, 5), KURO).unwrap();
+        let (gate, _) = level.cells().find(|(_, c)| *c == '(').unwrap();
+        desk.sample(&level, gate);
+        assert_eq!(desk.symbol(), KURO);
+    }
+
+    /// Le cadre est rouge la ou le clic serait refuse.
+    #[test]
+    fn refusals_are_known_before_the_click() {
+        let mut level = LevelFile::blank("Essai".into());
+        let (start, _) = level.cells().find(|(_, c)| *c == 'P').unwrap();
+        assert!(is_refused(&level, ERASER, start) && !is_refused(&level, 'P', start));
+        assert!(is_refused(&level, KURO, start));
+        assert!(!is_refused(&level, KURO, IVec2::new(60, 5)));
+        assert!(is_refused(&level, KRAKEN, IVec2::new(60, 5)));
+        level.set_theme(Theme::Ocean);
+        assert!(!is_refused(&level, KRAKEN, IVec2::new(60, 5)));
+        // Rien n'a ete pose.
+        assert!(!level.has_boss());
+    }
+
+    /// Un bruit pour chaque changement, et aucun quand rien ne change.
+    #[test]
+    fn every_change_has_its_noise() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        desk.paint(&mut level, [(at(20, 5), 'B')]);
+        assert_eq!(desk.noise.take(), Some(Sfx::Place));
+        desk.paint(&mut level, [(at(20, 5), 'B')]);
+        assert_eq!(desk.noise.take(), None);
+        desk.finish_stroke();
+        desk.paint(&mut level, [(at(20, 5), ERASER)]);
+        assert_eq!(desk.noise.take(), Some(Sfx::Erase));
+        // Un collage pose et creuse a la fois.
+        desk.paint(&mut level, [(at(20, 5), 'B'), (at(21, 0), ERASER)]);
+        assert_eq!(desk.noise.take(), Some(Sfx::Place));
+        desk.step_back(&mut level, false);
+        assert_eq!(desk.noise.take(), Some(Sfx::Undo));
+        desk.step_back(&mut level, true);
+        assert_eq!(desk.noise.take(), Some(Sfx::Redo));
+        desk.step_back(&mut level, true);
+        assert_eq!(desk.noise.take(), None);
+        // Refuse : le depart ne s'efface pas.
+        let (start, _) = level.cells().find(|(_, c)| *c == 'P').unwrap();
+        desk.paint(&mut level, [(start, ERASER)]);
+        assert_eq!(desk.noise.take(), None);
+    }
+
+    /// Un long trait ne fait pas un bruit par image.
+    #[test]
+    fn a_long_stroke_does_not_crackle() {
+        let mut world = World::new();
+        world.init_resource::<Time<Real>>();
+        world.init_resource::<Desk>();
+        world.init_resource::<Messages<Sfx>>();
+        let system = world.register_system(make_noise);
+        let mut play = |noise| {
+            world.resource_mut::<Desk>().noise = Some(noise);
+            world.run_system(system).unwrap();
+            world.resource_mut::<Messages<Sfx>>().drain().count()
+        };
+        assert_eq!(play(Sfx::Place), 1);
+        assert_eq!(play(Sfx::Place), 0);
+        // Annuler s'entend toujours.
+        assert_eq!(play(Sfx::Undo), 1);
     }
 
     /// Tous les boss sont dans l'onglet, meme ceux d'un autre monde.
