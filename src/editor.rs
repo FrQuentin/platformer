@@ -104,6 +104,11 @@ const TABS: [Tab; 8] = [
             ('N', "Cracheur", "Spitter"),
             ('K', "Fonceur", "Charger"),
             ('V', "Volant", "Flyer"),
+            (
+                '-',
+                "Tortue : sa carapace se lance",
+                "Turtle: kick its shell",
+            ),
             ('j', "Rover", "Rover"),
             (
                 'u',

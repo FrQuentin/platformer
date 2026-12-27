@@ -128,6 +128,8 @@ pub struct Art {
     pub night: Sheet,
     /// Dans le meme ordre que `night`.
     pub shark: Sheet,
+    /// Voir `turtle`.
+    pub turtle: Sheet,
     pub night_eyes: Sheet,
     pub night_lights: Sheet,
     pub door: Sheet,
@@ -375,6 +377,17 @@ pub mod rover {
     pub const COUNT: usize = 32;
 }
 
+/// turtle.png, dans l'ordre de generate_foes.py.
+pub mod turtle {
+    pub const STEPS: usize = 4;
+    /// La carapace seule, puis avec ses pattes qui ressortent.
+    pub const SHELL: usize = 4;
+    pub const SPIN: usize = 6;
+    pub const SPINS: usize = 4;
+    pub const FLAT: usize = 10;
+    pub const COUNT: usize = 11;
+}
+
 /// night.png : une ligne par animal, dans l'ordre de generate_night.py.
 /// D'abord huit images pour bouger.
 pub mod night {
@@ -574,6 +587,7 @@ pub fn load_art(
     let cannon = strip("cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let ice_cannon = strip("ice_cannon.png", UVec2::new(40, 16), hazard::GUN_FRAMES);
     let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
+    let turtle = strip("turtle.png", UVec2::new(24, 20), turtle::COUNT);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
@@ -661,6 +675,7 @@ pub fn load_art(
         chain: assets.load("chain.png"),
         night,
         shark,
+        turtle,
         night_eyes,
         night_lights,
         door,
@@ -738,6 +753,7 @@ mod tests {
             ("night", 34 * night::COLUMNS, 34 * night::ROWS),
             ("night_eyes", 34 * night::COLUMNS, 34 * night::ROWS),
             ("rover", 30 * rover::COUNT, 42),
+            ("turtle", 26 * turtle::COUNT, 22),
             ("shark", 46 * night::COLUMNS, 28),
             ("saw", 24 * SAW_FRAMES, 24),
             ("coin", 16 * COIN_FRAMES, 16),

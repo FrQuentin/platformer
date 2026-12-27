@@ -124,7 +124,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///

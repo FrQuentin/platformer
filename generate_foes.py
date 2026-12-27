@@ -626,3 +626,102 @@ sheet = Image.new("RGBA", (30 * len(looks), 42))
 for x, look in enumerate(looks):
     sheet.paste(look, (30 * x + 1, 1))
 sheet.save("assets/rover.png")
+
+# La tortue (voir shell.rs), sur une image plus grande : quatre pas, la carapace
+# seule, deux images ou elle se reveille, quatre ou elle tourne, puis ecrasee.
+SHELL = {"h": rgb("a5f078"), "l": rgb("5fd26e"), "s": rgb("2faa5f"), "d": rgb("157048"), "D": rgb("145548"),
+         "c": rgb("fff5d2"), "C": rgb("e6b978"), "y": rgb("ffeb96"), "g": rgb("ffcd5f"), "G": rgb("e6963c"),
+         "k": INK, "w": rgb("ffffff"), "u": rgb("ff8c82"), "m": rgb("a0503c")}
+DOME = [
+    ".....hhlll....",
+    "...hhllllsss..",
+    "..hldddddddds.",
+    ".hldhhlllssddd",
+    ".ldhhllllsssdd",
+    "ddhlllllssssdD",
+    "lldlllssssssdD",
+    "lssdsssssssdsD",
+    "sssddddddddssD",
+]
+RIM = ["cccccccccccccC", ".CCCCCCCCCCCC."]
+HEAD = [
+    "..yyyy..",
+    ".yyyggg.",
+    "yyyggggg",
+    "ywkggggg",
+    "gkkggggG",
+    "gkkgguuG",
+    "ggggggG.",
+    ".mmggG..",
+]
+FOOT = ["gggG", "gggG", "yggG"]
+SIZE = (24, 20)
+
+def put(img, rows, x, y):
+    for j, row in enumerate(rows):
+        for i, c in enumerate(row):
+            if c != ".":
+                img.putpixel((x + i, y + j), SHELL[c])
+
+def inked(img):
+    """Le contour, comme pour les autres."""
+    out = img.copy()
+    full = lambda x, y: 0 <= x < SIZE[0] and 0 <= y < SIZE[1] and img.getpixel((x, y))[3]
+    for y in range(SIZE[1]):
+        for x in range(SIZE[0]):
+            if not full(x, y) and any(full(x + i, y + j) for i, j in ((0, 1), (0, -1), (1, 0), (-1, 0))):
+                out.putpixel((x, y), INK)
+    return out
+
+def turtle_walk(front, back, bob):
+    """`front`, `back` : ou sont ses pattes, et si elles sont levees."""
+    img = Image.new("RGBA", SIZE)
+    put(img, ["ggG", ".gG"], 20, 14)
+    for x, up in (front, back):
+        put(img, FOOT[up:], x, 16)
+    img = inked(img)
+    body = Image.new("RGBA", SIZE)
+    put(body, DOME + RIM, 8, 5 + bob)
+    img.alpha_composite(inked(body))
+    head = Image.new("RGBA", SIZE)
+    put(head, HEAD, 1, 5 + bob)
+    img.alpha_composite(inked(head))
+    return img
+
+def hull(dome=DOME, feet=0, eyes=False, shift=0):
+    img = Image.new("RGBA", SIZE)
+    for x in (5, 15) if feet else ():
+        put(img, ["gggG", "yggG"], x + shift, 17)
+    # Le trou d'ou sort sa tete.
+    put(img, ["DDDDDDDDDDDD", ".DDDDDDDDDD."], 6 + shift, 17)
+    if eyes:
+        put(img, ["wk"], 7 + shift, 17)
+        put(img, ["wk"], 10 + shift, 17)
+    put(img, dome + RIM, 5 + shift, 6)
+    return inked(img)
+
+def spun(turn):
+    """Les ecailles defilent autour de la carapace."""
+    rows = []
+    for y, row in enumerate(DOME):
+        out = ""
+        for x, c in enumerate(row):
+            # Plus serrees sur les bords, comme sur une boule.
+            angle = math.asin(max(-1, min(1, (x - 6.5) / 7.5))) * 16 / math.pi
+            seam = y in (2, 8) or int(angle + 2 * turn + 32) % 8 == 0
+            tone = "h" if x + 2 * y < 8 else "l" if x + y < 11 else "s"
+            out += "." if c == "." else "d" if seam and y > 1 else tone
+        rows.append(out)
+    return rows
+
+turtle = [turtle_walk((6, 0), (17, 0), 0), turtle_walk((8, 0), (15, 1), -1),
+          turtle_walk((9, 0), (14, 0), 0), turtle_walk((8, 1), (15, 0), -1)]
+turtle += [hull(), hull(feet=1, eyes=True, shift=1)]
+turtle += [hull(spun(turn)) for turn in range(4)]
+low = turtle[4].crop((0, 4, 24, 20)).resize((24, 7), Image.NEAREST)
+turtle.append(Image.new("RGBA", SIZE))
+turtle[-1].paste(low, (0, 13))
+sheet = Image.new("RGBA", (26 * len(turtle), 22))
+for x, image in enumerate(turtle):
+    sheet.paste(image, (26 * x + 1, 1))
+sheet.save("assets/turtle.png")

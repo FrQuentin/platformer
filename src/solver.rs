@@ -93,6 +93,7 @@ impl State {
         for enemy in &mut self.enemies {
             enemy.act(hero, level, DT);
         }
+        self.enemies.retain(|enemy| !enemy.is_lost(hero));
 
         // L'etoile, les ailes et la lune changeraient la suite : on les evite. Les
         // pouvoirs, eux, ne font qu'enlever des ennemis.
@@ -109,9 +110,13 @@ impl State {
             if self.player.is_charging() && contact == Some(Contact::Body) {
                 return false; // le dash le bat
             }
+            if contact == Some(Contact::Kick) {
+                enemy.kick(hero);
+                return true;
+            }
             bounce |= stomp;
             dead |= contact.is_some() && !stomp;
-            !(stomp && enemy.take_stomp())
+            !(stomp && enemy.take_stomp(hero))
         });
         if bounce {
             self.velocity.y = STOMP_BOUNCE;

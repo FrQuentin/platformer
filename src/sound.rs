@@ -68,6 +68,8 @@ pub enum Sfx {
     Slide,
     /// Il attrape une corde (voir rope.rs).
     Rope,
+    /// Une carapace part, ou cogne un mur (voir shell.rs).
+    Shell,
     /// Les portes, puis les animaux du bois hante.
     Door,
     /// Les portes en metal.
@@ -82,7 +84,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 39] = [
+    const ALL: [(Self, &str); 40] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -115,6 +117,7 @@ impl Sfx {
         (Self::Achievement, "achievement"),
         (Self::Slide, "slide"),
         (Self::Rope, "rope"),
+        (Self::Shell, "shell"),
         (Self::Door, "door"),
         (Self::Airlock, "airlock"),
         (Self::Squeak, "squeak"),

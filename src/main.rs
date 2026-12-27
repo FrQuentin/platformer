@@ -56,6 +56,7 @@ mod scroll;
 mod select;
 mod settings;
 mod share;
+mod shell;
 mod shop;
 mod smash;
 mod solver;
@@ -119,6 +120,7 @@ use crate::{
     scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
+    shell::roll_shells,
     shop::{ShopPlugin, update_head},
     smash::{Knocked, adjust_debris, bump_blocks, move_debris},
     sound::SoundPlugin,
@@ -213,7 +215,7 @@ fn main() {
                     tick_time,
                     measure_view,
                     (player_movement.run_if(is_on_foot), knock_off).chain(),
-                    enemy_movement.run_if(foes_move),
+                    (enemy_movement, roll_shells).chain().run_if(foes_move),
                     boss_fight,
                     (
                         (

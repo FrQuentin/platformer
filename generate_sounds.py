@@ -439,3 +439,18 @@ def rope(duration=0.62):
     return out
 
 save("rope", rope())
+
+# Une carapace part, ou cogne un mur (voir shell.rs) : un choc sec et creux,
+# comme deux noix de coco.
+def shell(duration=0.2):
+    dice = random.Random(3)
+    n, out = int(RATE * duration), []
+    for i in range(n):
+        t = i / RATE
+        v = sum(part * math.sin(2 * math.pi * f * t) * math.exp(-t * fall)
+                for f, part, fall in ((420, 0.6, 26), (905, 0.45, 38), (1730, 0.25, 60), (150, 0.4, 30)))
+        v += 0.35 * dice.uniform(-1, 1) * math.exp(-t * 260)
+        out.append(v * 0.6 * min(1.0, i / 30, (n - i) / (RATE * 0.04)))
+    return out
+
+save("shell", shell())

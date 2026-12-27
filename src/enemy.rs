@@ -4,11 +4,11 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     achievements::Feat,
-    art::{Animated, Art, foe, night, rover},
+    art::{Animated, Art, foe, night, rover, turtle},
     bits::{Remains, cloud},
     dark::eyes,
     game::{Game, Status},
-    level::{Level, LevelEntity, Theme},
+    level::{BOTTOM, Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
     smash::{Debris, Knocked},
@@ -91,6 +91,17 @@ const RECOIL: f32 = 0.2;
 const STUN: f32 = 0.8;
 const UNTOUCHED: f32 = 0.2;
 
+/// Un saut, et la tortue rentre dans sa carapace. On la lance en la touchant ;
+/// sinon, elle ressort apres `SHELL_NAP`, et gigote un peu avant.
+/// Une image de turtle.png, a l'ecran.
+const TURTLE_IMAGE: Vec2 = Vec2::new(48.0, 40.0);
+const TURTLE_SPEED: f32 = 50.0;
+pub const SHELL_SPEED: f32 = 340.0;
+const SHELL_NAP: f32 = 6.0;
+const SHELL_WAKE: f32 = 1.4;
+/// Juste apres un saut ou un coup de patte, elle ne touche pas le heros.
+const SHELL_GRACE: f32 = 0.25;
+
 /// Sa vitesse, la duree de sa visee, et celle de toute son attaque.
 struct Mood {
     speed: f32,
@@ -134,6 +145,8 @@ pub enum Kind {
     Stag,
     /// Seulement dans l'eau. On ne lui saute pas dessus pendant sa charge.
     Shark,
+    /// Sa carapace se lance (voir shell.rs).
+    Turtle,
 }
 
 impl Kind {
@@ -150,6 +163,7 @@ impl Kind {
             'k' => Self::Snake,
             'p' => Self::Stag,
             'u' => Self::Shark,
+            '-' => Self::Turtle,
             _ => return None,
         })
     }
@@ -189,6 +203,11 @@ impl Kind {
                 custom_size: Some(SHARK_IMAGE),
                 ..art.shark.sprite(first)
             }
+        } else if self == Self::Turtle {
+            Sprite {
+                custom_size: Some(TURTLE_IMAGE),
+                ..art.turtle.sprite(first)
+            }
         } else if self.night_row().is_some() {
             Sprite {
                 custom_size: Some(NIGHT_IMAGE),
@@ -200,7 +219,7 @@ impl Kind {
     }
 
     fn first_image(self, theme: Theme) -> usize {
-        if matches!(self, Self::Rover | Self::Shark) {
+        if matches!(self, Self::Rover | Self::Shark | Self::Turtle) {
             return 0;
         }
         if let Some(row) = self.night_row() {
@@ -214,6 +233,14 @@ impl Kind {
         // Le pingouin glisse sur le ventre.
         (self == Self::Charger && theme == Theme::Ice).then_some(foe::PENGUIN_SLIDE)
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Shell {
+    /// Elle marche, la tete dehors.
+    Out,
+    Still,
+    Spinning,
 }
 
 #[derive(Clone, Copy)]
@@ -243,6 +270,11 @@ pub struct Enemy {
     /// Requin : le sens de sa charge, et ou il revient ensuite.
     dive: Vec2,
     from: Vec2,
+    /// Tortue : sa carapace, si elle vient de cogner un mur, et combien
+    /// d'ennemis elle a fauches depuis qu'on l'a lancee.
+    shell: Shell,
+    bounced: bool,
+    pub mowed: u32,
 }
 
 /// Comment le heros touche un ennemi.
@@ -250,6 +282,8 @@ pub struct Enemy {
 pub enum Contact {
     /// Il lui saute dessus.
     Stomp,
+    /// Il pousse une carapace arretee.
+    Kick,
     Body,
     Seed,
 }
@@ -272,6 +306,9 @@ impl Enemy {
             stun: 0.0,
             dive: Vec2::ZERO,
             from: home,
+            shell: Shell::Out,
+            bounced: false,
+            mowed: 0,
         }
     }
 
@@ -283,8 +320,18 @@ impl Enemy {
         self.kind.size()
     }
 
-    /// Le heros lui a saute dessus : est-il battu ?
-    pub fn take_stomp(&mut self) -> bool {
+    /// Le heros, a cette place, lui a saute dessus : est-il battu ?
+    pub fn take_stomp(&mut self, hero: Vec2) -> bool {
+        if self.kind == Kind::Turtle {
+            if self.shell == Shell::Still {
+                self.kick(hero);
+            } else {
+                self.shell = Shell::Still;
+                self.stun = SHELL_GRACE;
+                self.clock = 0.0;
+            }
+            return false;
+        }
         if self.kind != Kind::Rover || self.hurt {
             return true;
         }
@@ -292,6 +339,37 @@ impl Enemy {
         self.stun = STUN;
         self.clock = 0.0;
         false
+    }
+
+    /// La carapace part a l'oppose du heros.
+    pub fn kick(&mut self, hero: Vec2) {
+        self.shell = Shell::Spinning;
+        self.direction = if hero.x > self.position.x { -1.0 } else { 1.0 };
+        self.stun = SHELL_GRACE;
+        self.mowed = 0;
+    }
+
+    pub fn is_spinning(&self) -> bool {
+        self.shell == Shell::Spinning
+    }
+
+    /// Tombee dans un trou, ou partie trop loin du heros.
+    pub fn is_lost(&self, hero: Vec2) -> bool {
+        let far = (hero.x - self.position.x).abs() > SLEEP;
+        self.kind == Kind::Turtle && (self.position.y < BOTTOM || (self.is_spinning() && far))
+    }
+
+    /// Les cases du mur que sa carapace vient de cogner.
+    pub fn bumped(&self) -> Option<Vec<IVec2>> {
+        let half = self.size() / 2.0;
+        // Elle est deja repartie dans l'autre sens.
+        let side = self.position.x - self.direction * (half.x + 4.0);
+        let cell = |y: f32| (Vec2::new(side, y) / TILE).floor().as_ivec2();
+        let mut cells = [1.0, -1.0]
+            .map(|end| cell(self.position.y + end * (half.y - 2.0)))
+            .to_vec();
+        cells.dedup();
+        self.bounced.then_some(cells)
     }
 
     /// Est-il pose sur cette case ?
@@ -313,6 +391,7 @@ impl Enemy {
     pub fn act(&mut self, hero: Vec2, level: &Level, dt: f32) {
         let dt = dt * level.pace;
         let gap = hero - self.position;
+        self.bounced = false;
         if gap.x.abs() > SLEEP {
             return;
         }
@@ -329,6 +408,7 @@ impl Enemy {
             Kind::Bat => self.swoop(gap, level, dt),
             Kind::Shark => self.stalk(gap, level, dt),
             Kind::Rover => self.drive(gap, level, dt),
+            Kind::Turtle => self.roll(level, dt),
             Kind::Flyer => {
                 self.clock += dt;
                 self.position = self.flight(self.clock);
@@ -469,6 +549,30 @@ impl Enemy {
         }
         if self.clock > mood.end {
             self.clock = 0.0;
+        }
+    }
+
+    fn roll(&mut self, level: &Level, dt: f32) {
+        self.stun -= dt;
+        match self.shell {
+            Shell::Out => self.walk(TURTLE_SPEED, level, dt),
+            Shell::Still => {
+                self.velocity.x = 0.0;
+                self.fall(level, dt);
+                self.clock += dt;
+                if self.clock > SHELL_NAP {
+                    self.shell = Shell::Out;
+                    self.clock = 0.0;
+                }
+            }
+            // Lancee, elle ne s'arrete pas au bord des trous.
+            Shell::Spinning => {
+                self.velocity.x = self.direction * SHELL_SPEED;
+                self.bounced = self.fall(level, dt);
+                if self.bounced {
+                    self.direction = -self.direction;
+                }
+            }
         }
     }
 
@@ -725,14 +829,19 @@ impl Enemy {
     pub fn meet(&self, hero: Vec2, body: (Vec2, Vec2), hero_velocity: Vec2) -> Option<Contact> {
         if overlaps(body.0, body.1, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
-            let ready = self.stun <= STUN - UNTOUCHED;
+            let turtle = self.kind == Kind::Turtle;
+            let ready = self.stun <= if turtle { 0.0 } else { STUN - UNTOUCHED };
             // Des piques, ou des bois ou des dents en avant.
             let fierce = matches!(self.kind, Kind::Stag | Kind::Shark);
             let armed = self.kind == Kind::Spiky || (fierce && self.is_charging());
             if above && ready && !armed {
                 return Some(Contact::Stomp);
             } else if self.stun <= 0.0 {
-                return Some(Contact::Body);
+                return Some(if self.shell == Shell::Still {
+                    Contact::Kick
+                } else {
+                    Contact::Body
+                });
             }
         }
         let seed = self.seed?;
@@ -774,8 +883,11 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         };
         (image(first), image(first), anchor)
     } else {
-        let image = |index| art.foes.sprite(index);
-        (image(first), image(foe::SEED), -4.0 / TILE)
+        let body = enemy.kind.sprite(art, theme);
+        // Les pieds en bas de son image.
+        let height = body.custom_size.map_or(TILE, |size| size.y);
+        let anchor = enemy.size().y / 2.0 / height - 0.5;
+        (body, art.foes.sprite(foe::SEED), anchor)
     };
     let mut entity = commands.spawn((
         LevelEntity,
@@ -785,6 +897,8 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
             flat: first
                 + if is_rover {
                     rover::WRECK
+                } else if enemy.kind == Kind::Turtle {
+                    turtle::FLAT
                 } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
                     night::FLAT
                 } else {
@@ -942,6 +1056,15 @@ pub fn enemy_look(
             Kind::Charger => walk(12.0),
             Kind::Flyer => walk(20.0),
             Kind::Rover => enemy.rover_look(),
+            Kind::Turtle => match enemy.shell {
+                Shell::Out => (look.first, turtle::STEPS, 8.0),
+                // Ses pattes ressortent : elle va se reveiller.
+                Shell::Still if enemy.clock > SHELL_NAP - SHELL_WAKE => {
+                    (look.first + turtle::SHELL, 2, 10.0)
+                }
+                Shell::Still => still(turtle::SHELL),
+                Shell::Spinning => (look.first + turtle::SPIN, turtle::SPINS, 24.0),
+            },
             Kind::Bat if enemy.clock <= 0.0 => (look.first + night::REST, 4, 2.5),
             Kind::Bat if enemy.clock < BAT_WAKE => alert,
             Kind::Bat if enemy.clock < BAT_WAKE + BAT_DIVE / 2.0 => {
@@ -1086,7 +1209,7 @@ mod tests {
                 let above = enemy.position + Vec2::Y * 20.0;
                 let contact = |enemy: &Enemy| enemy.contact(above, -200.0 * Vec2::Y);
                 assert_eq!(contact(&enemy), Some(Contact::Stomp));
-                assert!(!enemy.take_stomp());
+                assert!(!enemy.take_stomp(above));
                 assert_eq!(contact(&enemy), None);
                 // Il retombe dessus : son deuxieme saut compte.
                 for _ in 0..20 {
@@ -1100,8 +1223,74 @@ mod tests {
                     enemy.act(enemy.position + 900.0 * Vec2::Y, &level, DT);
                 }
                 assert_eq!(touch(&enemy), Some(Contact::Body));
-                assert!(enemy.take_stomp());
+                assert!(enemy.take_stomp(above));
             }
+        }
+    }
+
+    /// Un sol de 60 cases, avec une tortue colonne 20, et ce qu'on y ajoute.
+    fn turtle_level(more: &[(IVec2, char)]) -> (Level, Enemy) {
+        let mut file = crate::level::LevelFile::blank("Essai".into());
+        file.paint(IVec2::new(20, 2), '-').unwrap();
+        for &(cell, symbol) in more {
+            file.paint(cell, symbol).unwrap();
+        }
+        let level = Level::new(&file);
+        let turtle = level.enemies[0].clone();
+        (level, turtle)
+    }
+
+    /// Un saut l'arrete, un coup de patte la lance, un autre saut l'arrete.
+    #[test]
+    fn a_turtle_becomes_a_shell_to_kick() {
+        let (level, mut turtle) = turtle_level(&[]);
+        let far = |turtle: &Enemy| turtle.position - 5.0 * TILE * Vec2::X;
+        let wait = |turtle: &mut Enemy, frames: u32| {
+            (0..frames).for_each(|_| turtle.act(far(turtle), &level, DT));
+        };
+        let above = |turtle: &Enemy| turtle.position + 20.0 * Vec2::Y;
+        let stomp = |turtle: &Enemy| turtle.contact(above(turtle), -200.0 * Vec2::Y);
+        let touch = |turtle: &Enemy| turtle.contact(turtle.position - 20.0 * Vec2::X, Vec2::ZERO);
+        wait(&mut turtle, 30);
+        assert_eq!(touch(&turtle), Some(Contact::Body));
+        assert_eq!(stomp(&turtle), Some(Contact::Stomp));
+        assert!(!turtle.take_stomp(above(&turtle)));
+        // Il ne la lance pas en rebondissant.
+        assert_eq!(touch(&turtle), None);
+        wait(&mut turtle, 30);
+        let place = turtle.position;
+        assert_eq!(touch(&turtle), Some(Contact::Kick));
+        turtle.kick(place - 20.0 * Vec2::X);
+        assert_eq!(touch(&turtle), None);
+        wait(&mut turtle, 60);
+        let run = turtle.position.x - place.x;
+        assert!((run - SHELL_SPEED).abs() < 2.0, "{run}");
+        assert_eq!(touch(&turtle), Some(Contact::Body));
+        assert!(!turtle.take_stomp(above(&turtle)) && !turtle.is_spinning());
+        // Oubliee, elle ressort.
+        wait(&mut turtle, 60 * 5);
+        assert_eq!(touch(&turtle), Some(Contact::Kick));
+        wait(&mut turtle, 60 * 2);
+        assert_eq!(touch(&turtle), Some(Contact::Body));
+    }
+
+    /// Contre un mur, elle repart, et designe les briques a casser.
+    #[test]
+    fn a_shell_bounces_and_finds_the_bricks() {
+        let wall = IVec2::new(26, 2);
+        for rate in [30.0, 60.0, 240.0] {
+            let (level, mut shell) = turtle_level(&[(wall, 'B')]);
+            let hero = shell.position - 3.0 * TILE * Vec2::X;
+            shell.kick(hero);
+            let mut bumps = Vec::new();
+            for _ in 0..(rate * 0.8) as u32 {
+                shell.act(hero, &level, 1.0 / rate);
+                bumps.extend(shell.bumped());
+            }
+            assert_eq!(bumps, [[wall]], "{rate} Hz");
+            assert!(shell.position.x < wall.x as f32 * TILE - TILE);
+            assert!(!shell.is_lost(hero));
+            assert!(shell.is_lost(hero - 700.0 * Vec2::X));
         }
     }
 

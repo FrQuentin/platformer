@@ -263,11 +263,16 @@ pub fn interactions(
         let Some(contact) = enemy.meet(position, big, velocity.0) else {
             continue;
         };
+        if contact == Contact::Kick {
+            enemy.kick(position);
+            sfx.write(Sfx::Shell);
+            continue;
+        }
         let charging = player.is_charging();
         let stomp = contact == Contact::Stomp;
         if stomp || (charging && contact == Contact::Body) {
             // Une charge le bat toujours ; un simple saut, pas forcement.
-            if charging || enemy.take_stomp() {
+            if charging || enemy.take_stomp(position) {
                 squash(&mut commands, entity, look, &mut sprite);
                 feats.write(Feat::Enemy);
                 feats.write_batch(enemy.is_rover().then_some(Feat::Rover));
@@ -278,8 +283,8 @@ pub fn interactions(
                     feats.write(Feat::Strike(coins));
                     sfx.write(Sfx::Combo(coins));
                 }
-            } else {
-                // Le rover, seulement cabosse.
+            } else if enemy.is_rover() {
+                // Seulement cabosse.
                 Remains::of(enemy.kind, level.theme).scatter(&mut commands, enemy.position, 4);
             }
             // En glissant, il file droit sur le suivant.
