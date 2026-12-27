@@ -1118,6 +1118,12 @@ impl Level {
             || self.slope(point).is_some_and(|slope| point.y < slope.top)
     }
 
+    /// Rien de solide entre ces deux endroits ?
+    pub fn is_clear(&self, from: Vec2, to: Vec2) -> bool {
+        let steps = (from.distance(to) / (TILE / 4.0)).ceil().max(1.0) as usize;
+        (0..=steps).all(|i| !self.is_ground(from.lerp(to, i as f32 / steps as f32)))
+    }
+
     /// De combien la camera peut monter au-dessus de cette place : la hauteur
     /// de la tour.
     pub fn headroom(&self, x: f32) -> f32 {

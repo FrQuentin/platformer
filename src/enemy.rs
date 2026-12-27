@@ -457,9 +457,12 @@ impl Enemy {
             Kind::Spiky => self.walk(SPIKY_SPEED, level, dt),
             Kind::Hopper => self.hop(level, dt),
             Kind::Spitter => {
-                self.direction = if gap.x < 0.0 { -1.0 } else { 1.0 };
+                let near = gap.x.abs() < SPIT_RANGE && self.sees(gap, level);
+                if near {
+                    self.direction = if gap.x < 0.0 { -1.0 } else { 1.0 };
+                }
                 self.fall(level, dt);
-                self.spit(gap, dt);
+                self.spit(near, dt);
             }
             Kind::Charger | Kind::Snake | Kind::Stag => self.hunt(gap, level, dt),
             Kind::Bat => self.swoop(gap, level, dt),
@@ -485,6 +488,24 @@ impl Enemy {
                 self.seed = None;
             }
         }
+    }
+
+    /// Voit-il le heros, a `gap` de lui, sans mur entre eux ? Le bout de ses
+    /// oreilles suffit.
+    fn sees(&self, gap: Vec2, level: &Level) -> bool {
+        let eyes = self.position + Vec2::Y * self.size().y / 4.0;
+        let hero = self.position + gap;
+        let ears = hero + Vec2::Y * (PLAYER_SIZE.y / 2.0 - 3.0);
+        [hero, ears].iter().any(|&spot| level.is_clear(eyes, spot))
+    }
+
+    /// Du haut d'une corniche, le golem devine celui qui passe dessous : sa
+    /// pierre lui tombera dessus.
+    fn overlooks(&self, gap: Vec2, level: &Level) -> bool {
+        let edge = self.position + Vec2::X * gap.x;
+        gap.y < 0.0
+            && level.is_clear(self.position, edge)
+            && level.is_clear(edge, self.position + gap)
     }
 
     /// Sa place pendant le vol, a cet instant.
@@ -553,9 +574,9 @@ impl Enemy {
         self.velocity = Vec2::new(self.direction * speed, HOP.y);
     }
 
-    fn spit(&mut self, gap: Vec2, dt: f32) {
-        let near = gap.x.abs() < SPIT_RANGE;
-        // Hors de portee, elle garde la bouche fermee.
+    /// `near` : le heros est a portee, et elle le voit.
+    fn spit(&mut self, near: bool, dt: f32) {
+        // Sinon, elle garde la bouche fermee.
         if near || self.clock > SPIT_EVERY - SPIT_WARNING {
             self.clock += dt;
         }
@@ -580,8 +601,8 @@ impl Enemy {
         let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
         if self.clock == 0.0 {
             self.walk(mood.speed, level, dt);
-            let sees = gap.x.abs() < ROVER_SIGHT.x && gap.y.abs() < ROVER_SIGHT.y;
-            if sees && self.grounded {
+            let near = gap.x.abs() < ROVER_SIGHT.x && gap.y.abs() < ROVER_SIGHT.y;
+            if near && self.grounded && self.sees(gap, level) {
                 self.direction = toward;
                 self.clock = dt;
             }
@@ -626,9 +647,10 @@ impl Enemy {
         let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
         if self.clock == 0.0 {
             self.walk(mood.speed, level, dt);
-            let sees = gap.x.abs() < GOLEM_SIGHT.x && gap.y.abs() < GOLEM_SIGHT.y;
+            let near = gap.x.abs() < GOLEM_SIGHT.x && gap.y.abs() < GOLEM_SIGHT.y;
             // Une seule pierre a la fois.
-            if sees && self.grounded && self.boulder.is_none() {
+            let ready = near && self.grounded && self.boulder.is_none();
+            if ready && (self.sees(gap, level) || self.overlooks(gap, level)) {
                 self.direction = toward;
                 self.clock = dt;
             }
@@ -755,7 +777,7 @@ impl Enemy {
         }
         if self.clock == 0.0 {
             // Seulement s'il passe dessous.
-            if gap.x.abs() < BAT_SIGHT && gap.y < -TILE {
+            if gap.x.abs() < BAT_SIGHT && gap.y < -TILE && self.sees(gap, level) {
                 self.clock = dt;
             }
             return;
@@ -825,7 +847,7 @@ impl Enemy {
             let sees = gap.x.abs() < rush.sight
                 && gap.y.abs() < SHARK_SIGHT.y
                 && level.swims(hero)
-                && (0..=16).all(|i| !level.is_ground(self.position.lerp(hero, i as f32 / 16.0)));
+                && level.is_clear(self.position, hero);
             if self.clock == 0.0 && sees && self.floats(self.position, level) {
                 self.direction = toward;
                 self.from = self.position;
@@ -879,9 +901,10 @@ impl Enemy {
         if self.clock == 0.0 {
             self.walk(rush.prowl, level, dt);
             let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
-            let sees = gap.x.abs() < rush.sight && gap.y.abs() < 1.5 * TILE;
+            let near = gap.x.abs() < rush.sight && gap.y.abs() < 1.5 * TILE;
             // Au bord d'un trou, il ne fonce pas : il finirait par y tomber.
-            if sees && self.grounded && self.ground_at(toward * TILE, level) {
+            let ready = near && self.grounded && self.ground_at(toward * TILE, level);
+            if ready && self.sees(gap, level) {
                 self.direction = toward;
                 self.clock = dt;
             }
@@ -1403,6 +1426,55 @@ mod tests {
                 assert!(enemy.take_stomp(above));
             }
         }
+    }
+
+    /// Personne n'attaque a travers un mur ; sans lui, tous le font.
+    #[test]
+    fn walls_hide_the_hero() {
+        for symbol in ['K', 'k', 'p', 'j', 'N', '`', 'g'] {
+            for walled in [false, true] {
+                let mut file = crate::level::LevelFile::blank("Essai".into());
+                // La chauve-souris pend au plafond, les autres sont au sol.
+                let bat = symbol == 'g';
+                let home = IVec2::new(30, if bat { 7 } else { 2 });
+                file.paint(home, symbol).unwrap();
+                if bat {
+                    file.paint(home + IVec2::Y, '#').unwrap();
+                }
+                for y in 2..=7 {
+                    if walled {
+                        file.paint(IVec2::new(28, y), '#').unwrap();
+                    }
+                }
+                let level = Level::new(&file);
+                let mut enemy = level.enemies[0].clone();
+                let hero = Vec2::new(27.4, 2.5) * TILE;
+                let mut attacks = false;
+                for _ in 0..240 {
+                    enemy.act(hero, &level, DT);
+                    attacks |= enemy.clock > 0.0 || enemy.seed.is_some();
+                }
+                assert_eq!(attacks, !walled, "{symbol} {walled}");
+            }
+        }
+    }
+
+    /// Un golem perche lance sa pierre sur celui qui est au pied de la falaise.
+    #[test]
+    fn a_golem_guards_its_ledge() {
+        let mut file = crate::level::LevelFile::blank("Essai".into());
+        for x in 26..36 {
+            for y in 2..5 {
+                file.paint(IVec2::new(x, y), '#').unwrap();
+            }
+        }
+        file.paint(IVec2::new(31, 5), '`').unwrap();
+        let level = Level::new(&file);
+        let mut golem = level.enemies[0].clone();
+        let hero = Vec2::new(24.5, 2.5) * TILE;
+        assert!(!golem.sees(hero - golem.position, &level));
+        (0..150).for_each(|_| golem.act(hero, &level, DT));
+        assert!(golem.boulder.is_some());
     }
 
     /// Un sol de 60 cases, avec une tortue colonne 20, et ce qu'on y ajoute.
