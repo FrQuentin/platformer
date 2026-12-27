@@ -25,7 +25,7 @@ use crate::{
     physics::{TILE, Velocity, is_stuck, step},
     player::{PLAYER_SIZE, Player, player_movement},
     power::{RING_TIME, SHOTS},
-    save::{Save, erase_progress},
+    save::{Save, erase_progress, unlock_everything},
     settings::{GameKey, Rebinding, Settings},
     times::LevelTime,
     title::OnTitle,
@@ -85,6 +85,7 @@ enum Row {
     Infos,
     Zoom,
     Reset,
+    UnlockAll,
     EraseSave,
 }
 
@@ -108,7 +109,9 @@ impl Tab {
             Self::Level => &[
                 Start, GoTo, Restart, KillFoes, FreezeFoes, BeatBoss, OpenMap,
             ],
-            Self::Tools => &[Speed, Step, Hitboxes, Infos, Zoom, Reset, EraseSave],
+            Self::Tools => &[
+                Speed, Step, Hitboxes, Infos, Zoom, Reset, UnlockAll, EraseSave,
+            ],
         }
     }
 
@@ -145,6 +148,7 @@ impl Row {
             Self::Infos => tr("Infos en direct", "Live info"),
             Self::Zoom => tr("Vue élargie", "Wider view"),
             Self::Reset => tr("Tout remettre à zéro", "Turn everything off"),
+            Self::UnlockAll => tr("Tout débloquer", "Unlock everything"),
             Self::EraseSave => tr("Effacer la sauvegarde", "Erase the save"),
         }
     }
@@ -187,8 +191,8 @@ pub struct Debug {
     order: Option<Order>,
     /// Le panneau montre autre chose : il est a redessiner.
     stale: bool,
-    /// "Effacer la sauvegarde" attend un deuxieme appui.
-    asked: bool,
+    /// Cette ligne change la sauvegarde : elle attend un deuxieme appui.
+    asked: Option<Row>,
 
     invincible: bool,
     fly: bool,
@@ -212,7 +216,7 @@ impl Default for Debug {
             selected: 0,
             order: None,
             stale: true,
-            asked: false,
+            asked: None,
             invincible: false,
             fly: false,
             dashes: false,
@@ -309,7 +313,7 @@ impl Debug {
             Row::OpenMap => switch(self.open_map),
             Row::Hitboxes => switch(self.hitboxes),
             Row::Infos => switch(self.infos),
-            Row::EraseSave if self.asked => Some(Value::Question),
+            _ if self.asked == Some(row) => Some(Value::Question),
             Row::Speed => choice(format!("{} %", self.speed)),
             Row::Zoom => choice(format!("{} %", self.zoom)),
             Row::Start => {
@@ -527,9 +531,12 @@ fn apply_order(
     mut foes: Query<(Entity, &Look, &mut Sprite), With<Enemy>>,
 ) {
     // Partir ailleurs, ou fermer le panneau, vaut un non.
-    let on_erase = debug.tab.rows()[debug.selected] == Row::EraseSave;
-    if debug.asked && !(debug.open && on_erase) {
-        (debug.asked, debug.stale) = (false, true);
+    let selected = debug.tab.rows()[debug.selected];
+    if debug
+        .asked
+        .is_some_and(|row| !debug.open || row != selected)
+    {
+        (debug.asked, debug.stale) = (None, true);
     }
     if debug.order.is_none() {
         return;
@@ -658,12 +665,16 @@ fn apply_order(
             }
             debug.reset();
         }
-        Row::EraseSave if !debug.asked => debug.asked = true,
-        Row::EraseSave => {
-            commands.run_system_cached(erase_progress);
+        Row::UnlockAll | Row::EraseSave if debug.asked != Some(row) => debug.asked = Some(row),
+        Row::UnlockAll | Row::EraseSave => {
+            if row == Row::UnlockAll {
+                commands.run_system_cached(unlock_everything);
+            } else {
+                commands.run_system_cached(erase_progress);
+            }
             // La partie en cours ne doit rien reecrire.
             game.debugged = true;
-            (debug.asked, debug.open) = (false, false);
+            (debug.asked, debug.open) = (None, false);
             // Ces ecrans-la menent deja ailleurs, sans la partie.
             if !matches!(
                 state,

@@ -6,8 +6,14 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    achievements::Progress, level::Levels, medal::Medals, select::Journey, settings::data_path,
-    shop::Wardrobe, stats::Stats, times::BestTimes,
+    achievements::Progress,
+    level::Levels,
+    medal::{Medals, PER_LEVEL},
+    select::Journey,
+    settings::data_path,
+    shop::Wardrobe,
+    stats::Stats,
+    times::BestTimes,
 };
 
 const FILE: &str = "save.json";
@@ -85,4 +91,37 @@ pub fn erase_progress(
     *stats = Stats::default();
     stats.store();
     *journey = Journey::default();
+}
+
+/// L'inverse : tous les niveaux finis (les records restent), toutes les grosses
+/// pieces, toute la boutique et tous les succes. Les statistiques ne bougent pas.
+pub fn unlock_everything(
+    levels: Res<Levels>,
+    mut best: ResMut<BestTimes>,
+    mut medals: ResMut<Medals>,
+    mut wardrobe: ResMut<Wardrobe>,
+    mut progress: ResMut<Progress>,
+) {
+    for level in 1..=levels.names().count() {
+        best.finish(level);
+        medals.keep(level, [true; PER_LEVEL]);
+    }
+    best.store();
+    medals.store();
+    wardrobe.own_all();
+    wardrobe.store();
+    progress.unlock_all();
+    progress.store();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::medal;
+
+    /// Il ne manque rien pour la fin secrete.
+    #[test]
+    fn every_level_has_its_big_coins() {
+        assert_eq!(Levels::load().names().count() * PER_LEVEL, medal::ALL);
+    }
 }

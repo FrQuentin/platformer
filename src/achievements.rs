@@ -127,6 +127,11 @@ impl Progress {
         }
     }
 
+    /// Tous obtenus, sans annonce. Les compteurs ne bougent pas.
+    pub fn unlock_all(&mut self) {
+        self.unlocked = ACHIEVEMENTS.iter().map(|one| one.id.into()).collect();
+    }
+
     fn count(&mut self, feat: Feat) {
         match feat {
             Feat::Enemy => self.enemies += 1,

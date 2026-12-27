@@ -179,6 +179,11 @@ impl Wardrobe {
         self.store();
     }
 
+    /// Tout est achete, sans rien payer ni changer de tenue.
+    pub fn own_all(&mut self) {
+        self.owned = ARTICLES.iter().map(|article| article.id.into()).collect();
+    }
+
     fn owns(&self, index: usize) -> bool {
         self.owned.contains(ARTICLES[index].id)
     }
@@ -759,6 +764,14 @@ mod tests {
         // Un seul niveau debloque.
         assert_eq!(move_in_grid(0, 1, 5, 0, 1), 1);
         assert_eq!(move_in_grid(1, 1, 5, 0, -1), 0);
+    }
+
+    #[test]
+    fn everything_can_be_owned() {
+        let mut wardrobe = Wardrobe::default();
+        wardrobe.own_all();
+        assert!((0..ARTICLES.len()).all(|index| wardrobe.owns(index)));
+        assert_eq!((wardrobe.coins, wardrobe.outfit()), (0, 0));
     }
 
     #[test]
