@@ -103,10 +103,17 @@ def picture(texture, x, y, rows, colors):
 
 # ---------------------------------------------------------------- L'interieur
 def meadow():
-    t = Texture("955c36")
-    t.scatter(26, 1, lambda x, y, r: t.box(x, y, r.choice((3, 4)), 2, rgb("84502f")), 8)
-    t.scatter(16, 2, lambda x, y, r: t.box(x, y, 2, 1, rgb("ab6f44")), 9)
-    t.scatter(9, 3, lambda x, y, r: t.pebble(x, y, r.choice((4, 5, 6)), r.choice((3, 4)), rgb("a98a72")), 15)
+    """Une falaise en couches, comme sur la carte (voir relief.py)."""
+    t = Texture("9a6a40")
+    tones = [mix(rgb("9a6a40"), WHITE, 0.1), rgb("9a6a40"), mix(rgb("9a6a40"), INK, 0.08), mix(rgb("9a6a40"), INK, 0.18)]
+    for x in range(SIDE):
+        bend = 1.6 * math.sin(math.tau * x / 32) + 1.4 * math.sin(math.tau * 3 * x / SIDE + 1)
+        for y in range(SIDE):
+            # Huit marches ; chacune claire en haut, et sombre dessous.
+            depth = (y + bend + (x * 7919 % 13) // 7) % 8
+            t.put(x, y, tones[0 if depth < 1.2 else 1 if depth < 4 else 2 if depth < 6.6 else 3])
+    t.scatter(20, 1, lambda x, y, r: t.box(x, y, r.choice((3, 5)), 1, mix(rgb("9a6a40"), INK, 0.34)), 9)
+    t.scatter(9, 3, lambda x, y, r: t.pebble(x, y, r.choice((4, 5, 7)), r.choice((3, 4)), rgb("b49a80")), 15)
     return t
 
 def cave():
@@ -349,30 +356,85 @@ def thickness(shape, x):
         return 3 + [0, 0, 1, 1, 0, 0, 1, 2, 1, 0, 0, 0, 1, 1, 2, 1][(x + x // 16 * 3) % 16]
     return {"metal": 4, "dalle": 5, "planche": 5}[shape]
 
+CANDIES = [rgb("ff5c98"), rgb("58c8e8"), rgb("ffc83c")]
+# Le dessus d'une case, en profondeur : de -2 (son arete) a DEEP, tout au fond.
+DEEP = 8
+
+def surface(world, x, up):
+    """Le dessus du sol, a `up` pixels derriere les pieds."""
+    shine, middle, low, shape = SURFACES[world]
+    shine, middle, low = map(rgb, (shine, middle, low))
+    x %= SIDE
+    if up < 0 and shape == "herbe":
+        return mix(middle, shine, 0.35) if (x * 7 + (-1 - up) * 3) % 16 < 3 else middle
+    turn = lambda n: math.tau * n * x / SIDE
+    if shape == "metal":
+        if world == "neon":  # une grille de lumiere, dans le noir
+            floor = rgb("1c3c70")
+            if up in (0, 4) or x % 8 == 0:
+                return mix(middle, floor, 0.25 if up < 4 else 0.45)
+            return mix(floor, rgb("2c1c5c"), 0.4 if (x // 8 + (up > 4)) % 2 else 0)
+        if x % 16 == 15 or up == 3:
+            return mix(middle, INK, 0.4)
+        if x % 16 == 0 or up == 2:
+            return mix(middle, shine, 0.55)
+        if (x % 16, up) in ((3, 5), (12, 5), (3, 0), (12, 0)):  # ses rivets
+            return mix(low, INK, 0.25)
+        return mix(middle, shine, 0.2) if (x - up * 2) % 32 < 7 else middle
+    if shape == "dalle":
+        row = (up + 2) // 5
+        if (up + 2) % 5 == 4 or (x + row * 8) % 16 == 7:
+            return mix(low, INK, 0.3)
+        tone = mix(middle, low, ((x + row * 8) // 16 * 7 + row * 3) % 4 * 0.16)
+        return mix(tone, shine, 0.35) if (up + 2) % 5 == 3 or (x + row * 8) % 16 == 8 else tone
+    if shape == "planche":
+        row = (up + 2) // 4
+        if (up + 2) % 4 == 3 or (x + row * 26) % 32 == 20:
+            return mix(low, INK, 0.35)
+        if (x + row * 26) % 32 in (18, 22) and (up + 2) % 4 == 1:  # ses clous
+            return rgb("d8c8a8")
+        grain = math.sin(turn(3) + row * 2 + up) > 0.72
+        return mix(middle, low, 0.35) if grain else mix(middle, shine, 0.22 * (row % 2))
+    if shape == "roche":
+        # De grandes pierres plates.
+        cut = (x + 3 * up + round(2 * math.sin(turn(2)))) % 21 % 11
+        across = up == 3 + round(math.sin(turn(3)))
+        if cut == 0 or across:
+            return mix(low, INK, 0.25)
+        return mix(middle, shine, 0.4) if cut == 1 or up == 2 + round(math.sin(turn(3))) else middle
+    if shape == "glacage":
+        if (x * 11 + (up + 2) * 17) % 37 == 0:  # des vermicelles
+            return CANDIES[(x + up) % 3]
+        return mix(middle, low, 0.3) if math.sin(turn(2) + up * 0.9) + math.sin(turn(5) + up) > 1.05 else middle
+    if world == "space" and up >= 0:  # de petits crateres
+        far = min(math.hypot((x - a) / r, (up - b) / (r * 0.5)) for a, b, r in ((11, 3, 5), (36, 4, 7), (55, 2, 4)))
+        if far < 1:
+            return mix(low, INK, 0.12) if far < 0.7 else mix(middle, shine, 0.7)
+    # Le sable et la neige : des vagues douces.
+    ripple = math.sin(turn(2) + up * 1.15) + 0.6 * math.sin(turn(5) - up * 0.7)
+    if ripple > 1.0:
+        return mix(middle, shine, 0.7)
+    return mix(middle, low, 0.32 if shape == "neige" else 0.42) if ripple < -0.95 else middle
+
 def cover(world, x, depth, color):
     """La couleur d'un pixel a cette profondeur sous la surface."""
     shine, middle, low, shape = SURFACES[world]
     shine, middle, low = map(rgb, (shine, middle, low))
     thick = thickness(shape, x)
-    if depth >= thick + 1:
-        return color
-    if depth >= thick:  # l'ombre que fait la couche
-        return mix(color, INK, 0.35)
-    if depth < 1:
+    # Le devant du dessus (generate_depth.py dessine le fond), et son arete.
+    if depth < 2:
+        return surface(world, x, -1 - int(depth))
+    if depth < 3:
         return shine
-    if shape == "metal":
-        if world == "neon":
-            return [middle, middle, low][min(int(depth) - 1, 2)]
-        return mix(middle, INK, 0.45) if x % 16 == 15 else [middle, middle, low][min(int(depth) - 1, 2)]
-    if shape == "dalle" and x % 16 == 7 or shape == "planche" and x % 32 == 20:
-        return mix(low, INK, 0.45)
-    if depth >= thick - 1:
-        return low
-    if shape == "herbe" and depth < 3 and (x * 5) % 11 < 3 or shape == "glacage" and depth == 2 and x % 16 in (9, 10):
-        return mix(middle, shine, 0.6)
-    if world == "candy" and depth in (2, 3) and (x * 7) % 13 == 0:  # des vermicelles
-        return [rgb("ff5c98"), rgb("58c8e8"), rgb("ffc83c")][x % 3]
-    return middle
+    # Puis ce qui pend, et son ombre sur le mur.
+    if depth >= thick + 1.5:
+        return mix(color, INK, 0.35) if depth < thick + 3 else color
+    if shape in ("metal", "dalle", "planche"):
+        joint = {"metal": x % 16 == 15 and world != "neon", "dalle": x % 16 == 7, "planche": x % 32 == 20}[shape]
+        return mix(low, INK, 0.45) if joint or depth >= thick + 0.5 else mix(low, middle, 0.35)
+    if world == "candy" and (x * 7 + int(depth) * 5) % 29 == 0:
+        return CANDIES[x % 3]
+    return mix(low, middle, 0.35) if depth < thick else low
 
 def cell(world, texture, column, row, mask):
     """Une case de sol. `mask` : ses cotes a l'air libre."""

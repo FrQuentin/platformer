@@ -42,6 +42,7 @@ use crate::{
     scroll::Scroll,
     times::LevelTime,
     tnt::Fuse,
+    tops::{crown, liquid_top, platform_top, top_of},
 };
 
 /// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
@@ -117,7 +118,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq34567890&:=_' \u{1}";
+pub const SOLID: &str = "#B?TIS<>()Qq34567890&:=_' \u{1}";
 /// Les deux bouts de chaque porte.
 pub const DOORS: [(char, char); 2] = [('[', ']'), ('{', '}')];
 /// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
@@ -126,7 +127,7 @@ const DOOR_REACH: Vec2 = Vec2::new(30.0, 40.0);
 const WIDEST: usize = 1200;
 const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
-const SLOPES: &str = "/|";
+pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
 const OTHERS: &str =
     "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}";
@@ -1378,11 +1379,15 @@ pub fn spawn_level(
         // Les grilles : voir boss.rs.
         SLOPES.contains(*c) || (SOLID.contains(*c) && !matches!(c, '(' | ')'))
     }) {
+        let sprite = block_sprite(&art, file, cell, symbol);
         let mut entity = commands.spawn((
             LevelEntity,
-            block_sprite(&art, file, cell, symbol),
+            sprite,
             Transform::from_translation(center(cell).extend(0.0)),
         ));
+        // Le sol et les tuyaux ne changent jamais d'image.
+        let still = "#T".contains(symbol) || SLOPES.contains(symbol);
+        crown(&mut entity, tile_top(&art, file, cell, symbol), still);
         match symbol {
             _ if level.solid(cell) == '?' => {
                 entity.insert(Animated {
@@ -1480,6 +1485,7 @@ pub fn spawn_level(
                 art.platforms.sprite(0),
                 // platform_movement la place des la premiere image.
                 Transform::from_xyz(-TILE, 0.0, 0.5),
+                children![platform_top(&art)],
             ));
         }
     }
@@ -1558,7 +1564,8 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
                 color: Color::srgb(0.42, 0.36, 0.42),
                 ..ground_sprite(art, theme, cell, 0)
             };
-            let place = Transform::from_translation(center(cell).extend(-0.5));
+            // Derriere la bouche des tuyaux.
+            let place = Transform::from_translation(center(cell).extend(-0.9));
             commands.spawn((LevelEntity, planks, place));
         }
         for y in -DEPTH..2 {
@@ -1597,6 +1604,20 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
 const SEA_FPS: f32 = 6.0;
 const LAVA_FPS: f32 = 5.0;
 
+/// Le dessus de la mer ou de la lave, derriere tout ce qui en sort.
+fn spawn_liquid_top(
+    commands: &mut Commands,
+    art: &Art,
+    kind: usize,
+    cell: IVec2,
+    z: f32,
+    fps: f32,
+) {
+    let (sprite, mut place, row) = liquid_top(art, kind, cell.x);
+    place.translation += center(cell).extend(z);
+    commands.spawn((LevelEntity, sprite, Animated::looped(row, fps), place));
+}
+
 /// Une case de mer, devant le heros. Autour de l'ile, ou l'on nage, elle est
 /// surtout derriere lui : on voit bien ce qu'il y a dans l'eau.
 fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
@@ -1607,6 +1628,9 @@ fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
         liquid::ISLAND_SEA
     };
     let row = liquid::row(kind, cell, surface);
+    if surface {
+        spawn_liquid_top(commands, art, kind, cell, -1.45, SEA_FPS);
+    }
     // De plus en plus sombre vers le fond.
     let light = 1.0 - 0.09 * (1 - cell.y).clamp(0, 6) as f32;
     let layers: &[(f32, f32)] = match (theme, surface) {
@@ -1725,14 +1749,24 @@ fn saw_sprite(art: &Art) -> Sprite {
 }
 
 /// Deux images en alternance.
-/// `below` : la case juste en dessous de la pente.
-fn slope_sprite(art: &Art, theme: Theme, cell: IVec2, below: bool, symbol: char) -> Sprite {
-    let kind = if symbol == '|' {
+fn slope_kind(symbol: char) -> usize {
+    if symbol == '|' {
         ground::FALLS
     } else {
         ground::RISES
-    };
-    ground_sprite(art, theme, cell, kind + usize::from(below) * ground::BELOW)
+    }
+}
+
+/// Une case de sol : ses bords, ou sa pente (voir `ground` dans art.rs).
+fn ground_kind(file: &LevelFile, cell: IVec2, symbol: char) -> Option<usize> {
+    let above = file.at(cell + IVec2::Y);
+    match symbol {
+        '/' | '|' => Some(slope_kind(symbol)),
+        // La case juste en dessous d'une pente.
+        '#' if SLOPES.contains(above) => Some(slope_kind(above) + ground::BELOW),
+        '#' => Some(ground_edges(file, cell)),
+        _ => None,
+    }
 }
 
 /// L'image d'un symbole tout seul, pour la palette de l'editeur.
@@ -1771,7 +1805,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
                 ..sheet.sprite(0)
             }
         }
-        '/' | '|' => slope_sprite(art, theme, IVec2::ZERO, false, symbol),
+        '/' | '|' => ground_sprite(art, theme, IVec2::ZERO, slope_kind(symbol)),
         '~' => platform_sprite(art, platform::CRUMBLE),
         '1' => platform_sprite(art, platform::BLINK),
         '2' => platform_sprite(art, platform::BLINK + platform::PARTS),
@@ -1870,18 +1904,31 @@ pub fn tile_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sp
     }
 }
 
+/// Le dessus de cette case, si son monde est en relief (voir tops.rs).
+pub fn tile_top(
+    art: &Art,
+    file: &LevelFile,
+    cell: IVec2,
+    symbol: char,
+) -> Option<(Sprite, Transform)> {
+    if !SOLID.contains(symbol) && !SLOPES.contains(symbol) {
+        return None;
+    }
+    let atlas = block_sprite(art, file, cell, symbol).texture_atlas;
+    let image = atlas.map_or(0, |atlas| atlas.index);
+    let kind = ground_kind(file, cell, symbol);
+    top_of(art, file, cell, symbol, image, kind)
+}
+
 fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprite {
     let theme = file.theme;
     let above = file.at(cell + IVec2::Y);
     match symbol {
         _ if is_lucky(symbol) => lucky_sprite(art, symbol),
-        '#' => {
-            if SLOPES.contains(above) {
-                return slope_sprite(art, theme, cell, true, above);
-            }
-            ground_sprite(art, theme, cell, ground_edges(file, cell))
+        '#' | '/' | '|' => {
+            let kind = ground_kind(file, cell, symbol).unwrap_or_default();
+            ground_sprite(art, theme, cell, kind)
         }
-        '/' | '|' => slope_sprite(art, theme, cell, false, symbol),
         'B' => brick_sprite(art, theme),
         '_' | '\'' | NOTE => symbol_sprite(art, theme, symbol),
         'Q' | 'q' => {
@@ -1985,6 +2032,9 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => 0.0,
         _ => 2.5,
     };
+    if hazard.trap == Trap::Lava && above != 'L' && above != '#' {
+        spawn_liquid_top(commands, art, liquid::LAVA, cell, -1.1, LAVA_FPS);
+    }
     if hazard.trap == Trap::Lava && above == '.' {
         commands.spawn((
             LevelEntity,

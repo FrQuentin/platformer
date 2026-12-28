@@ -9,6 +9,7 @@ PLACES = {1: 144, 2: 124, 3: 444, 4: 156, 5: 452, 6: 196, 7: 209, 8: 421, 9: 237
 # Les lignes a sauter en bas, quand le sol y est haut.
 LIFTS = {3: 1, 4: 5, 5: 6, 6: 7, 7: 4, 8: 10, 9: 6, 10: 10, 12: 5, 13: 10, 101: 5, 102: 0, 103: 3, 104: 4}
 COLUMNS, ROWS, FIRST = 19, 10, 5
+SOLID = "#B?TIS<>()Qq34567890&:=_'♪Œœ"
 W, H = COLUMNS * 16, ROWS * 16
 
 def load(name):
@@ -145,6 +146,30 @@ def preview(number):
             return foe(theme, c)
         return None
 
+    # Le dessus de chaque case : voir src/tops.rs.
+    for y in range(FIRST - 1, 15):
+        for x in range(first, first + COLUMNS):
+            c, above = at(x, y), at(x, y - 1)
+            px, py = (x - first) * 16, (y - FIRST) * 16
+            row = FOE_ROWS.index(theme)
+            shaded = at(x - 1, y - 1) in SOLID and y > 0
+            if c in "/|" or c == "#" and y > 0 and above not in "#Lf♪/|":
+                free = lambda k: 0 <= x + k < len(tiles[0]) and at(x + k, y) not in SOLID + "/|"
+                look = 8 + (c == "|") if c in "/|" else free(-1) + 2 * free(1) + 4 * shaded
+                left = 18 * (4 * look + x % 4) + 1
+                top, up = load("tops").crop((left, 28 * row + 1, left + 16, 28 * row + 27)), 10
+            elif c == "T" and above != "T":
+                left = 18 * (at(x - 1, y) == "T") + 1
+                top, up = load("pipe_tops").crop((left, 11 * row + 1, left + 16, 11 * row + 10)), 9
+            elif c in "?=B_'♪34567890&:Œœ":
+                image = {"=": 8, "B": 32 + row, "_": 48 + row, "'": 62, "♪": 66}.get(c, 0)
+                left, high = 18 * (image % 8) + 1, 10 * (image // 8) + 1
+                top, up = load("block_tops").crop((left, high, left + 16, high + 8)), 6
+            else:
+                continue
+            layer = Image.new("RGBA", img.size)
+            layer.paste(top, (px, py - up))
+            img.alpha_composite(layer)
     for y in range(15):  # les grands decors, derriere tout
         for x in range(first - 4, first + COLUMNS + 4):
             if at(x, y) == "!":

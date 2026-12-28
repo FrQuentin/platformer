@@ -11,7 +11,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, shop, tanuki, wolf,
+    plant, shop, tanuki, tops, wolf,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -83,6 +83,13 @@ pub struct Art {
     /// Voir `ground` et `tuft`.
     pub grounds: Sheet,
     pub tufts: Sheet,
+    /// Le relief des niveaux (voir tops.rs).
+    pub tops: Sheet,
+    pub block_tops: Sheet,
+    pub platform_tops: Sheet,
+    pub liquid_tops: Sheet,
+    pub pipe_tops: Sheet,
+    pub shade: Handle<Image>,
     /// Voir `trap` et `gadget`.
     pub traps: Sheet,
     pub gadgets: Sheet,
@@ -501,6 +508,21 @@ pub fn load_art(
     };
     let pipes = garden("pipes.png", UVec2::splat(16), 4);
     let plant = garden("plant.png", UVec2::new(20, 32), plant::FRAMES);
+    let tops = garden("tops.png", tops::GROUND, tops::COLUMNS);
+    let pipe_tops = garden("pipe_tops.png", tops::PIPE, 2);
+    let mut strip = |file: &'static str, size: UVec2, rows: usize| Sheet {
+        image: assets.load(file),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            size,
+            LOOP as u32,
+            rows as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::ONE),
+        )),
+    };
+    let block_tops = strip("block_tops.png", tops::BLOCK, block::ROWS);
+    let platform_tops = strip("platform_tops.png", tops::BLOCK, platform::ROWS);
+    let liquid_tops = strip("liquid_tops.png", tops::LIQUID, tops::LIQUIDS);
     let geyser = Sheet {
         image: assets.load("geyser.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -720,6 +742,12 @@ pub fn load_art(
         rover,
         grounds,
         tufts,
+        tops,
+        block_tops,
+        platform_tops,
+        liquid_tops,
+        pipe_tops,
+        shade: assets.load("shade.png"),
         traps,
         gadgets,
         saw,

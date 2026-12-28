@@ -9,7 +9,7 @@ use crate::{
     art::{Art, LOOP, liquid},
     background,
     editor::place,
-    level::{HEIGHT, LevelFile, Theme, tile_sprite},
+    level::{HEIGHT, LevelFile, Theme, tile_sprite, tile_top},
     physics::TILE,
 };
 
@@ -96,6 +96,12 @@ pub fn add(
                         && !".()Z\"\\\u{2}\u{3}".contains(*symbol)
                 })
                 .collect();
+            for &(at, symbol) in &cells {
+                if let Some((top, place)) = tile_top(art, level, at, symbol) {
+                    let middle = crate::level::center(at) + place.translation.truncate();
+                    put(top, middle);
+                }
+            }
             // Les grands decors derriere, les personnages devant.
             cells.sort_by_key(|(_, symbol)| match symbol {
                 '!' => 0,

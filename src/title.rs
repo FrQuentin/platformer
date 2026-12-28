@@ -14,6 +14,7 @@ use crate::{
     pet::{TITLE_X, TitlePet},
     physics::TILE,
     shop::Dressed,
+    tops::ground_top,
 };
 
 /// Vitesse de la promenade, en unites/s.
@@ -67,7 +68,7 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                     for col in -HALF_GROUND..=HALF_GROUND {
                         // L'herbe, puis la terre.
                         for (kind, y) in [(ground::TOP, 1), (0, 0)] {
-                            scene.spawn((
+                            let mut soil = scene.spawn((
                                 ground_sprite(&art, Theme::Meadow, IVec2::new(col, y), kind),
                                 Transform::from_xyz(
                                     col as f32 * TILE,
@@ -75,6 +76,9 @@ fn spawn_title_scene(mut commands: Commands, art: Res<Art>) {
                                     0.0,
                                 ),
                             ));
+                            if let Some(top) = ground_top(&art, Theme::Meadow, col, kind, false) {
+                                soil.with_child(top);
+                            }
                         }
                     }
                 });

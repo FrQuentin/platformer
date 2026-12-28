@@ -82,6 +82,7 @@ mod tanuki;
 mod times;
 mod title;
 mod tnt;
+mod tops;
 mod transition;
 mod ui;
 mod victory;
@@ -155,6 +156,7 @@ use crate::{
     times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
     tnt::{blow_tnt, show_blasts},
+    tops::TopsPlugin,
     transition::TransitionPlugin,
     ui::FontPlugin,
     wolf::{bite, is_morphing, play_morph, swallow},
@@ -228,7 +230,13 @@ fn main() {
             (SplashPlugin, TitlePlugin, LessonPlugin),
             (
                 TransitionPlugin,
-                (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),
+                (
+                    DefeatPlugin,
+                    HomePlugin,
+                    PausePlugin,
+                    ScenePlugin,
+                    TopsPlugin,
+                ),
                 StoryPlugin,
                 (
                     GatesPlugin,
