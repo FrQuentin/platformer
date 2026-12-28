@@ -21,6 +21,7 @@ use crate::{
     settings::data_path,
     shop::Wardrobe,
     sound::Sfx,
+    tanuki::COATS,
     times::BestTimes,
     ui::{MEDIUM, SMALL, UiArt, framed, label},
 };
@@ -53,6 +54,8 @@ pub enum Feat {
     Strike(u32),
     /// Un herisson ecrase, sur le dos du tanuki (voir tanuki.rs).
     Crush,
+    /// Monte sur un tanuki de cette couleur.
+    Ride(usize),
     /// La foret sans lumiere traversee, jusqu'a la porte du fond.
     Night,
     /// La cale du galion traversee, jusqu'a la porte du fond.
@@ -97,6 +100,8 @@ pub struct Progress {
     icicles: u32,
     pub strikes: u32,
     crushed: u32,
+    /// Les couleurs de tanuki deja montees.
+    coats: BTreeSet<usize>,
     nights: u32,
     holds: u32,
     secrets: u32,
@@ -155,6 +160,9 @@ impl Progress {
             Feat::Icicle => self.icicles += 1,
             Feat::Strike(_) => self.strikes += 1,
             Feat::Crush => self.crushed += 1,
+            Feat::Ride(coat) => {
+                self.coats.insert(coat);
+            }
             Feat::Night => self.nights += 1,
             Feat::Hold => self.holds += 1,
             Feat::Boss(Kind::Captain) => self.captain += 1,
@@ -239,7 +247,7 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 42;
+const COUNT: usize = 43;
 /// Combien de niveaux en cachent un autre.
 const HIDDEN: u32 = 5;
 
@@ -517,6 +525,16 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         ),
         goal: 10,
         value: |facts| facts.progress.crushed,
+    },
+    Achievement {
+        id: "coats",
+        names: ("Toute la famille", "The whole family"),
+        texts: (
+            "Monter sur les 6 couleurs de tanuki",
+            "Ride all 6 colors of tanuki",
+        ),
+        goal: COATS as u32,
+        value: |facts| facts.progress.coats.len() as u32,
     },
     // Le monde secret.
     Achievement {
@@ -908,6 +926,7 @@ mod tests {
         ] {
             (0..times).for_each(|_| progress.count(feat));
         }
+        (0..COATS).for_each(|coat| progress.count(Feat::Ride(coat)));
         let secrets = SECRET + 1..=SECRET + SECRETS;
         for level in (1..=LEVELS).chain(secrets.clone()) {
             progress.count(Feat::Finish {
@@ -1005,6 +1024,20 @@ mod tests {
         let mut progress: Progress = serde_json::from_str(&text).unwrap();
         progress.hidden.insert(hiding[0]);
         assert_eq!(reached(&progress, &best, 0, 0, 0), ["explorer"]);
+    }
+
+    /// Chaque couleur ne compte qu'une fois, et la sauvegarde les garde.
+    #[test]
+    fn the_family_needs_every_coat() {
+        let (mut progress, best) = (Progress::default(), BestTimes::default());
+        for coat in (1..COATS).chain([1, 1]) {
+            progress.count(Feat::Ride(coat));
+        }
+        assert!(reached(&progress, &best, 0, 0, 0).is_empty());
+        let text = serde_json::to_string(&progress).unwrap();
+        let mut progress: Progress = serde_json::from_str(&text).unwrap();
+        progress.count(Feat::Ride(0));
+        assert_eq!(reached(&progress, &best, 0, 0, 0), ["coats"]);
     }
 
     #[test]

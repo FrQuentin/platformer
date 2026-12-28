@@ -55,7 +55,8 @@ retombe dessus, Kitsu monte à plus de 7 cases, au lieu de 4 et demie : de quoi 
 pièces très haut.
 
 L'**œuf du tanuki** se pose sur le sol, avec un peu de place au-dessus. Le niveau doit rester
-faisable sans lui.
+faisable sans lui. Pour changer la couleur du tanuki, décale l'œuf d'une case : ses taches
+annoncent celle que tu auras.
 
 Et quatre façons de s'en servir :
 

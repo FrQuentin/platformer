@@ -212,10 +212,15 @@ impl Item {
 }
 
 pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) -> Entity {
+    let mut sprite = item.sprite(art, Theme::default());
+    // Tout de suite a la couleur de son tanuki : l'editeur n'anime rien.
+    if let Some(atlas) = sprite.texture_atlas.as_mut().filter(|_| item == Item::Egg) {
+        atlas.index = tanuki::egg(center);
+    }
     let mut entity = commands.spawn((
         LevelEntity,
         item,
-        item.sprite(art, Theme::default()),
+        sprite,
         Transform::from_translation(center.extend(1.0)),
     ));
     let animation = match item {
@@ -240,7 +245,7 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         Item::Thunder => Animated::looped(bonus::THUNDER, 9.0),
         Item::Moon => Animated::looped(bonus::MOON, 8.0),
         Item::Egg => Animated {
-            first: tanuki::image::EGG,
+            first: tanuki::egg(center),
             frames: 4,
             fps: 6.0,
         },

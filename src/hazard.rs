@@ -916,6 +916,12 @@ mod tests {
                     let above = (hazard.home / TILE).floor().as_ivec2() + IVec2::Y;
                     let held = level.is_solid(above);
                     assert!(held, "niveau {number}, colonne {}", above.x);
+                    // Au milieu : un pilier de deux blocs la montrerait de travers.
+                    let [left, right] = [-1, 1].map(|side| {
+                        let blocks = (1..).map(|i| above + IVec2::X * side * i);
+                        blocks.take(2).take_while(|&at| level.is_solid(at)).count()
+                    });
+                    assert_eq!(left, right, "niveau {number}, colonne {}", above.x);
                 }
             }
         }

@@ -28,7 +28,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   pour les exposer.
 - **Des blocs de note** qui s'enfoncent sous tes pas et jouent « Au clair de la lune ». Saute
   juste en retombant dessus pour rebondir bien plus haut.
-- **42 succès**, des chronos à battre et un carnet de statistiques.
+- **43 succès**, des chronos à battre et un carnet de statistiques.
 - **3 difficultés**, à changer quand tu veux.
 
 **Kitsu**
@@ -38,6 +38,9 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **Le tanuki** sort d'un œuf, parfois caché dans un bloc `?` ou un bloc mystère : saute sur
   son dos. Garde la touche de saut pour planer, et écrase les hérissons sans te blesser : au
   bout de 10, tu gagnes le succès « À dos de tanuki ». S'il prend un coup, rattrape-le vite !
+  Il existe en 6 couleurs : les taches de l'œuf annoncent la sienne. Monte-les toutes pour
+  le succès « Toute la famille » : dans l'écran des succès, les œufs restés dans l'ombre sont
+  les couleurs qui te manquent.
 - **50 articles à la boutique** : chapeaux, manteaux, bottes, écharpes, pelages et compagnons.
 
 **Le confort**

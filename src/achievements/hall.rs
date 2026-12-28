@@ -114,6 +114,10 @@ enum Line {
     Count,
 }
 
+/// Un oeuf en couleur, sur la grande image de la famille des tanukis.
+#[derive(Component, Clone)]
+struct Egg;
+
 #[derive(Component)]
 struct Banner(f32);
 
@@ -217,11 +221,18 @@ fn spawn_hall(
     let image = |name: &str| ImageNode::new(assets.load(format!("ui/{name}.png")));
 
     let room = add_room(&mut commands, &assets, &ui, Tab::Trophies, |screen| {
-        add_niche(screen, &icons, &image, &glint);
+        add_niche(screen, &icons, &image, &glint, &progress.coats);
         add_plaque(screen, &ui);
         add_total(screen, &ui, done);
         for (index, &state) in hall.states.iter().enumerate() {
-            add_cell(screen, &icons, (&frame, &glint), index, state);
+            add_cell(
+                screen,
+                &icons,
+                (&frame, &glint),
+                index,
+                state,
+                &progress.coats,
+            );
         }
         screen
             .spawn((
@@ -414,12 +425,56 @@ fn corner(index: usize) -> Vec2 {
     GRID + STEP * Vec2::new(column, row as f32)
 }
 
+/// Le succes des couleurs de tanuki : son image a un oeuf par pelage.
+fn is_family(index: usize) -> bool {
+    ACHIEVEMENTS[index].id == "coats"
+}
+
+/// L'oeuf de ce pelage dans l'image du succes (voir generate_achievements.py).
+fn egg_place(coat: usize) -> Rect {
+    const EDGES: [f32; 4] = [0.0, 15.0, 30.0, ICON];
+    let (column, row) = (coat % 3, (coat / 3) as f32);
+    let half = ICON / 2.0;
+    Rect::new(
+        EDGES[column],
+        half * row,
+        EDGES[column + 1],
+        half * (row + 1.0),
+    )
+}
+
+/// Les couleurs deja montees, par-dessus l'image dans l'ombre : on voit celles
+/// qui manquent.
+fn add_eggs(
+    image: &mut ChildSpawnerCommands,
+    icons: &Icons,
+    coats: &BTreeSet<usize>,
+    scale: f32,
+    extra: impl Bundle + Clone,
+) {
+    let Some(index) = (0..COUNT).find(|&index| is_family(index)) else {
+        return;
+    };
+    for place in coats.iter().map(|&coat| egg_place(coat)) {
+        let shift = Vec2::X * ICON * index as f32;
+        let rect = Rect::from_corners(place.min + shift, place.max + shift);
+        let corner = place.min * scale;
+        image.spawn((
+            ImageNode::new(icons.0.clone()).with_rect(rect),
+            sized(corner.x, corner.y, place.size() * scale),
+            Pickable::IGNORE,
+            extra.clone(),
+        ));
+    }
+}
+
 fn add_cell(
     screen: &mut ChildSpawnerCommands,
     icons: &Icons,
     (frame, glint): (&ImageNode, &ImageNode),
     index: usize,
     state: Status,
+    coats: &BTreeSet<usize>,
 ) {
     let action = Action::Trophy;
     let framed = |image: usize| {
@@ -448,7 +503,12 @@ fn add_cell(
                 image,
                 sized(margin, margin, Vec2::splat(ICON)),
                 Pickable::IGNORE,
-            ));
+            ))
+            .with_children(|image| {
+                if is_family(index) && !state.done {
+                    add_eggs(image, icons, coats, 1.0, ());
+                }
+            });
             let part = state.value as f32 / ACHIEVEMENTS[index].goal as f32;
             if state.done {
                 cell.spawn((
@@ -491,6 +551,7 @@ fn add_niche(
     icons: &Icons,
     image: &dyn Fn(&str) -> ImageNode,
     glint: &ImageNode,
+    coats: &BTreeSet<usize>,
 ) {
     let size = NICHE * PIXEL;
     screen
@@ -521,11 +582,15 @@ fn add_niche(
                     ));
                 });
             let corner = middle - SHOWN / 2.0;
-            niche.spawn((
-                Shown,
-                icon(icons, 0),
-                sized(corner.x, corner.y, Vec2::splat(SHOWN)),
-            ));
+            niche
+                .spawn((
+                    Shown,
+                    icon(icons, 0),
+                    sized(corner.x, corner.y, Vec2::splat(SHOWN)),
+                ))
+                .with_children(|image| {
+                    add_eggs(image, icons, coats, SHOWN / ICON, (Egg, Visibility::Hidden));
+                });
             let lock = Vec2::new(13.0, 15.0) * PIXEL;
             let corner = middle + Vec2::new(22.0, 72.0 - lock.y);
             niche.spawn((
@@ -684,6 +749,7 @@ fn show(
         (&Spark, &mut UiTransform, &mut ImageNode, &mut Visibility),
         (Without<Shown>, Without<Halo>, Without<Padlock>),
     >,
+    mut eggs: Query<&mut Visibility, (With<Egg>, Without<Spark>, Without<Halo>, Without<Padlock>)>,
 ) {
     let (clock, hall) = *hall;
     let now = clock.now;
@@ -722,7 +788,12 @@ fn show(
     transform.scale = Vec2::splat(pop.min(1.0));
 
     let (mut transform, mut visibility) = lock.into_inner();
-    visibility.set_if_neq(seen(!done));
+    // La famille des tanukis montre deja ce qui manque : il le cacherait.
+    let family = is_family(hall.shown);
+    visibility.set_if_neq(seen(!done && !family));
+    for mut visibility in &mut eggs {
+        visibility.set_if_neq(seen(family && !done));
+    }
     let shake = if touched < SHAKE {
         0.35 * (touched * 45.0).sin() * (1.0 - touched / SHAKE)
     } else {
@@ -818,13 +889,25 @@ mod tests {
         assert_eq!([step(3, 0, 1), step(13, 0, -1)], [13, 3]);
         assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, 40]);
         assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [5, LEGEND]);
-        // La derniere ligne n'en a que deux, sous les colonnes du milieu.
-        assert_eq!([step(34, 0, 1), step(35, 0, 1)], [40, LEGEND]);
-        assert_eq!([step(40, 0, -1), step(LEGEND, 0, -1)], [34, 35]);
+        // La derniere ligne n'en a que trois, sous les colonnes du milieu.
+        assert_eq!([step(34, 0, 1), step(35, 0, 1)], [40, 41]);
+        assert_eq!([step(36, 0, 1), step(39, 0, 1)], [LEGEND; 2]);
+        assert_eq!([step(40, 0, -1), step(LEGEND, 0, -1)], [34, 36]);
         assert_eq!([step(40, 0, 1), step(LEGEND, 0, 1)], [BACK; 2]);
-        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND, 40]);
+        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND, 41]);
         assert_eq!(step(BACK, 1, 0), BACK);
-        assert_eq!((LAST, ENDING), (4, 2));
+        assert_eq!((LAST, ENDING), (4, 3));
+    }
+
+    /// Un oeuf par pelage, cote a cote, sans depasser de l'image.
+    #[test]
+    fn eggs_fill_the_family_picture() {
+        let area: f32 = (0..COATS)
+            .map(|coat| egg_place(coat).size().element_product())
+            .sum();
+        assert_eq!(area, ICON * ICON);
+        assert_eq!(egg_place(COATS - 1).max, Vec2::splat(ICON));
+        assert_eq!((0..COUNT).filter(|&index| is_family(index)).count(), 1);
     }
 
     #[test]

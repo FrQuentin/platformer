@@ -164,6 +164,15 @@ def tanuki():
     img.alpha_composite(load("hero").crop((x, 0, x + WIDTH, 24)), (1, 0))
     return img.crop(img.getbbox())
 
+def family():
+    """Les oeufs des 6 couleurs de tanuki."""
+    img = Image.new("RGBA", (48, 48))
+    for row in range(6):
+        look = load("tanuki").crop((50 * 19 + 1, 48 * row + 1, 50 * 19 + 49, 48 * row + 47))
+        look = look.crop(look.getbbox())
+        img.alpha_composite(look, (16 * (row % 3) + (16 - look.width) // 2 + 1 - row % 3, 24 * (row // 3) + (24 - look.height) // 2))
+    return img
+
 def gate():
     """Le portique de Kuro, sur la carte du monde secret."""
     return load("map_secret").crop((462, 74, 510, 122))
@@ -202,6 +211,7 @@ ICONS = [
     load("medal").crop((1, 1, 25, 25)).resize((48, 48), Image.NEAREST),
     pipe(),
     tanuki(),
+    family(),
     swing(),
     shell(),
     fading(),

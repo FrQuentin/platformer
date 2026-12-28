@@ -9,6 +9,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
+    achievements::Feat,
     art::Art,
     game::{Game, Status},
     gamepad::Pad,
@@ -38,6 +39,21 @@ pub mod image {
     pub const FLEE: usize = 15; // 4 images
     pub const EGG: usize = 19; // 4 images
     pub const COUNT: usize = 23;
+}
+
+/// Ses pelages, une ligne chacun : brun, roux, neige, or, nuit, cerisier.
+pub const COATS: usize = 6;
+
+/// Son pelage depend de la colonne de son oeuf, dont les taches l'annoncent :
+/// il garde le meme apres une vie perdue, et change d'une case a l'autre.
+fn coat(place: Vec2) -> usize {
+    let column = (place.x / TILE).floor() as i32;
+    (column + column.div_euclid(7) + 3).rem_euclid(COATS as i32) as usize
+}
+
+/// La premiere image de l'oeuf pose ici.
+pub fn egg(place: Vec2) -> usize {
+    coat(place) * image::COUNT + image::EGG
 }
 
 /// La hauteur de son dos, ou est assis le heros.
@@ -84,6 +100,7 @@ enum Mood {
 #[derive(Component)]
 pub struct Tanuki {
     mood: Mood,
+    coat: usize,
     /// Le milieu d'un corps de la taille du renard.
     position: Vec2,
     velocity: Vec2,
@@ -104,6 +121,7 @@ impl Tanuki {
     fn new(position: Vec2) -> Self {
         Self {
             mood: Mood::Waits,
+            coat: coat(position),
             position,
             velocity: Vec2::new(0.0, 260.0),
             left: false,
@@ -212,12 +230,14 @@ impl Tanuki {
 
 /// Il sort de son oeuf, d'un petit bond.
 pub fn hatch(commands: &mut Commands, art: &Art, place: Vec2) {
+    let tanuki = Tanuki::new(place);
+    let picture = tanuki.coat * image::COUNT + image::RISE;
     commands.spawn((
         LevelEntity,
-        Tanuki::new(place),
+        tanuki,
         Sprite {
             custom_size: Some(SIZE.as_vec2() * 2.0),
-            ..art.tanuki.sprite(image::RISE)
+            ..art.tanuki.sprite(picture)
         },
         Anchor(Vec2::new(0.0, 0.5 - FLOOR / SIZE.y as f32)),
         Transform::from_translation(place.extend(DEPTH)),
@@ -238,6 +258,7 @@ pub fn mount(
     hero: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut tanukis: Query<&mut Tanuki>,
     mut sfx: MessageWriter<Sfx>,
+    mut feats: MessageWriter<Feat>,
 ) {
     let (mut transform, mut velocity, mut player) = hero.into_inner();
     let away = player.death.is_some() || player.trip.is_some() || player.is_hanging();
@@ -280,6 +301,7 @@ pub fn mount(
     velocity.0.y = 0.0;
     player.climb_on();
     sfx.write(Sfx::Tanuki);
+    feats.write(Feat::Ride(tanuki.coat));
 }
 
 /// Apres les mouvements du heros. Il attend dehors quand le heros prend un
@@ -384,7 +406,7 @@ pub fn tanuki_look(
             _ => image::REST + (tanuki.played * 0.5) as usize % 4,
         };
         if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = picture;
+            atlas.index = tanuki.coat * image::COUNT + picture;
         }
         tanuki.slide *= (-14.0 * dt).exp();
         let mut at = tanuki.position + tanuki.slide;
@@ -443,7 +465,7 @@ mod tests {
     use crate::{
         enemy::{Enemy, Kind},
         item::Item,
-        level::{LevelFile, Levels},
+        level::{LevelFile, Levels, center},
         player::{Input, RUN_SPEED, advance},
     };
 
@@ -564,6 +586,21 @@ mod tests {
             }
         }
         assert_eq!(hidden, [1, 4, 8, 13]);
+    }
+
+    /// Le brun d'abord, puis tous les autres quelque part.
+    #[test]
+    fn every_coat_is_in_the_game() {
+        let levels = Levels::load();
+        let mut coats = Vec::new();
+        for (number, _) in levels.names() {
+            let level = Level::new(levels.get(number).unwrap());
+            let eggs = level.items.iter().filter(|(item, _)| *item == Item::Egg);
+            coats.extend(eggs.map(|(_, place)| coat(*place)));
+            let gifts = level.gifts.iter().filter(|(_, item)| **item == Item::Egg);
+            coats.extend(gifts.map(|(cell, _)| coat(center(*cell))));
+        }
+        assert_eq!(coats, [0, 5, 1, 3, 0, 2, 4, 5, 0]);
     }
 
     /// D'un bloc mystere, il ne sort que s'il y a la place de monter dessus.

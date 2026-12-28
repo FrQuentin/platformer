@@ -45,6 +45,7 @@ use crate::{
     settings::Settings,
     solver::{Search, Skill, Verdict},
     sound::Sfx,
+    tanuki,
     ui::{BAR_PADDING, BIG, MEDIUM, SMALL, UiArt, framed, label, pad_bar},
     workshop::{Workshop, save_error},
 };
@@ -2885,6 +2886,10 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
                 };
                 // Le bonus, en petit sur son bloc.
                 let mut sprite = symbol_sprite(&art, level.theme, item);
+                // L'oeuf a la couleur de son tanuki.
+                if let Some(atlas) = sprite.texture_atlas.as_mut().filter(|_| item == EGG) {
+                    atlas.index = tanuki::egg(center(cell));
+                }
                 sprite.custom_size = sprite.custom_size.map(|size| 0.75 * size);
                 (sprite, center(cell))
             }

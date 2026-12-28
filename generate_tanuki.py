@@ -1,5 +1,5 @@
 """Dessine le tanuki, la monture (pip install pillow) : assets/tanuki.png, dans
-l'ordre de `image` dans src/tanuki.rs. Il regarde a droite, comme le renard.
+l'ordre de `image` dans src/tanuki.rs, une ligne par pelage. Il regarde a droite, comme le renard.
 
 Les cases ont de la place sous ses pattes (FLOOR) : quand il plane, son ventre
 gonfle vers le bas, et son dos, ou est assis le heros, ne bouge pas."""
@@ -24,6 +24,25 @@ COLORS = {
     "o": (250, 238, 212, 255), "O": (176, 132, 96, 255),  # l'oeuf et ses taches
 }
 PLAIN = "kgprc"
+
+
+def coat(fur, belly, mask, cheeks, leaf, spots):
+    leaf, dark = leaf
+    parts = {"b": fur, "B": fur, "T": fur, "v": belly, "m": mask, "S": mask, "w": cheeks, "f": leaf, "F": dark, "O": spots}
+    return {**COLORS, **{part: (*color, 255) for part, color in parts.items()}}
+
+
+GREEN = (104, 190, 74), (58, 128, 58)
+# Une ligne par pelage, dans l'ordre de `coat` dans src/tanuki.rs. Les taches de
+# l'oeuf annoncent sa couleur.
+COATS = [
+    COLORS,
+    coat((214, 104, 58), (255, 214, 170), (98, 44, 50), (255, 240, 220), GREEN, (214, 104, 58)),             # roux
+    coat((226, 232, 244), (255, 255, 255), (104, 120, 158), (255, 255, 255), ((120, 200, 224), (62, 134, 176)), (134, 170, 214)),  # neige
+    coat((238, 186, 70), (255, 240, 190), (138, 84, 44), (255, 248, 218), ((232, 98, 62), (168, 52, 50)), (236, 176, 48)),         # or
+    coat((92, 98, 158), (190, 200, 238), (46, 44, 88), (222, 228, 250), ((250, 208, 84), (198, 142, 48)), (92, 98, 158)),          # nuit
+    coat((244, 158, 184), (255, 232, 236), (150, 74, 116), (255, 244, 244), ((255, 206, 224), (222, 110, 150)), (240, 134, 170)),  # cerisier
+]
 
 
 def leg(c, x, y, foot, lift, dim=0):
@@ -156,14 +175,15 @@ def images():
     return walk + rest + air + float_ + flee + eggs
 
 
-def paint(canvas):
-    return canvas.image(lambda part, level, x, y: COLORS[part] if part in PLAIN else lit(COLORS[part], level))
+def paint(canvas, colors=COLORS):
+    return canvas.image(lambda part, level, x, y: colors[part] if part in PLAIN else lit(colors[part], level))
 
 
 if __name__ == "__main__":
-    pictures = [paint(canvas) for canvas in images()]
-    sheet = Image.new("RGBA", ((W + 2) * len(pictures), H + 2))
-    for i, picture in enumerate(pictures):
-        sheet.paste(picture, ((W + 2) * i + 1, 1))
+    canvases = images()
+    sheet = Image.new("RGBA", ((W + 2) * len(canvases), (H + 2) * len(COATS)))
+    for row, colors in enumerate(COATS):
+        for i, canvas in enumerate(canvases):
+            sheet.paste(paint(canvas, colors), ((W + 2) * i + 1, (H + 2) * row + 1))
     sheet.save("assets/tanuki.png")
-    print(len(pictures), "images dans assets/tanuki.png")
+    print(len(canvases), "images et", len(COATS), "pelages dans assets/tanuki.png")
