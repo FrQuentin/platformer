@@ -3,6 +3,7 @@
 
 mod hand;
 pub mod map;
+mod panels;
 mod trace;
 
 use std::collections::HashSet;
@@ -21,12 +22,13 @@ use bevy::{
 
 use crate::{
     areas::{self, CAPTAIN, JELLY, KRAKEN, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
-    art::{Art, LOOP, gadget},
+    art::Art,
     background::scroll_background,
     boss::BossArt,
     camera::{GameCamera, camera_follow},
     clip::{self, Area, Clip},
     draft,
+    finish::POLE,
     game::Game,
     gamepad::{Icon, PadIcon, icon_index, pad_icon, spawn_entry},
     hazard::{self, cloud_movement, gun_movement, whale_movement},
@@ -34,14 +36,14 @@ use crate::{
     keycap::{Cap, Device},
     lang::tr,
     level::{
-        CUSTOM, DEPTH, HEIGHT, Level, LevelEntity, LevelFile, Levels, Theme, center, spawn_level,
-        symbol_sprite,
+        CUSTOM, DEPTH, HEIGHT, Level, LevelEntity, LevelFile, Levels, Theme, center, flag_preview,
+        spawn_level, symbol_sprite,
     },
     menu::AppState,
     mine,
     note::{EGG, EGG_BLOCK, NOTE},
     physics::TILE,
-    plant,
+    plant, rope,
     settings::Settings,
     solver::{Search, Skill, Verdict},
     sound::Sfx,
@@ -51,7 +53,7 @@ use crate::{
 };
 
 use hand::Hand;
-use map::MAP_BAR;
+use panels::{Panel, Zone};
 use trace::Trace;
 
 /// Un outil : son symbole, et ses noms en francais et en anglais.
@@ -60,9 +62,9 @@ type Tab = (&'static str, &'static str, &'static [Tool]);
 
 const ERASER: char = '.';
 
-const TABS: [Tab; 8] = [
+const TABS: [Tab; 12] = [
     (
-        "Sol",
+        "Terrain",
         "Ground",
         &[
             ('#', "Sol", "Ground"),
@@ -73,18 +75,51 @@ const TABS: [Tab; 8] = [
                 "TNT : l'attaque vers le bas la fait sauter",
                 "TNT: a ground pound blows it up",
             ),
+            ('I', "Glace", "Ice"),
+            ('/', "Pente qui monte", "Slope going up"),
+            ('|', "Pente qui descend", "Slope going down"),
+            ('S', "Ressort", "Spring"),
             (
                 NOTE,
                 "Bloc de note : à la suite, ils jouent une chanson",
                 "Note block: in a row, they play a song",
             ),
-            ('T', "Tuyau", "Pipe"),
-            ('I', "Glace", "Ice"),
-            ('S', "Ressort", "Spring"),
-            ('<', "Tapis roulant vers la gauche", "Conveyor belt, left"),
-            ('>', "Tapis roulant vers la droite", "Conveyor belt, right"),
-            ('/', "Pente qui monte", "Slope going up"),
-            ('|', "Pente qui descend", "Slope going down"),
+        ],
+    ),
+    (
+        "Tuyaux",
+        "Pipes",
+        &[
+            (
+                'T',
+                "Tuyau : il descend tout seul jusqu'au sol",
+                "Pipe: it goes down to the ground by itself",
+            ),
+            (
+                '"',
+                "Entrée secrète : clique sur un tuyau",
+                "Secret entrance: click on a pipe",
+            ),
+            (
+                '\\',
+                "Sortie secrète : clique sur un autre tuyau",
+                "Secret exit: click on another pipe",
+            ),
+            (
+                'x',
+                "Plante qui croque : clique sur un tuyau",
+                "Biting plant: click on a pipe",
+            ),
+            (
+                'y',
+                "Plante qui crache : clique sur un tuyau",
+                "Spitting plant: click on a pipe",
+            ),
+            (
+                'z',
+                "Plante sournoise : elle se cache dans un tuyau",
+                "Sneaky plant: it hides in a pipe",
+            ),
         ],
     ),
     (
@@ -93,26 +128,44 @@ const TABS: [Tab; 8] = [
         &[
             (
                 'm',
-                "Plateforme qui va et vient",
-                "Platform moving sideways",
+                "Va-et-vient : une plateforme qui glisse sur les côtés",
+                "Slider: a platform moving sideways",
             ),
             (
                 'w',
-                "Plateforme qui monte et descend",
-                "Platform moving up and down",
+                "Ascenseur : une plateforme qui monte et descend",
+                "Lift: a platform moving up and down",
             ),
-            ('~', "Sable fragile", "Crumbling sand"),
-            ('%', "Nuage où l'on s'enfonce", "Cloud you sink into"),
-            ('1', "Plateforme qui clignote", "Blinking platform"),
+            (
+                '1',
+                "Clignotante 1 : elle apparaît et disparaît",
+                "Blinker 1: it comes and goes",
+            ),
             (
                 '2',
-                "Plateforme qui clignote, en alternance",
-                "Blinking platform, the other half",
+                "Clignotante 2 : elle vient quand la 1 s'en va",
+                "Blinker 2: it comes when 1 goes",
+            ),
+            ('~', "Sable fragile", "Crumbling sand"),
+            (
+                '%',
+                "Nuage mou : on s'y enfonce",
+                "Soft cloud: you sink into it",
+            ),
+            (
+                '<',
+                "Tapis gauche : il roule vers la gauche",
+                "Left belt: it rolls to the left",
+            ),
+            (
+                '>',
+                "Tapis droit : il roule vers la droite",
+                "Right belt: it rolls to the right",
             ),
             (
                 ';',
-                "Corde où se balancer, et son mât",
-                "Rope to swing on, and its mast",
+                "Corde : on s'y balance, pendue à son mât",
+                "Rope: swing on it, from its mast",
             ),
         ],
     ),
@@ -141,71 +194,111 @@ const TABS: [Tab; 8] = [
                 "Golem : ses pierres roulent",
                 "Golem: its boulders roll",
             ),
+            ('G', "Fantôme", "Ghost"),
+        ],
+    ),
+    (
+        "Mer",
+        "Sea",
+        &[
+            (
+                ',',
+                "Piranha : il bondit hors de la mer",
+                "Piranha: it leaps out of the sea",
+            ),
             (
                 'u',
                 "Requin, seulement dans l'eau",
                 "Shark, only in the water",
             ),
+            ('J', "Méduse", "Jellyfish"),
+            ('@', "Oursin", "Sea urchin"),
             (
-                ',',
-                "Piranha qui bondit hors de la mer",
-                "Piranha leaping out of the sea",
+                'e',
+                "Mine : elle est accrochée au fond",
+                "Mine: chained to the bottom",
             ),
-            (
-                'x',
-                "Plante qui croque, sur un tuyau",
-                "Biting plant, on a pipe",
-            ),
-            (
-                'y',
-                "Plante qui crache, sur un tuyau",
-                "Spitting plant, on a pipe",
-            ),
-            (
-                'z',
-                "Plante sournoise, dans un tuyau",
-                "Sneaky plant, inside a pipe",
-            ),
+            ('O', "Baleine et son jet", "Whale and its spout"),
         ],
     ),
     (
         "Pièges",
         "Traps",
         &[
-            ('L', "Lave", "Lava"),
-            ('f', "Lave et boule de feu", "Lava and fireball"),
             ('^', "Piques", "Spikes"),
             ('v', "Piques au plafond", "Ceiling spikes"),
-            ('i', "Stalactite qui tombe", "Falling stalactite"),
+            ('L', "Lave", "Lava"),
+            (
+                'f',
+                "Boule de feu : elle saute de la lave",
+                "Fireball: it jumps out of the lava",
+            ),
             ('X', "Scie", "Saw"),
             ('C', "Presse", "Crusher"),
+            (
+                'i',
+                "Stalactite : elle tombe quand on passe",
+                "Stalactite: it falls when you pass",
+            ),
             ('M', "Météorites", "Meteors"),
-            ('G', "Fantôme", "Ghost"),
-            ('J', "Méduse", "Jellyfish"),
-            ('@', "Oursin", "Sea urchin"),
             ('l', "Laser", "Laser"),
-            ('Q', "Canon vers la gauche", "Cannon, left"),
-            ('q', "Canon vers la droite", "Cannon, right"),
-            ('e', "Mine accrochée au fond", "Mine chained to the bottom"),
             (
                 'Y',
                 "Geyser : il lance le héros",
                 "Geyser: launches the hero",
             ),
-            ('O', "Baleine et son jet", "Whale and its spout"),
+            ('Q', "Canon vers la gauche", "Left cannon"),
+            ('q', "Canon vers la droite", "Right cannon"),
         ],
     ),
     (
-        "Surprises",
-        "Lucky blocks",
+        "Trésors",
+        "Treasure",
         &[
-            ('?', "Bloc surprise : une pièce", "Lucky block: a coin"),
+            ('o', "Pièce", "Coin"),
+            ('$', "Gemme", "Gem"),
+            (
+                'U',
+                "Grosse pièce, trois au maximum",
+                "Big coin, three at most",
+            ),
+            ('?', "Bloc ? : une pièce dedans", "? block: a coin inside"),
             (
                 '=',
                 "Bloc mystère : un bonus au hasard",
                 "Mystery block: a random item",
             ),
-            ('&', "Bloc surprise : une gemme", "Lucky block: a gem"),
+            (
+                '&',
+                "Bloc à gemme : elle est dedans",
+                "Gem block: it is inside",
+            ),
+        ],
+    ),
+    (
+        "Pouvoirs",
+        "Powers",
+        &[
+            ('h', "Cœur", "Heart"),
+            ('*', "Flamme : une charge de dash", "Flame: one dash charge"),
+            ('s', "Étoile", "Star"),
+            ('W', "Ailes", "Wings"),
+            ('b', "Bulle", "Bubble"),
+            ('r', "Feu de renard", "Fox fire"),
+            ('n', "Ronde de flammes", "Ring of flames"),
+            ('t', "Éclair", "Lightning"),
+            ('+', "Pleine lune : le loup", "Full moon: the wolf"),
+            (
+                EGG,
+                "Œuf du tanuki, la monture",
+                "Egg of the tanuki, the mount",
+            ),
+        ],
+    ),
+    (
+        "Surprises",
+        "Surprises",
+        &[
             ('9', "Bloc surprise : un cœur", "Lucky block: a heart"),
             (
                 '0',
@@ -243,45 +336,38 @@ const TABS: [Tab; 8] = [
         ],
     ),
     (
-        "Bonus",
-        "Items",
+        "Passages",
+        "Passages",
         &[
-            ('o', "Pièce", "Coin"),
-            ('$', "Gemme", "Gem"),
             (
-                'U',
-                "Grosse pièce, trois au maximum",
-                "Big coin, three at most",
+                'A',
+                "Portail 1, entrée (ou porte vers le noir)",
+                "Portal 1, entrance (or door to the dark)",
             ),
-            ('h', "Cœur", "Heart"),
-            ('*', "Flamme : une charge de dash", "Flame: one dash charge"),
-            ('s', "Étoile", "Star"),
-            ('W', "Ailes", "Wings"),
-            ('b', "Bulle", "Bubble"),
-            ('r', "Feu de renard", "Fox fire"),
-            ('n', "Ronde de flammes", "Ring of flames"),
-            ('t', "Éclair", "Lightning"),
-            ('+', "Pleine lune : le loup", "Full moon: the wolf"),
+            ('a', "Portail 1, sortie", "Portal 1, exit"),
             (
-                EGG,
-                "Œuf du tanuki, la monture",
-                "Egg of the tanuki, the mount",
+                'D',
+                "Portail 2, entrée (ou porte du fond)",
+                "Portal 2, entrance (or door out of the dark)",
             ),
+            ('d', "Portail 2, sortie", "Portal 2, exit"),
+            (
+                '[',
+                "Porte 1 : elle s'ouvre avec une touche",
+                "Door 1: opens with a key press",
+            ),
+            (']', "Porte 1, l'autre bout", "Door 1, other end"),
+            (
+                '{',
+                "Porte 2 : elle s'ouvre avec une touche",
+                "Door 2: opens with a key press",
+            ),
+            ('}', "Porte 2, l'autre bout", "Door 2, other end"),
         ],
     ),
     (
-        "Parcours",
-        "Course",
-        &[
-            ('P', "Départ", "Start"),
-            ('c', "Point de passage", "Checkpoint"),
-            ('F', "Drapeau d'arrivée", "Finish flag"),
-            ('!', "Décor", "Scenery"),
-        ],
-    ),
-    (
-        "Zones",
-        "Areas",
+        "Boss",
+        "Bosses",
         &[
             (
                 SCARAB,
@@ -309,44 +395,24 @@ const TABS: [Tab; 8] = [
                 "Boss : le calmar géant et son arène",
                 "Boss: the giant squid and its arena",
             ),
+        ],
+    ),
+    (
+        "Parcours",
+        "Course",
+        &[
+            ('P', "Départ", "Start"),
+            ('c', "Point de passage", "Checkpoint"),
             (
-                'A',
-                "Portail 1 : entrée (ou porte vers le noir)",
-                "Portal 1: entrance (or door to the dark)",
+                'F',
+                "Arrivée : le drapeau de la fin",
+                "Finish: the final flag",
             ),
-            ('a', "Portail 1 : sortie", "Portal 1: exit"),
-            (
-                'D',
-                "Portail 2 : entrée (ou porte du fond)",
-                "Portal 2: entrance (or door out of the dark)",
-            ),
-            ('d', "Portail 2 : sortie", "Portal 2: exit"),
-            (
-                '[',
-                "Porte 1 : elle s'ouvre avec une touche",
-                "Door 1: opens with a key press",
-            ),
-            (']', "Porte 1 : l'autre bout", "Door 1: the other end"),
-            (
-                '{',
-                "Porte 2 : elle s'ouvre avec une touche",
-                "Door 2: opens with a key press",
-            ),
-            ('}', "Porte 2 : l'autre bout", "Door 2: the other end"),
-            (
-                '"',
-                "Tuyau secret : l'entrée, sur un tuyau",
-                "Secret pipe: the entrance, on a pipe",
-            ),
-            (
-                '\\',
-                "Tuyau secret : l'autre bout, sur un tuyau",
-                "Secret pipe: the other end, on a pipe",
-            ),
+            ('!', "Décor", "Scenery"),
             (
                 TOWER,
                 "Tour à grimper : clique encore pour l'agrandir",
-                "Tower to climb: click again to make it taller",
+                "Climbing tower: click again to make it taller",
             ),
             (RAZE, "Enlever une tour", "Remove a tower"),
         ],
@@ -410,9 +476,28 @@ pub fn world_name(theme: Theme) -> &'static str {
     world.map_or("", |&(_, french, english)| tr(french, english))
 }
 
-/// Ceux de l'onglet "Ennemis".
+/// Ce qui vit dans le niveau, plantes et poissons compris.
 pub fn is_foe(symbol: char) -> bool {
-    TABS[2].2.iter().any(|tool| tool.0 == symbol)
+    "EHRNKV-j`u,xyz".contains(symbol)
+}
+
+/// Ce qui se pose sur un tuyau : les passages secrets et les plantes.
+fn sits_on_pipe(symbol: char) -> bool {
+    matches!(symbol, '"' | '\\' | 'x' | 'y' | 'z')
+}
+
+/// L'autre bout de ce qui marche par deux.
+fn other_end(symbol: char) -> Option<char> {
+    let pairs = ["\"\\", "Aa", "Dd", "[]", "{}"];
+    pairs.iter().find_map(|pair| {
+        let mut ends = pair.chars();
+        let ends = (ends.next()?, ends.next()?);
+        match symbol {
+            _ if symbol == ends.0 => Some(ends.1),
+            _ if symbol == ends.1 => Some(ends.0),
+            _ => None,
+        }
+    })
 }
 
 /// Les vitesses de l'ecran qui avance tout seul. La normale est celle du bateau.
@@ -472,6 +557,13 @@ enum Order {
     Copy,
     Cut,
     Paste,
+    /// Montre ou range les blocs, a gauche.
+    Box,
+    /// Ouvre ou ferme le menu "Plus", la liste des touches.
+    More,
+    Keys,
+    /// Ferme le panneau ouvert.
+    Shut,
     /// Vide la selection.
     Clear,
     /// La gauche a droite : la selection, ou ce qu'on va coller.
@@ -535,12 +627,26 @@ impl Order {
         };
         let with = |name: &str, key: &str| format!("{name} ({command} + {key})");
         Some(match self {
-            Self::Tab(tab) => tr(TABS[tab].0, TABS[tab].1).into(),
-            Self::Pick(symbol) | Self::Recall(symbol) => tool_name(symbol).into(),
-            Self::Mode(mode) => {
-                let (_, french, english) = MODES.iter().find(|choice| choice.0 == mode)?;
-                tr(*french, *english).into()
+            Self::Pick(ERASER) => {
+                tr("Efface, comme le clic droit", "Erases, like a right click").into()
             }
+            Self::Pick(symbol) | Self::Recall(symbol) => tool_name(symbol).into(),
+            Self::Mode(Mode::Brush) => tr("Dessine case par case", "Draws cell by cell").into(),
+            Self::Mode(Mode::Rectangle) => tr("Remplit un cadre", "Fills a frame").into(),
+            Self::Mode(Mode::Fill) => {
+                tr("Remplit toute une zone fermée", "Fills a whole closed area").into()
+            }
+            Self::Mode(Mode::Select) => tr(
+                "Déplacer, copier ou retourner un morceau",
+                "Move, copy or flip a piece",
+            )
+            .into(),
+            Self::Box => tr(
+                "Montrer ou ranger les blocs, à gauche",
+                "Show or hide the blocks, on the left",
+            )
+            .into(),
+            Self::More => tr("Plus d'options", "More options").into(),
             Self::Undo => with(tr("Annuler", "Undo"), "Z"),
             Self::Redo => with(tr("Rétablir", "Redo"), "Y"),
             Self::Copy => with(tr("Copier", "Copy"), "C"),
@@ -548,12 +654,6 @@ impl Order {
             Self::Paste => with(tr("Coller", "Paste"), "V"),
             Self::Clear => tr("Vider (Suppr)", "Clear (Delete)").into(),
             Self::Flip => tr("Retourner (R)", "Flip (R)").into(),
-            Self::Judge => tr(
-                "Le jeu cherche s'il peut finir le niveau",
-                "The game checks if the level can be beaten",
-            )
-            .into(),
-            Self::Begin => tr("Tester à partir d'ici", "Test from here").into(),
             Self::Test => tr("Tester (Tab)", "Test (Tab)").into(),
             Self::Sheet => tr("Réglages du niveau", "Level settings").into(),
             Self::Leave => tr("Retour à mes niveaux", "Back to my levels").into(),
@@ -611,6 +711,8 @@ pub struct Desk {
     hover: Option<IVec2>,
     /// Le nom en train d'etre ecrit, quand les reglages sont ouverts.
     name: Option<String>,
+    /// La boite des blocs, le menu ou les touches, quand ils sont ouverts.
+    panel: Option<Panel>,
     /// Le clavier a l'ecran est ouvert.
     typing: bool,
     view: Option<View>,
@@ -631,18 +733,30 @@ pub struct Desk {
     noise: Option<Sfx>,
     /// Les derniers outils utilises.
     recent: Recent,
+    /// Les blocs de gauche sont ranges.
+    folded: bool,
 }
 
 /// Combien d'outils il retient.
-const RECENT: usize = 5;
+const RECENT: usize = 8;
+/// Ceux d'un debutant, du plus utile au moins utile.
+const STARTERS: [char; RECENT] = ['#', 'B', '?', 'o', 'E', 'T', '^', 'c'];
 
 /// Les derniers outils utilises. Chacun garde sa place : un nouveau prend celle
 /// du plus ancien, sans pousser les autres.
-#[derive(Default)]
 struct Recent {
     /// L'outil, et quand il a servi.
     tools: Vec<(char, u32)>,
     uses: u32,
+}
+
+impl Default for Recent {
+    fn default() -> Self {
+        // Le dernier est le premier a laisser sa place.
+        let uses = RECENT as u32;
+        let tools = STARTERS.into_iter().zip((1..=uses).rev()).collect();
+        Self { tools, uses }
+    }
 }
 
 impl Recent {
@@ -679,8 +793,18 @@ impl Desk {
             file,
             clip: self.clip.take(),
             recent: std::mem::take(&mut self.recent),
+            folded: self.folded,
             ..default()
         };
+    }
+
+    /// Ce que les barres et les blocs laissent au dessin.
+    fn frame(&self, size: Vec2, scale: f32) -> Frame {
+        let left = if self.folded { 0.0 } else { SIDE * scale };
+        Frame {
+            left,
+            ..Frame::new(size, scale)
+        }
     }
 
     fn symbol(&self) -> char {
@@ -696,6 +820,8 @@ impl Desk {
         self.unsaved = Some(SAVE_DELAY);
         self.search = None;
         self.verdict = None;
+        // Ce qu'elle disait est deja vieux.
+        self.message = None;
     }
 
     fn save(&mut self, levels: &Levels) {
@@ -772,9 +898,18 @@ impl Desk {
         let mut changed = false;
         let mut noise = Sfx::Erase;
         for (cell, symbol) in cells {
+            // Un tuyau n'est jamais coupe en deux : le reste s'en va avec.
+            let rest = if symbol == 'T' {
+                Vec::new()
+            } else {
+                level.pipe_rest(cell)
+            };
             match level.paint(cell, symbol) {
                 Ok(true) => {
                     changed = true;
+                    for cell in rest {
+                        level.write(cell, ERASER);
+                    }
                     if symbol != ERASER {
                         noise = Sfx::Place;
                     }
@@ -803,7 +938,43 @@ impl Desk {
         if stroke.mode != Mode::Brush {
             return;
         }
-        let cells = line(from, cell).flat_map(|cell| stamp(symbol, start, cell));
+        let steps: Vec<_> = if sits_on_pipe(symbol) {
+            // Une seule par clic.
+            if self.before.is_some() {
+                return;
+            }
+            // Elles se collent au tuyau vise.
+            match line(from, cell)
+                .filter_map(|cell| level.on_pipe(cell))
+                .last()
+            {
+                Some(place) if other_end(symbol) == Some(level.at(place)) => {
+                    self.say(tr(
+                        "L'autre bout va sur un autre tuyau",
+                        "The other end goes on another pipe",
+                    ));
+                    return;
+                }
+                Some(place) => vec![place],
+                None => {
+                    self.say(tr("Ça se pose sur un tuyau", "That goes on a pipe"));
+                    return;
+                }
+            }
+        } else {
+            let steps = line(from, cell);
+            steps
+                .map(|cell| match symbol {
+                    // Pas ce qui etait derriere ce qu'on vient d'effacer.
+                    ERASER if self.before.is_none() => press_over(level, cell).unwrap_or(cell),
+                    _ => cell,
+                })
+                .collect()
+        };
+        let cells = steps.into_iter().flat_map(|cell| match symbol {
+            'T' => dropped(level, start, cell),
+            _ => stamp(symbol, start, cell).collect(),
+        });
         // Un bonus pose sur un bloc surprise va dedans.
         let cells: Vec<_> = cells
             .map(|cell| {
@@ -843,10 +1014,35 @@ impl Desk {
             Mode::Select => self.selection = Some(area),
         }
         // Il a vraiment change quelque chose.
-        if self.before.is_some() {
+        let changed = self.before.is_some();
+        if changed {
             self.recent.add(symbol);
         }
         self.commit();
+        if changed && stroke.mode == Mode::Brush {
+            self.offer_other_end(level, symbol);
+        }
+    }
+
+    /// Un seul bout ne sert a rien : on donne l'autre tout de suite.
+    fn offer_other_end(&mut self, level: &LevelFile, symbol: char) {
+        let Some(other) = other_end(symbol) else {
+            return;
+        };
+        // La zone sombre place ses portes elle-meme.
+        if level.dark.is_some() && !sits_on_pipe(symbol) {
+            return;
+        }
+        let missing = level.count(&[symbol]) > level.count(&[other]);
+        if let Some(tab) = tab_of(other).filter(|_| missing) {
+            self.take(tab, other);
+            self.say(tr(
+                "Et maintenant, pose l'autre bout",
+                "Now place the other end",
+            ));
+        } else if level.count(&[symbol]) == level.count(&[other]) {
+            self.say(tr("Les deux bouts sont reliés !", "Both ends are linked!"));
+        }
     }
 
     /// Emmene la selection plus loin.
@@ -902,6 +1098,7 @@ impl Desk {
         self.finish_stroke();
         self.tab = tab;
         self.symbol = Some(symbol);
+        self.recent.add(symbol);
         self.aim = None;
         if self.mode == Mode::Select {
             self.mode = Mode::Brush;
@@ -964,6 +1161,9 @@ impl Desk {
 
     /// Echap : ce qu'il y avait a refermer. Faux s'il n'y avait rien.
     fn step_out(&mut self, level: &mut LevelFile) -> bool {
+        if self.panel.take().is_some() {
+            return true;
+        }
         if std::mem::take(&mut self.typing) {
             return true;
         }
@@ -998,8 +1198,8 @@ impl Desk {
                 "Draw a frame around something",
             ),
             (None, Mode::Select) if pad => tr(
-                "Attrape le morceau pour le déplacer, ou ouvre les outils",
-                "Grab the piece to move it, or open the tools",
+                "Attrape le morceau pour le déplacer, ou choisis un bouton en bas",
+                "Grab the piece to move it, or choose a button below",
             ),
             (None, Mode::Select) => tr(
                 "Attrape le morceau pour le déplacer   R : retourner",
@@ -1010,13 +1210,21 @@ impl Desk {
     }
 }
 
+/// La presse qu'on voit dans cette case vide : elle pend plus bas que la sienne.
+fn press_over(level: &LevelFile, cell: IVec2) -> Option<IVec2> {
+    let above = (1..=2).map(|up| cell + IVec2::Y * up);
+    let mut above = above.take_while(|_| level.at(cell) == ERASER);
+    above.find(|&place| level.at(place) == 'C')
+}
+
 /// L'outil de cette case, et son onglet.
 fn tool_at(level: &LevelFile, cell: IVec2) -> Option<(usize, char)> {
     let mut symbol = level.at(cell);
     if symbol == ERASER {
         // Le haut d'une grande image : elle est posee une case plus bas.
-        symbol = level.at(cell - IVec2::Y);
-        if !"S!cF[]{}xyz".contains(symbol) {
+        let place = press_over(level, cell).unwrap_or(cell - IVec2::Y);
+        symbol = level.at(place);
+        if !"S!cF[]{}xyzC".contains(symbol) {
             return None;
         }
     }
@@ -1063,9 +1271,37 @@ fn stamp(symbol: char, start: IVec2, cell: IVec2) -> impl Iterator<Item = IVec2>
     (0..if wide { 2 } else { 1 }).map(move |i| first + IVec2::X * i)
 }
 
+/// Un tuyau tombe jusqu'au sol, ou jusqu'a un autre tuyau. Au-dessus du vide, il
+/// reste court.
+fn dropped(level: &LevelFile, start: IVec2, cell: IVec2) -> Vec<IVec2> {
+    let top: Vec<_> = stamp('T', start, cell).collect();
+    let row = |down: i32| top.iter().map(move |&cell| cell - IVec2::Y * down);
+    let free = |down: i32| row(down).all(|cell| level.contains(cell) && level.at(cell) == ERASER);
+    let long = (1..).take_while(|&down| free(down)).count() as i32;
+    let lands = row(long + 1).any(|cell| level.contains(cell));
+    let long = if lands { long } else { long.min(1) };
+    (0..=long).flat_map(row).collect()
+}
+
+/// Un tuyau commence sur celui qu'on vise, ou qui est dessous : jamais a cheval.
+fn pipe_start(level: &LevelFile, cell: IVec2) -> IVec2 {
+    let mut below = cell;
+    while level.contains(below) && level.at(below) == ERASER {
+        below.y -= 1;
+    }
+    let near = |shift: IVec2| level.pipe_left(below + shift);
+    let left = near(IVec2::ZERO)
+        // Celui d'a droite commence une case plus loin : on se met a cote.
+        .or_else(|| near(IVec2::ONE).map(|left| left - 2))
+        .filter(|&left| left >= 0);
+    IVec2::new(left.unwrap_or(cell.x), cell.y)
+}
+
 /// Hauteur des barres, dans la taille de reference de l'interface.
 const TOP_BAR: f32 = 58.0;
-const BOTTOM_BAR: f32 = 170.0;
+const BOTTOM_BAR: f32 = 88.0;
+/// Largeur des blocs, a gauche.
+const SIDE: f32 = 312.0;
 
 /// La fenetre, et la partie ou l'on dessine.
 #[derive(Clone, Copy)]
@@ -1073,19 +1309,21 @@ struct Frame {
     size: Vec2,
     top: f32,
     bottom: f32,
+    left: f32,
 }
 
 impl Frame {
     fn new(size: Vec2, scale: f32) -> Self {
         Self {
             size,
-            top: (TOP_BAR + MAP_BAR) * scale,
+            top: TOP_BAR * scale,
             bottom: BOTTOM_BAR * scale,
+            left: 0.0,
         }
     }
 
     fn is_canvas(self, cursor: Vec2) -> bool {
-        (self.top..self.size.y - self.bottom).contains(&cursor.y)
+        cursor.x >= self.left && (self.top..self.size.y - self.bottom).contains(&cursor.y)
     }
 }
 
@@ -1108,7 +1346,7 @@ impl View {
 
     /// Le bas a gauche et le haut a droite de ce qu'on voit entre les barres.
     fn canvas(self, frame: Frame) -> (Vec2, Vec2) {
-        let low = Vec2::new(0.0, frame.size.y - frame.bottom);
+        let low = Vec2::new(frame.left, frame.size.y - frame.bottom);
         let high = Vec2::new(frame.size.x, frame.top);
         (self.world(frame, low), self.world(frame, high))
     }
@@ -1134,8 +1372,8 @@ impl View {
         let half = frame.size / 2.0 * unit;
         let right = level.width() as f32 * TILE + margin;
         // Un petit niveau reste cale a gauche.
-        let max = (right - half.x).max(half.x - margin);
-        self.center.x = self.center.x.clamp(half.x - margin, max);
+        let min = half.x - margin - frame.left * unit;
+        self.center.x = self.center.x.clamp(min, (right - half.x).max(min));
         let top = level.height() as f32 * TILE + margin;
         let floor = -DEPTH as f32 * TILE - margin;
         self.center.y = clamp(
@@ -1176,13 +1414,13 @@ impl Plugin for EditorPlugin {
                         cloud_movement,
                         whale_movement,
                     ),
-                    show_grid,
+                    (show_grid, show_whole),
                     (
-                        show_sheet,
-                        fill_palette,
+                        (show_sheet, panels::show_panel, panels::show_side),
+                        panels::fill_palette,
                         fill_shortlist,
                         find_hint,
-                        fill_card,
+                        show_tip,
                         light_buttons,
                         write_toast,
                         write_fields,
@@ -1209,23 +1447,16 @@ impl Plugin for EditorPlugin {
 #[derive(Component)]
 struct Trigger(Order);
 
-/// Les outils de l'onglet ouvert.
+/// Les outils rapides : ceux qu'il montre, ou les gestes de la selection, et le
+/// monde.
 #[derive(Component)]
-struct Palette(Option<(Option<usize>, Theme, bool)>);
+struct Shortlist(Option<(Option<Vec<char>>, Theme)>);
 
-/// Les derniers outils : ceux qu'il montre, et le monde.
+/// Le petit mot pres du bouton montre, et son texte.
 #[derive(Component)]
-struct Shortlist(Option<(Vec<char>, Theme)>);
-
-/// Le plateau des outils, de la couleur de l'onglet.
+struct Tip;
 #[derive(Component)]
-struct Tray;
-
-/// L'outil choisi, en grand : ce que la fiche montre deja.
-#[derive(Component)]
-struct Card(Option<(Order, Theme)>);
-#[derive(Component)]
-struct CardName;
+struct TipText;
 
 /// La bulle au-dessus du niveau, et son texte.
 #[derive(Component)]
@@ -1236,11 +1467,10 @@ struct ToastText;
 /// Une ligne d'aide, et quand la montrer.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 enum Help {
-    Mouse,
-    /// La manette dessine.
-    Canvas,
-    /// La manette choisit un bouton.
-    Buttons,
+    /// La manette est sur le niveau ou dans les barres.
+    Pad,
+    /// Dans un panneau.
+    Panel,
     /// Dans les reglages.
     Sheet,
     /// Au clavier a l'ecran.
@@ -1264,6 +1494,9 @@ struct Sheet(bool);
 /// L'outil au bout de la souris.
 #[derive(Component)]
 struct Ghost;
+/// Un morceau de ce qu'on va poser, quand il est grand.
+#[derive(Component)]
+struct WholePart;
 
 const BAR: Color = Color::srgb(0.14, 0.10, 0.20);
 /// Le creux ou sont poses les outils.
@@ -1274,21 +1507,28 @@ const CHOSEN: Color = Color::srgb(0.92, 0.49, 0.14);
 const GO: Color = Color::srgb(0.16, 0.56, 0.28);
 const FOCUS: Color = Color::srgb(0.45, 0.95, 1.0);
 const YELLOW: Color = Color::srgb(1.0, 0.80, 0.16);
-const ICON: f32 = 44.0;
-/// La fiche de l'outil choisi.
-const CARD: f32 = 196.0;
+const ICON: f32 = 48.0;
+/// Un bouton du bas : son icone, et son nom dessous.
+const DOCK: Vec2 = Vec2::new(80.0, 68.0);
+const SLOT: f32 = 56.0;
 
 /// Une couleur par onglet, dans l'ordre de `TABS`.
 const TAB_COLORS: [Color; TABS.len()] = [
     Color::srgb(0.30, 0.60, 0.24),
+    Color::srgb(0.12, 0.56, 0.42),
     Color::srgb(0.20, 0.50, 0.74),
     Color::srgb(0.78, 0.26, 0.26),
+    Color::srgb(0.16, 0.42, 0.80),
     Color::srgb(0.44, 0.47, 0.60),
     Color::srgb(0.80, 0.58, 0.10),
     Color::srgb(0.82, 0.36, 0.56),
-    Color::srgb(0.86, 0.44, 0.14),
+    Color::srgb(0.70, 0.44, 0.10),
     Color::srgb(0.52, 0.32, 0.80),
+    Color::srgb(0.60, 0.20, 0.44),
+    Color::srgb(0.86, 0.44, 0.14),
 ];
+/// Leurs icones, dans editor_icons.png.
+const TAB_ICONS: [usize; TABS.len()] = [16, 80, 17, 18, 81, 19, COIN, 21, 20, 23, SKULL, 22];
 
 /// Un bouton en relief : clair en haut, sombre en bas.
 fn relief(color: Color) -> BorderColor {
@@ -1317,6 +1557,7 @@ fn enter(
     *game = Game::at_level(CUSTOM, 0);
     desk.stale = true;
     desk.finish_stroke();
+    desk.panel = None;
     levels.custom_start = None;
     hinted.0 = None;
     hand.rest();
@@ -1327,6 +1568,21 @@ fn enter(
             "Voici ton trajet, jusqu'au prochain essai",
             "Here is your path, until the next test",
         ));
+    } else if levels.custom.as_ref().is_some_and(LevelFile::is_blank) {
+        desk.say(if hand.active {
+            tr(
+                "Choisis un bloc à gauche, et dessine ton niveau !",
+                "Choose a block on the left, and draw your level!",
+            )
+        } else {
+            tr(
+                "Choisis un bloc à gauche. Clic gauche : poser. Clic droit : effacer.",
+                "Choose a block on the left. Left click: place. Right click: erase.",
+            )
+        });
+        if let Some((_, left)) = &mut desk.message {
+            *left = 2.0 * MESSAGE_TIME;
+        }
     }
     let bar = |top: bool| {
         let line = UiRect {
@@ -1347,12 +1603,9 @@ fn enter(
                 bottom: if top { Val::Auto } else { Val::Px(0.0) },
                 padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
                 border: line,
-                align_items: if top {
-                    AlignItems::Center
-                } else {
-                    AlignItems::Stretch
-                },
-                column_gap: Val::Px(if top { 6.0 } else { 14.0 }),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: Val::Px(if top { 6.0 } else { 4.0 }),
                 ..default()
             },
         )
@@ -1379,117 +1632,56 @@ fn enter(
         icon_button(bar, &art, "", Order::Redo);
         bar.spawn(gap());
         icon_button(bar, &art, tr("Réglages", "Settings"), Order::Sheet);
-        icon_button(bar, &art, tr("Faisable ?", "Beatable?"), Order::Judge);
+        icon_button(bar, &art, "", Order::More);
         bar.spawn(gap());
-        icon_button(bar, &art, tr("D'ici", "From here"), Order::Begin);
         icon_button(bar, &art, tr("Tester", "Test"), Order::Test);
     });
     map::spawn(&mut commands);
+    panels::spawn_side(&mut commands, &art);
     commands.spawn(bar(false)).with_children(|bar| {
-        // La fiche de l'outil choisi.
+        let badge = |bar: &mut ChildSpawnerCommands, button: GamepadButton| {
+            bar.spawn((Help::Pad, help_line()))
+                .with_child(pad_icon(&art, icon_index(button)));
+        };
+        badge(bar, GamepadButton::North);
+        dock_button(bar, &art, tr("Blocs", "Blocks"), Order::Box);
+        bar.spawn(gap());
+        badge(bar, GamepadButton::LeftTrigger);
         bar.spawn((
+            Shortlist(None),
             Node {
-                width: Val::Px(CARD),
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: Val::Px(12.0),
-                padding: UiRect::all(Val::Px(6.0)),
-                border: UiRect::all(Val::Px(3.0)),
+                column_gap: Val::Px(4.0),
                 ..default()
             },
-            BackgroundColor(WELL),
-            BorderColor::all(PLAIN),
-        ))
-        .with_children(|card| {
-            card.spawn((
-                Card(None),
-                Node {
-                    width: Val::Px(ICON),
-                    height: Val::Px(ICON),
-                    margin: UiRect::top(Val::Px(8.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    ..default()
-                },
-                UiTransform::from_scale(Vec2::splat(1.5)),
-            ));
-            card.spawn((
-                CardName,
-                label("", SMALL, Color::WHITE),
-                TextLayout::justify(Justify::Center),
-                Node {
-                    min_height: Val::Px(40.0),
-                    ..default()
-                },
-            ));
-        });
-        bar.spawn(Node {
-            flex_grow: 1.0,
-            flex_direction: FlexDirection::Column,
-            ..default()
-        })
-        .with_children(|column| {
-            column
-                .spawn(Node {
-                    column_gap: Val::Px(4.0),
-                    align_items: AlignItems::End,
-                    ..default()
-                })
-                .with_children(|row| {
-                    for (index, (french, english, _)) in TABS.iter().enumerate() {
-                        icon_button(row, &art, tr(french, english), Order::Tab(index));
-                    }
-                    // A droite : comment dessiner.
-                    row.spawn(Node {
-                        flex_grow: 1.0,
-                        ..default()
-                    });
-                    row.spawn((
-                        Shortlist(None),
-                        Node {
-                            column_gap: Val::Px(4.0),
-                            ..default()
-                        },
-                    ));
-                    row.spawn(gap());
-                    for (mode, french, english) in MODES {
-                        icon_button(row, &art, tr(french, english), Order::Mode(mode));
-                    }
-                    row.spawn(gap());
-                    icon_button(row, &art, "", Order::Pick(ERASER));
-                });
-            column
-                .spawn((
-                    Tray,
-                    Node {
-                        height: Val::Px(ICON + 17.0),
-                        padding: UiRect::all(Val::Px(6.0)),
-                        border: UiRect::top(Val::Px(4.0)),
-                        ..default()
-                    },
-                    BackgroundColor(WELL),
-                    BorderColor::all(PLAIN),
-                ))
-                .with_child((
-                    Palette(None),
-                    Node {
-                        column_gap: Val::Px(6.0),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                ));
-            column
-                .spawn(Node {
-                    flex_grow: 1.0,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::top(Val::Px(6.0)),
-                    ..default()
-                })
-                .with_children(|row| help_lines(row, &art));
-        });
+        ));
+        badge(bar, GamepadButton::RightTrigger);
+        bar.spawn(gap());
+        badge(bar, GamepadButton::Select);
+        for (mode, french, english) in MODES {
+            dock_button(bar, &art, tr(french, english), Order::Mode(mode));
+        }
+        dock_button(bar, &art, tr("Gomme", "Eraser"), Order::Pick(ERASER));
     });
+    commands
+        .spawn((
+            DespawnOnExit(AppState::Editor),
+            Tip,
+            GlobalZIndex(3),
+            Pickable::IGNORE,
+            pad_bar(&art),
+            Node {
+                position_type: PositionType::Absolute,
+                padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
+                ..default()
+            },
+            Visibility::Hidden,
+        ))
+        .with_child((
+            TipText,
+            label("", SMALL, Color::WHITE),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ));
     // La bulle des messages, au-dessus du niveau.
     commands
         .spawn((
@@ -1498,7 +1690,7 @@ fn enter(
             Pickable::IGNORE,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(TOP_BAR + MAP_BAR + 14.0),
+                top: Val::Px(TOP_BAR + 14.0),
                 bottom: Val::Px(8.0),
                 width: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
@@ -1544,61 +1736,6 @@ fn help_line() -> Node {
     }
 }
 
-/// Une ligne par facon de se servir de l'editeur. `show_help` en montre une.
-fn help_lines(row: &mut ChildSpawnerCommands, art: &UiArt) {
-    use GamepadButton::*;
-    let command = if cfg!(target_os = "macos") {
-        "Cmd"
-    } else {
-        "Ctrl"
-    };
-    let key = |text| Icon::Key(Cap::text(text));
-    let (left, right) = (
-        Icon::Device(Device::LeftClick),
-        Icon::Device(Device::RightClick),
-    );
-    let wheel = Icon::Device(Device::Wheel);
-    let mouse = [
-        (vec![left.clone()], tr("Poser", "Place")),
-        (vec![right], tr("Effacer", "Erase")),
-        (vec![key("Alt"), left], tr("Pipette", "Pick")),
-        (vec![key("1 - 5")], tr("Derniers outils", "Last tools")),
-        (vec![wheel.clone()], tr("Défiler", "Scroll")),
-        (vec![key(command), wheel], tr("Zoom", "Zoom")),
-        (vec![Icon::key(KeyCode::Tab)], tr("Tester", "Test")),
-    ];
-    row.spawn((Help::Mouse, help_line())).with_children(|line| {
-        for (icons, text) in mouse {
-            spawn_entry(line, art, icons, label(text, SMALL, FAINT));
-        }
-    });
-    let canvas: &[(&[GamepadButton], &str)] = &[
-        (&[South], tr("Poser", "Place")),
-        (&[West], tr("Effacer", "Erase")),
-        (&[North], tr("Outils", "Tools")),
-        (&[LeftTrigger, RightTrigger], tr("Changer", "Switch")),
-        (
-            &[LeftTrigger2, RightTrigger2],
-            tr("Annuler / Refaire", "Undo / Redo"),
-        ),
-        (&[LeftThumb], tr("Pipette", "Pick")),
-        (&[RightThumb], tr("Vue, zoom", "View, zoom")),
-        (&[Select], tr("Menu", "Menu")),
-        (&[Start], tr("Tester", "Test")),
-    ];
-    let buttons: &[(&[GamepadButton], &str)] = &[
-        (&[South], tr("Choisir", "Select")),
-        (
-            &[LeftTrigger, RightTrigger],
-            tr("Autre famille", "Other family"),
-        ),
-        (&[East], tr("Revenir au niveau", "Back to the level")),
-        (&[Start], tr("Tester", "Test")),
-    ];
-    pad_help(row, art, Help::Canvas, canvas);
-    pad_help(row, art, Help::Buttons, buttons);
-}
-
 /// Des boutons de manette, et ce qu'ils font.
 fn pad_help(
     row: &mut ChildSpawnerCommands,
@@ -1628,15 +1765,15 @@ fn show_help(
     desk: Res<Desk>,
     mut lines: Query<(&Help, &mut Node), Without<PadIcon>>,
 ) {
-    let wanted = match (hand.active, hand.focus) {
-        (false, _) => Help::Mouse,
-        _ if desk.typing => Help::Keys,
-        _ if desk.name.is_some() => Help::Sheet,
-        (true, None) => Help::Canvas,
-        (true, Some(_)) => Help::Buttons,
+    let wanted = match hand.active {
+        false => None,
+        _ if desk.typing => Some(Help::Keys),
+        _ if desk.name.is_some() => Some(Help::Sheet),
+        _ if desk.panel.is_some() => Some(Help::Panel),
+        true => Some(Help::Pad),
     };
     for (help, mut node) in &mut lines {
-        let display = if *help == wanted {
+        let display = if Some(*help) == wanted {
             Display::Flex
         } else {
             Display::None
@@ -1657,49 +1794,60 @@ fn find_hint(hand: Res<Hand>, buttons: Query<(&Trigger, &Hovered)>, mut hinted: 
     }
 }
 
-/// La fiche : le bouton montre, sinon l'outil choisi.
-fn fill_card(
-    mut commands: Commands,
-    (art, boss_art, ui): (Res<Art>, Res<BossArt>, Res<UiArt>),
-    levels: Res<Levels>,
+/// Le mot du bouton montre, au-dessus de lui, ou dessous en haut de l'ecran.
+#[allow(clippy::type_complexity)]
+fn show_tip(
     desk: Res<Desk>,
     hinted: Res<Hinted>,
-    card: Single<(Entity, &mut Card)>,
-    mut name: Single<(&mut Text, &mut TextFont), With<CardName>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
+    buttons: Query<(&Trigger, &ComputedNode, &UiGlobalTransform)>,
+    tip: Single<(&mut Node, &ComputedNode, &mut Visibility), With<Tip>>,
+    mut text: Single<&mut Text, With<TipText>>,
 ) {
-    let Some(theme) = levels.custom.as_ref().map(|level| level.theme) else {
+    let (mut node, size, mut visibility) = tip.into_inner();
+    // Dans un panneau, tout est deja ecrit.
+    let order = hinted.0.filter(|_| desk.zone() == Zone::Bars);
+    let shown = order.and_then(|order| {
+        let button = buttons.iter().find(|button| button.0.0 == order)?;
+        Some((order.name()?, button))
+    });
+    let Some((name, (_, button, place))) = shown else {
+        visibility.set_if_neq(Visibility::Hidden);
         return;
     };
-    let current = match desk.mode {
-        Mode::Select => Order::Mode(Mode::Select),
-        _ => Order::Pick(desk.symbol()),
-    };
-    let shown = hinted.0.filter(|order| order.name().is_some());
-    let shown = shown.unwrap_or(current);
-    let (entity, mut card) = card.into_inner();
-    if card.0 == Some((shown, theme)) {
-        return;
+    let unit = button.inverse_scale_factor();
+    let screen = window.size() / scale.0;
+    let (half, wide) = (button.size() * unit / 2.0, size.size().x * unit);
+    let middle = place.translation * unit;
+    let beside = matches!(order, Some(Order::Pick(symbol)) if symbol != ERASER);
+    let left = (middle.x - wide / 2.0).min(screen.x - wide - 8.0).max(8.0);
+    let mut wanted = Node::clone(&node);
+    wanted.left = Val::Px(left.round());
+    if beside {
+        // A cote des blocs, sans en cacher.
+        wanted.left = Val::Px(SIDE + 8.0);
+        let tall = size.size().y * unit;
+        (wanted.top, wanted.bottom) = (Val::Px((middle.y - tall / 2.0).round()), Val::Auto);
+    } else if middle.y < screen.y / 2.0 {
+        (wanted.top, wanted.bottom) = (Val::Px(TOP_BAR + 6.0), Val::Auto);
+    } else {
+        let under = screen.y - middle.y + half.y + 12.0;
+        (wanted.top, wanted.bottom) = (Val::Auto, Val::Px(under));
     }
-    card.0 = Some((shown, theme));
-    let (text, font) = &mut *name;
-    text.0 = shown.name().unwrap_or_default();
-    // Les noms courts s'ecrivent en grand.
-    let short = text.0.chars().count() <= 14;
-    font.font_size = FontSize::Px(if short { MEDIUM } else { SMALL });
-    let mut card = commands.entity(entity);
-    card.despawn_children().with_children(|card| match shown {
-        Order::Pick(symbol) | Order::Recall(symbol) => {
-            add_icon(card, (&art, &boss_art, &ui), theme, symbol)
-        }
-        order => {
-            if let Some(index) = icon(order) {
-                card.spawn(icon_image(&ui, index, 36.0));
-            }
-        }
+    node.set_if_neq(wanted);
+    // Sa largeur n'est connue qu'a l'image d'apres.
+    let ready = text.0 == name;
+    if !ready {
+        text.0 = name;
+    }
+    visibility.set_if_neq(if ready {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
     });
 }
 
-/// Les icones des reglages.
 pub const PENCIL: usize = 24;
 pub const PLANET: usize = 25;
 pub const RULER: usize = 26;
@@ -1725,8 +1873,12 @@ pub const RESTART: usize = 44;
 pub const HOUSE: usize = 45;
 // La suite est dans settings.rs, difficulty.rs et shop.rs, puis celle-ci.
 pub const TALL: usize = 75;
-/// La toute derniere, apres celle de options.rs.
+/// Les dernieres, apres celle de options.rs.
 const FLIP: usize = 77;
+const BLOCKS: usize = 78;
+const COIN: usize = 73;
+const SKULL: usize = 50;
+const DOTS: usize = 79;
 
 /// La place de son icone dans editor_icons.png (generate_editor_icons.py).
 fn icon(order: Order) -> Option<usize> {
@@ -1747,8 +1899,11 @@ fn icon(order: Order) -> Option<usize> {
         Order::Paste => 13,
         Order::Clear => BIN,
         Order::Flip => FLIP,
+        Order::Box => BLOCKS,
+        Order::More => DOTS,
+        Order::Keys => crate::options::KEYBOARD,
         Order::Pick(ERASER) => 15,
-        Order::Tab(tab) => 16 + tab,
+        Order::Tab(tab) => TAB_ICONS[tab],
         Order::Scroll(speed) => 30 + SPEEDS.iter().position(|choice| choice.0 == speed)?,
         Order::Dark(length) => {
             let choice = DARKS.iter().position(|choice| choice.0 == length)?;
@@ -1828,6 +1983,37 @@ fn image_button<'a>(
     button
 }
 
+/// Un bouton du bas : l'icone, et son nom dessous.
+fn dock_button(bar: &mut ChildSpawnerCommands, art: &UiArt, text: &str, order: Order) {
+    let node = Node {
+        width: Val::Px(DOCK.x),
+        height: Val::Px(DOCK.y),
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(2.0),
+        ..default()
+    };
+    bar.spawn(small_button(order, node))
+        .with_children(|button| {
+            if let Some(index) = icon(order) {
+                button.spawn(icon_image(art, index, 36.0));
+            }
+            button.spawn(label(text, SMALL, Color::WHITE));
+        })
+        .observe(send(order));
+}
+
+/// La place d'un outil : son image s'y met au milieu.
+fn icon_box() -> Node {
+    Node {
+        width: Val::Px(ICON),
+        height: Val::Px(ICON),
+        flex_shrink: 0.0,
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    }
+}
+
 fn small_button(order: Order, node: Node) -> impl Bundle {
     (
         Trigger(order),
@@ -1868,13 +2054,19 @@ fn send(order: Order) -> impl Fn(On<PointerClick>, MessageWriter<Order>) {
     }
 }
 
-fn portal_number(symbol: char) -> Option<&'static str> {
+fn pair_number(symbol: char) -> Option<&'static str> {
     match symbol {
-        'A' | 'a' | '[' | ']' => Some("1"),
-        'D' | 'd' | '{' | '}' => Some("2"),
+        'A' | 'a' | '[' | ']' | '1' => Some("1"),
+        'D' | 'd' | '{' | '}' | '2' => Some("2"),
         _ => None,
     }
 }
+
+/// Les images de tool_icons.png, dans l'ordre (generate_tool_icons.py).
+const TOOL_ICONS: [char; crate::ui::TOOL_ICONS as usize] = [
+    'm', 'w', '1', '2', '~', '%', ';', '<', '>', 'Q', 'q', 'l', 'Y', 'f', 'F', '"', '\\', 'A', 'a',
+    TOWER, RAZE,
+];
 
 /// L'image d'un outil dans son bouton.
 fn add_icon(
@@ -1883,50 +2075,79 @@ fn add_icon(
     theme: Theme,
     symbol: char,
 ) {
-    if matches!(symbol, TOWER | RAZE) {
-        // Deux murs.
-        for left in [5.0, ICON - 12.0] {
-            button.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(left),
-                    width: Val::Px(7.0),
-                    height: Val::Px(ICON - 8.0),
-                    ..default()
-                },
-                BackgroundColor(Color::srgb(0.72, 0.66, 0.82)),
-            ));
-        }
-        let (sign, color) = match symbol {
-            TOWER => ("+", Color::srgb(0.6, 1.0, 0.5)),
-            _ => ("-", Color::srgb(1.0, 0.45, 0.4)),
-        };
-        button.spawn(label(sign, BIG, color));
-        return;
-    }
     if let Some(index) = icon(Order::Pick(symbol)) {
         button.spawn(icon_image(ui, index, 36.0));
         return;
     }
-    // Un bloc surprise montre ce qu'il cache.
-    let block = content(symbol).map(|_| symbol_sprite(art, theme, symbol));
-    let mut sprite = symbol_sprite(art, theme, content(symbol).unwrap_or(symbol));
+    // Une image faite expres.
+    let drawn = match symbol {
+        'D' => 'A',
+        'd' => 'a',
+        symbol => symbol,
+    };
+    if let Some(index) = TOOL_ICONS.iter().position(|&tool| tool == drawn) {
+        let atlas = TextureAtlas {
+            layout: ui.tool_layout.clone(),
+            index,
+        };
+        button.spawn((
+            ImageNode::from_atlas_image(ui.tool_icons.clone(), atlas),
+            Node {
+                width: Val::Px(ICON),
+                height: Val::Px(ICON),
+                ..default()
+            },
+        ));
+        add_number(button, symbol);
+        return;
+    }
+    // Un morceau d'image, a cette place dans la case.
+    let piece = |sprite: Sprite, corner: Vec2, size: f32| {
+        (
+            ImageNode {
+                image: sprite.image,
+                texture_atlas: sprite.texture_atlas,
+                ..default()
+            },
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(corner.x),
+                top: Val::Px(corner.y),
+                width: Val::Px(size),
+                height: Val::Px(size),
+                ..default()
+            },
+        )
+    };
+    // Le tuyau entier, avec ses quatre morceaux.
+    if symbol == 'T' {
+        let half = ICON / 2.0;
+        for part in 0..4 {
+            let corner = Vec2::new((part % 2) as f32, (part / 2) as f32) * half;
+            button.spawn(piece(
+                art.pipes.sprite(4 * theme.row() + part),
+                corner,
+                half,
+            ));
+        }
+        return;
+    }
+    // Un bloc surprise : ce qu'il cache en sort.
+    let inside = content(symbol);
+    if inside.is_some() {
+        let block = symbol_sprite(art, theme, symbol);
+        button.spawn(piece(block, Vec2::new(9.0, ICON - 26.0), 30.0));
+    }
+    let mut sprite = symbol_sprite(art, theme, inside.unwrap_or(symbol));
     let mut rect = None;
     if let Some(kind) = areas::boss(symbol) {
         sprite = boss_art.portrait(kind);
     }
-    match content(symbol).unwrap_or(symbol) {
+    match inside.unwrap_or(symbol) {
         // L'oeuf seul : son image a de la place autour.
         EGG => {
             sprite.custom_size = Some(Vec2::splat(TILE));
             rect = Some(Rect::new(12.0, 10.0, 36.0, 34.0));
-        }
-        // Le canon des mini images : il tient dans une case.
-        'Q' | 'q' => {
-            sprite = Sprite {
-                flip_x: symbol == 'q',
-                ..art.gadgets.sprite(gadget::GUN * LOOP)
-            }
         }
         // Le bas de l'image : le haut est vide.
         'S' => {
@@ -1936,23 +2157,15 @@ fn add_icon(
         _ => {}
     }
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
-    let mut size = size * ((ICON - 8.0) / size.max_element()).min(1.25);
-    if let Some(block) = block {
-        size *= 0.62;
-        button.spawn((
-            ImageNode {
-                image: block.image,
-                texture_atlas: block.texture_atlas,
-                color: Color::srgb(0.62, 0.56, 0.5),
-                ..default()
-            },
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Px(ICON - 6.0),
-                height: Val::Px(ICON - 6.0),
-                ..default()
-            },
-        ));
+    let mut size = size * ((ICON - 4.0) / size.max_element()).min(1.35);
+    // Leur image a de la place autour.
+    if matches!(symbol, '`' | 'P') {
+        size *= 1.5;
+    }
+    let mut margin = UiRect::ZERO;
+    if inside.is_some() {
+        size *= 30.0 / size.max_element();
+        margin.bottom = Val::Px(ICON - 28.0);
     }
     button.spawn((
         ImageNode {
@@ -1967,94 +2180,32 @@ fn add_icon(
         Node {
             width: Val::Px(size.x),
             height: Val::Px(size.y),
+            flex_shrink: 0.0,
+            margin,
             ..default()
         },
     ));
-    // Le numero du portail.
-    if let Some(number) = portal_number(symbol) {
-        button.spawn((
-            label(number, SMALL, Color::WHITE),
-            Node {
-                position_type: PositionType::Absolute,
-                right: Val::Px(3.0),
-                bottom: Val::Px(0.0),
-                ..default()
-            },
-        ));
-    }
-    // Ces deux plateformes ont la meme image : un trait montre leur trajet.
-    let path = match symbol {
-        'm' => Vec2::new(ICON - 8.0, 3.0),
-        'w' => Vec2::new(3.0, ICON - 8.0),
-        _ => return,
-    };
-    button.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            width: Val::Px(path.x),
-            height: Val::Px(path.y),
-            ..default()
-        },
-        BackgroundColor(Color::WHITE),
-    ));
+    add_number(button, symbol);
 }
 
-fn fill_palette(
-    mut commands: Commands,
-    art: Res<Art>,
-    boss_art: Res<BossArt>,
-    ui: Res<UiArt>,
-    levels: Res<Levels>,
-    desk: Res<Desk>,
-    palette: Single<(Entity, &mut Palette)>,
-    mut tray: Single<&mut BorderColor, With<Tray>>,
-) {
-    let (entity, mut palette) = palette.into_inner();
-    let Some(level) = &levels.custom else {
+/// Le numero d'un portail, d'une porte ou d'une plateforme clignotante.
+fn add_number(button: &mut ChildSpawnerCommands, symbol: char) {
+    let Some(number) = pair_number(symbol) else {
         return;
     };
-    let (theme, dark) = (level.theme, level.dark.is_some());
-    // Avec la selection, des boutons a la place des outils.
-    let tab = (desk.mode != Mode::Select).then_some(desk.tab);
-    if palette.0 == Some((tab, theme, dark)) {
-        return;
-    }
-    palette.0 = Some((tab, theme, dark));
-    let color = tab.map_or(CHOSEN, |tab| TAB_COLORS[tab]);
-    **tray = BorderColor::all(color);
-    if tab.is_none() {
-        let mut row = commands.entity(entity);
-        row.despawn_children().with_children(|row| {
-            for (name, order) in [
-                (tr("Copier", "Copy"), Order::Copy),
-                (tr("Couper", "Cut"), Order::Cut),
-                (tr("Coller", "Paste"), Order::Paste),
-                (tr("Vider", "Clear"), Order::Clear),
-                (tr("Retourner", "Flip"), Order::Flip),
-            ] {
-                icon_button(row, &ui, name, order);
-            }
-        });
-        return;
-    }
-    let (_, _, tools) = TABS[desk.tab];
-    let symbols = tools.iter().map(|tool| tool.0);
-    let symbols = symbols.filter(|&symbol| exists(symbol, level));
-    commands
-        .entity(entity)
-        .despawn_children()
-        .with_children(|row| {
-            for symbol in symbols {
-                let node = Node {
-                    width: Val::Px(ICON),
-                    height: Val::Px(ICON),
-                    ..default()
-                };
-                row.spawn(small_button(Order::Pick(symbol), node))
-                    .with_children(|button| add_icon(button, (&art, &boss_art, &ui), theme, symbol))
-                    .observe(send(Order::Pick(symbol)));
-            }
-        });
+    button
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(-6.0),
+                top: Val::Px(-4.0),
+                width: Val::Px(18.0),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(BAR),
+        ))
+        .with_child(label(number, SMALL, YELLOW));
 }
 
 /// Refait la rangee des derniers outils quand elle change.
@@ -2071,36 +2222,38 @@ fn fill_shortlist(
     let Some(level) = &levels.custom else {
         return;
     };
-    let wanted = Some((desk.recent.shown(level), level.theme));
-    if list.0 == wanted {
+    // Avec la selection : ce qu'on peut en faire.
+    let selecting = desk.mode == Mode::Select;
+    let symbols = (!selecting).then(|| desk.recent.shown(level));
+    if list.0 == Some((symbols.clone(), level.theme)) {
         return;
     }
-    list.0 = wanted;
-    let symbols = desk.recent.shown(level);
+    list.0 = Some((symbols.clone(), level.theme));
     let mut row = commands.entity(entity);
     row.despawn_children().with_children(|row| {
+        let Some(symbols) = symbols else {
+            for (name, order) in [
+                (tr("Copier", "Copy"), Order::Copy),
+                (tr("Couper", "Cut"), Order::Cut),
+                (tr("Coller", "Paste"), Order::Paste),
+                (tr("Retourner", "Flip"), Order::Flip),
+                (tr("Vider", "Clear"), Order::Clear),
+            ] {
+                dock_button(row, &ui, name, order);
+            }
+            return;
+        };
         for symbol in symbols {
             let order = Order::Recall(symbol);
-            let size = Val::Px(38.0);
             let node = Node {
-                width: size,
-                height: size,
+                width: Val::Px(SLOT),
+                height: Val::Px(DOCK.y),
                 ..default()
             };
             row.spawn(small_button(order, node))
                 .with_children(|button| {
-                    // La meme image que dans la palette, en plus petit.
-                    let place = Node {
-                        width: Val::Px(ICON),
-                        height: Val::Px(ICON),
-                        flex_shrink: 0.0,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        ..default()
-                    };
-                    let small = UiTransform::from_scale(Vec2::splat(0.8));
                     button
-                        .spawn((place, small, Pickable::IGNORE))
+                        .spawn((icon_box(), Pickable::IGNORE))
                         .with_children(|place| {
                             add_icon(place, (&art, &boss_art, &ui), level.theme, symbol);
                         });
@@ -2124,7 +2277,6 @@ fn light_buttons(
         Option<&Children>,
     )>,
     mut icons: Query<&mut ImageNode>,
-    mut names: Query<&mut Node, With<Text>>,
 ) {
     let level = levels.custom.as_ref();
     let theme = level.map(|level| level.theme);
@@ -2132,7 +2284,9 @@ fn light_buttons(
     let dark = level.and_then(LevelFile::dark_length);
     for (Trigger(order), hovered, mut color, mut border, mut outline, children) in &mut buttons {
         let chosen = match order {
-            Order::Tab(tab) => *tab == desk.tab && desk.mode != Mode::Select,
+            Order::Tab(tab) => *tab == desk.tab,
+            Order::Box => !desk.folded,
+            Order::More => matches!(desk.panel, Some(Panel::More | Panel::Keys)),
             Order::Pick(symbol) => *symbol == desk.symbol(),
             Order::Recall(symbol) => *symbol == desk.symbol() && desk.mode != Mode::Select,
             Order::Mode(mode) => *mode == desk.mode,
@@ -2179,13 +2333,6 @@ fn light_buttons(
         }
         let shade = Color::WHITE.with_alpha(if empty { 0.35 } else { 1.0 });
         for &child in children.into_iter().flatten() {
-            // Seuls ceux qui sont choisis ecrivent leur nom.
-            if let (Order::Mode(_) | Order::Tab(_), Ok(mut name)) = (order, names.get_mut(child)) {
-                let display = if chosen { Display::Flex } else { Display::None };
-                if name.display != display {
-                    name.display = display;
-                }
-            }
             if let Ok(mut image) = icons.get_mut(child)
                 && image.color != shade
             {
@@ -2254,6 +2401,8 @@ fn write_toast(
     let (mut text, mut color) = text.into_inner();
     let (wanted, shade) = match &desk.message {
         Some((message, _)) => (Some(message.as_str()), YELLOW),
+        // Elle parle du dessin : pas quand un panneau le cache.
+        None if desk.zone() != Zone::Bars => (None, Color::WHITE),
         None => (desk.hint(hand.active), Color::WHITE),
     };
     let display = if wanted.is_some() {
@@ -2267,6 +2416,14 @@ fn write_toast(
     } else {
         AlignSelf::Start
     };
+    let left = if desk.folded || desk.name.is_some() {
+        Val::Px(0.0)
+    } else {
+        Val::Px(SIDE)
+    };
+    if toast.margin.left != left {
+        toast.margin.left = left;
+    }
     if toast.display != display || toast.align_self != side {
         toast.display = display;
         toast.align_self = side;
@@ -2286,6 +2443,9 @@ const DIGITS: [KeyCode; RECENT] = [
     KeyCode::Digit3,
     KeyCode::Digit4,
     KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
 ];
 
 const COMMAND: [KeyCode; 4] = [
@@ -2405,17 +2565,34 @@ fn apply_orders(
         let Some(level) = &mut levels.custom else {
             return;
         };
+        // Tout ce qu'on choisit referme le panneau ouvert, sauf une autre famille.
+        let open = match order {
+            Order::Tab(_) | Order::Escape | Order::Cancel => desk.panel,
+            Order::More if desk.panel != Some(Panel::More) => Some(Panel::More),
+            Order::Keys => Some(Panel::Keys),
+            _ => None,
+        };
+        desk.panel = open;
+        if open.is_some() {
+            desk.message = None;
+            desk.finish_stroke();
+        }
         // La case ou commencer l'essai, ou None pour le depart.
         let start = match order {
+            Order::Box => {
+                desk.folded = !desk.folded;
+                continue;
+            }
+            Order::More | Order::Keys | Order::Shut => continue,
             Order::Tab(tab) => {
                 desk.tab = tab;
-                desk.aim = None;
-                if desk.mode == Mode::Select {
-                    desk.mode = Mode::Brush;
-                }
                 continue;
             }
             Order::Pick(symbol) => {
+                if let Some(tab) = tab_of(symbol) {
+                    desk.take(tab, symbol);
+                    continue;
+                }
                 desk.symbol = Some(symbol);
                 desk.aim = None;
                 // Avec la selection, on ne dessine pas.
@@ -2709,12 +2886,13 @@ fn move_view(
     let Some(level) = levels.custom.as_ref().filter(|_| size.min_element() > 0.0) else {
         return;
     };
-    let frame = Frame::new(size, scale.0);
+    let frame = desk.frame(size, scale.0);
     let mut view = desk.view.unwrap_or_else(|| View::whole(frame));
     let command = keys.any_pressed(COMMAND);
     let unit = view.height / size.y;
 
-    if !command && desk.name.is_none() {
+    let busy = desk.name.is_some() || desk.panel.is_some();
+    if !command && !busy {
         let held = |codes: [KeyCode; 2]| f32::from(u8::from(keys.any_pressed(codes)));
         let push = Vec2::new(
             held([KeyCode::ArrowRight, KeyCode::KeyD]) - held([KeyCode::ArrowLeft, KeyCode::KeyA]),
@@ -2727,7 +2905,7 @@ fn move_view(
         view.center += dragged * Vec2::new(-1.0, 1.0) * unit;
     }
     let cursor = window.cursor_position().unwrap_or(size / 2.0);
-    for turn in wheel.read() {
+    for turn in wheel.read().filter(|_| !busy) {
         let (x, y) = match turn.unit {
             MouseScrollUnit::Line => (turn.x * 40.0, turn.y * 40.0),
             MouseScrollUnit::Pixel => (turn.x, turn.y),
@@ -2751,7 +2929,8 @@ fn move_view(
             let right = (level.width() as f32 - 0.5) * TILE;
             place.x = (place.x + slide).clamp(0.5 * TILE, right);
             if hand.pan.y != 0.0 {
-                let middle = Vec2::new(size.x, frame.top + size.y - frame.bottom) / 2.0;
+                let middle =
+                    Vec2::new(size.x + frame.left, frame.top + size.y - frame.bottom) / 2.0;
                 view.zoom(frame, middle, (-hand.pan.y * 1.6 * dt).exp());
             }
         }
@@ -2774,7 +2953,7 @@ fn move_view(
 
 /// La case sous la souris, si elle est sur le dessin.
 fn pointed(window: &Window, scale: f32, desk: &Desk) -> Option<IVec2> {
-    let frame = Frame::new(window.size(), scale);
+    let frame = desk.frame(window.size(), scale);
     let cursor = window.cursor_position()?;
     let place = desk.view?.world(frame, cursor);
     let cell = (place / TILE).floor().as_ivec2();
@@ -2803,7 +2982,7 @@ fn draw(
         )
     };
     // Les reglages cachent le dessin.
-    let cell = cell.filter(|_| desk.name.is_none());
+    let cell = cell.filter(|_| desk.name.is_none() && (hand.active || desk.panel.is_none()));
     let Some(level) = &mut levels.custom else {
         return;
     };
@@ -2840,11 +3019,21 @@ fn draw(
             None => {
                 let symbol = if erases { ERASER } else { desk.symbol() };
                 let grabbed = desk.selection.is_some_and(|area| area.contains(cell));
+                let brush = desk.mode == Mode::Brush;
+                let start = if symbol == 'T' && brush {
+                    pipe_start(level, cell)
+                } else {
+                    cell
+                };
                 desk.stroke = Some(Stroke {
                     moves: grabbed && desk.mode == Mode::Select,
-                    mode: desk.mode,
+                    mode: match desk.mode {
+                        Mode::Select => Mode::Select,
+                        _ if sits_on_pipe(symbol) => Mode::Brush,
+                        mode => mode,
+                    },
                     symbol,
-                    start: cell,
+                    start,
                     last: cell,
                 });
             }
@@ -2880,6 +3069,12 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
                 let place = place(symbol, cell, &sprite);
                 (sprite, place)
             }
+            '"' | '\\' => {
+                let mut sprite = symbol_sprite(&art, level.theme, symbol);
+                sprite.custom_size = Some(Vec2::splat(1.5 * TILE));
+                let place = place(symbol, cell, &sprite);
+                (sprite, place)
+            }
             _ => {
                 let Some(item) = content(symbol) else {
                     continue;
@@ -2897,6 +3092,83 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
         let place = Transform::from_translation(place.extend(1.2));
         commands.spawn((LevelEntity, sprite, place));
     }
+    // Le nom des deux bouts, ecrit au-dessus.
+    for (cell, symbol) in level.cells() {
+        let Some((name, alone)) = end_name(level, cell, symbol) else {
+            continue;
+        };
+        let up = match symbol {
+            '"' | '\\' => 1.75,
+            '[' | ']' | '{' | '}' => 2.1,
+            _ => 1.35,
+        };
+        let sprite = symbol_sprite(&art, level.theme, symbol);
+        let across = place(symbol, cell, &sprite).x;
+        let place = Vec2::new(across, center(cell).y + up * TILE);
+        let color = if alone {
+            Color::srgb(1.0, 0.45, 0.4)
+        } else {
+            YELLOW
+        };
+        let text = |color| {
+            (
+                Text2d::new(name.clone()),
+                TextFont {
+                    font_size: FontSize::Px(32.0),
+                    ..default()
+                },
+                TextColor(color),
+            )
+        };
+        let shade = Color::srgb_u8(40, 24, 48);
+        commands.spawn((
+            LevelEntity,
+            text(color),
+            Transform::from_translation(place.extend(5.0)).with_scale(Vec3::splat(0.7)),
+            children![
+                (text(shade), Transform::from_xyz(3.0, -3.0, -0.1)),
+                (text(shade), Transform::from_xyz(-3.0, 3.0, -0.1)),
+                (text(shade), Transform::from_xyz(3.0, 3.0, -0.1)),
+                (text(shade), Transform::from_xyz(-3.0, -3.0, -0.1)),
+            ],
+        ));
+    }
+}
+
+/// Le nom d'un bout de passage, et s'il lui manque l'autre.
+fn end_name(level: &LevelFile, cell: IVec2, symbol: char) -> Option<(String, bool)> {
+    let other = other_end(symbol)?;
+    let count = level.count(&[symbol]);
+    if sits_on_pipe(symbol) {
+        // Le jeu les relie de gauche a droite.
+        let key = |cell: IVec2| (cell.x, cell.y);
+        let before = level
+            .cells()
+            .filter(|&(c, s)| s == symbol && key(c) < key(cell));
+        let rank = before.count();
+        let others = level.count(&[other]);
+        let name = if symbol == '"' {
+            tr("Entrée", "Entrance")
+        } else {
+            tr("Sortie", "Exit")
+        };
+        let name = if count.max(others) > 1 {
+            format!("{name} {}", rank + 1)
+        } else {
+            name.into()
+        };
+        return Some((name, rank >= others));
+    }
+    let number = pair_number(symbol)?;
+    let alone = level.count(&[other]) == 0;
+    let name = match symbol {
+        // La zone sombre a ses propres portes.
+        'A' | 'a' | 'D' | 'd' if level.dark.is_some() => return None,
+        'A' | 'D' => tr("Entrée", "Entrance"),
+        'a' | 'd' => tr("Sortie", "Exit"),
+        _ => tr("Porte", "Door"),
+    };
+    Some((format!("{name} {number}"), alone))
 }
 
 /// Le jeu montre-t-il deja ce portail ? Pas sans son autre bout, ni la sortie
@@ -2921,6 +3193,7 @@ pub fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let shift = match symbol {
         'x' | 'y' | 'z' => Vec2::new(TILE, size.y - TILE),
+        '"' | '\\' => Vec2::new(TILE, 0.0),
         'S' | '!' | '[' | ']' | '{' | '}' | 'E' | 'H' | 'R' | 'N' | 'K' | 'V' | 'P' => {
             Vec2::new(0.0, size.y - TILE)
         }
@@ -3118,6 +3391,50 @@ fn show_grid(
         frame(area.unwrap_or(Area::new(cell, cell)), color);
         return;
     }
+    // Le tuyau entier : c'est `show_whole` qui le montre.
+    let drawing = desk.aim.is_none() && desk.mode != Mode::Select;
+    if symbol == 'T' && drawing && desk.mode == Mode::Brush {
+        let cells = pipe_ahead(level, &desk, cell);
+        let ends = cells.first().zip(cells.last());
+        if let Some((&first, &last)) = ends {
+            frame(Area::new(first, last), yellow);
+        }
+        return;
+    }
+    // Une marque ou une plante se colle au tuyau vise.
+    let mut cell = cell;
+    if sits_on_pipe(symbol) && drawing {
+        let Some(place) = level.on_pipe(cell) else {
+            frame(Area::new(cell, cell), red);
+            return;
+        };
+        cell = place;
+        // Deja prise : on ne dessine pas par-dessus.
+        let old = level.at(cell);
+        let taken = other_end(symbol) == Some(old);
+        let color = if taken { red } else { yellow };
+        frame(Area::new(cell, cell + IVec2::X), color);
+        if taken || old == symbol {
+            return;
+        }
+    }
+    // La taille d'un mat : du sol a sa pointe, et la longueur de la corde.
+    let tall = drawing && matches!(symbol, ';' | 'F' | 'C');
+    if tall && level.at(cell) != symbol {
+        let faint = yellow.with_alpha(0.6);
+        if symbol == ';' {
+            for (low, high) in rope::extent(&built, cell) {
+                frame(Area::new(low, high), faint);
+            }
+        } else if symbol == 'C' {
+            // Jusqu'ou elle tape.
+            let low = cell - IVec2::Y * (built.press_room(cell) as i32 + 1);
+            frame(Area::new(low, cell), faint);
+        } else {
+            let high = (POLE / TILE) as i32 - 1;
+            frame(Area::new(cell, cell + IVec2::Y * high), faint);
+        }
+    }
     let start = stroke.map_or(cell, |stroke| stroke.start);
     let refused = match desk.aim {
         Some(_) => built.is_solid(cell),
@@ -3130,14 +3447,85 @@ fn show_grid(
         frame(Area::new(cell, cell), yellow);
         return;
     }
-    for cell in stamp(symbol, start, cell) {
+    for cell in stamp(symbol, start, cell).filter(|_| !(drawing && sits_on_pipe(symbol))) {
         frame(Area::new(cell, cell), if refused { red } else { yellow });
+    }
+    // `show_whole` les montre en entier.
+    if tall {
+        return;
     }
     visibility.set_if_neq(Visibility::Inherited);
     *sprite = symbol_sprite(&art, level.theme, symbol);
     let alpha = sprite.color.alpha();
     sprite.color.set_alpha(alpha * 0.6);
     transform.translation = place(symbol, cell, &sprite).extend(6.0);
+}
+
+/// Le tuyau que poserait le prochain clic, du haut vers le bas.
+fn pipe_ahead(level: &LevelFile, desk: &Desk, cell: IVec2) -> Vec<IVec2> {
+    let stroke = desk.stroke.as_ref();
+    let start = stroke.map_or_else(|| pipe_start(level, cell), |stroke| stroke.start);
+    let cell = if stroke.is_some() { cell } else { start };
+    dropped(level, start, cell)
+}
+
+/// Ce que poserait le prochain clic, quand c'est plus grand que sa case : le
+/// tuyau, la corde et son mat, le drapeau et le sien.
+fn show_whole(
+    mut commands: Commands,
+    desk: Res<Desk>,
+    levels: Res<Levels>,
+    built: Res<Level>,
+    art: Res<Art>,
+    mut parts: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<WholePart>>,
+) {
+    let Some(level) = &levels.custom else {
+        return;
+    };
+    let erasing = desk.stroke.as_ref().is_some_and(|s| s.symbol == ERASER);
+    let drawing = desk.aim.is_none() && desk.mode != Mode::Select && !erasing;
+    let symbol = desk.symbol();
+    // Ce qui est deja pose ici se voit deja.
+    let cell = desk.hover.filter(|_| drawing);
+    let cell = cell.filter(|&cell| symbol == 'T' || level.at(cell) != symbol);
+    let pieces: Vec<(Sprite, Vec3)> = match (symbol, cell) {
+        ('T', Some(cell)) if desk.mode == Mode::Brush => {
+            let cells = pipe_ahead(level, &desk, cell);
+            let top = cells.first().map_or(0, |cell| cell.y);
+            let parts = cells.iter().enumerate().map(|(index, &cell)| {
+                let part = 2 * usize::from(cell.y != top) + index % 2;
+                let sprite = art.pipes.sprite(4 * level.theme.row() + part);
+                (sprite, center(cell).extend(0.0))
+            });
+            parts.collect()
+        }
+        (';', Some(cell)) => rope::preview(&art, &built, cell),
+        ('C', Some(cell)) => {
+            let drop = built.press_room(cell) as f32 * TILE;
+            hazard::press_preview(&art, level.theme, center(cell), drop).into()
+        }
+        ('F', Some(cell)) => flag_preview(&art, level.theme, center(cell)).into(),
+        _ => Vec::new(),
+    };
+    let mut images = pieces.into_iter().map(|(mut sprite, place)| {
+        sprite.color.set_alpha(0.7);
+        // Devant le niveau, sans changer leur ordre.
+        (sprite, Transform::from_translation(place + 6.0 * Vec3::Z))
+    });
+    for (mut sprite, mut transform, mut visibility) in &mut parts {
+        let wanted = match images.next() {
+            Some((image, place)) => {
+                *sprite = image;
+                *transform = place;
+                Visibility::Inherited
+            }
+            None => Visibility::Hidden,
+        };
+        visibility.set_if_neq(wanted);
+    }
+    for (sprite, place) in images {
+        commands.spawn((DespawnOnExit(AppState::Editor), WholePart, sprite, place));
+    }
 }
 
 /// Le clavier a l'ecran.
@@ -3526,9 +3914,8 @@ mod tests {
         assert_eq!(press(MouseButton::Left, edge + 10.0), []);
         assert_eq!(press(MouseButton::Left, edge - 10.0), [IVec2::new(0, 0)]);
         assert_eq!(press(MouseButton::Left, 20.0).len(), 1);
-        // Ni sur la mini-carte.
-        let map = 2.0 * (TOP_BAR + MAP_BAR);
-        assert_eq!(press(MouseButton::Left, map - 10.0).len(), 1);
+        // Ni sur la barre du haut, avec sa mini-carte.
+        assert_eq!(press(MouseButton::Left, 2.0 * TOP_BAR - 10.0).len(), 1);
         assert_eq!(press(MouseButton::Right, edge - 10.0), []);
     }
 
@@ -3782,22 +4169,24 @@ mod tests {
         let mut level = LevelFile::blank("Essai".into());
         let mut desk = Desk::default();
         let at = IVec2::new;
-        for (x, symbol) in (20..).zip("#BoE?".chars()) {
+        let shown = |desk: &Desk, level: &LevelFile| -> String {
+            desk.recent.shown(level).into_iter().collect()
+        };
+        // Un debutant a deja de quoi dessiner.
+        assert_eq!(shown(&desk, &level), "#B?oET^c");
+        for (x, symbol) in (20..).zip("#BoET?c".chars()) {
             stroke(&mut desk, &mut level, symbol, at(x, 6), at(x, 6));
         }
         // Rien ne change, ou la gomme : on n'ajoute rien.
         stroke(&mut desk, &mut level, 'P', at(20, 40), at(20, 40));
         stroke(&mut desk, &mut level, ERASER, at(20, 6), at(20, 6));
-        let shown = |desk: &Desk, level: &LevelFile| -> String {
-            desk.recent.shown(level).into_iter().collect()
-        };
-        assert_eq!(shown(&desk, &level), "#BoE?");
-        stroke(&mut desk, &mut level, '#', at(30, 6), at(30, 6));
-        stroke(&mut desk, &mut level, '^', at(31, 6), at(31, 6));
-        assert_eq!(shown(&desk, &level), "#^oE?");
+        assert_eq!(shown(&desk, &level), "#B?oET^c");
+        // Le plus ancien laisse sa place, meme a un bloc seulement choisi.
+        desk.take(3, 'X');
+        assert_eq!(shown(&desk, &level), "#B?oETXc");
         // Un boss d'un autre monde se cache, et revient.
         desk.recent.add(KRAKEN);
-        assert_eq!(shown(&desk, &level), "#^E?");
+        assert_eq!(shown(&desk, &level), "B?oETXc");
         level.set_theme(Theme::Ocean);
         assert!(shown(&desk, &level).contains(KRAKEN));
         // Ils suivent dans un autre niveau.
@@ -3922,6 +4311,100 @@ mod tests {
     }
 
     /// Deux moities, toujours alignees, meme en revenant vers la gauche.
+    /// Un clic pose un tuyau entier, jusqu'au sol ; on ne le coupe jamais en deux.
+    #[test]
+    fn pipes_are_placed_and_erased_whole() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        let click = |desk: &mut Desk, level: &mut LevelFile, symbol, cell| {
+            let from = if symbol == 'T' {
+                pipe_start(level, cell)
+            } else {
+                cell
+            };
+            stroke(desk, level, symbol, from, from);
+        };
+        click(&mut desk, &mut level, 'T', at(20, 5));
+        assert_eq!(level.count(&['T']), 8);
+        assert!((2..=5).all(|y| level.at(at(20, y)) == 'T' && level.at(at(21, y)) == 'T'));
+        // Au-dessus de sa moitie droite : il s'allonge, sans deborder.
+        click(&mut desk, &mut level, 'T', at(21, 7));
+        assert_eq!(level.count(&['T']), 12);
+        assert_eq!(level.at(at(22, 7)), ERASER);
+        // Juste a sa gauche : un autre tuyau, colle a lui.
+        click(&mut desk, &mut level, 'T', at(19, 4));
+        assert_eq!(level.count(&['T']), 18);
+        assert_eq!(level.pipe_left(at(19, 3)), Some(18));
+        assert_eq!(level.pipe_left(at(21, 3)), Some(20));
+        // Au-dessus du vide, il reste court.
+        for x in 40..42 {
+            for y in -DEPTH..2 {
+                level.write(at(x, y), ERASER);
+            }
+        }
+        assert_eq!(dropped(&level, at(40, 8), at(40, 8)).len(), 4);
+        // Une marque se colle en haut, meme en visant le corps du tuyau.
+        click(&mut desk, &mut level, '"', at(21, 3));
+        assert_eq!(level.at(at(20, 8)), '"');
+        // L'autre bout est deja en main ; dans le vide, il est refuse.
+        assert_eq!(desk.symbol(), '\\');
+        click(&mut desk, &mut level, '\\', at(60, 8));
+        assert_eq!(level.count(&['\\']), 0);
+        assert_eq!(end_name(&level, at(20, 8), '"').unwrap().1, true);
+        click(&mut desk, &mut level, '\\', at(18, 5));
+        assert_eq!(level.at(at(18, 5)), '\\');
+        assert_eq!(end_name(&level, at(20, 8), '"').unwrap().1, false);
+        assert_eq!(Level::new(&level).pipes.len(), 1);
+        // Pas les deux bouts sur le meme tuyau.
+        click(&mut desk, &mut level, '\\', at(20, 5));
+        assert_eq!(level.at(at(20, 8)), '"');
+        // Effacer le haut enleve les deux moities et la marque.
+        click(&mut desk, &mut level, ERASER, at(21, 7));
+        assert_eq!(level.count(&['T']), 16);
+        assert_eq!(level.count(&['"']), 0);
+        desk.step_back(&mut level, false);
+        assert_eq!(level.count(&['T', '"']), 19);
+        // Une brique posee dessus aussi.
+        click(&mut desk, &mut level, 'B', at(20, 3));
+        assert_eq!((level.at(at(20, 3)), level.at(at(21, 3))), ('B', ERASER));
+    }
+
+    /// On prend et on efface une presse en visant son corps, sous sa case.
+    #[test]
+    fn a_press_is_touched_by_its_body() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        level.paint(at(20, 9), 'C').unwrap();
+        assert_eq!(Level::new(&level).press_room(at(20, 9)), 6);
+        assert_eq!(tool_at(&level, at(20, 7)).unwrap().1, 'C');
+        assert!(tool_at(&level, at(20, 6)).is_none());
+        // Un bloc devant elle garde sa place.
+        level.paint(at(20, 8), 'o').unwrap();
+        stroke(&mut desk, &mut level, ERASER, at(20, 8), at(20, 8));
+        assert_eq!(level.count(&['C', 'o']), 1);
+        stroke(&mut desk, &mut level, ERASER, at(20, 7), at(20, 7));
+        assert_eq!(level.count(&['C']), 0);
+    }
+
+    /// Les autres passages aussi donnent leur autre bout.
+    #[test]
+    fn the_other_end_comes_next() {
+        for pair in ["Aa", "[]", "}{", "dD"] {
+            let ends: Vec<char> = pair.chars().collect();
+            let mut level = LevelFile::blank("Essai".into());
+            let mut desk = Desk {
+                symbol: Some(ends[0]),
+                ..default()
+            };
+            let cell = IVec2::new(30, 4);
+            stroke(&mut desk, &mut level, ends[0], cell, cell);
+            assert_eq!(desk.symbol(), ends[1], "{pair}");
+            assert!(end_name(&level, cell, ends[0]).unwrap().1);
+        }
+    }
+
     #[test]
     fn pipes_are_two_cells_wide() {
         let mut level = LevelFile::blank("Essai".into());
@@ -3983,18 +4466,31 @@ mod tests {
         icons.extend([NEW, IMPORT, SHARE, BACK, BAG, EXIT, RESTART, HOUSE]);
         // La coupe et les barres : l'accueil a maintenant ses propres images.
         icons.extend([41, 42]);
+        // Celles des familles, plus loin dans la planche.
+        icons.retain(|&icon| icon < crate::options::KEYBOARD);
+        assert!(
+            TAB_ICONS
+                .iter()
+                .all(|&icon| icon < crate::ui::EDITOR_ICONS as usize)
+        );
         icons.sort();
         icons.dedup(); // "Non" et la lune servent deux fois
         let count = crate::ui::EDITOR_ICONS;
         assert_eq!(TALL + 1, crate::options::JAWS);
         assert_eq!(crate::options::JAWS + 1, FLIP);
-        assert_eq!(FLIP + 1, count as usize);
+        assert_eq!(
+            [FLIP + 1, BLOCKS + 1, DOTS + 3],
+            [BLOCKS, DOTS, count as usize]
+        );
         // Les suivantes sont celles des reglages : voir le test de options.rs.
         let last = crate::options::KEYBOARD;
         assert_eq!(icons, (0..last).collect::<Vec<_>>());
         // La largeur est ecrite dans l'entete du PNG.
         let png = std::fs::read("assets/ui/editor_icons.png").unwrap();
         assert_eq!(png[16..20], (14 * count).to_be_bytes());
+        let png = std::fs::read("assets/ui/tool_icons.png").unwrap();
+        let count = crate::ui::TOOL_ICONS;
+        assert_eq!(png[16..20], (26 * count).to_be_bytes());
     }
 
     #[test]

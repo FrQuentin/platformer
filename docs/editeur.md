@@ -32,24 +32,53 @@ Valide un niveau pour le **modifier**, le **jouer**, le **partager**, le **dupli
 
 ![L'éditeur de niveaux](editeur.png)
 
-Les outils sont rangés par onglets :
+**À gauche, les blocs**, rangés en 12 familles, chacun avec son image et son nom. Le bouton
+**Blocs** les range pour agrandir la vue, et les ressort.
 
-| Onglet | Ce qu'on y trouve |
+**En bas**, les 8 derniers blocs pris restent à portée de main, à côté des façons de
+dessiner : pinceau, rectangle, remplir, sélection et gomme.
+
+**En haut**, la mini-carte, annuler et rétablir, les réglages, et **Tester**. Le bouton
+**···** cache le reste : tester à partir d'un endroit, vérifier si le niveau est faisable, et
+la liste des touches.
+
+| Famille | Ce qu'on y trouve |
 |---|---|
-| **Sol** | Sol, briques, acier incassable, TNT, blocs de note, tuyaux, glace, ressorts, tapis roulants, pentes |
-| **Plateformes** | Mobiles, fragiles ou clignotantes, nuages, cordes où se balancer |
-| **Ennemis** | Marcheurs, volants, tortues, golems, requins, piranhas, plantes des tuyaux… |
-| **Pièges** | Lave, piques, scies, presses, lasers, canons, mines, geysers… |
-| **Surprises** | Les blocs `?`, avec le bonus de ton choix. Le violet en donne un au hasard à chaque partie |
-| **Bonus** | Pièces, gemmes, grosses pièces (trois au maximum), cœurs, pouvoirs, et l'œuf du tanuki |
-| **Parcours** | Départ, points de passage, drapeau d'arrivée, décor |
-| **Zones** | Boss avec leur arène, portails, portes, tuyaux secrets, tours à grimper |
+| **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note |
+| **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
+| **Plateformes** | Mobiles, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer |
+| **Ennemis** | Marcheurs, volants, tortues, golems, fantômes… |
+| **Mer** | Requins, piranhas, méduses, oursins, mines, baleines |
+| **Pièges** | Lave, piques, scies, presses, lasers, canons, geysers… |
+| **Trésors** | Pièces, gemmes, grosses pièces (trois au maximum), blocs `?`. Le violet donne un bonus au hasard à chaque partie |
+| **Pouvoirs** | Cœurs, flammes, pouvoirs, et l'œuf du tanuki |
+| **Surprises** | Les mêmes, cachés dans un bloc `?` |
+| **Passages** | Portails et portes |
+| **Boss** | Les six boss, avec leur arène |
+| **Parcours** | Départ, points de passage, drapeau d'arrivée, décor, tours à grimper |
 
 Certains outils n'existent que dans leur monde. Un boss grisé ne vit pas dans celui-ci :
-le calmar géant est réservé à l'océan, et les autres boss n'y vont pas. Une porte a deux
-bouts, s'ouvre avec la touche des portes et marche dans les deux sens. Un **tuyau secret**
-marche pareil : pose une flèche au-dessus de la moitié gauche d'un tuyau, et l'autre sur un
-tuyau dans une salle du sous-sol. S'il y en a plusieurs, ils vont par deux, de gauche à droite.
+le calmar géant est réservé à l'océan, et les autres boss n'y vont pas.
+
+Avant de cliquer, tu vois en transparence ce que tu vas poser, à sa vraie taille : le tuyau
+jusqu'au sol, le mât d'une **corde** avec sa longueur, le mât du **drapeau d'arrivée**,
+une **presse** et jusqu'où elle tape.
+
+### Les tuyaux et les passages
+
+Un clic pose un **tuyau** entier, qui descend jusqu'au sol. Pour en poser un en l'air ou au
+plafond, prends **Rectangle**. La gomme l'enlève toujours sur toute sa largeur.
+
+Pour un passage secret, choisis **Entrée secrète** et clique sur un tuyau : la flèche se
+pose toute seule au bon endroit. L'éditeur te donne ensuite la **sortie**, à poser sur un
+autre tuyau. Chaque bout porte son nom, en rouge tant que l'autre manque, et un trait les
+relie. S'il y a plusieurs passages, ils vont par deux, de gauche à droite : la première
+entrée mène à la première sortie.
+
+Les **portails** et les **portes** se posent pareil, un bout après l'autre. Une porte s'ouvre
+avec la touche des portes. Portes et tuyaux secrets marchent dans les deux sens.
+
+![Un passage secret](editeur-tuyaux.png)
 
 Les **blocs de note** jouent « Au clair de la lune » de gauche à droite, dans tout le niveau :
 la chanson entière en demande 44, et sa première phrase 11. En sautant juste au moment où il
@@ -74,9 +103,7 @@ Et quatre façons de s'en servir :
 
 Pour aider :
 
-- **La pipette** reprend l'outil de ce qui est déjà posé.
-- **Tes 5 derniers outils** restent à portée de main, à gauche de **Pinceau**. Chacun garde
-  sa place tant que tu t'en sers.
+- **La pipette** reprend le bloc de ce qui est déjà posé.
 - **Le cadre devient rouge** là où le pinceau, un boss ou un morceau déplacé serait refusé.
 - **La mini-carte**, en haut, montre tout le niveau. Clique dessus ou glisse pour t'y déplacer.
 - **Annuler** revient jusqu'à 100 changements en arrière.
@@ -92,17 +119,16 @@ Pour aider :
 | Se déplacer dans le niveau | Molette, flèches, `Z` `Q` `S` `D`, clic du milieu ou mini-carte | Stick droit (enfoncé : plus vite) | Stick droit (enfoncé : plus vite) |
 | Zoomer | `Ctrl` + molette | Stick droit, haut et bas | Stick droit, haut et bas |
 | Pipette | `Alt` + clic | L3 | Clic du stick gauche |
-| Reprendre un des derniers outils | `1` à `5` | Leur bouton | Leur bouton |
-| Outil d'à côté | | L1, R1 | LB, RB |
-| Aller aux outils | | △ | Y |
-| Aller aux boutons du haut | | Create | Affichage |
+| Prendre un des 8 blocs du bas | `1` à `8` | L1, R1 | LB, RB |
+| Aller aux blocs de gauche | Clic | △ | Y |
+| Aller aux boutons | | Create | Affichage |
 | Annuler | `Ctrl` + `Z` | L2 | LT |
 | Rétablir | `Ctrl` + `Y` ou `Ctrl` + `Maj` + `Z` | R2 | RT |
 | Copier, couper, coller | `Ctrl` + `C`, `X`, `V` | Boutons de **Sélection** | Boutons de **Sélection** |
 | Retourner | `R` | Bouton de **Sélection** | Bouton de **Sélection** |
 | Vider la sélection | `Suppr` | Bouton de **Sélection** | Bouton de **Sélection** |
 | Tester depuis le départ | `Tab` | Options | Menu |
-| Tester depuis le curseur | `Maj` + `Tab` | Bouton **D'ici** | Bouton **D'ici** |
+| Tester depuis le curseur | `Maj` + `Tab` | **···**, **Tester d'ici** | **···**, **Tester d'ici** |
 | Revenir de l'essai | `Tab` | Create | Affichage |
 | Fermer, renoncer | `Échap` | ◯ | B |
 
@@ -122,9 +148,9 @@ Sur Mac, `Cmd` remplace `Ctrl`. Quand il n'y a plus rien à fermer, `Échap` ram
 ## Essayer
 
 - **Tester** lance le niveau tout de suite, depuis le départ ou depuis l'endroit de ton
-  choix (**D'ici**). Au retour, ton **trajet** est dessiné en rose, avec une croix rouge à
+  choix (**Tester d'ici**, dans **···**). Au retour, ton **trajet** est dessiné en rose, avec une croix rouge à
   chaque mort. Pratique pour régler un saut.
-- **Faisable ?** fait chercher un chemin jusqu'au drapeau par un joueur automatique, et le
+- **Faisable ?**, dans **···**, fait chercher un chemin jusqu'au drapeau par un joueur automatique, et le
   dessine. S'il n'en trouve pas, il montre où il bloque. Il ne combat pas les boss.
 
 ## Partager

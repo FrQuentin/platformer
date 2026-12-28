@@ -1,4 +1,4 @@
-//! La mini-carte : tout le niveau dans une bande sous la barre du haut, et un
+//! La mini-carte : tout le niveau au milieu de la barre du haut, et un
 //! cadre autour de ce qu'on voit. On clique dessus pour y aller.
 
 use std::collections::HashMap;
@@ -11,10 +11,10 @@ use bevy::{
 
 use super::*;
 
-/// Hauteur de la bande, son bord du bas et le vide autour de la carte.
-pub const MAP_BAR: f32 = 60.0;
-const LINE: f32 = 3.0;
-const GAP: f32 = 5.0;
+/// La place des boutons de chaque cote, puis sa hauteur.
+const LEFT: f32 = 330.0;
+const RIGHT: f32 = 452.0;
+const TALL: f32 = 40.0;
 /// Ses cases sont plus larges que hautes, mais pas trop.
 const STRETCH: f32 = 2.0;
 
@@ -40,18 +40,22 @@ pub fn cells(level: &LevelFile) -> IVec2 {
 }
 
 impl Place {
-    /// Au milieu de la bande, aussi grande que possible.
+    /// Au milieu de sa place, aussi grande que possible.
     fn new(level: &LevelFile, width: f32) -> Self {
         let cells = cells(level).as_vec2();
-        let tall = MAP_BAR - LINE - 2.0 * GAP;
-        let room = (width - 24.0).max(1.0);
-        let size = Vec2::new(room.min(cells.x * STRETCH * tall / cells.y), tall);
-        let corner = Vec2::new((width - size.x) / 2.0, TOP_BAR + GAP);
+        let room = (width - LEFT - RIGHT).max(1.0);
+        let size = Vec2::new(room.min(cells.x * STRETCH * TALL / cells.y), TALL);
+        let top = (TOP_BAR - 3.0 - TALL) / 2.0;
+        let corner = Vec2::new(LEFT + (room - size.x) / 2.0, top);
         Self {
             corner,
             size,
             cells,
         }
+    }
+
+    fn contains(self, cursor: Vec2) -> bool {
+        Rect::from_corners(self.corner, self.corner + self.size).contains(cursor)
     }
 
     /// De l'ecran au niveau, puis l'inverse.
@@ -72,14 +76,11 @@ pub fn spawn(commands: &mut Commands) {
         .spawn((
             DespawnOnExit(AppState::Editor),
             GlobalZIndex(1),
-            BackgroundColor(WELL),
-            BorderColor::all(PLAIN),
+            Pickable::IGNORE,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(TOP_BAR),
                 width: Val::Percent(100.0),
-                height: Val::Px(MAP_BAR),
-                border: UiRect::bottom(Val::Px(LINE)),
+                height: Val::Px(TOP_BAR),
                 overflow: Overflow::clip(),
                 ..default()
             },
@@ -91,9 +92,10 @@ pub fn spawn(commands: &mut Commands) {
             };
             // Sans ca, elle garderait ses proportions.
             let image = ImageNode::default().with_mode(NodeImageMode::Stretch);
-            bar.spawn((Map, image, node()));
+            bar.spawn((Map, image, node(), Pickable::IGNORE));
             bar.spawn((
                 Seen,
+                Pickable::IGNORE,
                 BorderColor::all(Color::WHITE),
                 BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.16)),
                 Node {
@@ -113,19 +115,22 @@ pub fn touch(
     mut desk: ResMut<Desk>,
     mut held: Local<bool>,
 ) {
-    let bar = TOP_BAR..TOP_BAR + MAP_BAR;
     let cursor = window.cursor_position().map(|cursor| cursor / scale.0);
-    if !mouse.pressed(MouseButton::Left) || desk.name.is_some() {
+    let place = levels.custom.as_ref();
+    let place = place.map(|level| Place::new(level, window.width() / scale.0));
+    let busy = desk.name.is_some() || desk.panel.is_some();
+    if !mouse.pressed(MouseButton::Left) || busy {
         *held = false;
     } else if mouse.just_pressed(MouseButton::Left) {
-        *held = cursor.is_some_and(|cursor| bar.contains(&cursor.y));
+        *held = cursor
+            .zip(place)
+            .is_some_and(|(cursor, place)| place.contains(cursor));
     }
-    let (true, Some(cursor), Some(level), Some(view)) = (*held, cursor, &levels.custom, desk.view)
-    else {
+    let (true, Some(cursor), Some(place), Some(view)) = (*held, cursor, place, desk.view) else {
         return;
     };
-    let target = Place::new(level, window.width() / scale.0).world(cursor);
-    let frame = Frame::new(window.size(), scale.0);
+    let target = place.world(cursor);
+    let frame = desk.frame(window.size(), scale.0);
     desk.bypass_change_detection().view = Some(go_to(view, frame, target));
 }
 
@@ -159,13 +164,13 @@ pub fn show(
     let put = |node: &mut Mut<Node>, corner: Vec2, size: Vec2| {
         let mut wanted = Node::clone(node);
         wanted.left = Val::Px(corner.x);
-        wanted.top = Val::Px(corner.y - TOP_BAR);
+        wanted.top = Val::Px(corner.y);
         wanted.width = Val::Px(size.x);
         wanted.height = Val::Px(size.y);
         node.set_if_neq(wanted);
     };
     put(&mut node, place.corner, place.size);
-    let (low, high) = view.canvas(Frame::new(window.size(), scale.0));
+    let (low, high) = view.canvas(desk.frame(window.size(), scale.0));
     let end = place.corner + place.size;
     let from = place.screen(Vec2::new(low.x, high.y));
     let to = place.screen(Vec2::new(high.x, low.y));
@@ -286,8 +291,8 @@ mod tests {
             for width in [1280.0, 1700.0] {
                 let place = Place::new(&level, width);
                 let end = place.corner + place.size;
-                assert!(place.corner.x >= 12.0 - 0.01 && end.x <= width - 12.0 + 0.01);
-                assert!(place.corner.y > TOP_BAR && end.y < TOP_BAR + MAP_BAR);
+                assert!(place.corner.x >= LEFT - 0.01 && end.x <= width - RIGHT + 0.01);
+                assert!(place.corner.y > 0.0 && end.y < TOP_BAR);
                 // D'un coin a l'autre du niveau, et retour.
                 let low = Vec2::new(0.0, -DEPTH as f32) * TILE;
                 let high = Vec2::new(level.width() as f32, level.height() as f32) * TILE;

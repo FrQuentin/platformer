@@ -865,6 +865,50 @@ ccccssuuuu
 ...c..u...
 ....ss....""",
 }
+ICONS["blocks"] = """
+nnnn..yyyy
+nnnn..yyyy
+nnnn..yyyy
+nnnn..yyyy
+..........
+..........
+rrrr..cccc
+rrrr..cccc
+rrrr..cccc
+rrrr..cccc"""
+ICONS["dots"] = """
+..........
+..........
+..........
+ww..ww..ww
+ww..ww..ww
+ww..ww..ww
+..........
+..........
+..........
+.........."""
+ICONS["pipe"] = """
+gggggggggg
+lggggggttt
+lggggggttt
+gggggggggg
+.lgggggtt.
+.lgggggtt.
+.lgggggtt.
+.lgggggtt.
+.lgggggtt.
+.lgggggtt."""
+ICONS["sea"] = """
+..........
+...ccc....
+..cwwcc...
+.cw..cc...
+.cc...c..c
+cccccccccc
+bbcccbbccc
+bbbbbbbbbb
+ubbbuubbbu
+uuuuuuuuuu"""
 ICONS["redo"] = "\n".join(line[::-1] for line in ICONS["undo"].split("\n"))
 ICONS["right"] = "\n".join(line[::-1] for line in ICONS["left"].split("\n"))
 
@@ -877,7 +921,8 @@ ORDER = ["leave", "settings", "undo", "redo", "judge", "begin", "test", "brush",
          "keyboard", "pad", "speaker", "language", "skull", "fullscreen", "vsync", "fps", "music",
          "bell", "left", "right", "jump", "pound", "fire", "door", "pause",
          "easy", "medium", "hard", "hats", "coats", "boots", "scarves", "furs", "pets", "legend",
-         "coin", "gift", "height", "eat", "flip"]
+         "coin", "gift", "height", "eat", "flip", "blocks", "dots",
+         "pipe", "sea"]
 
 def color(name):
     return tuple(int(COLORS[name][i:i + 2], 16) for i in (0, 2, 4)) + (255,)

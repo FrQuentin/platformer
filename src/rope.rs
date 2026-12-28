@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Animated, Art, LOOP, rigging},
-    level::{DEPTH, Level, LevelEntity},
+    level::{DEPTH, Level, LevelEntity, Theme},
     physics::{TILE, is_stuck, step},
     player::{PLAYER_SIZE, Player},
 };
@@ -181,56 +181,95 @@ pub struct Sway {
     held: Option<f32>,
 }
 
+/// Le mat et sa vergue, pour une corde attachee dans cette case : leurs images,
+/// et leur place. Le fanion est le dernier.
+fn rigging(art: &Art, theme: Theme, foot: IVec2, tip: IVec2) -> Vec<(Sprite, Vec3)> {
+    let toward = (tip.x - foot.x).signum();
+    let piece = |image: usize, cell: IVec2, shift: Vec2, z: f32| {
+        let sprite = Sprite {
+            flip_x: foot.x > tip.x,
+            ..art.ropes.sprite(rigging::first(theme) + image)
+        };
+        let shift = Vec2::new(shift.x * toward as f32, shift.y);
+        let place = (cell.as_vec2() + 0.5) * TILE + shift;
+        (sprite, place.extend(z))
+    };
+    let head = IVec2::new(foot.x, tip.y);
+    // Cale dans le coin du mat et de la vergue.
+    let corner = head + IVec2::new(toward, -1);
+    let mast = (foot.y..tip.y).map(|y| IVec2::new(foot.x, y));
+    let yard = (foot.x.min(tip.x) + 1..foot.x.max(tip.x)).map(|x| IVec2::new(x, tip.y));
+    let mut pieces: Vec<_> = mast
+        .map(|cell| piece(rigging::MAST, cell, Vec2::ZERO, -0.32))
+        .collect();
+    pieces.extend([
+        piece(rigging::CROSS, head, Vec2::ZERO, -0.3),
+        piece(rigging::TOP, head + IVec2::Y, Vec2::ZERO, -0.31),
+        piece(rigging::STAY, corner, Vec2::new(-10.0, 10.0), -0.33),
+        piece(rigging::TIP, tip, Vec2::ZERO, -0.3),
+    ]);
+    pieces.extend(yard.map(|cell| piece(rigging::YARD, cell, Vec2::ZERO, -0.31)));
+    let flag = Vec2::new(20.0, -3.0);
+    pieces.push(piece(rigging::FLAG, head + IVec2::Y, flag, -0.34));
+    pieces
+}
+
+/// La corde au repos, attachee ici ; le dernier morceau est le noeud.
+fn strands(art: &Art, theme: Theme, top: Vec2) -> impl Iterator<Item = (Sprite, Vec3)> {
+    (0..=PARTS).map(move |part| {
+        let image = if part == PARTS {
+            rigging::KNOT
+        } else {
+            rigging::ROPE
+        };
+        let place = top - Vec2::Y * (part as f32 + 0.5) * PART;
+        // Le noeud cache le dernier morceau.
+        let place = place.extend(2.4 + part as f32 * 0.001);
+        (art.ropes.sprite(rigging::first(theme) + image), place)
+    })
+}
+
+/// Tout ce qu'on verrait avec une corde attachee dans cette case.
+pub fn preview(art: &Art, level: &Level, tip: IVec2) -> Vec<(Sprite, Vec3)> {
+    let mut pieces = rigging(art, level.theme, mast(level, tip), tip);
+    let top = (tip.as_vec2() + 0.5) * TILE;
+    pieces.extend(strands(art, level.theme, top));
+    pieces
+}
+
+/// Les cases du mat, du pied a la pointe, puis celles de la corde.
+pub fn extent(level: &Level, tip: IVec2) -> [(IVec2, IVec2); 2] {
+    let foot = mast(level, tip);
+    let long = (LENGTH / TILE) as i32;
+    [
+        (foot, IVec2::new(foot.x, tip.y + 1)),
+        (tip - IVec2::Y * long, tip),
+    ]
+}
+
 pub fn spawn_ropes(commands: &mut Commands, art: &Art, level: &Level) {
-    let look = rigging::first(level.theme);
     for (rope, &Rope(top)) in level.ropes.iter().enumerate() {
         let tip = (top / TILE).floor().as_ivec2();
-        let foot = mast(level, tip);
-        let left = foot.x > tip.x;
-        let toward = (tip.x - foot.x).signum();
-        let mut piece = |image: usize, cell: IVec2, shift: Vec2, z: f32| {
-            let sprite = Sprite {
-                flip_x: left,
-                ..art.ropes.sprite(look + image)
-            };
-            let shift = Vec2::new(shift.x * toward as f32, shift.y);
-            let place = (cell.as_vec2() + 0.5) * TILE + shift;
-            let place = Transform::from_translation(place.extend(z));
-            commands.spawn((LevelEntity, sprite, place)).id()
-        };
-        for y in foot.y..tip.y {
-            piece(rigging::MAST, IVec2::new(foot.x, y), Vec2::ZERO, -0.32);
+        let pieces = rigging(art, level.theme, mast(level, tip), tip);
+        let last = pieces.len() - 1;
+        for (index, (sprite, place)) in pieces.into_iter().enumerate() {
+            let place = Transform::from_translation(place);
+            let mut piece = commands.spawn((LevelEntity, sprite, place));
+            if index == last {
+                piece.insert(Animated {
+                    first: rigging::first(level.theme) + rigging::FLAG,
+                    frames: LOOP,
+                    fps: 9.0,
+                });
+            }
         }
-        let head = IVec2::new(foot.x, tip.y);
-        piece(rigging::CROSS, head, Vec2::ZERO, -0.3);
-        piece(rigging::TOP, head + IVec2::Y, Vec2::ZERO, -0.31);
-        // Cale dans le coin du mat et de la vergue.
-        let corner = head + IVec2::new(toward, -1);
-        piece(rigging::STAY, corner, Vec2::new(-10.0, 10.0), -0.33);
-        piece(rigging::TIP, tip, Vec2::ZERO, -0.3);
-        for x in foot.x.min(tip.x) + 1..foot.x.max(tip.x) {
-            piece(rigging::YARD, IVec2::new(x, tip.y), Vec2::ZERO, -0.31);
-        }
-        let flag = piece(rigging::FLAG, head + IVec2::Y, Vec2::new(20.0, -3.0), -0.34);
-        commands.entity(flag).insert(Animated {
-            first: look + rigging::FLAG,
-            frames: LOOP,
-            fps: 9.0,
-        });
         commands.spawn((LevelEntity, Sway { rope, ..default() }));
-        for part in 0..=PARTS {
-            let image = if part == PARTS {
-                rigging::KNOT
-            } else {
-                rigging::ROPE
-            };
-            let place = top - Vec2::Y * (part as f32 + 0.5) * PART;
+        for (part, (sprite, place)) in strands(art, level.theme, top).enumerate() {
             commands.spawn((
                 LevelEntity,
                 Strand { rope, part },
-                art.ropes.sprite(look + image),
-                // Le noeud cache le dernier morceau.
-                Transform::from_translation(place.extend(2.4 + part as f32 * 0.001)),
+                sprite,
+                Transform::from_translation(place),
             ));
         }
     }
@@ -361,6 +400,20 @@ mod tests {
                 assert!(self.position.y > 0.0, "il n'attrape pas la corde");
             }
         }
+    }
+
+    /// Ce que montre l'editeur va du sol a la pointe, et jusqu'au noeud.
+    #[test]
+    fn the_preview_has_the_right_size() {
+        let level = gap();
+        let [mast, rope] = extent(&level, IVec2::new(45, 8));
+        assert!(mast.0.x == mast.1.x && mast.0.x < 40, "au bord du trou");
+        assert_eq!((mast.0.y, mast.1.y), (2, 9));
+        assert_eq!(rope, (IVec2::new(45, 3), IVec2::new(45, 8)));
+        // Plus haut, le mat grandit ; la corde, non.
+        let [mast, rope] = extent(&level, IVec2::new(45, 11));
+        assert_eq!((mast.0.y, mast.1.y), (2, 12));
+        assert_eq!(rope.1.y - rope.0.y, 5);
     }
 
     /// Sans la corde, il tombe ; avec elle, il passe. A toutes les vitesses

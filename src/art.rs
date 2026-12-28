@@ -163,8 +163,6 @@ pub mod gadget {
     pub const BEAM: usize = 3;
     /// La ou il touche le sol.
     pub const IMPACT: usize = 4;
-    /// Le canon des mini images et de l'editeur (en jeu, c'est cannon.png).
-    pub const GUN: usize = 5;
     pub const ROWS: usize = 6;
 }
 

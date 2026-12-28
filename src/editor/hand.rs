@@ -82,8 +82,8 @@ impl Hand {
 /// La vue suit le curseur.
 pub fn follow(view: &mut View, frame: Frame, cursor: Vec2) {
     let tall = frame.size.y - frame.top - frame.bottom;
-    let edge = EDGE * Vec2::new(frame.size.x, tall);
-    let low = Vec2::new(edge.x, frame.size.y - frame.bottom - edge.y);
+    let edge = EDGE * Vec2::new(frame.size.x - frame.left, tall);
+    let low = Vec2::new(frame.left + edge.x, frame.size.y - frame.bottom - edge.y);
     let high = Vec2::new(frame.size.x - edge.x, frame.top + edge.y);
     let (low, high) = (view.world(frame, low), view.world(frame, high));
     view.center += cursor - cursor.clamp(low, high);
@@ -131,9 +131,9 @@ fn tools(level: &LevelFile, tab: usize) -> Vec<char> {
     tools.filter(|&symbol| exists(symbol, level)).collect()
 }
 
-/// L'outil d'a cote, en boucle.
+/// L'outil rapide d'a cote, en boucle.
 fn next_tool(desk: &Desk, level: &LevelFile, turn: i32) -> Option<char> {
-    let tools = tools(level, desk.tab);
+    let tools = desk.recent.shown(level);
     let here = tools.iter().position(|&symbol| symbol == desk.symbol());
     let index = match here {
         Some(index) => (index as i32 + turn).rem_euclid(tools.len() as i32) as usize,
@@ -142,11 +142,20 @@ fn next_tool(desk: &Desk, level: &LevelFile, turn: i32) -> Option<char> {
     tools.get(index).copied()
 }
 
-/// Ou l'on arrive en ouvrant les outils.
+/// Ou l'on arrive quand quelque chose s'ouvre.
 fn first_focus(desk: &Desk, level: &LevelFile) -> Order {
-    if desk.mode == Mode::Select {
-        return Order::Copy;
+    match desk.zone() {
+        Zone::Sheet => Order::Close,
+        Zone::Bars if desk.mode == Mode::Select => Order::Copy,
+        Zone::Bars => Order::Mode(desk.mode),
+        Zone::Panel(Panel::More) => Order::Begin,
+        Zone::Panel(Panel::Keys) => Order::Shut,
+        Zone::Side => side_focus(desk, level),
     }
+}
+
+/// Dans les blocs de gauche : celui qu'on tient, sinon le premier.
+fn side_focus(desk: &Desk, level: &LevelFile) -> Order {
     let tools = tools(level, desk.tab);
     let here = tools.contains(&desk.symbol()).then(|| desk.symbol());
     here.or(tools.first().copied())
@@ -161,9 +170,9 @@ fn after(order: Order) -> Option<Order> {
         | Order::Mode(_)
         | Order::Paste
         | Order::Judge
-        | Order::Begin => None,
-        Order::Sheet => Some(Order::Close),
-        Order::Close => None,
+        | Order::Begin
+        | Order::Shut
+        | Order::Close => None,
         Order::Keyboard => Some(Order::Letter('A')),
         Order::Written => Some(Order::Keyboard),
         same => Some(same),
@@ -215,10 +224,14 @@ pub fn drive(
         orders.write(Order::Test);
         return;
     }
-    // Les reglages viennent de s'ouvrir, ou de se fermer.
-    let inside = hand.focus.is_some_and(Order::is_in_sheet);
-    if sheet != inside && (sheet || inside) {
-        hand.focus = sheet.then_some(Order::Close);
+    // Quelque chose vient de s'ouvrir, ou de se fermer.
+    let mut zone = desk.zone();
+    // Des barres, on passe librement aux blocs de gauche.
+    if zone == Zone::Bars && hand.focus.map(Order::zone) == Some(Zone::Side) && !desk.folded {
+        zone = Zone::Side;
+    }
+    if hand.focus.map(Order::zone) != Some(zone) && (hand.focus.is_some() || zone != Zone::Bars) {
+        hand.focus = (zone != Zone::Bars).then(|| first_focus(&desk, level));
     }
 
     let Some(focus) = hand.focus else {
@@ -232,10 +245,13 @@ pub fn drive(
         hand.travel(level, view.center, stick, step * IVec2::new(1, 1));
         hand.pressed = [pressed(South), pressed(West)];
         hand.held = held(South) || held(West);
-        if pressed(North) {
+        if pressed(North) && desk.mode != Mode::Select {
+            if desk.folded {
+                orders.write(Order::Box);
+            }
+            hand.focus = Some(side_focus(&desk, level));
+        } else if pressed(North) || pressed(Select) {
             hand.focus = Some(first_focus(&desk, level));
-        } else if pressed(Select) {
-            hand.focus = Some(Order::Test);
         } else if pressed(East) {
             orders.write(Order::Cancel);
         } else if pressed(LeftThumb) {
@@ -248,7 +264,7 @@ pub fn drive(
             && desk.mode != Mode::Select
             && let Some(symbol) = next_tool(&desk, level, pad.turn)
         {
-            orders.write(Order::Pick(symbol));
+            orders.write(Order::Recall(symbol));
         }
         return;
     };
@@ -256,14 +272,14 @@ pub fn drive(
     let places: Vec<_> = buttons
         .iter()
         .filter(|(_, node, _)| node.size().min_element() > 0.0)
-        .filter(|(trigger, _, _)| trigger.0.is_in_sheet() == sheet)
+        .filter(|(trigger, _, _)| trigger.0.zone() == zone)
         .map(|(trigger, node, place)| (trigger.0, place.translation, node.size()))
         .collect();
     if pad.step != IVec2::ZERO {
         hand.focus = neighbour(&places, focus, pad.step).or(Some(focus));
     }
-    // Un autre onglet : son premier outil.
-    if pad.turn != 0 && !sheet && desk.mode != Mode::Select {
+    // Une autre famille : son premier bloc.
+    if pad.turn != 0 && zone == Zone::Side {
         let tab = (desk.tab as i32 + pad.turn).rem_euclid(TABS.len() as i32) as usize;
         orders.write(Order::Tab(tab));
         hand.focus = Some(
@@ -281,6 +297,9 @@ pub fn drive(
         hand.focus = Some(Order::Keyboard);
     } else if pad.back && sheet {
         orders.write(Order::Close);
+        hand.focus = None;
+    } else if matches!(zone, Zone::Panel(_)) && (pad.back || pressed(North)) && !sheet {
+        orders.write(Order::Shut);
         hand.focus = None;
     } else if pad.back || pressed(North) || pressed(Select) {
         hand.focus = None;
@@ -375,10 +394,14 @@ mod tests {
         let level = LevelFile::blank("Essai".into());
         let mut desk = Desk::default();
         assert_eq!(next_tool(&desk, &level, 1), Some('B'));
-        assert_eq!(next_tool(&desk, &level, -1), Some('|'));
+        assert_eq!(next_tool(&desk, &level, -1), Some('c'));
         desk.symbol = Some(ERASER);
         assert_eq!(next_tool(&desk, &level, 1), Some('#'));
-        assert_eq!(first_focus(&desk, &level), Order::Pick('#'));
+        assert_eq!(first_focus(&desk, &level), Order::Mode(Mode::Brush));
+        // A gauche, on arrive sur le bloc qu'on tient.
+        assert_eq!(side_focus(&desk, &level), Order::Pick('#'));
+        desk.symbol = Some('B');
+        assert_eq!(side_focus(&desk, &level), Order::Pick('B'));
         desk.mode = Mode::Select;
         assert_eq!(first_focus(&desk, &level), Order::Copy);
         // Chaque onglet a des outils dans ce monde.

@@ -54,10 +54,15 @@ pub struct UiArt {
     /// Boutons de l'editeur (voir `icon` dans editor.rs).
     pub editor_icons: Handle<Image>,
     pub editor_layout: Handle<TextureAtlasLayout>,
+    /// Les blocs de l'editeur dont l'image du jeu n'est pas claire en petit.
+    pub tool_icons: Handle<Image>,
+    pub tool_layout: Handle<TextureAtlasLayout>,
 }
 
 /// Le nombre d'icones dans editor_icons.png.
-pub const EDITOR_ICONS: u32 = 78;
+pub const EDITOR_ICONS: u32 = 82;
+/// Et dans tool_icons.png.
+pub const TOOL_ICONS: u32 = 21;
 
 // FromWorld : les images doivent etre pretes avant le premier menu,
 // qui s'affiche avant les systemes Startup.
@@ -115,6 +120,14 @@ impl FromWorld for UiArt {
                 2,
                 None,
                 None,
+            )),
+            tool_icons: assets.load("ui/tool_icons.png"),
+            tool_layout: assets.add(TextureAtlasLayout::from_grid(
+                UVec2::splat(24),
+                TOOL_ICONS,
+                1,
+                Some(UVec2::splat(2)),
+                Some(UVec2::ONE),
             )),
             editor_icons: assets.load("ui/editor_icons.png"),
             editor_layout: assets.add(TextureAtlasLayout::from_grid(

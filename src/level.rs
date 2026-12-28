@@ -942,23 +942,11 @@ impl Level {
                 });
             }
             'C' | 'M' | 'l' | 'i' | 'e' => {
-                // La place libre en dessous, jusqu'au sol ou au vide.
-                let below = |x: i32| {
-                    let rows = (cell.y.min(0)..cell.y).rev();
-                    rows.take_while(|&y| !self.is_solid(IVec2::new(x, y)))
-                        .count()
+                let free = if symbol == 'C' {
+                    self.press_room(cell)
+                } else {
+                    self.room_below(cell.x, cell.y)
                 };
-                let mut free = below(cell.x);
-                if symbol == 'C' {
-                    // Elle deborde de chaque cote : elle s'arrete au plus haut.
-                    for x in [cell.x - 1, cell.x + 1] {
-                        if !self.is_solid(IVec2::new(x, cell.y)) {
-                            free = free.min(below(x));
-                        }
-                    }
-                    // Elle occupe deja la case du dessous.
-                    free = free.saturating_sub(1);
-                }
                 if symbol == 'i' {
                     self.icicles.push(Icicle::new(home, free));
                     return;
@@ -1014,6 +1002,23 @@ impl Level {
                     .extend(Item::from_symbol(symbol).map(|item| (item, home)));
             }
         }
+    }
+
+    /// Les cases libres sous celle-ci, jusqu'au sol ou au vide.
+    fn room_below(&self, x: i32, y: i32) -> usize {
+        let rows = (y.min(0)..y).rev();
+        rows.take_while(|&y| !self.is_solid(IVec2::new(x, y)))
+            .count()
+    }
+
+    /// De combien de cases descend une presse posee ici.
+    pub fn press_room(&self, cell: IVec2) -> usize {
+        // Elle deborde de chaque cote : elle s'arrete au plus haut.
+        let sides = [cell.x - 1, cell.x + 1].into_iter();
+        let sides = sides.filter(|&x| !self.is_solid(IVec2::new(x, cell.y)));
+        let free = sides.chain([cell.x]).map(|x| self.room_below(x, cell.y));
+        // Elle occupe deja la case du dessous.
+        free.min().unwrap_or(0).saturating_sub(1)
     }
 
     fn add_platform(&mut self, kind: Kind, first: Vec2, count: f32) {
@@ -1848,7 +1853,8 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         // Un des quatre morceaux de tuyau.
         _ => {
             let top = above != 'T';
-            let left = file.at(cell - IVec2::X) != 'T';
+            // Deux tuyaux colles restent deux tuyaux.
+            let left = file.pipe_left(cell) == Some(cell.x);
             let part = 2 * usize::from(!top) + usize::from(!left);
             art.pipes.sprite(4 * theme.row() + part)
         }
@@ -2014,10 +2020,9 @@ fn spawn_cloud(commands: &mut Commands, art: &Art, theme: Theme, index: usize, c
     }
 }
 
-/// Le mat, pose sur le sol, et le drapeau de ce monde.
-fn spawn_flag(commands: &mut Commands, art: &Art, theme: Theme, base: Vec2) {
-    let first = theme.row() * FLAG_FRAMES;
-    let middle = base + Vec2::Y * (POLE - TILE) / 2.0;
+/// Le mat pose dans cette case, et le drapeau de ce monde : leurs images, et
+/// leur place autour du milieu du mat.
+fn flag_pieces(art: &Art, theme: Theme) -> [(Sprite, Vec3); 2] {
     let size = FLAG_SIZE.as_vec2() * 2.0;
     let pole = Sprite {
         custom_size: Some(POLE_SIZE),
@@ -2025,27 +2030,42 @@ fn spawn_flag(commands: &mut Commands, art: &Art, theme: Theme, base: Vec2) {
     };
     let flag = Sprite {
         custom_size: Some(size),
-        ..art.finish_flag.sprite(first)
+        ..art.finish_flag.sprite(theme.row() * FLAG_FRAMES)
     };
+    [
+        // La boule doree depasse en haut.
+        (pole, Vec3::new(0.0, (POLE_SIZE.y - POLE) / 2.0, 0.0)),
+        (flag, Vec3::new(4.0 + size.x / 2.0, FLAG_TOP, 0.1)),
+    ]
+}
+
+/// Du milieu de sa case au milieu du mat.
+const POLE_SHIFT: f32 = (POLE - TILE) / 2.0;
+
+/// Le drapeau d'arrivee, pour l'editeur, s'il etait ici.
+pub fn flag_preview(art: &Art, theme: Theme, base: Vec2) -> [(Sprite, Vec3); 2] {
+    let middle = (base + Vec2::Y * POLE_SHIFT).extend(0.0);
+    flag_pieces(art, theme).map(|(sprite, place)| (sprite, middle + place))
+}
+
+fn spawn_flag(commands: &mut Commands, art: &Art, theme: Theme, base: Vec2) {
+    let middle = base + Vec2::Y * POLE_SHIFT;
+    let [(pole, pole_place), (flag, flag_place)] = flag_pieces(art, theme);
     commands.spawn((
         LevelEntity,
         Visibility::default(),
         Transform::from_translation(middle.extend(1.0)),
         children![
-            // La boule doree depasse en haut.
-            (
-                pole,
-                Transform::from_xyz(0.0, (POLE_SIZE.y - POLE) / 2.0, 0.0),
-            ),
+            (pole, Transform::from_translation(pole_place)),
             (
                 Flag,
                 flag,
                 Animated {
-                    first,
+                    first: theme.row() * FLAG_FRAMES,
                     frames: FLAG_FRAMES,
                     fps: 9.0,
                 },
-                Transform::from_xyz(4.0 + size.x / 2.0, FLAG_TOP, 0.1),
+                Transform::from_translation(flag_place),
             ),
         ],
     ));

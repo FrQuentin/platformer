@@ -340,7 +340,7 @@ pub fn hazard_movement(
 /// Dans l'editeur, rien ne bouge : chaque piege est dans sa case.
 pub fn settle_hazards(
     mut hazards: Query<(&Hazard, &mut Transform, &mut Sprite), Without<Rod>>,
-    mut rods: Query<&mut Sprite, With<Rod>>,
+    mut rods: Query<(&Rod, &mut Transform, &mut Sprite)>,
 ) {
     for (hazard, mut transform, mut sprite) in &mut hazards {
         let (shift, alpha) = match hazard.trap {
@@ -349,26 +349,80 @@ pub fn settle_hazards(
             Trap::Laser { length } => (-(TILE + length) / 2.0, 0.3),
             // On voit deja le canon.
             Trap::Cannon { .. } => (0.0, 0.0),
+            // Un peu sortie, pour qu'on voie son verin.
+            Trap::Crusher { drop } => (-PRESS_HANG - still_drop(drop), 1.0),
             _ => (0.0, 1.0),
         };
         transform.translation.x = hazard.home.x;
         transform.translation.y = hazard.home.y + shift;
         sprite.color.set_alpha(alpha);
     }
-    for mut sprite in &mut rods {
-        sprite.color.set_alpha(0.0);
+    for (Rod(hazard), mut transform, mut sprite) in &mut rods {
+        let Trap::Crusher { drop } = hazard.trap else {
+            continue;
+        };
+        let (size, middle) = rod(hazard.home, PRESS_HANG + still_drop(drop));
+        transform.translation.y = middle;
+        sprite.custom_size = Some(size);
     }
+}
+
+/// De combien une presse est descendue, dans l'editeur.
+fn still_drop(drop: f32) -> f32 {
+    drop.min(TILE)
+}
+
+/// La taille du verin et la hauteur de son milieu : du plafond au milieu de la
+/// presse, qui cache le bout. Elle est `down` plus bas que sa case.
+fn rod(home: Vec2, down: f32) -> (Vec2, f32) {
+    let length = down + TILE / 2.0;
+    let size = Vec2::new(PRESS.x, length);
+    (size, home.y + (TILE - length) / 2.0)
+}
+
+/// La presse et son verin, pour l'editeur, si elle etait ici.
+pub fn press_preview(art: &Art, theme: Theme, home: Vec2, drop: f32) -> [(Sprite, Vec3); 2] {
+    let down = PRESS_HANG + still_drop(drop);
+    let (size, middle) = rod(home, down);
+    let rod = Sprite {
+        custom_size: Some(size),
+        ..art.crusher.sprite(press_first(theme) + PRESS_FRAMES)
+    };
+    [
+        (rod, Vec3::new(home.x, middle, 0.0)),
+        (
+            press_sprite(art, theme),
+            Vec3::new(home.x, home.y - down, 0.1),
+        ),
+    ]
 }
 
 pub fn settle_platforms(
     level: Res<crate::level::Level>,
-    mut tiles: Query<(&PlatformTile, &mut Transform)>,
+    mut tiles: Query<(&PlatformTile, &mut Transform, &mut Sprite)>,
 ) {
-    for (tile, mut transform) in &mut tiles {
-        let home = level.platforms[tile.index].home;
-        transform.translation.x = home.x + tile.offset;
-        transform.translation.y = home.y - TILE / 2.0;
+    for (tile, mut transform, mut sprite) in &mut tiles {
+        let platform = &level.platforms[tile.index];
+        let image = (still_row(platform.kind) + tile.part) * LOOP;
+        if let Some(atlas) = &mut sprite.texture_atlas
+            && atlas.index != image
+        {
+            atlas.index = image;
+        }
+        transform.translation.x = platform.home.x + tile.offset;
+        transform.translation.y = platform.home.y - TILE / 2.0;
     }
+}
+
+/// Dans l'editeur, chaque plateforme se reconnait : les deux clignotantes sont
+/// allumees.
+fn still_row(kind: Kind) -> usize {
+    let time = if kind == Kind::Blink(false) {
+        BLINK
+    } else {
+        0.0
+    };
+    platform_look(kind, time, INTACT).row
 }
 
 /// Le trajet de ce qui bouge, pour l'editeur : son milieu, et jusqu'ou il va de
@@ -379,6 +433,11 @@ pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> 
             Trap::Saw | Trap::Ghost => Vec2::X * SWAY,
             Trap::Jelly => Vec2::Y * SWAY,
             Trap::Piranha { reach } => Vec2::X * reach,
+            // Du plafond jusqu'ou ses dents tapent.
+            Trap::Crusher { drop } => {
+                let reach = Vec2::Y * (PRESS.y + drop) / 2.0;
+                return Some((hazard.home + Vec2::Y * TILE / 2.0 - reach, reach));
+            }
             _ => return None,
         };
         Some((hazard.home, reach))
@@ -743,10 +802,9 @@ pub fn press_movement(
     }
     // Du plafond au milieu de la presse, qui cache le bout.
     for (Rod(hazard), mut transform, mut sprite) in &mut rods {
-        let ceiling = hazard.home.y + TILE / 2.0;
-        let length = ceiling - hazard.pose(now).center.y;
-        transform.translation.y = ceiling - length / 2.0;
-        sprite.custom_size = Some(Vec2::new(PRESS.x, length));
+        let (size, middle) = rod(hazard.home, hazard.home.y - hazard.pose(now).center.y);
+        transform.translation.y = middle;
+        sprite.custom_size = Some(size);
     }
 }
 
@@ -955,6 +1013,22 @@ mod tests {
                 let lit = platform_look(Kind::Blink(first), time, INTACT).row != platform::CRUMBLE;
                 assert!(!lit || kind_present(first, time));
             }
+        }
+    }
+
+    /// A l'arret, dans l'editeur, aucune ne ressemble a une autre.
+    #[test]
+    fn still_platforms_look_different() {
+        let kinds = [
+            Kind::Slide,
+            Kind::Lift,
+            Kind::Crumble,
+            Kind::Blink(true),
+            Kind::Blink(false),
+        ];
+        let rows = kinds.map(still_row);
+        for (i, row) in rows.iter().enumerate() {
+            assert!(!rows[..i].contains(row), "{rows:?}");
         }
     }
 

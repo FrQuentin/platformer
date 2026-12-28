@@ -36,6 +36,11 @@ const NEAR_END: i32 = 15;
 const BIGGEST_HOLE: usize = 600;
 
 impl LevelFile {
+    /// Rien n'y a encore ete pose.
+    pub fn is_blank(&self) -> bool {
+        self.cells().all(|(_, symbol)| ".#PF!".contains(symbol))
+    }
+
     /// Du sol, un depart et un drapeau.
     pub fn blank(name: String) -> Self {
         let mut tiles = vec![".".repeat(LENGTH); HEIGHT - 2];
@@ -56,6 +61,51 @@ impl LevelFile {
     }
 
     /// Ceux-la ne se copient pas, et ne s'effacent pas.
+    /// La colonne de gauche du tuyau de cette case. Plusieurs tuyaux colles se
+    /// comptent deux par deux.
+    pub fn pipe_left(&self, cell: IVec2) -> Option<i32> {
+        if self.at(cell) != 'T' {
+            return None;
+        }
+        let before = (1..).take_while(|&x| self.at(cell - IVec2::X * x) == 'T');
+        Some(cell.x - before.count() as i32 % 2)
+    }
+
+    /// La case ou poser quelque chose sur ce tuyau : on peut viser le tuyau, ou
+    /// juste au-dessus.
+    pub fn on_pipe(&self, cell: IVec2) -> Option<IVec2> {
+        let mut pipe = if self.at(cell) == 'T' {
+            cell
+        } else {
+            cell - IVec2::Y
+        };
+        let left = self.pipe_left(pipe)?;
+        while self.at(pipe + IVec2::Y) == 'T' {
+            pipe.y += 1;
+        }
+        Some(IVec2::new(left, pipe.y + 1))
+    }
+
+    /// Ce qui ne peut pas rester quand cette case d'un tuyau s'en va : son autre
+    /// moitie, et ce qui etait pose dessus.
+    pub fn pipe_rest(&self, cell: IVec2) -> Vec<IVec2> {
+        let Some(left) = self.pipe_left(cell) else {
+            return Vec::new();
+        };
+        let half = |x: i32| IVec2::new(x, cell.y);
+        let mut rest = Vec::new();
+        for x in [left, left + 1] {
+            if x != cell.x && self.at(half(x)) == 'T' {
+                rest.push(half(x));
+            }
+        }
+        let top = half(left) + IVec2::Y;
+        if "\"\\xyz".contains(self.at(top)) {
+            rest.push(top);
+        }
+        rest
+    }
+
     pub fn is_unique(symbol: char) -> bool {
         matches!(symbol, 'P' | 'F') || LOCKED.contains(symbol)
     }
