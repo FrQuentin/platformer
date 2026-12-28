@@ -58,6 +58,25 @@ const FIRE_SIZE: Vec2 = Vec2::splat(16.0);
 pub const FRAMES: usize = 6;
 const SIZE: Vec2 = Vec2::new(40.0, 64.0);
 
+/// Pour chaque ligne de plant.png, la couleur des trois fleurs, puis celle de
+/// leur tige (voir generate_worlds.py).
+const COLORS: [[u32; 4]; 14] = [
+    [0xe23c50, 0xf08a28, 0x9a58d0, 0x5cc050],
+    [0xd84a30, 0xf0a030, 0x48b8c8, 0x8a9a58],
+    [0xe05838, 0xf0b838, 0x4aa878, 0x7aa048],
+    [0x5a8ae0, 0xa8dcf8, 0x9a78e0, 0x58b0b8],
+    [0xa8d048, 0x58c8d8, 0xd868b0, 0x5a7848],
+    [0xf07898, 0xffc050, 0x88a0f0, 0x80cc90],
+    [0xc84838, 0xe89830, 0x6890a8, 0x708068],
+    [0xe858a8, 0x80e060, 0x8868f0, 0x40a890],
+    [0xf04878, 0xa86840, 0x60c8e0, 0x60d088],
+    [0xe85878, 0x7858b8, 0xf0a838, 0x38a088],
+    [0xff3c98, 0xffd028, 0xa848ff, 0x28d888],
+    [0xc82838, 0xf07820, 0x7848a0, 0x687040],
+    [0xf05060, 0xff9830, 0x30a8c0, 0x48a850],
+    [0xc83848, 0xe88828, 0x4878a8, 0x609048],
+];
+
 /// Ce que crache la plante d'un monde, dans spit.png. Rien : une boule de feu.
 fn spit(theme: Theme) -> Option<usize> {
     match theme {
@@ -214,6 +233,16 @@ impl Plant {
         let place = self.home + Vec2::Y * self.height() / 2.0;
         self.eaten = true;
         place
+    }
+
+    /// Les couleurs de ses eclats : sa fleur, sa tige, et ses taches claires.
+    pub fn colors(&self, theme: Theme) -> [Color; 3] {
+        let row = COLORS[theme.row()];
+        let [flower, stem] = [row[self.species as usize], row[3]].map(|hex| {
+            let [_, red, green, blue] = hex.to_be_bytes();
+            Color::srgb_u8(red, green, blue)
+        });
+        [flower, stem, flower.mix(&Color::WHITE, 0.45)]
     }
 
     /// Son image quand le loup l'arrache.
@@ -414,6 +443,40 @@ mod tests {
                 assert!(rises(PLAYER_SIZE.y / 2.0 - 2.0 * TILE) > 1, "{species:?}");
                 assert!(rises(PLAYER_SIZE.y / 2.0) > 1, "{species:?}");
                 assert_eq!(rises(2.0 * TILE), 0, "{species:?}");
+            }
+        }
+    }
+
+    /// Des couleurs a changer si generate_worlds.py change les fleurs.
+    #[test]
+    fn petals_have_the_colors_of_the_flower() {
+        use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+        let image = Image::from_buffer(
+            &std::fs::read("assets/plant.png").unwrap(),
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::Default,
+            default(),
+        )
+        .unwrap();
+        // Une case : 20x32, et un pixel vide autour.
+        let (wide, tall) = (22, 34);
+        assert_eq!(image.height(), tall * COLORS.len() as u32);
+        for (row, colors) in COLORS.into_iter().enumerate() {
+            for species in 0..3 {
+                let left = 2 * species as u32 * wide;
+                let count = |hex: u32| {
+                    let [_, red, green, blue] = hex.to_be_bytes();
+                    let cells = (0..wide).flat_map(|x| (0..tall).map(move |y| (x, y)));
+                    let pixel = |(x, y)| {
+                        let at = UVec3::new(left + x, row as u32 * tall + y, 0);
+                        image.pixel_bytes(at).unwrap() == [red, green, blue, 255]
+                    };
+                    cells.filter(|&cell| pixel(cell)).count()
+                };
+                assert!(count(colors[species]) > 60, "ligne {row}, fleur {species}");
+                assert!(count(colors[3]) > 10, "ligne {row}, tige");
             }
         }
     }

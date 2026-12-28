@@ -140,13 +140,8 @@ pub fn violet_bits(commands: &mut Commands, place: Vec2) {
     shards(commands, place, Bit::Flame, colors);
 }
 
-/// Ce qui reste d'une plante carnivore.
-pub fn leaves(commands: &mut Commands, place: Vec2) {
-    let colors = [
-        Color::srgb_u8(74, 170, 70),
-        Color::srgb_u8(220, 60, 80),
-        Color::srgb_u8(150, 220, 100),
-    ];
+/// Ce qui reste d'une plante carnivore, a ses couleurs (voir `Plant::colors`).
+pub fn leaves(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
     impact(commands, place);
     shards(commands, place, Bit::Leaf, colors);
 }

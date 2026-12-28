@@ -183,7 +183,7 @@ impl Prey<'_, '_> {
             let plant = &mut self.level.plants[index];
             let sprite = plant.sprite(art, theme);
             let place = plant.defeat();
-            leaves(&mut self.commands, place);
+            leaves(&mut self.commands, place, plant.colors(theme));
             self.commands.spawn((
                 LevelEntity,
                 sprite,
@@ -238,10 +238,11 @@ impl Prey<'_, '_> {
                 hits.push((zone, enemy.position));
             }
         }
+        let theme = self.level.theme;
         for plant in &mut self.level.plants {
             if let Some(zone) = plant.area().and_then(|area| touched(zones, area)) {
                 let place = plant.defeat();
-                leaves(&mut self.commands, place);
+                leaves(&mut self.commands, place, plant.colors(theme));
                 hits.push((zone, place));
             }
         }

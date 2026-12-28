@@ -378,6 +378,7 @@ pub fn interactions(
         area.is_some_and(|(center, size)| overlaps(position, PLAYER_SIZE, center, size))
     };
     let burns = spit_burns(level.theme);
+    let theme = level.theme;
     for plant in &mut level.plants {
         // Le loup lance la croque avant qu'elle ne le touche.
         let bitten = plant.area();
@@ -385,7 +386,7 @@ pub fn interactions(
             || touches(bitten)
         {
             if charging {
-                leaves(&mut commands, plant.defeat());
+                leaves(&mut commands, plant.defeat(), plant.colors(theme));
                 stop.hit();
                 feats.write(Feat::Enemy);
                 sfx.write(Sfx::Stomp);
