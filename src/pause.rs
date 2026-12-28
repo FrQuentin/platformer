@@ -5,20 +5,24 @@
 use bevy::prelude::*;
 
 use crate::{
+    editor::{self, icon_image},
     game::Game,
     gamepad::spawn_menu_bar,
     hero::pose,
     hud::progress,
     lang::tr,
-    level::{Level, Levels},
+    level::{LESSON, Level, Levels},
     medal::{Medals, PER_LEVEL},
-    menu::{Action, AppState, Selection, add_choices, exit_button},
+    memoir::{Memoir, Past},
+    menu::{
+        Action, AppState, Choice, Selection, add_choices, add_image, add_sized_button, exit_button,
+    },
     player::Player,
     results::{CREAM, Clock, GOLD, How, SCREEN, add_ribbon, at, enter, sized},
     scene::{self, Look, add_tip, add_track},
     shop::{Doll, OutfitArt, spawn_doll},
     times::{LevelTime, format_time},
-    ui::{MEDIUM, UiArt, framed, label},
+    ui::{MEDIUM, SMALL, UiArt, framed, label},
     workshop::Workshop,
 };
 
@@ -40,6 +44,10 @@ struct Looping {
 }
 #[derive(Component)]
 struct Crescent;
+
+/// Avec le carnet de souvenirs, les boutons sont sur trois lignes.
+pub const ROWS: [usize; 3] = [1, 2, 2];
+pub const CHOICES: usize = 5;
 
 const SNORES: usize = 3;
 const SNORE_TIME: f32 = 3.0;
@@ -65,6 +73,7 @@ fn spawn_pause(
     workshop: Res<Workshop>,
     (level, levels): (Res<Level>, Res<Levels>),
     (time, medals): (Res<LevelTime>, Res<Medals>),
+    (memoir, past): (Res<Memoir>, Past),
     assets: Res<AssetServer>,
     (ui, outfits): (Res<UiArt>, Res<OutfitArt>),
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
@@ -137,38 +146,116 @@ fn spawn_pause(
         if !tip.is_empty() {
             add_tip(screen, &ui, image("bulb"), tip, 340.0, 0.05);
         }
-        screen
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
-                    ..at((SCREEN.x - 360.0) / 2.0, 432.0)
-                },
-                enter(0.0, How::Slide(Vec2::Y * 60.0)),
-            ))
-            .with_children(|column| {
-                let choices = [
-                    (
-                        tr("Reprendre", "Resume"),
-                        Action::Resume,
-                        crate::editor::PLAY,
-                    ),
-                    (
-                        tr("Recommencer", "Restart"),
-                        Action::Restart,
-                        crate::editor::RESTART,
-                    ),
-                    (
-                        tr("Réglages", "Settings"),
-                        Action::OpenSettings,
-                        crate::editor::GEAR,
-                    ),
-                    exit_button(&game, &workshop),
-                ];
-                add_choices(column, &ui, &choices);
-            });
+        let [resume, restart, settings] = [
+            (tr("Reprendre", "Resume"), Action::Resume, editor::PLAY),
+            (
+                tr("Recommencer", "Restart"),
+                Action::Restart,
+                editor::RESTART,
+            ),
+            (
+                tr("Réglages", "Settings"),
+                Action::OpenSettings,
+                editor::GEAR,
+            ),
+        ];
+        let exit = exit_button(&game, &workshop);
+        if game.level == LESSON {
+            // Il n'a encore rien a raconter.
+            screen
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(6.0),
+                        ..at((SCREEN.x - 360.0) / 2.0, 432.0)
+                    },
+                    enter(0.0, How::Slide(Vec2::Y * 60.0)),
+                ))
+                .with_children(|column| {
+                    add_choices(column, &ui, &[resume, restart, settings, exit]);
+                });
+        } else {
+            let news = past.news(&memoir);
+            let memoir = image("memoir_icon");
+            add_grid(screen, &ui, [resume, restart, settings, exit], memoir, news);
+        }
         spawn_menu_bar(screen, &ui, true);
     });
+}
+
+/// Les boutons, sur trois lignes : le carnet est a cote de "Recommencer".
+fn add_grid(
+    screen: &mut ChildSpawnerCommands,
+    ui: &UiArt,
+    [resume, restart, settings, exit]: [Choice; 4],
+    memoir: ImageNode,
+    news: usize,
+) {
+    const SIZE: Vec2 = Vec2::new(340.0, 54.0);
+    const GAP: f32 = 10.0;
+    let book = (tr("Souvenirs", "Memories"), Action::OpenMemoir, 0);
+    let mut choices = [resume, restart, book, settings, exit]
+        .into_iter()
+        .enumerate();
+    screen
+        .spawn((
+            Node {
+                width: Val::Px(SCREEN.x),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(GAP),
+                ..at(0.0, 446.0)
+            },
+            enter(0.0, How::Slide(Vec2::Y * 60.0)),
+        ))
+        .with_children(|column| {
+            for count in ROWS {
+                column
+                    .spawn(Node {
+                        column_gap: Val::Px(GAP),
+                        ..default()
+                    })
+                    .with_children(|row| {
+                        for (index, (text, action, icon)) in choices.by_ref().take(count) {
+                            let mut button = add_sized_button(row, ui, index, text, action, SIZE);
+                            if !matches!(action, Action::OpenMemoir) {
+                                add_image(&mut button, icon_image(ui, icon, 24.0));
+                                continue;
+                            }
+                            let side = Node {
+                                width: Val::Px(32.0),
+                                height: Val::Px(32.0),
+                                ..default()
+                            };
+                            add_image(&mut button, (memoir.clone(), side));
+                            if news > 0 {
+                                button.with_children(|button| add_news(button, news));
+                            }
+                        }
+                    });
+            }
+        });
+}
+
+/// Combien de pages du carnet sont a lire.
+fn add_news(button: &mut ChildSpawnerCommands, news: usize) {
+    button
+        .spawn((
+            Node {
+                right: Val::Px(14.0),
+                left: Val::Auto,
+                min_width: Val::Px(28.0),
+                height: Val::Px(28.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border: UiRect::all(Val::Px(3.0)),
+                ..at(0.0, 10.0)
+            },
+            BackgroundColor(Color::srgb_u8(214, 52, 62)),
+            BorderColor::all(Color::srgb(0.14, 0.10, 0.16)),
+            Pickable::IGNORE,
+        ))
+        .with_child(label(&news.to_string(), SMALL, Color::WHITE));
 }
 
 /// Des etoiles dans le ciel, au-dessus du campement.
@@ -327,6 +414,11 @@ mod tests {
         assert_eq!(size("campfire"), fire);
         assert_eq!(size("glint"), [7 * GLINT_FRAMES as u32, 7]);
         assert_eq!(size("ribbon_pause"), size("ribbon"));
+    }
+
+    #[test]
+    fn every_button_has_its_row() {
+        assert_eq!(ROWS.iter().sum::<usize>(), CHOICES);
     }
 
     /// Un "Z" apparait et disparait en douceur.

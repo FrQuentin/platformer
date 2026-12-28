@@ -46,6 +46,7 @@ mod lang;
 mod lesson;
 mod level;
 mod medal;
+mod memoir;
 mod menu;
 mod mine;
 mod muffle;
@@ -228,7 +229,7 @@ fn main() {
                 TransitionPlugin,
                 (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),
                 StoryPlugin,
-                (GatesPlugin, den::DenPlugin),
+                (GatesPlugin, den::DenPlugin, memoir::MemoirPlugin),
                 victory::VictoryPlugin,
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),

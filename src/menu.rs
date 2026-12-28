@@ -19,6 +19,7 @@ use crate::{
     lesson::Lesson,
     level::{CUSTOM, LESSON, LevelFile, Levels, SECRET, SECRETS, spawn_level},
     medal::{self, Medals},
+    memoir,
     options::{Field, Page},
     save::Save,
     select::Journey,
@@ -57,6 +58,8 @@ pub enum AppState {
     /// Fondu vers la carte, le niveau fini (voir transition.rs).
     Transition,
     Paused,
+    /// Le carnet de souvenirs, ouvert depuis la pause (voir memoir.rs).
+    Memoir,
     Won,
     Lost,
     Settings,
@@ -94,6 +97,10 @@ pub enum Action {
     Article(usize),
     /// Passe a la page suivante du carnet (voir stats.rs).
     NextLeaf,
+    /// Ouvre le carnet de souvenirs, et tourne ses pages, en arriere (-1) ou en
+    /// avant (1).
+    OpenMemoir,
+    Leaf(i8),
     /// Regarde de pres le succes choisi (voir achievements.rs).
     Trophy,
     /// Ouvre un onglet de la boutique.
@@ -405,7 +412,7 @@ fn menu_navigation(
     tab: Res<shop::Tab>,
     page: Res<Page>,
     workshop: Res<Workshop>,
-    mut leaf: ResMut<stats::Leaf>,
+    (mut leaf, mut memoir): (ResMut<stats::Leaf>, ResMut<memoir::Open>),
     mut hovered: MessageReader<Hovered>,
     mut selection: ResMut<Selection>,
     mut actions: MessageWriter<Action>,
@@ -471,6 +478,10 @@ fn menu_navigation(
         }
     } else if *state.get() == AppState::Stats {
         selection.index = stats::turn_pages(selection.index, &mut leaf, right, down, turn);
+    } else if *state.get() == AppState::Memoir {
+        selection.index = memoir::navigate(selection.index, &mut memoir, right, down, turn);
+    } else if *state.get() == AppState::Paused && count == crate::pause::CHOICES {
+        selection.index = workshop::step(&crate::pause::ROWS, selection.index, right, down);
     } else if *state.get() == AppState::Achievements {
         selection.index = achievements::step(selection.index, right, down);
     } else if *state.get() == AppState::MyLevels {
@@ -502,7 +513,7 @@ fn menu_navigation(
             AppState::Paused => {
                 actions.write(Action::Resume);
             }
-            AppState::Settings => {
+            AppState::Settings | AppState::Memoir => {
                 actions.write(Action::Back);
             }
             AppState::MyLevels => {
@@ -613,6 +624,7 @@ fn apply_action(
         Action::Article(_)
         | Action::Trophy
         | Action::NextLeaf
+        | Action::Leaf(_)
         | Action::ShopTab(_)
         | Action::Shelf(_) => {}
         Action::OpenEditor => next.set(AppState::MyLevels),
@@ -634,6 +646,10 @@ fn apply_action(
             *page = Page::default();
             return_to.0 = state.get().clone();
             next.set(AppState::Settings);
+        }
+        Action::OpenMemoir => {
+            return_to.0 = state.get().clone();
+            next.set(AppState::Memoir);
         }
         Action::OpenPage(target) => {
             *page = target;

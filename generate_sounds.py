@@ -53,7 +53,7 @@ def mix(a, b):
 NORMAL = -14
 LOUDNESS = {
     # Discrets : les menus et l'editeur.
-    **dict.fromkeys(["click", "place", "erase", "undo", "redo"], -17),
+    **dict.fromkeys(["click", "place", "erase", "undo", "redo", "page"], -17),
     # Il revient cinq fois par seconde.
     "climb": -20,
     # Forts : les grands chocs, et les grands moments.
@@ -605,6 +605,24 @@ def wipe(duration=0.12):
 
 save("place", knock())
 save("erase", wipe())
+
+# Une page du carnet de Kitsu : le papier se leve, file dans l'air et se pose.
+def paper(duration=0.36):
+    dice = random.Random(11)
+    n, low, deep, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        way = i / n
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * (0.25 + 0.5 * math.sin(math.pi * way))
+        deep += (low - deep) * 0.06
+        swish = math.sin(math.pi * min(1, way / 0.8)) ** 2 if way < 0.8 else 0
+        land = math.exp(-((way - 0.86) / 0.05) ** 2)
+        crackle = 1.5 if dice.random() < 0.004 else 0
+        v = (low - deep) * (0.5 * swish + 0.55 * land) + noise * 0.25 * crackle * swish
+        out.append(v * 0.6 * min(1.0, i / 200, (n - i) / 400))
+    return out
+
+save("page", paper())
 # Annuler revient en arriere, retablir repart en avant.
 save("undo", notes([76], 0.05, shape="triangle", volume=0.26) + notes([69], 0.09, shape="triangle", volume=0.26))
 save("redo", notes([69], 0.05, shape="triangle", volume=0.26) + notes([76], 0.09, shape="triangle", volume=0.26))

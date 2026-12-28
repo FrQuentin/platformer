@@ -102,13 +102,15 @@ pub enum Sfx {
     Erase,
     Undo,
     Redo,
+    /// Une page du carnet de souvenirs (voir memoir.rs).
+    Page,
     /// Le logo de l'ecran de chargement.
     Studio,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 54] = [
+    const ALL: [(Self, &str); 55] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -162,6 +164,7 @@ impl Sfx {
         (Self::Erase, "erase"),
         (Self::Undo, "undo"),
         (Self::Redo, "redo"),
+        (Self::Page, "page"),
         (Self::Studio, "studio"),
     ];
 
@@ -194,7 +197,8 @@ struct Sounds {
 #[derive(Component, PartialEq)]
 struct Music(usize);
 
-/// La musique du niveau attend, pendant qu'il est dans un souterrain.
+/// La musique du niveau attend, pendant qu'il est dans un souterrain ou dans son
+/// carnet.
 #[derive(Component)]
 struct Waiting;
 
@@ -306,6 +310,8 @@ fn choose_music(
         Some(special(if captain { "captain" } else { "boss" }))
     });
     let wanted = Music(match (state.get(), moment) {
+        // Le carnet de souvenirs a la musique de l'histoire.
+        (AppState::Memoir, _) => special("story"),
         (AppState::LevelSelect, _) if journey.in_secret() => special("stars"),
         (AppState::LevelSelect, _) => special("map"),
         (AppState::Story, _) if story.in_credits() => special("credits"),
@@ -326,7 +332,7 @@ fn choose_music(
             if waits {
                 commands.entity(entity).remove::<Waiting>();
             }
-        } else if wanted.0 != special("cellar") {
+        } else if wanted.0 != special("cellar") && *state.get() != AppState::Memoir {
             commands.entity(entity).despawn();
         } else if !waits {
             commands.entity(entity).insert(Waiting);
@@ -490,6 +496,7 @@ fn update_music(
             | AppState::Achievements
             | AppState::Podium
             | AppState::Stats
+            | AppState::Memoir
             | AppState::MyLevels
             | AppState::Playing
             | AppState::Settings => sink.play(),

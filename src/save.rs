@@ -10,6 +10,7 @@ use crate::{
     cups::{Cup, Cups, hiding},
     level::Levels,
     medal::{Medals, PER_LEVEL},
+    memoir::Memoir,
     select::Journey,
     settings::{Settings, data_path},
     shop::Wardrobe,
@@ -70,14 +71,15 @@ impl Save {
 }
 
 /// Comme au premier lancement : partie, records, grosses pieces, boutique,
-/// succes, coupes et statistiques, et l'ecran de bienvenue au prochain lancement.
-/// Les reglages et les niveaux du joueur restent.
+/// succes, coupes, statistiques et carnet de souvenirs, et l'ecran de bienvenue
+/// au prochain lancement. Les reglages et les niveaux du joueur restent.
 pub fn erase_progress(
     mut best: ResMut<BestTimes>,
     mut medals: ResMut<Medals>,
     mut wardrobe: ResMut<Wardrobe>,
     mut progress: ResMut<Progress>,
     mut stats: ResMut<Stats>,
+    mut memoir: ResMut<Memoir>,
     mut journey: ResMut<Journey>,
     mut cups: ResMut<Cups>,
     mut workshop: ResMut<Workshop>,
@@ -96,6 +98,8 @@ pub fn erase_progress(
     progress.store();
     *stats = Stats::default();
     stats.store();
+    memoir.erase();
+    memoir.store();
     *cups = Cups::default();
     cups.store();
     workshop.close_all();
@@ -104,7 +108,8 @@ pub fn erase_progress(
 }
 
 /// L'inverse : tous les niveaux finis (les records restent), toutes les grosses
-/// pieces, toute la boutique, tous les succes et les coupes d'or. Les statistiques ne bougent pas.
+/// pieces, toute la boutique, tous les succes, les coupes d'or et tout le carnet
+/// de souvenirs. Les statistiques ne bougent pas.
 pub fn unlock_everything(
     levels: Res<Levels>,
     mut best: ResMut<BestTimes>,
@@ -112,6 +117,7 @@ pub fn unlock_everything(
     mut wardrobe: ResMut<Wardrobe>,
     mut progress: ResMut<Progress>,
     mut cups: ResMut<Cups>,
+    mut memoir: ResMut<Memoir>,
     mut workshop: ResMut<Workshop>,
 ) {
     for level in levels
@@ -132,6 +138,8 @@ pub fn unlock_everything(
         cups.keep(level, Cup::Gold);
     }
     cups.store();
+    memoir.open_all();
+    memoir.store();
     workshop.open_all();
 }
 

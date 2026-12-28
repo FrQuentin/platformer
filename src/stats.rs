@@ -84,6 +84,15 @@ impl Stats {
         }
     }
 
+    pub fn deaths_in(&self, level: usize) -> u32 {
+        self.deaths.get(&level).copied().unwrap_or(0)
+    }
+
+    #[cfg(test)]
+    pub fn die_in(&mut self, level: usize, deaths: u32) {
+        self.deaths.insert(level, deaths);
+    }
+
     /// Le niveau ou il a passe le plus de temps.
     fn favorite(&self) -> Option<usize> {
         let longest = self.seconds.iter().max_by(|a, b| a.1.total_cmp(b.1));

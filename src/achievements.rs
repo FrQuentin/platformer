@@ -94,18 +94,18 @@ pub struct Progress {
     pub wall_jumps: u32,
     pub springs: u32,
     pub geysers: u32,
-    burns: u32,
-    blasts: u32,
+    pub burns: u32,
+    pub blasts: u32,
     pub powers: u32,
-    rovers: u32,
-    icicles: u32,
+    pub rovers: u32,
+    pub icicles: u32,
     pub strikes: u32,
-    crushed: u32,
+    pub crushed: u32,
     /// Les couleurs de tanuki deja montees.
-    coats: BTreeSet<usize>,
-    nights: u32,
-    holds: u32,
-    secrets: u32,
+    pub coats: BTreeSet<usize>,
+    pub nights: u32,
+    pub holds: u32,
+    pub secrets: u32,
     pub coins: u32,
     unhurt: u32,
     complete: u32,
@@ -115,14 +115,14 @@ pub struct Progress {
     pub captain: u32,
     pub kraken: u32,
     /// Les niveaux finis en difficile.
-    hard: BTreeSet<usize>,
+    pub hard: BTreeSet<usize>,
     /// Dans le monde secret : pareil, et ceux finis sans perdre une vie.
     secret_hard: BTreeSet<usize>,
     secret_unhurt: u32,
     /// Les niveaux dont on a trouve le niveau cache (voir pipe.rs).
-    hidden: BTreeSet<usize>,
+    pub hidden: BTreeSet<usize>,
     /// La taniere de Kuro a ete trouvee (voir den.rs).
-    den: bool,
+    pub den: bool,
 }
 
 impl Progress {
@@ -675,9 +675,29 @@ fn newly_reached(facts: &Facts) -> Vec<usize> {
         .collect()
 }
 
-/// Les succes a annoncer, l'un apres l'autre.
+/// Ou est l'image de ce succes, dans achievements.png.
+pub fn rank(id: &str) -> Option<usize> {
+    ACHIEVEMENTS.iter().position(|one| one.id == id)
+}
+
+/// Ce que le petit panneau annonce.
+enum News {
+    /// Un succes, par son rang.
+    Trophy(usize),
+    /// Une page du carnet de souvenirs, par son nom (voir memoir.rs).
+    Page(String),
+}
+
+/// Ce qu'il reste a annoncer, l'un apres l'autre.
 #[derive(Resource, Default)]
-struct Announced(VecDeque<usize>);
+pub struct Announced(VecDeque<News>);
+
+impl Announced {
+    /// Avant les succes : une page est plus rare.
+    pub fn add_page(&mut self, name: String) {
+        self.0.push_front(News::Page(name));
+    }
+}
 
 /// Le panneau d'annonce, et son temps restant.
 #[derive(Component)]
@@ -687,9 +707,9 @@ const TOAST_TIME: f32 = 3.5;
 /// Duree de son arrivee et de son depart.
 const TOAST_SLIDE: f32 = 0.25;
 
-/// Une image par succes, de 48x48.
+/// Une image par succes, de 48x48, et celle du carnet de souvenirs.
 #[derive(Resource)]
-struct Icons(Handle<Image>);
+struct Icons(Handle<Image>, Handle<Image>);
 
 const ICON: f32 = 48.0;
 
@@ -697,11 +717,12 @@ pub struct AchievementsPlugin;
 
 impl Plugin for AchievementsPlugin {
     fn build(&self, app: &mut App) {
-        let icons = app
-            .world()
-            .resource::<AssetServer>()
-            .load("ui/achievements.png");
-        app.insert_resource(Icons(icons))
+        let assets = app.world().resource::<AssetServer>();
+        let icons = Icons(
+            assets.load("ui/achievements.png"),
+            assets.load("ui/memoir_icon.png"),
+        );
+        app.insert_resource(icons)
             .insert_resource(Progress::load())
             .init_resource::<Announced>()
             .add_message::<Feat>()
@@ -791,7 +812,7 @@ fn unlock(
     for &i in &reached {
         progress.unlocked.insert(ACHIEVEMENTS[i].id.into());
     }
-    announced.0.extend(reached);
+    announced.0.extend(reached.into_iter().map(News::Trophy));
     progress.store();
 }
 
@@ -833,10 +854,20 @@ fn announce(
     if announced.0.is_empty() {
         return;
     }
-    let Some(index) = announced.0.pop_front() else {
+    let Some(news) = announced.0.pop_front() else {
         return;
     };
-    let (french, english) = ACHIEVEMENTS[index].names;
+    let (image, title, name) = match news {
+        News::Trophy(index) => {
+            let (french, english) = ACHIEVEMENTS[index].names;
+            let title = tr("Succès débloqué !", "Achievement unlocked!");
+            (icon(&icons, index), title, tr(french, english).to_string())
+        }
+        News::Page(name) => {
+            let title = tr("Nouvelle page du carnet !", "New memory book page!");
+            (ImageNode::new(icons.1.clone()), title, name)
+        }
+    };
     sfx.write(Sfx::Achievement);
     commands
         .spawn((
@@ -869,7 +900,7 @@ fn announce(
                         ))
                         .with_children(|panel| {
                             panel.spawn((
-                                icon(&icons, index),
+                                image,
                                 Node {
                                     width: Val::Px(ICON),
                                     height: Val::Px(ICON),
@@ -884,12 +915,8 @@ fn announce(
                                 },
                                 Pickable::IGNORE,
                                 children![
-                                    label(
-                                        tr("Succès débloqué !", "Achievement unlocked!"),
-                                        SMALL,
-                                        GOLD
-                                    ),
-                                    label(tr(french, english), MEDIUM, Color::WHITE),
+                                    label(title, SMALL, GOLD),
+                                    label(&name, MEDIUM, Color::WHITE),
                                 ],
                             ));
                         });

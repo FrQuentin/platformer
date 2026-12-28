@@ -1,0 +1,762 @@
+//! Ce que Kitsu ecrit dans son carnet. Il change au fil des pages : fanfaron et
+//! fache contre Kuro au debut, puis il doute, il comprend, et il pardonne.
+//!
+//! Tout tient sur une page : voir `every_text_fits`.
+
+use super::{Life, Words};
+
+/// Une page du carnet.
+pub struct Page {
+    /// Dans la sauvegarde, et le nom de son image : ne pas le changer.
+    pub id: &'static str,
+    /// Le monde qui l'ecrit, ou le nom d'une page secrete.
+    pub about: About,
+    /// La premiere phrase : d'habitude, sans avoir perdu une vie, et apres
+    /// beaucoup de morts ({n}). S'il n'y en a qu'une, c'est toujours elle.
+    pub moods: &'static [Words],
+    pub body: Words,
+    /// Ce qu'il ajoute selon les secrets et les exploits.
+    pub notes: &'static [Note],
+}
+
+pub enum About {
+    World(usize),
+    Secret(Words, fn(&Life) -> bool),
+}
+
+pub struct Note {
+    /// Le succes dont l'image est collee a cote.
+    pub icon: &'static str,
+    pub when: fn(&Life) -> bool,
+    pub text: Words,
+}
+
+const fn note(icon: &'static str, when: fn(&Life) -> bool, text: Words) -> Note {
+    Note { icon, when, text }
+}
+
+const fn medals(text: Words) -> Note {
+    note("medals", |life| life.has_medals(), text)
+}
+
+const fn hidden(text: Words) -> Note {
+    note("explorer", |life| life.found_hidden(), text)
+}
+
+pub const PAGES: [Page; 20] = [
+    Page {
+        id: "meadow",
+        about: About::World(1),
+        moods: &[
+            (
+                "J'ai fini mon premier monde ! Facile. Enfin… presque.",
+                "I finished my first world! Easy. Well… almost.",
+            ),
+            (
+                "Mon premier monde, et pas une égratignure ! Je suis le meilleur renard du monde.",
+                "My first world, and not a scratch! I'm the best fox in the world.",
+            ),
+            (
+                "Mon premier monde ! J'ai raté {n} fois, mais ça, personne ne le saura.",
+                "My first world! I failed {n} times, but nobody will ever know.",
+            ),
+        ],
+        body: (
+            "Kuro a volé la Flamme, alors je vais la lui reprendre, et vite. Ce soir, je dors \
+             loin de l'autel pour la première fois. C'est juste pour quelques jours.",
+            "Kuro stole the Flame, so I'm taking it back, and fast. Tonight I'm sleeping far \
+             from the altar for the first time. It's only for a few days.",
+        ),
+        notes: &[
+            medals((
+                "Trois grosses pièces, avec un renard dessus. Il me ressemble, en moins beau.",
+                "Three big coins with a fox on them. Looks like me, but less handsome.",
+            )),
+            note(
+                "secret",
+                |life| life.progress.secrets > 0,
+                (
+                    "Il y a des salles cachées sous les briques ! J'ai fouillé partout.",
+                    "There are rooms hidden under the bricks! I searched everywhere.",
+                ),
+            ),
+            note(
+                "all_levels",
+                |life| life.has_finished(15),
+                (
+                    "Relu bien plus tard : « quelques jours », tu parles !",
+                    "Read again much later: \"a few days\", yeah right!",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "hills",
+        about: About::World(2),
+        moods: &[
+            (
+                "Les collines montent, descendent, puis remontent. Mes pattes ont râlé toute la journée.",
+                "Hills go up, then down, then up again. My paws complained all day.",
+            ),
+            (
+                "J'ai dévalé toutes les collines sans un bobo. Les hérissons en sont restés bouche bée.",
+                "I raced down every hill without a bump. The hedgehogs were speechless.",
+            ),
+            (
+                "{n} ratés. Et les hérissons ont ri à chaque fois. Je les ai entendus.",
+                "{n} fails. And the hedgehogs laughed every time. I heard them.",
+            ),
+        ],
+        body: (
+            "Avec Kuro, on faisait la course sur des collines comme celles-ci. Je gagnais \
+             toujours. Je crois qu'il me laissait gagner. Je ne veux plus y penser : c'est un \
+             voleur, point.",
+            "Kuro and I used to race on hills like these. I always won. I think he let me win. I \
+             don't want to think about it: he's a thief, period.",
+        ),
+        notes: &[
+            medals((
+                "Les trois grosses pièces sont à moi. Je les fais briller le soir.",
+                "All three big coins are mine. I polish them at night.",
+            )),
+            hidden((
+                "Au bout d'un tuyau, un verger oublié ! J'ai goûté une pomme. Bon, six.",
+                "At the end of a pipe, a lost orchard! I tried one apple. Fine, six.",
+            )),
+        ],
+    },
+    Page {
+        id: "cave",
+        about: About::World(3),
+        moods: &[
+            (
+                "Il fait chaud, il fait noir, et les murs grognent. J'ai adoré. (J'ai eu peur.)",
+                "It's hot, it's dark, and the walls growl. I loved it. (I was scared.)",
+            ),
+            (
+                "La lave n'a pas touché un seul de mes poils. Ma queue est encore toute belle !",
+                "The lava didn't touch a single hair. My tail still looks great!",
+            ),
+            (
+                "La grotte : {n}. Kitsu : 1. Mais c'est le dernier point qui compte.",
+                "Cave: {n}. Kitsu: 1. But only the last point counts.",
+            ),
+        ],
+        body: (
+            "Un golem m'a lancé des pierres. Après, je l'ai vu ranger celles qui restaient, une \
+             par une. Il gardait juste sa maison. Moi aussi, je gardais quelque chose.",
+            "A golem threw rocks at me. Later I saw it tidy up the ones that were left, one by \
+             one. It was only guarding its home. I used to guard something too.",
+        ),
+        notes: &[
+            medals((
+                "Les trois grosses pièces étaient encore tièdes.",
+                "The three big coins were still warm.",
+            )),
+            note(
+                "burn",
+                |life| life.progress.burns > 0,
+                (
+                    "J'ai pris feu une fois. Ça sent le renard grillé. N'en parlons plus.",
+                    "I caught fire once. It smells like roasted fox. Let's move on.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "desert",
+        about: About::World(4),
+        moods: &[
+            (
+                "Du sable dans les oreilles, dans l'écharpe, et même dans ce carnet.",
+                "Sand in my ears, in my scarf, and even in this notebook.",
+            ),
+            (
+                "Le Roi Scarabée a chargé, et il n'a trouvé que du vide. Olé !",
+                "The Scarab King charged and hit nothing but air. Olé!",
+            ),
+            (
+                "Le désert m'a avalé {n} fois. Il m'a recraché {n} fois aussi.",
+                "The desert swallowed me {n} times. It spat me out {n} times too.",
+            ),
+        ],
+        body: (
+            "Le Roi Scarabée portait sa couronne même pour se battre. Il n'avait personne à qui \
+             la montrer. C'est long, le désert, quand on est tout seul. J'ai parlé à un cactus.",
+            "The Scarab King wore his crown even in battle. He had nobody to show it to. The \
+             desert is long when you're alone. I talked to a cactus.",
+        ),
+        notes: &[
+            medals((
+                "Trois grosses pièces dans le sable. J'ai creusé comme un chien.",
+                "Three big coins in the sand. I dug like a dog.",
+            )),
+            hidden((
+                "Une pyramide entière dort dessous. J'ai marché sur la pointe des pattes.",
+                "A whole pyramid sleeps below. I walked on tiptoe.",
+            )),
+            note(
+                "den",
+                |life| life.progress.den,
+                (
+                    "Et derrière un mur… non. Ça, je l'écris tout au bout du carnet.",
+                    "And behind a wall… no. That goes at the very end of this notebook.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "ice",
+        about: About::World(5),
+        moods: &[
+            (
+                "J'ai les moustaches gelées, et le cœur bien au chaud.",
+                "My whiskers are frozen, and my heart is nice and warm.",
+            ),
+            (
+                "J'ai patiné jusqu'en haut sans tomber. J'ai même salué à la fin.",
+                "I skated to the top without falling. I even took a bow.",
+            ),
+            (
+                "La glace et moi, on s'est fâchés {n} fois. Maintenant, on est amis.",
+                "The ice and I had {n} arguments. We're friends now.",
+            ),
+        ],
+        body: (
+            "De là-haut, j'ai vu tous les mondes que la Flamme n'éclaire plus. Je croyais la \
+             chercher pour qu'on me dise bravo. En fait, il y a des gens qui ont froid.",
+            "From up there I saw all the worlds the Flame no longer lights. I thought I was \
+             looking for it to be praised. The truth is, people are cold.",
+        ),
+        notes: &[
+            medals((
+                "Trois pièces prises dans la glace. J'ai soufflé dessus pour les décoller.",
+                "Three coins stuck in the ice. I blew on them to free them.",
+            )),
+            hidden((
+                "Le glacier secret est tout bleu dedans. Le même bleu que mon écharpe.",
+                "The secret glacier is blue inside. The same blue as my scarf.",
+            )),
+            note(
+                "icicles",
+                |life| life.progress.icicles > 0,
+                (
+                    "Un glaçon est tombé sur un monstre. Ce n'était pas moi. (C'était moi.)",
+                    "An icicle fell on a monster. It wasn't me. (It was me.)",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "haunted",
+        about: About::World(6),
+        moods: &[
+            (
+                "Je n'ai pas eu peur. J'ai juste marché très vite. En chantant.",
+                "I wasn't scared. I just walked very fast. While singing.",
+            ),
+            (
+                "Aucun fantôme ne m'a attrapé. Je crois que c'est moi qui leur ai fait peur !",
+                "No ghost caught me. I think I'm the one who scared them!",
+            ),
+            (
+                "J'ai crié {n} fois. Les fantômes ont applaudi.",
+                "I screamed {n} times. The ghosts clapped.",
+            ),
+        ],
+        body: (
+            "Dans le noir, j'ai appelé Kuro. C'est sorti tout seul. Avant, c'était lui qui \
+             marchait devant quand j'avais peur. Personne n'a répondu.",
+            "In the dark, I called out for Kuro. It just slipped out. He used to walk in front \
+             when I was scared. Nobody answered.",
+        ),
+        notes: &[
+            medals((
+                "Les trois grosses pièces brillaient dans le noir. C'est pratique.",
+                "The three big coins glowed in the dark. Handy.",
+            )),
+            note(
+                "night",
+                |life| life.progress.nights > 0,
+                (
+                    "J'ai traversé la forêt sans lumière. Un grand cerf m'a regardé passer.",
+                    "I crossed the forest without light. A great stag watched me go by.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "clouds",
+        about: About::World(7),
+        moods: &[
+            (
+                "J'ai rebondi sur un nuage ! Un vrai ! On dirait un coussin qui respire.",
+                "I bounced on a cloud! A real one! It's like a pillow that breathes.",
+            ),
+            (
+                "J'ai dansé de nuage en nuage sans jamais glisser. Le vent m'a félicité.",
+                "I danced from cloud to cloud and never slipped. The wind congratulated me.",
+            ),
+            (
+                "J'ai raté {n} fois. On voit très bien le paysage, en tombant du ciel.",
+                "I failed {n} times. You get a great view when you fall from the sky.",
+            ),
+        ],
+        body: (
+            "La Reine des abeilles défendait sa ruche. Quand j'ai gagné, toutes les petites sont \
+             venues se serrer contre elle. Je me suis demandé qui se serrait contre Kuro.",
+            "The Queen Bee was defending her hive. When I won, all the little ones came to hug \
+             her. I wondered who was there to hug Kuro.",
+        ),
+        notes: &[
+            medals((
+                "Trois pièces tout là-haut. Qui les a posées ? Un oiseau riche ?",
+                "Three coins way up there. Who put them there? A rich bird?",
+            )),
+            hidden((
+                "Le ciel a un grenier ! On doit y ranger les vieux arcs-en-ciel.",
+                "The sky has an attic! It must be where old rainbows are kept.",
+            )),
+        ],
+    },
+    Page {
+        id: "factory",
+        about: About::World(8),
+        moods: &[
+            (
+                "Clang, boum, pschitt. Toute la journée. Mes oreilles sonnent encore.",
+                "Clang, boom, pssht. All day long. My ears are still ringing.",
+            ),
+            (
+                "Aucune presse ne m'a aplati. Je suis resté un renard en trois dimensions.",
+                "No press flattened me. I am still a three-dimensional fox.",
+            ),
+            (
+                "J'y ai laissé {n} vies. Je tiens maintenant dans une enveloppe.",
+                "It cost me {n} lives. I now fit in an envelope.",
+            ),
+        ],
+        body: (
+            "Cette usine tourne sans personne. Elle continue parce qu'on lui a dit de continuer. \
+             Et moi, pourquoi je continue ? J'ai cherché longtemps. C'est que j'ai envie de le \
+             revoir.",
+            "This factory runs with nobody in it. It keeps going because it was told to. And me, \
+             why do I keep going? I thought about it for a long time. I want to see him again.",
+        ),
+        notes: &[
+            medals((
+                "Trois grosses pièces. J'ai vérifié : elles ne sont pas fabriquées ici.",
+                "Three big coins. I checked: they're not made here.",
+            )),
+            note(
+                "hard",
+                |life| life.hard(),
+                (
+                    "Fini en difficile. Même les presses ont eu l'air impressionnées.",
+                    "Finished on Hard. Even the presses looked impressed.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "space",
+        about: About::World(9),
+        moods: &[
+            (
+                "Un saut, et je vole. Un éternuement, et je vole aussi.",
+                "One jump and I fly. One sneeze and I fly too.",
+            ),
+            (
+                "Léger comme une plume ! Rien ne m'a eu, pas même une météorite.",
+                "Light as a feather! Nothing got me, not even a meteorite.",
+            ),
+            (
+                "J'ai mordu la poussière {n} fois. La poussière de lune n'a aucun goût.",
+                "I bit the dust {n} times. Moon dust has no taste at all.",
+            ),
+        ],
+        body: (
+            "D'ici, on voit toute la maison d'un coup. Elle est si petite que je peux la cacher \
+             avec ma patte. Kuro et moi, on s'est perdus pour une toute petite lumière.",
+            "From here you can see all of home at once. It's so small I can hide it behind my \
+             paw. Kuro and I lost each other over one tiny light.",
+        ),
+        notes: &[
+            medals((
+                "Trois pièces sur la lune ! Je vais finir par croire qu'elles me suivent.",
+                "Three coins on the moon! I'm starting to think they follow me.",
+            )),
+            hidden((
+                "Dans le cratère endormi, j'ai chuchoté. On ne réveille pas la lune.",
+                "In the sleeping crater, I whispered. You don't wake the moon.",
+            )),
+            note(
+                "rovers",
+                |life| life.progress.rovers > 0,
+                (
+                    "J'ai cassé un rover. Pardon, la Terre.",
+                    "I broke a rover. Sorry, Earth.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "candy",
+        about: About::World(10),
+        moods: &[
+            (
+                "J'ai mangé le décor. Il m'en reste sur le museau.",
+                "I ate the scenery. There's still some on my nose.",
+            ),
+            (
+                "Pas une seule bêtise ! Enfin, si : j'en ai mangé douze.",
+                "Not one mistake! Unless you count the twelve lollipops.",
+            ),
+            (
+                "{n} défaites dans le sucre. Il y a pire, comme défaites.",
+                "{n} defeats in sugar. There are worse ways to lose.",
+            ),
+        ],
+        body: (
+            "Le Géant de gelée voulait juste jouer. Personne ne voulait de lui : trop gros, trop \
+             collant. Alors on a joué. Je crois qu'on devient méchant quand on n'est jamais \
+             choisi.",
+            "The Jelly Giant only wanted to play. Nobody would have him: too big, too sticky. So \
+             we played. I think you turn mean when you never get picked.",
+        ),
+        notes: &[
+            medals((
+                "J'ai croqué une des trois pièces pour voir. Ce n'est pas du chocolat.",
+                "I bit one of the three coins to check. It isn't chocolate.",
+            )),
+            note(
+                "pet",
+                |life| life.pets > 0,
+                (
+                    "Mon compagnon a tout léché, lui aussi. On ne dira rien.",
+                    "My pet licked everything too. We won't tell.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "ocean",
+        about: About::World(11),
+        moods: &[
+            (
+                "Sous l'eau, personne ne m'entend. J'ai quand même raconté ma journée à une méduse.",
+                "Nobody can hear me underwater. I still told a jellyfish about my day.",
+            ),
+            (
+                "J'ai nagé comme un poisson. Un poisson avec des poils.",
+                "I swam like a fish. A fish with fur.",
+            ),
+            (
+                "J'ai bu la tasse {n} fois. Il y a un peu moins d'eau, maintenant.",
+                "I swallowed the sea {n} times. There's a bit less of it now.",
+            ),
+        ],
+        body: (
+            "J'ai repensé au jour où la Flamme m'a choisi. Tout le monde me félicitait. Kuro \
+             était derrière, et il souriait. Je n'ai pas vu que son sourire tremblait. J'aurais \
+             dû me retourner.",
+            "I thought back to the day the Flame chose me. Everyone was cheering. Kuro stood \
+             behind me, smiling. I didn't see that his smile was shaking. I should have turned \
+             around.",
+        ),
+        notes: &[
+            medals((
+                "Trois pièces au fond de la mer. Qui perd ses sous aussi loin ?",
+                "Three coins at the bottom of the sea. Who drops money this far down?",
+            )),
+            note(
+                "blasts",
+                |life| life.progress.blasts > 0,
+                (
+                    "Les mines font des bulles énormes. À regarder de loin.",
+                    "Mines make huge bubbles. Best watched from far away.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "neon",
+        about: About::World(12),
+        moods: &[
+            (
+                "Tout clignote, tout danse. Mes oreilles battent encore la mesure.",
+                "Everything blinks, everything dances. My ears still keep the beat.",
+            ),
+            (
+                "J'ai suivi la musique sans rater un temps. Mes pattes connaissaient la chanson.",
+                "I followed the music and never missed a beat. My paws knew the song.",
+            ),
+            (
+                "J'ai raté la mesure {n} fois. La musique m'a attendu.",
+                "I missed the beat {n} times. The music waited for me.",
+            ),
+        ],
+        body: (
+            "J'ai préparé ce que je dirai à Kuro. Au début du voyage, ça commençait par « \
+             voleur ». Ce soir, ça commence par « pardon ».",
+            "I practiced what I'll say to Kuro. At the start of this journey, it began with \
+             \"thief\". Tonight, it begins with \"sorry\".",
+        ),
+        notes: &[
+            medals((
+                "Trois pièces bleues, puis roses, puis bleues. Ah non, c'est la lumière.",
+                "Three blue coins, no, pink, no, blue. Oh, it's just the lights.",
+            )),
+            note(
+                "hard",
+                |life| life.hard(),
+                (
+                    "Je l'ai refait en difficile. Pour la musique, bien sûr.",
+                    "I played it on Hard. For the music, of course.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "castle",
+        about: About::World(13),
+        moods: &[
+            (
+                "J'ai gagné. Et je n'ai pas du tout envie de faire la fête.",
+                "I won. And I don't feel like celebrating at all.",
+            ),
+            (
+                "Il ne m'a pas battu une seule fois. Je crois qu'il ne voulait pas vraiment.",
+                "He didn't beat me once. I don't think he really wanted to.",
+            ),
+            (
+                "J'ai perdu {n} fois dans ce château. La porte est toujours restée ouverte.",
+                "I lost {n} times in this castle. The door always stayed open.",
+            ),
+        ],
+        body: (
+            "« Je voulais juste qu'on me choisisse, moi aussi. » Il l'a dit tout bas. J'avais \
+             préparé plein de phrases, et aucune n'était assez bonne. Et la Flamme n'est même \
+             plus ici : un galion l'emporte.",
+            "\"I just wanted to be chosen too.\" He said it so quietly. I had practiced so many \
+             words, and none of them were good enough. And the Flame isn't even here: a galleon \
+             is taking it away.",
+        ),
+        notes: &[
+            medals((
+                "Il gardait trois grosses pièces. Il me les a laissées.",
+                "He was guarding three big coins. He let me have them.",
+            )),
+            note(
+                "den",
+                |life| life.progress.den,
+                (
+                    "Je l'avais lu sur son mur. L'entendre, c'est autre chose.",
+                    "I had read it on his wall. Hearing it is something else.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "island",
+        about: About::World(14),
+        moods: &[
+            (
+                "Du soleil, du sable, et des crabes qui pincent. Presque des vacances.",
+                "Sun, sand and pinching crabs. Almost a vacation.",
+            ),
+            (
+                "Même les crabes n'ont pas réussi à me pincer. J'ai bronzé tranquille.",
+                "Even the crabs couldn't pinch me. I sunbathed in peace.",
+            ),
+            (
+                "{n} plongeons ratés. On dira que je me baignais.",
+                "{n} belly flops. Let's say I was going for a swim.",
+            ),
+        ],
+        body: (
+            "Une baleine m'a lancé en l'air, et j'ai ri. Ça faisait longtemps. J'ai regardé à \
+             côté de moi pour voir si Kuro riait aussi. Un jour, je l'emmènerai ici.",
+            "A whale tossed me in the air, and I laughed. It had been a while. I looked beside \
+             me to see if Kuro was laughing too. One day, I'll bring him here.",
+        ),
+        notes: &[
+            medals((
+                "Une île au trésor, et trois trésors. Tout est en ordre.",
+                "One treasure island, three treasures. All is well.",
+            )),
+            note(
+                "tanuki",
+                |life| life.coats() > 0,
+                (
+                    "Un tanuki m'a porté sur son dos. Il ronfle en marchant.",
+                    "A tanuki carried me on its back. It snores while walking.",
+                ),
+            ),
+        ],
+    },
+    Page {
+        id: "pirate",
+        about: About::World(15),
+        moods: &[
+            (
+                "Je l'ai ! J'ai tenu la Flamme dans mes pattes. Et puis j'ai glissé.",
+                "I got it! I held the Flame in my paws. And then I slipped.",
+            ),
+            (
+                "Pas une égratignure de toute la bataille. Et à la fin, j'ai glissé.",
+                "Not a scratch in the whole battle. And at the very end, I slipped.",
+            ),
+            (
+                "Ce bateau m'a eu {n} fois. La dernière fois, quelqu'un m'a rattrapé.",
+                "This ship got me {n} times. The last time, someone caught me.",
+            ),
+        ],
+        body: (
+            "Une patte noire m'a tenu. Kuro était venu. On a ramené la Flamme ensemble. Elle ne \
+             brille pas plus fort pour moi que pour lui : elle éclaire ceux qui restent. Ce \
+             soir, on est deux.",
+            "A black paw held on to me. Kuro had come. We brought the Flame home together. It \
+             doesn't shine brighter for me than for him: it lights up those who stay. Tonight, \
+             there are two of us.",
+        ),
+        notes: &[
+            medals((
+                "Trois grosses pièces : une pour moi, une pour Kuro, une pour les glaces.",
+                "Three big coins: one for me, one for Kuro, one for ice cream.",
+            )),
+            note(
+                "hold",
+                |life| life.progress.holds > 0,
+                (
+                    "J'ai traversé la cale. Les rats m'ont gardé une place au chaud.",
+                    "I made it through the hold. The rats kept me a warm spot.",
+                ),
+            ),
+        ],
+    },
+    // Les pages secretes.
+    Page {
+        id: "den",
+        about: About::Secret(("Derrière le mur", "Behind the wall"), |life| {
+            life.progress.den
+        }),
+        moods: &[(
+            "J'ai marché dans un mur, et le mur m'a laissé passer.",
+            "I walked into a wall, and the wall let me through.",
+        )],
+        body: (
+            "Kuro a vécu là, tout seul. Il avait accroché une vieille écharpe, la même que la \
+             mienne. On nous les avait données le même jour. La sienne est toute usée. Il ne l'a \
+             jamais jetée.",
+            "Kuro lived there, all alone. He had hung up an old scarf, just like mine. We were \
+             given them on the same day. His is all worn out. He never threw it away.",
+        ),
+        notes: &[note(
+            "den",
+            |life| life.has_finished(15),
+            (
+                "Il y a gravé un mot de plus, pour moi. J'ai dit que j'avais du sable dans les yeux.",
+                "He carved one more line there, for me. I said I had sand in my eyes.",
+            ),
+        )],
+    },
+    Page {
+        id: "little",
+        about: About::Secret(("Les petits mondes", "The little worlds"), |life| {
+            life.found_every_hidden()
+        }),
+        moods: &[(
+            "Au bout des tuyaux, il y a des mondes entiers que personne ne regarde.",
+            "At the end of the pipes are whole worlds that nobody looks at.",
+        )],
+        body: (
+            "Un verger, une pyramide, un glacier, un grenier, un cratère. J'ai dit bonjour à \
+             chacun. Être petit et bien caché, ça n'empêche pas d'être beau.",
+            "An orchard, a pyramid, a glacier, an attic, a crater. I said hello to each of them. \
+             Being small and well hidden doesn't stop you from being beautiful.",
+        ),
+        notes: &[note(
+            "complete",
+            |life| life.has_gold_cups(),
+            (
+                "J'ai cinq coupes d'or sur mon étagère ! Il faudra acheter une étagère.",
+                "I have five gold cups on my shelf! I'll need to buy a shelf.",
+            ),
+        )],
+    },
+    Page {
+        id: "tanuki",
+        about: About::Secret(("Une drôle de famille", "A funny family"), |life| {
+            life.coats() >= crate::tanuki::COATS
+        }),
+        moods: &[(
+            "Ils sont six, un de chaque couleur, et ils ont tous le même gros ventre.",
+            "There are six of them, one of each color, all with the same big belly.",
+        )],
+        body: (
+            "Ils se chamaillent pour la meilleure place, puis ils dorment en tas. Le lendemain, \
+             ils ont tout oublié. Kuro et moi, on a mis bien plus longtemps. Le secret, c'est \
+             peut-être le tas.",
+            "They squabble over the best spot, then sleep in a pile. The next day, it's all \
+             forgotten. Kuro and I took much longer. Maybe the secret is the pile.",
+        ),
+        notes: &[note(
+            "tanuki",
+            |life| life.progress.crushed >= 10,
+            (
+                "À dos de tanuki, les hérissons ne rigolent plus du tout.",
+                "When I ride a tanuki, the hedgehogs stop laughing.",
+            ),
+        )],
+    },
+    Page {
+        id: "king",
+        about: About::Secret(("Le trésor du Roi", "The King's treasure"), |life| {
+            life.medals.open_portal()
+        }),
+        moods: &[(
+            "Quarante-cinq pièces, et le Roi des renards est apparu ! J'en ai perdu mes mots.",
+            "Forty-five coins, and the King of Foxes appeared! I was lost for words.",
+        )],
+        body: (
+            "Je lui ai demandé pourquoi il avait éparpillé son trésor. Il a répondu : « Pour que \
+             quelqu'un ait envie d'aller voir. » Depuis, je regarde derrière chaque buisson.",
+            "I asked him why he had scattered his treasure. He said: \"So that someone would \
+             want to go and look.\" I've been checking behind every bush since.",
+        ),
+        notes: &[note(
+            "secret_medals",
+            |life| life.medals.secret_total() >= 12,
+            (
+                "J'en ai trouvé douze autres au-delà du portail. Le Roi m'a fait un clin d'œil.",
+                "I found twelve more beyond the portal. The King winked at me.",
+            ),
+        )],
+    },
+    Page {
+        id: "guardian",
+        about: About::Secret(("Gardien des étoiles", "Guardian of the Stars"), |life| {
+            life.has_finished(crate::level::SECRET + crate::level::SECRETS)
+        }),
+        moods: &[(
+            "L'armure brille si fort que je n'arrive pas à dormir à côté.",
+            "The armor shines so bright that I can't sleep next to it.",
+        )],
+        body: (
+            "La dernière épreuve, c'était Kuro, et il souriait. Au début de ce carnet, je \
+             voulais être le meilleur renard du monde. Maintenant, je voudrais juste que tout le \
+             monde rentre bien.",
+            "The final trial was Kuro, and he was smiling. At the start of this notebook, I \
+             wanted to be the best fox in the world. Now I just want everyone to get home safe.",
+        ),
+        notes: &[note(
+            "legend",
+            |life| life.is_legend(),
+            (
+                "On m'appelle « la légende ». Kuro, lui, m'appelle toujours « petite tête ».",
+                "People call me \"the legend\". Kuro still calls me \"silly\".",
+            ),
+        )],
+    },
+];
