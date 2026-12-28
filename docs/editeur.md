@@ -22,7 +22,8 @@ qu'il contient et une vue du niveau entier. Un nom en rouge n'est pas encore jou
 planche dit pourquoi. `Tab` (ou L1 et R1) change de page.
 
 - **Nouveau** : un niveau vide, prêt à dessiner.
-- **Copier un niveau** : pars d'une copie d'un des 15 niveaux du jeu.
+- **Copier un niveau** : pars d'une copie d'un des 15 niveaux du jeu. Ceux que tu n'as pas encore
+  atteints dans l'aventure restent cachés derrière un cadenas, pour garder la surprise.
 - **Importer** : ajoute le niveau d'un ami.
 
 Valide un niveau pour le **modifier**, le **jouer**, le **partager**, le **dupliquer** ou le

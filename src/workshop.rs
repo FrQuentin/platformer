@@ -20,8 +20,11 @@ use crate::{
     level::{CUSTOM, LevelFile, Levels, spawn_level},
     medal::{Medals, PER_LEVEL, Taken},
     menu::{Action, AppState, Selection},
+    save::Save,
+    select,
     settings::Settings,
     share,
+    times::BestTimes,
     workshop::unlock::Found,
 };
 
@@ -65,6 +68,9 @@ pub enum Shelf {
 #[derive(Resource)]
 pub struct Workshop {
     entries: Vec<Entry>,
+    /// Combien de niveaux de l'aventure il a atteints : les autres restent une
+    /// surprise.
+    reached: usize,
     /// Ce qu'on a pris dans chacun, pour ouvrir les autres.
     found: Found,
     /// Le fichier du niveau joue. Un essai de l'editeur ne compte pas.
@@ -94,6 +100,7 @@ impl Default for Workshop {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            reached: 1,
             found: Found::default(),
             playing: None,
             received: Vec::new(),
@@ -256,6 +263,11 @@ impl Workshop {
         self.received = found.into_iter().map(read).collect();
     }
 
+    /// Un niveau du jeu qu'il n'a pas encore atteint : ni nom, ni image, ni copie.
+    fn hides(&self, shelf: Shelf) -> bool {
+        matches!(shelf, Shelf::Copy(number) if number > self.reached)
+    }
+
     /// Clavier et manette : le bouton d'a cote.
     pub fn step(&self, index: usize, right: i32, down: i32) -> usize {
         step(&self.rows, index, right, down)
@@ -348,7 +360,9 @@ fn drop_files(
     }
 }
 
-fn read_files(mut workshop: ResMut<Workshop>) {
+fn read_files(mut workshop: ResMut<Workshop>, levels: Res<Levels>, best: Res<BestTimes>) {
+    // Comme sur la carte.
+    workshop.reached = select::unlocked(&levels, &best, Save::load(&levels).as_ref());
     let (entries, broken) = draft::load_all();
     if broken > 0 && workshop.news.is_none() {
         workshop.news = Some(tr(
@@ -675,6 +689,11 @@ fn apply_shelf(
             edited = workshop.add(file, LevelFile::blank(name));
             page = Shelf::List(0);
         }
+        Shelf::Copy(_) if workshop.hides(shelf) => {
+            // La planche dit pourquoi.
+            page = workshop.page;
+            focus = Some(shelf);
+        }
         Shelf::Copy(number) => {
             if let Some(level) = levels.get(number) {
                 edited = workshop.duplicate(level);
@@ -862,6 +881,30 @@ mod tests {
         let turned = page_turn(Shelf::List(0), Shelf::List(1));
         assert_eq!(turned, Some(Some(Shelf::List(2))));
         assert_eq!(page_turn(Shelf::Open(0), Shelf::List(0)), None);
+    }
+
+    /// Les niveaux qu'il n'a pas atteints ont leur carte, mais ne disent rien.
+    #[test]
+    fn unreached_levels_stay_secret() {
+        let levels = Levels::load();
+        let mut workshop = Workshop {
+            page: Shelf::Originals(0),
+            reached: 3,
+            ..default()
+        };
+        assert_eq!(content(&workshop, &levels).cards.len(), PAGE);
+        let name = |workshop: &Workshop, number| {
+            let (level, name, preview) = room::read(Shelf::Copy(number), workshop, &levels);
+            assert_eq!(level.is_some(), preview.is_some());
+            name
+        };
+        assert_eq!(name(&workshop, 3), "3. La grotte de lave");
+        assert_eq!(name(&workshop, 4), "4. ???");
+        assert!(!workshop.hides(Shelf::Copy(3)) && workshop.hides(Shelf::Copy(4)));
+        // Ses propres niveaux ne sont pas concernes.
+        assert!(!workshop.hides(Shelf::Open(9)));
+        workshop.reached = levels.names().count();
+        assert!(levels.names().all(|(n, _)| !workshop.hides(Shelf::Copy(n))));
     }
 
     #[test]

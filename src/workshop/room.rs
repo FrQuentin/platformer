@@ -131,6 +131,13 @@ fn advice(shelf: Shelf) -> (&'static str, &'static str) {
                 "Start from one of the game's levels, and change anything you like.",
             ),
         ),
+        Shelf::Copy(_) => (
+            tr("Encore secret", "Still a secret"),
+            tr(
+                "Arrive à ce niveau dans l'aventure pour pouvoir le copier.",
+                "Reach this level in the adventure to copy it.",
+            ),
+        ),
         Shelf::Received(_) => (
             tr("Importer", "Import"),
             tr(
@@ -195,12 +202,13 @@ fn details(level: &LevelFile) -> Vec<String> {
 }
 
 /// Le niveau d'une carte, son nom, et son image si elle est toute prete.
-fn read<'a>(
+pub fn read<'a>(
     shelf: Shelf,
     workshop: &'a Workshop,
     levels: &'a Levels,
 ) -> (Option<&'a LevelFile>, String, Option<String>) {
     match shelf {
+        Shelf::Copy(number) if workshop.hides(shelf) => (None, format!("{number}. ???"), None),
         Shelf::Copy(number) => {
             let level = levels.get(number);
             let name = level.map_or("", LevelFile::name);
@@ -352,6 +360,7 @@ impl Painter<'_> {
     /// Un niveau punaise : son image et son nom.
     fn card(&self, cork: &mut ChildSpawnerCommands, index: usize, place: usize, shelf: Shelf) {
         let (level, name, preview) = read(shelf, self.workshop, self.levels);
+        let hidden = self.workshop.hides(shelf);
         let playable = level.is_some_and(|level| {
             // Les autres ont deja ete verifies.
             !matches!(shelf, Shelf::Open(_) | Shelf::Key(..)) || level.problem().is_none()
@@ -375,7 +384,7 @@ impl Painter<'_> {
                     .spawn((column, Pickable::IGNORE))
                     .with_children(|card| {
                         add_picture(card, self.art, self.assets, (level, preview), CELL);
-                        let color = if playable { INK } else { RED };
+                        let color = if playable || hidden { INK } else { RED };
                         let name = shorten(&name, 24);
                         card.spawn((label(&name, SMALL, color), Pickable::IGNORE));
                     });
@@ -386,7 +395,9 @@ impl Painter<'_> {
                 }
                 let middle = sized(CARD.x / 2.0 - 13.5, -7.0, Vec2::splat(27.0));
                 button.spawn((pin, middle, Pickable::IGNORE));
-                if matches!(shelf, Shelf::Open(i) | Shelf::Key(_, i) if !self.workshop.is_open(i)) {
+                let closed =
+                    matches!(shelf, Shelf::Open(i) | Shelf::Key(_, i) if !self.workshop.is_open(i));
+                if hidden || closed {
                     let corner = CARD - PADLOCK - Vec2::new(12.0, 28.0);
                     let padlock = ImageNode::new(self.assets.load("ui/padlock.png"));
                     let place = sized(corner.x, corner.y, PADLOCK);
@@ -678,7 +689,8 @@ fn show_level(
         .entity(entity)
         .despawn_children()
         .with_children(|paper| {
-            if matches!(shown, Shelf::New | Shelf::Originals(_) | Shelf::Received(_)) {
+            let advises = matches!(shown, Shelf::New | Shelf::Originals(_) | Shelf::Received(_));
+            if advises || workshop.hides(shown) {
                 add_advice(paper, &outfits, shown);
                 return;
             }
