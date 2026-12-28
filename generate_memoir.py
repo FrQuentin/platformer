@@ -560,6 +560,73 @@ def marks():
         out.append(img)
     return out
 
+DOODLE = (44, 36)
+
+def doodles():
+    """Les gribouillages de Kitsu, dans l'ordre de Art (memoir/pages.rs). Deux
+    images chacun, tracees deux fois : le trait tremble. Le bord creme les
+    garde lisibles sur les photos."""
+    red, blue, ink, orange, gold = (206, 48, 56), (34, 96, 168), (74, 46, 44), (226, 108, 30), (226, 160, 24)
+    violet = (120, 60, 180)
+
+    def ring(x, y, rx, ry, start=0, turn=380):
+        """Un rond fait a la patte : il ne se referme pas bien."""
+        return [(x + rx * math.cos(math.radians(a)) * (1 + (a - start) / 4000), y + ry * math.sin(math.radians(a)))
+                for a in range(start, start + turn, 24)]
+
+    def fox(x, color, tail):
+        """Un renard en baton."""
+        return [(color, ring(x, 13, 6, 5)), (color, [(x - 6, 11), (x - 6, 3), (x - 2, 8)]), (color, [(x + 2, 8), (x + 6, 3), (x + 6, 11)]),
+                (color, [(x, 18), (x, 27)]), (color, [(x - 4, 33), (x, 27), (x + 4, 33)]), (color, [(x - 6, 21), (x, 22), (x + 6, 20)]),
+                (color, [(x, 27), (x + tail * 6, 25), (x + tail * 8, 20)]), (ink, [(x - 2, 12), (x - 2, 13)]), (ink, [(x + 2, 12), (x + 2, 13)])]
+
+    art = [
+        # Arrow
+        [(red, [(6, 6), (16, 5), (27, 10), (33, 19), (35, 29)]), (red, [(28, 24), (35, 30), (40, 22)])],
+        # Crown
+        [(gold, [(7, 27), (5, 11), (14, 19), (21, 7), (29, 19), (38, 10), (36, 28), (7, 27)]), (red, ring(21, 23, 2, 2))],
+        # Sweat
+        [(blue, [(14, 7), (9, 17), (12, 22), (17, 20), (17, 14), (14, 7)]), (blue, [(29, 13), (25, 23), (28, 27), (32, 25), (32, 20), (29, 13)])],
+        # Heart
+        [(red, [(22, 30), (8, 18), (8, 9), (15, 6), (22, 13), (28, 6), (36, 9), (35, 18), (21, 31)])],
+        # Snowman
+        [(blue, ring(21, 25, 9, 7)), (blue, ring(22, 12, 6, 5, 40)), (ink, [(20, 11), (20, 12)]), (ink, [(24, 11), (24, 12)]),
+         (orange, [(22, 13), (30, 15)]), (ink, [(13, 23), (4, 17)]), (ink, [(30, 23), (39, 16)])],
+        # Flat : Kitsu sorti de la presse
+        [(orange, [(6, 28), (12, 24), (32, 25), (39, 28), (30, 31), (13, 31), (6, 28)]), (orange, [(27, 25), (29, 19), (32, 25)]),
+         (orange, [(33, 25), (36, 20), (37, 26)]), (ink, [(29, 27), (31, 29)]), (ink, [(31, 27), (29, 29)]),
+         (ink, [(12, 5), (12, 16), (9, 13)]), (ink, [(12, 16), (15, 13)]), (ink, [(23, 4), (23, 14), (20, 11)]), (ink, [(23, 14), (26, 11)])],
+        # Moustache
+        [(ink, [(22, 16), (15, 12), (8, 17), (4, 13)]), (ink, [(22, 17), (15, 15), (9, 19), (4, 14)]),
+         (ink, [(22, 16), (29, 12), (36, 17), (40, 13)]), (ink, [(22, 17), (29, 15), (35, 19), (40, 14)])],
+        # Fish
+        [(blue, ring(18, 18, 12, 8)), (blue, [(30, 18), (39, 10), (38, 26), (30, 18)]), (ink, [(12, 15), (12, 17)]),
+         (orange, [(12, 10), (11, 4), (15, 9)]), (orange, [(18, 9), (22, 4), (22, 10)]), (ink, [(8, 21), (12, 22)])],
+        # Note
+        [(violet, ring(12, 27, 4, 3)), (violet, [(16, 27), (17, 8), (34, 5), (33, 23)]), (violet, ring(29, 24, 4, 3)), (violet, [(17, 12), (34, 9)])],
+        # Pair : lui et Kuro
+        fox(12, orange, -1) + fox(31, violet, 1),
+        # Star
+        [(gold, [(13, 31), (22, 4), (31, 31), (7, 14), (37, 13), (13, 31)])],
+        # Dizzy : des etoiles autour de la tete
+        [(gold, ring(22, 18, 17, 6, 200, 330)), (gold, [(8, 8), (14, 14)]), (gold, [(14, 8), (8, 14)]), (gold, [(29, 6), (36, 12)]),
+         (gold, [(36, 6), (29, 12)]), (gold, [(18, 24), (24, 30)]), (gold, [(24, 24), (18, 30)])],
+    ]
+    out = []
+    for rank, strokes in enumerate(art):
+        for take in range(2):
+            rng = random.Random(100 * rank + take)
+            img = Image.new("RGBA", DOODLE)
+            d = ImageDraw.Draw(img)
+            shaky = [(color, [(x + rng.uniform(-0.8, 0.8), y + rng.uniform(-0.8, 0.8)) for x, y in line]) for color, line in strokes]
+            for color, line in shaky:
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (2, 1), (1, 2)):
+                    d.line([(x + dx, y + dy) for x, y in line], (252, 244, 224, 255), 2)
+            for color, line in shaky:
+                d.line(line, color + (255,), 2)
+            out.append(img)
+    return out
+
 def icon():
     """Le carnet ferme, pour la pause et l'annonce : 24x24, agrandi deux fois."""
     img = Image.new("RGBA", (24, 24))
@@ -582,6 +649,6 @@ if __name__ == "__main__":
         pool.map(draw_page, PAGES)
     blank().save(f"{OUT}/blank.png")
     sealed().save(f"{OUT}/sealed.png")
-    for img, name in ((cover(), "cover"), (book(), "book"), (strip(leaves()), "leaf"), (camp(), "camp"), (strip(marks()), "marks"), (icon(), "icon")):
+    for img, name in ((cover(), "cover"), (book(), "book"), (strip(leaves()), "leaf"), (camp(), "camp"), (strip(marks()), "marks"), (strip(doodles()), "doodles"), (icon(), "icon")):
         img.save(f"assets/ui/memoir_{name}.png", optimize=True)
     print(f"{len(PAGES)} pages dessinees dans {OUT}/")

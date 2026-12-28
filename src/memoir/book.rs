@@ -10,7 +10,7 @@ use crate::{
     gamepad::{Icon, spawn_bars},
     menu::{Action, Selection, add_bare_button, add_image, add_sized_button},
     physics::step,
-    results::{CREAM, Clock, How, SCREEN, add_ribbon, at, enter, play, sized},
+    results::{CREAM, Clock, How, SCREEN, add_ribbon, at, enter, overshoot, play, sized},
     scene::{open_decor, strip},
     sound::Sfx,
     ui::{BIG, MEDIUM, UiArt, label},
@@ -47,6 +47,7 @@ const INK: Color = Color::srgb_u8(74, 46, 44);
 const FADED: Color = Color::srgb_u8(134, 98, 80);
 const ORANGE: Color = Color::srgb_u8(188, 78, 24);
 const BLUE: Color = Color::srgb_u8(34, 84, 140);
+const SCRAP: Color = Color::srgb_u8(252, 244, 224);
 const VIOLET: Color = Color::srgb_u8(104, 52, 160);
 /// L'herbe, au-dela de l'image sur les ecrans hauts.
 const GRASS: Color = Color::srgb_u8(24, 32, 56);
@@ -63,6 +64,17 @@ const WRITING: f32 = 75.0;
 const MARK: Vec2 = Vec2::new(11.0, 13.0);
 const MARKS: usize = 6;
 const MARK_STEP: f32 = 48.0;
+
+/// Ses dessins : deux images chacun, le trait tremble.
+const DOODLE: Vec2 = Vec2::new(44.0, 36.0);
+const TAKES: usize = 2;
+const DOODLE_FPS: f32 = 3.0;
+const DOODLE_POP: f32 = 0.3;
+/// Le temps entre deux gribouillages d'une nouvelle page.
+const DOODLE_STEP: f32 = 0.45;
+const CORNER_GAP: f32 = 10.0;
+/// La largeur moyenne d'une lettre, un peu grande.
+const LETTER: f32 = 9.9;
 
 /// La page ouverte.
 #[derive(Resource, Default)]
@@ -159,6 +171,16 @@ struct Unwritten;
 #[derive(Component)]
 struct Stuck(f32);
 
+/// Un gribouillage, qui surgit a cet instant.
+#[derive(Component)]
+struct Doodle {
+    start: f32,
+    flip: bool,
+}
+/// Un dessin, et sa premiere image.
+#[derive(Component)]
+struct Shaky(usize);
+
 /// Les photos restent chargees tant que le carnet est ouvert.
 #[derive(Resource)]
 struct Album {
@@ -166,6 +188,7 @@ struct Album {
     blank: Handle<Image>,
     sealed: Handle<Image>,
     layout: Handle<TextureAtlasLayout>,
+    doodles: ImageNode,
 }
 
 pub struct BookPlugin;
@@ -177,7 +200,7 @@ impl Plugin for BookPlugin {
             .add_systems(
                 Update,
                 (
-                    turn_page, fill_pages, open_cover, show_pages, write, decorate,
+                    turn_page, fill_pages, open_cover, show_pages, write, scribble, decorate,
                 )
                     .chain()
                     .before(play)
@@ -218,6 +241,13 @@ fn spawn_book(
         blank: photo("blank"),
         sealed: photo("sealed"),
         layout: layouts.add(layout),
+        doodles: strip(
+            &assets,
+            &mut layouts,
+            "memoir_doodles",
+            DOODLE.as_uvec2(),
+            ARTS * TAKES,
+        ),
     });
     let image = |name: &str| ImageNode::new(assets.load(format!("ui/{name}.png")));
     let size = UVec2::new(BOOK.x as u32, (BOOK.y + RISE) as u32);
@@ -444,6 +474,7 @@ fn fill_pages(
         Sheet {
             index: book.page,
             title: page.title(&past.levels),
+            date: page.date(),
             written: memoir.has(page),
             new: memoir.is_new(page, notes.len()),
             read: memoir.read.get(page.id).copied(),
@@ -456,7 +487,7 @@ fn fill_pages(
             add_photo(side, &sheet, &album);
         });
         add_side(whole, book.page, true, |side| {
-            add_story(side, &sheet, &assets);
+            add_story(side, &sheet, &assets, &album);
         });
     });
     memoir.last = page.id.into();
@@ -469,12 +500,66 @@ fn fill_pages(
 struct Sheet {
     index: usize,
     title: String,
+    date: String,
     written: bool,
     new: bool,
     /// Combien d'ajouts il y avait la derniere fois.
     read: Option<usize>,
     story: String,
     notes: Vec<(&'static str, &'static str)>,
+}
+
+impl Sheet {
+    /// Une page deja lue est ecrite d'avance.
+    fn fresh(&self) -> bool {
+        self.read.is_none()
+    }
+
+    /// Quand il a fini d'ecrire, avant ses dessins.
+    fn finished(&self) -> f32 {
+        if !self.fresh() {
+            return 0.1;
+        }
+        let notes = self.notes.iter().map(|(_, text)| *text);
+        let texts = [self.date.as_str(), self.story.as_str()];
+        FIRST_WORD
+            + texts
+                .into_iter()
+                .chain(notes)
+                .map(writing_time)
+                .sum::<f32>()
+    }
+
+    /// Ce qu'il reste de blanc en bas de la page de droite, en comptant large.
+    fn room(&self) -> f32 {
+        let notes = self.notes.iter().map(|(_, text)| *text);
+        PAGE.y * PIXEL - 36.0 - text_height(&self.story, notes)
+    }
+}
+
+/// Le debut de l'ecriture, une fois la page posee.
+const FIRST_WORD: f32 = 0.35;
+
+fn writing_time(text: &str) -> f32 {
+    text.chars().count() as f32 / WRITING + 0.2
+}
+
+/// La hauteur de la date, du recit et de ses ajouts, en comptant large.
+fn text_height<'a>(story: &str, notes: impl Iterator<Item = &'a str>) -> f32 {
+    let height = |text: &str, width: f32| {
+        let most = (width / LETTER) as usize;
+        let (mut lines, mut long) = (1, 0);
+        for word in text.split_whitespace() {
+            let letters = word.chars().count();
+            if long + letters > most {
+                (lines, long) = (lines + 1, 0);
+            }
+            long += letters + 1;
+        }
+        lines as f32 * LINE
+    };
+    let notes = notes.map(|note| NOTE_GAP + height(note, WIDTH - STICKER - 12.0).max(STICKER));
+    LINE + 16.0 + height(story, WIDTH) + notes.sum::<f32>()
 }
 
 fn add_side(
@@ -542,7 +627,14 @@ fn add_photo(side: &mut ChildSpawnerCommands, sheet: &Sheet, album: &Album) {
             Stuck(0.08),
             ImageNode::from_atlas_image(photo, atlas),
             node,
-        ));
+        ))
+        .with_children(|photo| {
+            let mut start = sheet.finished();
+            for one in page.scribbles {
+                add_scribble(photo, one, start, album);
+                start += if sheet.fresh() { DOODLE_STEP } else { 0.0 };
+            }
+        });
     } else {
         let image = if page.is_secret() {
             &album.sealed
@@ -563,7 +655,7 @@ fn add_photo(side: &mut ChildSpawnerCommands, sheet: &Sheet, album: &Album) {
 }
 
 /// A droite : ce qu'il raconte, puis ses ajouts.
-fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServer) {
+fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServer, album: &Album) {
     let page = &PAGES[sheet.index];
     if !sheet.written {
         let text = if page.is_secret() {
@@ -586,13 +678,25 @@ fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServe
         ));
         return;
     }
-    // Une page deja lue est ecrite d'avance : seuls les ajouts s'ecrivent.
-    let fresh = sheet.read.is_none();
+    // Sur une page deja lue, seuls les nouveaux ajouts s'ecrivent.
+    let fresh = sheet.fresh();
     let (mut start, pace) = if fresh {
-        (0.35, WRITING)
+        (FIRST_WORD, WRITING)
     } else {
         (0.05, f32::MAX)
     };
+    side.spawn((
+        Node {
+            flex_shrink: 0.0,
+            height: Val::Px(LINE),
+            justify_content: JustifyContent::End,
+            ..default()
+        },
+        children![handwriting(&sheet.date, start, pace, FADED)],
+    ));
+    if fresh {
+        start += writing_time(&sheet.date);
+    }
     side.spawn((
         Node {
             flex_shrink: 0.0,
@@ -602,7 +706,7 @@ fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServe
         children![handwriting(&sheet.story, start, pace, INK)],
     ));
     if fresh {
-        start += sheet.story.chars().count() as f32 / WRITING + 0.2;
+        start += writing_time(&sheet.story);
     }
     let known = sheet.read.unwrap_or(0);
     for (rank, (icon, text)) in sheet.notes.iter().enumerate() {
@@ -634,9 +738,105 @@ fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServe
             row.spawn(handwriting(text, start, pace, color));
         });
         if new {
-            start += text.chars().count() as f32 / WRITING + 0.2;
+            start += writing_time(text);
         }
     }
+    let size = DOODLE * 2.0;
+    if let Some((art, (french, english))) = page.corner
+        && sheet.room() >= size.y + CORNER_GAP
+    {
+        // Apres les gribouillages de la photo.
+        if fresh {
+            start += DOODLE_STEP * page.scribbles.len() as f32;
+        }
+        side.spawn(Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(0.0),
+            bottom: Val::Px(0.0),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(12.0),
+            ..default()
+        })
+        .with_children(|row| {
+            let pace = if fresh { WRITING } else { f32::MAX };
+            row.spawn(handwriting(
+                tr(french, english),
+                start + DOODLE_POP,
+                pace,
+                FADED,
+            ));
+            let node = Node {
+                width: Val::Px(size.x),
+                height: Val::Px(size.y),
+                flex_shrink: 0.0,
+                ..default()
+            };
+            let look = doodle(art as usize, start, false, 0.0, album);
+            row.spawn((look, node));
+        });
+    }
+}
+
+fn doodle(art: usize, start: f32, flip: bool, turn: f32, album: &Album) -> impl Bundle + use<> {
+    (
+        Doodle { start, flip },
+        Stuck(start),
+        Shaky(art * TAKES),
+        album.doodles.clone(),
+        UiTransform::from_rotation(Rot2::degrees(turn)),
+    )
+}
+
+/// Un mot ou un dessin sur la photo, autour de sa place.
+fn add_scribble(
+    photo: &mut ChildSpawnerCommands,
+    &Scribble { ref what, at, turn }: &Scribble,
+    start: f32,
+    album: &Album,
+) {
+    let size = DOODLE * 2.0;
+    let place = Vec2::from(at) * 2.0;
+    let (art, flip) = match *what {
+        Scrawl::Art(art) => (art, false),
+        Scrawl::Mirror(art) => (art, true),
+        Scrawl::Words((french, english)) => {
+            let wide = Vec2::new(260.0, 32.0);
+            let corner = place - wide / 2.0;
+            photo
+                .spawn((
+                    Doodle { start, flip: false },
+                    Stuck(start),
+                    UiTransform::from_rotation(Rot2::degrees(turn)),
+                    Node {
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        ..sized(corner.x, corner.y, wide)
+                    },
+                ))
+                .with_children(|place| {
+                    // Un bout de papier, pour se lire sur toutes les photos.
+                    place.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(SCRAP),
+                        BoxShadow::new(
+                            INK.with_alpha(0.5),
+                            Val::Px(2.0),
+                            Val::Px(3.0),
+                            Val::ZERO,
+                            Val::ZERO,
+                        ),
+                        children![label(tr(french, english), MEDIUM, INK)],
+                    ));
+                });
+            return;
+        }
+    };
+    let corner = place - size / 2.0;
+    let look = doodle(art as usize, start, flip, turn, album);
+    photo.spawn((look, sized(corner.x, corner.y, size)));
 }
 
 fn handwriting(text: &str, start: f32, pace: f32, color: Color) -> impl Bundle + use<> {
@@ -791,6 +991,35 @@ fn write(
     }
 }
 
+/// Les gribouillages surgissent, puis leur trait tremble.
+fn scribble(
+    book: Single<(&Clock, &Book)>,
+    sides: Query<&Side>,
+    parents: Query<&ChildOf>,
+    mut doodles: Query<(Entity, &Doodle, &mut UiTransform)>,
+    mut shaky: Query<(&Shaky, &mut ImageNode)>,
+) {
+    let (clock, book) = *book;
+    for (entity, doodle, mut transform) in &mut doodles {
+        let mut above = parents.iter_ancestors(entity);
+        let side = above.find_map(|parent| sides.get(parent).ok());
+        let age = side
+            .and_then(|side| book.age(side, clock.now))
+            .unwrap_or(0.0);
+        let size = overshoot((age - doodle.start) / DOODLE_POP);
+        let way = if doodle.flip { -1.0 } else { 1.0 };
+        transform.scale = Vec2::new(way * size, size);
+    }
+    let take = (clock.now * DOODLE_FPS) as usize % TAKES;
+    for (&Shaky(first), mut image) in &mut shaky {
+        if let Some(atlas) = &mut image.texture_atlas
+            && atlas.index != first + take
+        {
+            atlas.index = first + take;
+        }
+    }
+}
+
 /// L'image de la marque de cette page.
 fn mark(page: &Page, written: bool, new: bool) -> usize {
     match (page.is_secret(), written, new) {
@@ -918,34 +1147,24 @@ mod tests {
     /// Meme avec tous les ajouts, en comptant large.
     #[test]
     fn every_text_fits() {
-        /// La largeur moyenne d'une lettre, un peu grande.
-        const LETTER: f32 = 9.9;
-        let lines = |text: &str, width: f32| {
-            let most = (width / LETTER) as usize;
-            let (mut lines, mut long) = (1, 0);
-            for word in text.split_whitespace() {
-                let letters = word.chars().count();
-                if long + letters > most {
-                    (lines, long) = (lines + 1, 0);
-                }
-                long += letters + 1;
-            }
-            lines as f32
-        };
         let room = PAGE.y * PIXEL - 36.0;
         for page in &PAGES {
             for english in [false, true] {
                 let words = |words: Words| if english { words.1 } else { words.0 };
-                let notes = page.notes.iter().map(|note| {
-                    let text = lines(words(note.text), WIDTH - STICKER - 12.0) * LINE;
-                    NOTE_GAP + text.max(STICKER)
-                });
-                let notes: f32 = notes.sum();
                 for &mood in page.moods {
                     let mood = words(mood).replace("{n}", "128");
                     let story = format!("{mood} {}", words(page.body));
-                    let high = 16.0 + lines(&story, WIDTH) * LINE + notes;
+                    let notes = page.notes.iter().map(|note| words(note.text));
+                    let high = text_height(&story, notes);
                     assert!(high <= room, "{} : {high} sur {room}", page.id);
+                    // Sans ajout, son dessin a toujours sa place.
+                    let bare = text_height(&story, std::iter::empty());
+                    let corner = DOODLE.y * 2.0 + CORNER_GAP;
+                    assert!(
+                        page.corner.is_none() || bare + corner <= room,
+                        "{}",
+                        page.id
+                    );
                 }
             }
         }
@@ -959,6 +1178,10 @@ mod tests {
         };
         let photo = PHOTO.as_uvec2();
         for page in &PAGES {
+            for one in page.scribbles {
+                let place = Vec2::from(one.at);
+                assert!(place.cmpgt(Vec2::ZERO).all() && place.cmplt(PHOTO).all());
+            }
             let sheet = [photo.x, photo.y * PHOTO_FRAMES as u32];
             assert_eq!(size(&format!("memoir/{}", page.id)), sheet, "{}", page.id);
         }
@@ -974,6 +1197,9 @@ mod tests {
         assert_eq!(size("ui/memoir_leaf"), leaf);
         let marks = [(MARK.x as u32 + 2) * MARKS as u32, MARK.y as u32 + 2];
         assert_eq!(size("ui/memoir_marks"), marks);
+        let doodles = DOODLE.as_uvec2() + 2;
+        let doodles = [doodles.x * (ARTS * TAKES) as u32, doodles.y];
+        assert_eq!(size("ui/memoir_doodles"), doodles);
         assert!(MARK_STEP * PAGES.len() as f32 + 20.0 <= SCREEN.x);
     }
 }

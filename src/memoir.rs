@@ -28,7 +28,7 @@ use crate::{
 mod book;
 mod pages;
 pub use book::{Open, navigate};
-use pages::{About, PAGES, Page};
+use pages::{ARTS, About, Date, PAGES, Page, Scrawl, Scribble};
 
 const FILE: &str = "memoir.json";
 /// A partir de tant de morts dans un monde, il en parle.
@@ -213,6 +213,16 @@ impl Page {
         match self.about {
             About::World(level) => levels.get(level).map_or("", |file| file.name()).into(),
             About::Secret((french, english), _) => tr(french, english).into(),
+        }
+    }
+
+    fn date(&self) -> String {
+        match self.date {
+            Date::Day(day) => tr(
+                format!("Jour {day} de mon aventure"),
+                format!("Day {day} of my adventure"),
+            ),
+            Date::Vague((french, english)) => tr(french, english).into(),
         }
     }
 
@@ -425,6 +435,15 @@ mod tests {
         // Dans l'ordre, puis les secretes.
         assert_eq!(worlds, numbers);
         assert!(PAGES[worlds.len()..].iter().all(Page::is_secret));
+        // Le temps passe d'un monde a l'autre.
+        let days: Vec<_> = PAGES[..worlds.len()]
+            .iter()
+            .map(|page| match page.date {
+                Date::Day(day) => day,
+                Date::Vague(_) => panic!("{} sans jour", page.id),
+            })
+            .collect();
+        assert!(days.is_sorted_by(|a, b| a < b), "{days:?}");
         let ids: BTreeSet<_> = PAGES.iter().map(|page| page.id).collect();
         assert_eq!(ids.len(), PAGES.len());
         for page in &PAGES {

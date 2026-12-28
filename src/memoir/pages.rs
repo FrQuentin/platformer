@@ -11,12 +11,85 @@ pub struct Page {
     pub id: &'static str,
     /// Le monde qui l'ecrit, ou le nom d'une page secrete.
     pub about: About,
+    /// Ecrite a la main, en haut du texte.
+    pub date: Date,
     /// La premiere phrase : d'habitude, sans avoir perdu une vie, et apres
     /// beaucoup de morts ({n}). S'il n'y en a qu'une, c'est toujours elle.
     pub moods: &'static [Words],
     pub body: Words,
     /// Ce qu'il ajoute selon les secrets et les exploits.
     pub notes: &'static [Note],
+    /// Ce qu'il a griffonne sur la photo.
+    pub scribbles: &'static [Scribble],
+    /// Un dessin en bas de la page, s'il reste de la place, et ce qu'il en dit.
+    pub corner: Option<(Art, Words)>,
+}
+
+pub enum Date {
+    Day(u32),
+    /// Les pages secretes s'ecrivent n'importe quand.
+    Vague(Words),
+}
+
+/// Ses dessins, dans l'ordre de memoir_doodles.png.
+#[derive(Clone, Copy)]
+pub enum Art {
+    /// Elle part d'en haut a gauche, et pointe en bas a droite.
+    Arrow,
+    Crown,
+    Sweat,
+    Heart,
+    Snowman,
+    Flat,
+    Moustache,
+    Fish,
+    Note,
+    Pair,
+    Star,
+    Dizzy,
+}
+pub const ARTS: usize = Art::Dizzy as usize + 1;
+
+/// Pose sur la photo : la place de son milieu, en pixels de la photo.
+pub struct Scribble {
+    pub what: Scrawl,
+    pub at: (f32, f32),
+    /// En degres.
+    pub turn: f32,
+}
+
+pub enum Scrawl {
+    Art(Art),
+    /// Le meme, vu dans un miroir.
+    Mirror(Art),
+    Words(Words),
+}
+
+const fn draw(art: Art, x: f32, y: f32, turn: f32) -> Scribble {
+    let what = Scrawl::Art(art);
+    Scribble {
+        what,
+        at: (x, y),
+        turn,
+    }
+}
+
+const fn mirror(art: Art, x: f32, y: f32, turn: f32) -> Scribble {
+    let what = Scrawl::Mirror(art);
+    Scribble {
+        what,
+        at: (x, y),
+        turn,
+    }
+}
+
+const fn say(words: Words, x: f32, y: f32, turn: f32) -> Scribble {
+    let what = Scrawl::Words(words);
+    Scribble {
+        what,
+        at: (x, y),
+        turn,
+    }
 }
 
 pub enum About {
@@ -47,6 +120,7 @@ pub const PAGES: [Page; 20] = [
     Page {
         id: "meadow",
         about: About::World(1),
+        date: Date::Day(1),
         moods: &[
             (
                 "J'ai fini mon premier monde ! Facile. Enfin… presque.",
@@ -89,10 +163,17 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            say(("Moi !", "Me!"), 138.0, 26.0, -6.0),
+            mirror(Art::Arrow, 108.0, 34.0, 25.0),
+            say(("Haha !", "Haha!"), 178.0, 58.0, 8.0),
+        ],
+        corner: None,
     },
     Page {
         id: "hills",
         about: About::World(2),
+        date: Date::Day(3),
         moods: &[
             (
                 "Les collines montent, descendent, puis remontent. Mes pattes ont râlé toute la journée.",
@@ -124,10 +205,16 @@ pub const PAGES: [Page; 20] = [
                 "At the end of a pipe, a lost orchard! I tried one apple. Fine, six.",
             )),
         ],
+        scribbles: &[
+            say(("Ils rigolent !", "They laugh!"), 166.0, 34.0, -5.0),
+            draw(Art::Arrow, 156.0, 64.0, 20.0),
+        ],
+        corner: None,
     },
     Page {
         id: "cave",
         about: About::World(3),
+        date: Date::Day(6),
         moods: &[
             (
                 "Il fait chaud, il fait noir, et les murs grognent. J'ai adoré. (J'ai eu peur.)",
@@ -162,10 +249,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            say(("Ouille !", "Ouch!"), 42.0, 50.0, -8.0),
+            draw(Art::Dizzy, 58.0, 78.0, 0.0),
+        ],
+        corner: None,
     },
     Page {
         id: "desert",
         about: About::World(4),
+        date: Date::Day(12),
         moods: &[
             (
                 "Du sable dans les oreilles, dans l'écharpe, et même dans ce carnet.",
@@ -204,10 +297,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            draw(Art::Crown, 70.0, 36.0, -8.0),
+            say(("Haha !", "Haha!"), 118.0, 24.0, 6.0),
+        ],
+        corner: Some((Art::Crown, ("Le roi, c'est moi.", "I'm the king now."))),
     },
     Page {
         id: "ice",
         about: About::World(5),
+        date: Date::Day(17),
         moods: &[
             (
                 "J'ai les moustaches gelées, et le cœur bien au chaud.",
@@ -246,10 +345,13 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[],
+        corner: Some((Art::Snowman, ("Mon bonhomme de neige.", "My snowman."))),
     },
     Page {
         id: "haunted",
         about: About::World(6),
+        date: Date::Day(21),
         moods: &[
             (
                 "Je n'ai pas eu peur. J'ai juste marché très vite. En chantant.",
@@ -284,10 +386,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            say(("Même pas peur !", "Not scared!"), 92.0, 24.0, -4.0),
+            draw(Art::Sweat, 112.0, 56.0, 0.0),
+        ],
+        corner: None,
     },
     Page {
         id: "clouds",
         about: About::World(7),
+        date: Date::Day(26),
         moods: &[
             (
                 "J'ai rebondi sur un nuage ! Un vrai ! On dirait un coussin qui respire.",
@@ -318,10 +426,13 @@ pub const PAGES: [Page; 20] = [
                 "The sky has an attic! It must be where old rainbows are kept.",
             )),
         ],
+        scribbles: &[draw(Art::Heart, 84.0, 34.0, -10.0)],
+        corner: None,
     },
     Page {
         id: "factory",
         about: About::World(8),
+        date: Date::Day(31),
         moods: &[
             (
                 "Clang, boum, pschitt. Toute la journée. Mes oreilles sonnent encore.",
@@ -357,10 +468,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[],
+        corner: Some((
+            Art::Flat,
+            ("Moi, si j'avais glissé.", "Me, if I had slipped."),
+        )),
     },
     Page {
         id: "space",
         about: About::World(9),
+        date: Date::Day(38),
         moods: &[
             (
                 "Un saut, et je vole. Un éternuement, et je vole aussi.",
@@ -399,10 +516,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            say(("Ma maison !", "My home!"), 104.0, 24.0, -4.0),
+            draw(Art::Arrow, 142.0, 42.0, -35.0),
+        ],
+        corner: None,
     },
     Page {
         id: "candy",
         about: About::World(10),
+        date: Date::Day(43),
         moods: &[
             (
                 "J'ai mangé le décor. Il m'en reste sur le museau.",
@@ -438,10 +561,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            draw(Art::Moustache, 155.0, 93.0, 3.0),
+            say(("Haha !", "Haha!"), 116.0, 26.0, -8.0),
+        ],
+        corner: None,
     },
     Page {
         id: "ocean",
         about: About::World(11),
+        date: Date::Day(52),
         moods: &[
             (
                 "Sous l'eau, personne ne m'entend. J'ai quand même raconté ma journée à une méduse.",
@@ -478,10 +607,13 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[],
+        corner: Some((Art::Fish, ("Moi, en poisson.", "Me, as a fish."))),
     },
     Page {
         id: "neon",
         about: About::World(12),
+        date: Date::Day(58),
         moods: &[
             (
                 "Tout clignote, tout danse. Mes oreilles battent encore la mesure.",
@@ -497,8 +629,8 @@ pub const PAGES: [Page; 20] = [
             ),
         ],
         body: (
-            "J'ai préparé ce que je dirai à Kuro. Au début du voyage, ça commençait par « \
-             voleur ». Ce soir, ça commence par « pardon ».",
+            "J'ai préparé ce que je dirai à Kuro. Au début du voyage, mon premier mot était : \
+             voleur. Ce soir, c'est : pardon.",
             "I practiced what I'll say to Kuro. At the start of this journey, it began with \
              \"thief\". Tonight, it begins with \"sorry\".",
         ),
@@ -516,10 +648,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[
+            draw(Art::Note, 34.0, 38.0, -10.0),
+            draw(Art::Note, 194.0, 54.0, 12.0),
+        ],
+        corner: None,
     },
     Page {
         id: "castle",
         about: About::World(13),
+        date: Date::Day(64),
         moods: &[
             (
                 "J'ai gagné. Et je n'ai pas du tout envie de faire la fête.",
@@ -556,10 +694,13 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[],
+        corner: None,
     },
     Page {
         id: "island",
         about: About::World(14),
+        date: Date::Day(71),
         moods: &[
             (
                 "Du soleil, du sable, et des crabes qui pincent. Presque des vacances.",
@@ -594,10 +735,16 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[say(("Haha !", "Haha!"), 50.0, 62.0, -8.0)],
+        corner: Some((
+            Art::Pair,
+            ("Kuro et moi, un jour ici.", "Kuro and me, here someday."),
+        )),
     },
     Page {
         id: "pirate",
         about: About::World(15),
+        date: Date::Day(80),
         moods: &[
             (
                 "Je l'ai ! J'ai tenu la Flamme dans mes pattes. Et puis j'ai glissé.",
@@ -634,6 +781,14 @@ pub const PAGES: [Page; 20] = [
                 ),
             ),
         ],
+        scribbles: &[draw(Art::Heart, 116.0, 58.0, 6.0)],
+        corner: Some((
+            Art::Pair,
+            (
+                "Nous. (Il a dit que c'est raté.)",
+                "Us. (He said it looks bad.)",
+            ),
+        )),
     },
     // Les pages secretes.
     Page {
@@ -641,6 +796,10 @@ pub const PAGES: [Page; 20] = [
         about: About::Secret(("Derrière le mur", "Behind the wall"), |life| {
             life.progress.den
         }),
+        date: Date::Vague((
+            "Une nuit, je ne sais plus quand",
+            "One night, I forget which",
+        )),
         moods: &[(
             "J'ai marché dans un mur, et le mur m'a laissé passer.",
             "I walked into a wall, and the wall let me through.",
@@ -660,12 +819,15 @@ pub const PAGES: [Page; 20] = [
                 "He carved one more line there, for me. I said I had sand in my eyes.",
             ),
         )],
+        scribbles: &[],
+        corner: None,
     },
     Page {
         id: "little",
         about: About::Secret(("Les petits mondes", "The little worlds"), |life| {
             life.found_every_hidden()
         }),
+        date: Date::Vague(("Un jour de pluie", "A rainy day")),
         moods: &[(
             "Au bout des tuyaux, il y a des mondes entiers que personne ne regarde.",
             "At the end of the pipes are whole worlds that nobody looks at.",
@@ -684,12 +846,18 @@ pub const PAGES: [Page; 20] = [
                 "I have five gold cups on my shelf! I'll need to buy a shelf.",
             ),
         )],
+        scribbles: &[
+            draw(Art::Star, 34.0, 78.0, -10.0),
+            draw(Art::Star, 196.0, 82.0, 12.0),
+        ],
+        corner: None,
     },
     Page {
         id: "tanuki",
         about: About::Secret(("Une drôle de famille", "A funny family"), |life| {
             life.coats() >= crate::tanuki::COATS
         }),
+        date: Date::Vague(("Un dimanche, je crois", "A Sunday, I think")),
         moods: &[(
             "Ils sont six, un de chaque couleur, et ils ont tous le même gros ventre.",
             "There are six of them, one of each color, all with the same big belly.",
@@ -709,12 +877,19 @@ pub const PAGES: [Page; 20] = [
                 "When I ride a tanuki, the hedgehogs stop laughing.",
             ),
         )],
+        scribbles: &[
+            say(("Zzz…", "Zzz…"), 154.0, 26.0, -10.0),
+            say(("Lui, il ronfle", "He snores"), 56.0, 58.0, -5.0),
+            draw(Art::Arrow, 38.0, 84.0, 10.0),
+        ],
+        corner: None,
     },
     Page {
         id: "king",
         about: About::Secret(("Le trésor du Roi", "The King's treasure"), |life| {
             life.medals.open_portal()
         }),
+        date: Date::Vague(("Le jour où tout a brillé", "The day everything shone")),
         moods: &[(
             "Quarante-cinq pièces, et le Roi des renards est apparu ! J'en ai perdu mes mots.",
             "Forty-five coins, and the King of Foxes appeared! I was lost for words.",
@@ -733,12 +908,15 @@ pub const PAGES: [Page; 20] = [
                 "I found twelve more beyond the portal. The King winked at me.",
             ),
         )],
+        scribbles: &[draw(Art::Crown, 56.0, 50.0, -6.0)],
+        corner: Some((Art::Star, ("Il a dit bravo !", "He said well done!"))),
     },
     Page {
         id: "guardian",
         about: About::Secret(("Gardien des étoiles", "Guardian of the Stars"), |life| {
             life.has_finished(crate::level::SECRET + crate::level::SECRETS)
         }),
+        date: Date::Vague(("Jour 1 de la suite", "Day 1 of what comes next")),
         moods: &[(
             "L'armure brille si fort que je n'arrive pas à dormir à côté.",
             "The armor shines so bright that I can't sleep next to it.",
@@ -758,5 +936,10 @@ pub const PAGES: [Page; 20] = [
                 "People call me \"the legend\". Kuro still calls me \"silly\".",
             ),
         )],
+        scribbles: &[
+            say(("Toujours moi !", "Still me!"), 72.0, 22.0, -5.0),
+            draw(Art::Arrow, 48.0, 50.0, 10.0),
+        ],
+        corner: None,
     },
 ];
