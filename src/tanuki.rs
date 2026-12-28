@@ -12,7 +12,7 @@ use crate::{
     art::Art,
     game::{Game, Status},
     gamepad::Pad,
-    hero,
+    hero::{self, Acting},
     level::{BOTTOM, Level, LevelEntity},
     note::Dip,
     particles::puff,
@@ -48,6 +48,15 @@ const AHEAD: f32 = 12.0;
 const WOLF_AHEAD: f32 = 20.0;
 /// Du milieu de son image a son museau.
 const NOSE: f32 = 36.0;
+
+fn ahead(wolf: bool) -> f32 {
+    if wolf { WOLF_AHEAD } else { AHEAD }
+}
+
+/// Du heros sur son dos au bout de son museau.
+pub fn reach(wolf: bool) -> f32 {
+    ahead(wolf) + NOSE
+}
 /// Sa hauteur, sans le heros.
 const TALL: f32 = 42.0;
 /// Le corps que touchent les ennemis et les bonus, quand on le monte.
@@ -345,11 +354,11 @@ fn seat(level: &Level, player: &Player, position: Vec2) -> f32 {
 pub fn tanuki_look(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<(&Player, &Velocity, &Transform, &Sprite), Without<Tanuki>>,
+    hero: Single<(&Player, &Velocity, &Transform, &Sprite, &Acting), Without<Tanuki>>,
     mut dip: ResMut<Dip>,
     mut tanukis: Query<(&mut Tanuki, &mut Transform, &mut Sprite, &mut Visibility)>,
 ) {
-    let (player, velocity, place, hero_sprite) = hero.into_inner();
+    let (player, velocity, place, hero_sprite, acting) = hero.into_inner();
     let position = place.translation.truncate();
     let dt = step(&time);
     // Il s'abaisse d'un coup sous un plafond, et se redresse en douceur.
@@ -383,14 +392,13 @@ pub fn tanuki_look(
         if ridden {
             sprite.flip_x = hero_sprite.flip_x;
             let side = if sprite.flip_x { -1.0 } else { 1.0 };
-            // Son museau n'entre pas dans les murs.
-            let ahead = if player.looks_wolf() {
-                WOLF_AHEAD
+            // Devant un mur, il recule avec le heros (voir hero.rs).
+            let back = if player.is_hanging() {
+                0.0
             } else {
-                AHEAD
+                acting.back
             };
-            let gap = wolf::wall_ahead(&level, position, side, player.rampage);
-            at.x += side * ahead.min(gap - NOSE);
+            at.x += side * (ahead(player.looks_wolf()) - back);
             at.y -= dip.depth();
             if player.is_hanging() {
                 at.y -= SEAT; // il s'agrippe aux pattes du heros

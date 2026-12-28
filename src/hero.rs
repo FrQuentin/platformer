@@ -14,6 +14,7 @@ use crate::{
     pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES},
     shop::Wardrobe,
+    tanuki,
     times::LevelTime,
     wolf,
 };
@@ -126,7 +127,8 @@ pub struct Acting {
     shrink: f32,
     /// De combien le renard se fait petit sous un plafond bas.
     tuck: f32,
-    back: f32,
+    /// Son tanuki recule avec lui (voir tanuki.rs).
+    pub back: f32,
     /// Sa taille en plus quand il prend un pouvoir (voir boost.rs).
     swell: f32,
 }
@@ -162,6 +164,19 @@ impl Acting {
         } else if velocity.y > 100.0 && velocity.y - self.velocity.y > 150.0 {
             self.stretch = STRETCH;
         }
+    }
+
+    /// Son image recule d'un coup devant un mur, et revient en douceur, meme
+    /// s'il s'est retourne.
+    fn retreat(&mut self, too_far: f32, turned: bool, dt: f32) {
+        if turned {
+            self.back = -self.back;
+        }
+        self.back = if too_far > 0.0 && too_far > self.back {
+            too_far
+        } else {
+            self.back + (too_far - self.back) * (1.0 - (-14.0 * dt).exp())
+        };
     }
 
     /// L'image a montrer ; une nouvelle animation part de son debut.
@@ -489,6 +504,7 @@ pub fn animate_hero(
     transform.scale = thin.extend(1.0);
     anchor.0.y = FEET / (size.y * thin.y) - 0.5;
 
+    let flipped = sprite.flip_x;
     if player.finale.is_some() {
         sprite.flip_x = false; // le mat est a sa droite
     } else if player.sliding || player.is_hanging() {
@@ -499,6 +515,12 @@ pub fn animate_hero(
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
     // Son museau n'entre pas dans les murs : son image recule.
     let too_far = match player.finale.map(|finale| finale.stage) {
+        // Ni celui du tanuki : ils reculent ensemble.
+        None if player.mount && !player.is_hanging() => {
+            let gap = wolf::wall_ahead(&level, position, side, player.rampage);
+            let muzzle = if is_wolf { wolf::MUZZLE } else { MUZZLE };
+            (tanuki::reach(is_wolf).max(muzzle * acting.shrink) - gap).max(0.0)
+        }
         Some(Stage::Slide) if !is_wolf => MUZZLE - PLAYER_SIZE.x / 2.0,
         None if !is_wolf && !player.is_hanging() => {
             let gap = wolf::wall_ahead(&level, position, side, false);
@@ -514,11 +536,7 @@ pub fn animate_hero(
             (wolf::MUZZLE * acting.shrink - gap).max(0.0)
         }
     };
-    acting.back = if too_far > acting.back {
-        too_far
-    } else {
-        acting.back + (too_far - acting.back) * (1.0 - (-14.0 * dt).exp())
-    };
+    acting.retreat(too_far, sprite.flip_x != flipped, dt);
     // Son corps est dessine un pixel derriere le milieu de l'image.
     let ahead = match is_wolf {
         true => 2.0 - acting.back,
@@ -667,6 +685,20 @@ mod tests {
             acting.deform(&player, Vec2::ZERO, DT);
         }
         assert!((acting.shape() - Vec2::ONE).length() < 0.01);
+    }
+
+    /// Devant un mur, il recule d'un coup ; s'il se retourne, son image part
+    /// de la ou elle etait.
+    #[test]
+    fn it_steps_back_from_walls_smoothly() {
+        const DT: f32 = 1.0 / 60.0;
+        let mut acting = Acting::default();
+        acting.retreat(37.0, false, DT);
+        assert_eq!(acting.back, 37.0);
+        acting.retreat(0.0, true, DT);
+        assert!((-37.0..-25.0).contains(&acting.back), "{}", acting.back);
+        (0..60).for_each(|_| acting.retreat(0.0, false, DT));
+        assert!(acting.back.abs() < 0.1);
     }
 
     /// Une image par pose, pour le renard comme pour ses vetements.
