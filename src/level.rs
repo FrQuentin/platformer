@@ -31,6 +31,7 @@ use crate::{
     lang::tr,
     medal::{Medals, PER_LEVEL},
     mine::{self, Mine, spawn_mines},
+    note::{self, NOTE, score},
     particles::spawn_weather,
     physics::{TILE, overlaps},
     pipe,
@@ -115,7 +116,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq34567890&:=_'";
+const SOLID: &str = "#B?TIS<>()Qq34567890&:=_' ";
 /// Les deux bouts de chaque porte.
 pub const DOORS: [(char, char); 2] = [('[', ']'), ('{', '}')];
 /// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
@@ -133,7 +134,8 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
 /// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
 /// (des blocs de glace dans le theme ice), _ acier que rien ne casse,
-/// ' TNT : une attaque vers le bas la fait sauter (voir tnt.rs)
+/// ' TNT : une attaque vers le bas la fait sauter (voir tnt.rs),
+/// ♪ bloc de note : il s'enfonce un peu et joue une note (voir note.rs)
 ///
 /// Pentes, posees sur du sol : / monte vers la droite, | descend vers la droite
 ///
@@ -222,8 +224,9 @@ pub struct LevelFile {
     /// Le boss qui garde la sortie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boss: Option<boss::Kind>,
+    #[serde(with = "score")]
     pub tiles: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "score")]
     pub under: Vec<String>,
     /// Le sous-sol n'est pas dans le fichier : il suit la derniere ligne.
     #[serde(skip)]
@@ -258,6 +261,7 @@ impl Hidden {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Tower {
     pub x: usize,
+    #[serde(with = "score")]
     pub tiles: Vec<String>,
 }
 
@@ -1301,6 +1305,8 @@ pub fn spawn_level(
         spawn_boss(&mut commands, &boss_art, boss.kind, &gates);
     }
 
+    let notes = file.cells().filter(|(_, symbol)| *symbol == NOTE);
+    let mut notes = note::keys(notes.map(|(cell, _)| cell));
     for (cell, symbol) in file.cells().filter(|(_, c)| {
         // Les grilles : voir boss.rs.
         SLOPES.contains(*c) || (SOLID.contains(*c) && !matches!(c, '(' | ')'))
@@ -1321,6 +1327,12 @@ pub fn spawn_level(
             }
             'B' | '\'' => {
                 level.blocks.insert(cell, entity.id());
+            }
+            NOTE => {
+                let place = notes.iter().position(|key| key.cell() == cell);
+                if let Some(key) = place.map(|index| notes.swap_remove(index)) {
+                    entity.insert(key);
+                }
             }
             'S' => {
                 // Son image fait deux cases de haut, pour s'etirer.
@@ -1591,7 +1603,7 @@ fn ground_edges(file: &LevelFile, cell: IVec2) -> usize {
             || SLOPES.contains(symbol)
     };
     // L'herbe pousse aussi sous une brique, mais pas sous la lave ni au plafond.
-    let buried = matches!(file.at(cell + IVec2::Y), '#' | 'L' | 'f');
+    let buried = matches!(file.at(cell + IVec2::Y), '#' | 'L' | 'f' | NOTE);
     let mut edges = 0;
     if !buried && cell.y + 1 < file.ceiling(cell.x) {
         edges |= ground::TOP;
@@ -1667,6 +1679,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'B' => brick_sprite(art, theme),
         '_' => art.blocks.sprite(block::STEEL + theme.row()),
         '\'' => art.blocks.sprite(block::TNT),
+        NOTE => art.blocks.sprite(block::NOTE),
         'T' => art.pipes.sprite(4 * theme.row()),
         'I' => art.blocks.sprite(block::ICE),
         'S' => Sprite {
@@ -1800,7 +1813,7 @@ fn block_sprite(art: &Art, file: &LevelFile, cell: IVec2, symbol: char) -> Sprit
         }
         '/' | '|' => slope_sprite(art, theme, cell, false, symbol),
         'B' => brick_sprite(art, theme),
-        '_' | '\'' => symbol_sprite(art, theme, symbol),
+        '_' | '\'' | NOTE => symbol_sprite(art, theme, symbol),
         'Q' | 'q' => {
             let sheet = match theme {
                 Theme::Ice => &art.ice_cannon,

@@ -99,8 +99,8 @@ def preview(number):
             return soil(theme, 16 + 2 * ("|" in (c, above)) + (c == "#"), x, y)
         if c == "#":
             # Ses bords a l'air libre : voir `ground_edges` dans src/level.rs.
-            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=_'/|"
-            top = above not in "#Lf" and y > 0
+            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=_'♪/|"
+            top = above not in "#Lf♪" and y > 0
             return soil(theme, top + 2 * (not solid(x - 1, y)) + 4 * (not solid(x + 1, y)) + 8 * (not solid(x, y + 1)), x, y)
         if c == "T":
             part = 2 * (above == "T") + (at(x - 1, y) == "T")
@@ -119,6 +119,8 @@ def preview(number):
         if c in "_'":
             image = 14 if c == "'" else row
             return cell("blocks", image % 8, 6 + image // 8)
+        if c == "♪":
+            return cell("blocks", 2, 8)
         if c in BLOCK:
             block = cell("blocks", 0, BLOCK[c])
             return block.transpose(Image.FLIP_LEFT_RIGHT) if c == "<" else block

@@ -37,6 +37,8 @@ pub enum Sfx {
     Shatter,
     Smash,
     Tnt,
+    /// Un bloc de note, a tant de demi-tons du do (voir note.rs).
+    Note(i8),
     Pipe,
     Boing,
     Coin,
@@ -98,7 +100,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 48] = [
+    const ALL: [(Self, &str); 49] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -106,6 +108,7 @@ impl Sfx {
         (Self::Splash, "splash"),
         (Self::Smash, "smash"),
         (Self::Tnt, "tnt"),
+        (Self::Note(0), "note"),
         (Self::Pipe, "pipe"),
         (Self::Boing, "boing"),
         (Self::Coin, "coin"),
@@ -153,6 +156,9 @@ impl Sfx {
     fn pitched(self) -> (Self, f32) {
         /// La gamme majeure, en demi-tons. Il reste sur la derniere note.
         const SCALE: [f32; 8] = [0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 12.0];
+        if let Self::Note(steps) = self {
+            return (Self::Note(0), (f32::from(steps) / 12.0).exp2());
+        }
         let Self::Combo(rank) = self else {
             return (self, 1.0);
         };

@@ -277,6 +277,10 @@ pub mod block {
     /// Les fleches des tuyaux secrets, dans l'editeur.
     pub const PIPE_IN: usize = TNT_LIT + 1;
     pub const PIPE_OUT: usize = PIPE_IN + 1;
+    /// Le bloc de note, au repos et enfonce, et la note qui s'en envole.
+    pub const NOTE: usize = PIPE_OUT + 1;
+    pub const NOTE_LIT: usize = NOTE + 1;
+    pub const NOTE_BIT: usize = NOTE_LIT + 1;
     pub const ROWS: usize = 9;
 }
 

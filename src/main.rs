@@ -47,6 +47,7 @@ mod medal;
 mod menu;
 mod mine;
 mod muffle;
+mod note;
 mod options;
 mod particles;
 mod pause;
@@ -121,6 +122,7 @@ use crate::{
     medal::{Medals, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
+    note::{Dip, dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
     particles::drift,
     pause::PausePlugin,
@@ -182,6 +184,7 @@ fn main() {
         .add_message::<Knocked>()
         .init_resource::<LevelTime>()
         .init_resource::<HitStop>()
+        .init_resource::<Dip>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
         .init_resource::<Shake>()
@@ -224,6 +227,13 @@ fn main() {
         ))
         .add_systems(PreUpdate, tick_hit_stop)
         .add_systems(
+            PostUpdate,
+            (
+                dip_hero.before(TransformSystems::Propagate),
+                lift_hero.after(TransformSystems::Propagate),
+            ),
+        )
+        .add_systems(
             Update,
             (
                 // La logique du jeu s'arrete dans les menus.
@@ -257,7 +267,7 @@ fn main() {
                         rope_movement,
                     ),
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
-                    (blow_tnt, show_blasts).chain(),
+                    (blow_tnt, show_blasts, play_notes).chain(),
                     enemy_look,
                     (play_death, play_finale),
                     (revive, remove_dying),

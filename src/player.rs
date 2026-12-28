@@ -17,6 +17,7 @@ use crate::{
     item::spawn_auras,
     item::spawn_gift,
     level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
+    note,
     particles::{blow_bubbles, puff, sparkle, splash},
     physics::{
         GRAVITY, MAX_FALL, TILE, Velocity, corner_shift, is_stuck, move_and_collide, overlaps, step,
@@ -92,6 +93,10 @@ pub const MAX_DASHES: u32 = 3;
 /// Temps entre la fin d'un dash et le suivant.
 const DASH_REST: f32 = 0.35;
 
+/// D'un bloc de note : s'il saute en retombant dessus, ou juste apres.
+const NOTE_JUMP: f32 = 880.0;
+const NOTE_TIME: f32 = 0.15;
+
 /// Un nuage : jusqu'ou on s'y enfonce avant de passer a travers, et a quelle
 /// vitesse. En courant, on s'enfonce bien moins vite.
 const CLOUD_DEPTH: f32 = 24.0;
@@ -128,6 +133,8 @@ pub struct Player {
     pub grounded: bool,
     coyote: f32,
     jump_buffer: f32,
+    /// Il vient de retomber sur un bloc de note : le temps pour en profiter.
+    note: f32,
     /// Lance par un ressort : relacher le saut ne freine pas.
     pub launched: bool,
     /// Garde-t-il la touche de saut ?
@@ -222,6 +229,7 @@ impl Default for Player {
             grounded: false,
             coyote: 0.0,
             jump_buffer: 0.0,
+            note: 0.0,
             launched: false,
             jump_held: false,
             rebound: 0.0,
@@ -419,6 +427,8 @@ pub struct Moved {
     pub jumped: bool,
     /// Ce saut est parti d'un mur.
     pub off_wall: bool,
+    /// Un bloc de note l'a lance bien plus haut.
+    pub boosted: bool,
     /// Le ressort qui vient de le lancer.
     pub bounced: Option<IVec2>,
     /// Un geyser vient de l'emporter.
@@ -494,6 +504,8 @@ pub fn advance(
     {
         return moved;
     }
+    let was_grounded = player.grounded;
+    player.note -= dt;
     let under = |position: Vec2| {
         let below = position - Vec2::Y * (feet + 2.0);
         level.solid((below / TILE).floor().as_ivec2())
@@ -614,7 +626,9 @@ pub fn advance(
         && player.air_jump;
     if player.jump_buffer > 0.0 && (water || on_ground || in_air) {
         velocity.y = if !water {
-            JUMP_SPEED * if player.wolf { wolf::LEAP } else { 1.0 }
+            moved.boosted = on_ground && player.note > 0.0;
+            let speed = if moved.boosted { NOTE_JUMP } else { JUMP_SPEED };
+            speed * if player.wolf { wolf::LEAP } else { 1.0 }
         } else if !level.water && position.y > SEA_LEVEL - SURFACE {
             SURFACE_JUMP
         } else {
@@ -625,6 +639,7 @@ pub fn advance(
         }
         player.jump_buffer = 0.0;
         player.coyote = 0.0;
+        player.note = 0.0;
         player.launched = false;
         player.riding = None;
         moved.jumped = true;
@@ -750,6 +765,9 @@ pub fn advance(
         }
     }
     player.grounded = hits.ground;
+    if hits.ground && !was_grounded && note::below(level, *position).is_some() {
+        player.note = NOTE_TIME;
+    }
     let slope = level.slope(*position - Vec2::Y * feet);
     player.downhill = match slope {
         Some(slope) if hits.ground => slope.downhill,
@@ -1051,6 +1069,8 @@ pub fn player_movement(
     }
     if moved.bounced.is_some() {
         feats.write(Feat::Spring);
+        sfx.write(Sfx::Boing);
+    } else if moved.boosted {
         sfx.write(Sfx::Boing);
     } else if moved.jumped {
         sfx.write(Sfx::Jump);

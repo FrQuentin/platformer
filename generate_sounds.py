@@ -535,3 +535,16 @@ save("erase", wipe())
 # Annuler revient en arriere, retablir repart en avant.
 save("undo", notes([76], 0.05, shape="triangle", volume=0.26) + notes([69], 0.09, shape="triangle", volume=0.26))
 save("redo", notes([69], 0.05, shape="triangle", volume=0.26) + notes([76], 0.09, shape="triangle", volume=0.26))
+
+# Un bloc de note (voir note.rs) : le do d'une boite a musique. Le jeu le joue
+# plus ou moins vite pour les autres notes.
+def chime(midi=72, duration=0.9):
+    n, f, out = int(RATE * duration), freq(midi), []
+    for i in range(n):
+        t = i / RATE
+        v = sum(part * math.sin(2 * math.pi * f * ratio * t) * math.exp(-t * fall)
+                for ratio, part, fall in ((1, 0.62, 5), (2, 0.2, 7), (4, 0.16, 13), (6.3, 0.06, 34)))
+        out.append(v * 0.5 * min(1.0, i / 90) * min(1.0, (n - i) / (0.1 * n)))
+    return out
+
+save("note", chime())

@@ -263,6 +263,40 @@ def tnt(lit):
                     img.putpixel((left + x + (left == 10), y + 6), rgb("c02818") if lit else INK)
     return img
 
+NOTE_SHAPE = ("....ww", "....www", "....w.ww", "....w..w", "....w", ".wwww", "wwwww", "wwwww", ".www")
+
+def note_block(lit):
+    """Un coussin et sa note : il s'eclaire quand on marche dessus."""
+    img, d = new()
+    light, face, low, dark, ink = map(rgb, ("ffffff", "fff2a8", "ffd45e", "e09a2c", "b03c78") if lit
+                                      else ("ffffff", "ffe4f0", "f8b4d4", "d4789c", "7c3488"))
+    d.rounded_rectangle([0, 0, 15, 15], 3, fill=face, outline=INK)
+    d.line([3, 1, 12, 1], fill=light)
+    d.line([1, 3, 1, 12], fill=light)
+    d.line([3, 14, 12, 14], fill=dark)
+    d.line([2, 13, 13, 13], fill=low)
+    d.line([14, 3, 14, 12], fill=low)
+    for x, y in ((2, 2), (13, 2), (2, 12), (13, 12)):  # les boutons du coussin
+        d.point((x, y), fill=dark)
+    for y, row in enumerate(NOTE_SHAPE):
+        for x, c in enumerate(row):
+            if c == "w":
+                img.putpixel((4 + x, 3 + y), ink)
+    d.point((5, 9), fill=light)
+    return img
+
+def note_bit():
+    """La note qui s'envole : blanche, le jeu la colore."""
+    img, _ = new()
+    spots = {(4 + x, 3 + y) for y, row in enumerate(NOTE_SHAPE) for x, c in enumerate(row) if c == "w"}
+    for x, y in spots:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if (x + dx, y + dy) not in spots:
+                img.putpixel((x + dx, y + dy), INK)
+    for spot in spots:
+        img.putpixel(spot, WHITE)
+    return img
+
 def arrow(up):
     """Dans l'editeur : l'entree d'un tuyau secret, ou son autre bout."""
     img, d = new()
@@ -480,7 +514,7 @@ if __name__ == "__main__":
     solids += [used("a8907c", "84695a", "553f3a"), used("9a86b8", "72608f", "453660")]
     steels = [steel(color) for color in STEELS] + [tnt(False), tnt(True)]
     sheet("blocks", [[draw(i) for i in range(FRAMES)] for draw in (lucky, mystery, ice, belt)]
-          + [solids[:FRAMES], solids[FRAMES:], steels[:FRAMES], steels[FRAMES:], [arrow(False), arrow(True)]])
+          + [solids[:FRAMES], solids[FRAMES:], steels[:FRAMES], steels[FRAMES:], [arrow(False), arrow(True), note_block(False), note_block(True), note_bit()]])
     colors = ("2fd0e6", "ff4f9a")
     cracked = rows(crumble, 4)
     ghosts = [parts(lambda w: blink(w, None, color)) for color in colors]
