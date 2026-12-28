@@ -417,6 +417,10 @@ mod tests {
             }
             count += 1;
             assert_eq!(level.hidden_problem(), None, "{number}");
+            // L'editeur n'ouvre que des copies.
+            let mut copy = level.clone();
+            copy.seal_den();
+            let level = &copy;
             let mut longer = level.clone();
             assert_eq!(longer.resize_hidden(20), Ok(true), "{number}");
             assert_eq!(longer.problem(), None, "{number}");

@@ -15,6 +15,7 @@ use crate::{
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     checkpoint,
     dark::{door_sprite, glint, spawn_door, spawn_light},
+    den::spawn_den,
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE, POLE_SIZE},
@@ -200,6 +201,9 @@ const OTHERS: &str =
 ///
 /// `hidden` : a partir de cette colonne, apres le drapeau, un petit niveau cache
 /// dans le meme monde. Seuls des tuyaux secrets y menent (voir pipe.rs).
+///
+/// `den` : a partir de cette colonne, tout au bout du niveau cache, une salle
+/// derriere un mur qui a l'air plein (voir den.rs).
 #[derive(Serialize, Deserialize, Clone)]
 pub struct LevelFile {
     pub name: String,
@@ -239,6 +243,8 @@ pub struct LevelFile {
     pub dark: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<Hidden>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub den: Option<usize>,
     /// Le fichier du niveau qui l'ouvre (voir workshop/unlock.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<String>,
@@ -355,6 +361,10 @@ impl LevelFile {
             return Err(format!("{width} colonnes, plus de {WIDEST}"));
         }
         let hidden = self.hidden.as_ref().map(|hidden| hidden.x);
+        let den = self.den;
+        if den.is_some_and(|den| den >= width || hidden.is_none_or(|x| den <= x)) {
+            return Err("taniere mal placee".into());
+        }
         if hidden.is_some_and(|x| x == 0 || x >= width || self.dark.is_some()) {
             return Err("niveau cache mal place".into());
         }
@@ -698,6 +708,8 @@ pub struct Level {
     /// Le bord gauche de l'endroit sans lumiere.
     dark: Option<f32>,
     pub hidden: Option<Hidden>,
+    /// Le faux mur de la taniere (voir den.rs).
+    pub den: Option<f32>,
     /// Le debut du niveau ; `spawn` avance avec les points de controle.
     pub start: Vec2,
     pub spawn: Vec2,
@@ -808,6 +820,7 @@ impl Level {
             scroll: None,
             theme: file.theme,
             hidden: file.hidden.clone(),
+            den: file.den.map(|column| column as f32 * TILE),
             dark: file.dark.map(|column| column as f32 * TILE),
             start: Vec2::ZERO,
             spawn: Vec2::ZERO,
@@ -1178,7 +1191,11 @@ impl Level {
         let end = self.width as f32 * TILE;
         let hidden = self.hidden.as_ref();
         match self.dark.or(hidden.map(|hidden| hidden.x as f32 * TILE)) {
-            Some(dark) if x >= dark => (dark, end),
+            // De dehors, rien ne montre qu'il y a quelque chose apres le mur.
+            Some(dark) if x >= dark => match self.den {
+                Some(den) if !self.in_den(x) => (dark, den + TILE),
+                _ => (dark, end),
+            },
             Some(dark) => (0.0, dark),
             None => (0.0, end),
         }
@@ -1331,6 +1348,7 @@ pub fn spawn_level(
     levels: Res<Levels>,
     game: Res<Game>,
     medals: Res<Medals>,
+    assets: Res<AssetServer>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
     let taken = medals.get(game.level);
@@ -1417,6 +1435,7 @@ pub fn spawn_level(
     }
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
+    spawn_den(&mut commands, &art, &assets, file);
     for hazard in &level.hazards {
         spawn_hazard(&mut commands, &art, file, hazard);
     }

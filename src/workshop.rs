@@ -315,7 +315,9 @@ impl Workshop {
     fn duplicate(&mut self, level: &LevelFile) -> Option<usize> {
         let (_, file) = draft::new_file();
         let name = format!("{} ({})", level.name(), tr("copie", "copy"));
-        self.add(file, level.renamed(name))
+        let mut copy = level.renamed(name);
+        copy.seal_den();
+        self.add(file, copy)
     }
 }
 

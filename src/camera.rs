@@ -63,6 +63,7 @@ pub fn camera_follow(
     mut shake: ResMut<Shake>,
     mut lock: Local<f32>,
     mut lift: Local<f32>,
+    mut edge: Local<f32>,
     on_title: Res<OnTitle>,
     level: Res<Level>,
     level_time: Res<LevelTime>,
@@ -103,7 +104,15 @@ pub fn camera_follow(
     };
     // La camera ne sort pas du niveau.
     let half = view * aspect / 2.0;
-    let (left, right) = level.bounds(player.translation.x);
+    let (left, wanted) = level.bounds(player.translation.x);
+    // Le mur de la taniere s'ouvre : elle glisse, au lieu de sauter.
+    let gap = wanted - *edge;
+    *edge = if gap.abs() > 2.0 * VIEW {
+        wanted
+    } else {
+        *edge + gap * (1.0 - (-LIFT_PACE * time.delta_secs()).exp())
+    };
+    let right = *edge;
     let min = left + half;
     let max = (right - half).max(min);
     let mut x = player.translation.x;

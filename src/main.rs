@@ -19,6 +19,7 @@ mod cups;
 mod dark;
 mod debug;
 mod defeat;
+mod den;
 mod difficulty;
 mod display;
 mod draft;
@@ -227,7 +228,7 @@ fn main() {
                 TransitionPlugin,
                 (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),
                 StoryPlugin,
-                GatesPlugin,
+                (GatesPlugin, den::DenPlugin),
                 victory::VictoryPlugin,
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),

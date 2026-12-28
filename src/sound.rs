@@ -297,7 +297,8 @@ fn choose_music(
         if haunted && hero.is_some_and(|(place, _)| level.is_dark(place.translation.x)) {
             return Some(special("dark"));
         }
-        if *below {
+        let in_den = hero.is_some_and(|(place, _)| level.in_den(place.translation.x));
+        if *below || in_den {
             return Some(special("cellar"));
         }
         let boss = level.boss.as_ref().filter(|boss| boss.is_fighting())?;
