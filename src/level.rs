@@ -1504,8 +1504,10 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
                 let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
                 Sprite::from_color(color, Vec2::splat(TILE))
-            } else if matches!(level.solid(cell), 'B' | '\'') || (y < 0 && level.solid(cell) == '.')
+            } else if matches!(level.solid(cell), 'B' | '\'') || (y < 0 && level.solid(cell) != '#')
             {
+                // Aussi derriere les tuyaux et les blocs : ils ne remplissent pas
+                // toute leur case.
                 // Le bord des trous continue jusqu'en bas.
                 let hole = |x: usize| level.deep.get(x) == Some(&false);
                 let left = usize::from(x > 0 && hole(x - 1)) * ground::LEFT;

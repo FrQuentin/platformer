@@ -49,6 +49,11 @@ bouts, s'ouvre avec la touche des portes et marche dans les deux sens. Un **tuya
 marche pareil : pose une flèche au-dessus de la moitié gauche d'un tuyau, et l'autre sur un
 tuyau dans une salle du sous-sol. S'il y en a plusieurs, ils vont par deux, de gauche à droite.
 
+Les **blocs de note** jouent « Au clair de la lune » de gauche à droite, dans tout le niveau :
+la chanson entière en demande 44, et sa première phrase 11. En sautant juste au moment où il
+retombe dessus, Kitsu monte à plus de 7 cases, au lieu de 4 et demie : de quoi cacher des
+pièces très haut.
+
 Et quatre façons de s'en servir :
 
 - **Pinceau** : dessine case par case. Un bonus posé sur un bloc `?` va dedans.

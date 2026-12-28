@@ -26,6 +26,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   leurs propres pièges et un trésor à la fin.
 - **Des coupes de bronze, d'argent et d'or** à gagner dans chaque niveau caché, et un podium
   pour les exposer.
+- **Des blocs de note** qui s'enfoncent sous tes pas et jouent « Au clair de la lune ». Saute
+  juste en retombant dessus pour rebondir bien plus haut.
 - **41 succès**, des chronos à battre et un carnet de statistiques.
 - **3 difficultés**, à changer quand tu veux.
 
@@ -60,6 +62,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 |---|:---:|:---:|:---:|
 | Marcher | `Q` `D` ou `←` `→` | Stick gauche ou croix | Stick gauche ou croix |
 | Sauter | `Espace` ou `↑` | ✕ | A |
+| Grand rebond, en retombant sur un bloc de note | `Espace` ou `↑` | ✕ | A |
 | Dash | `E` | ▢ | X |
 | Attaque vers le bas, en l'air | `S` ou `↓` | ◯ | B |
 | Ramasser, puis lancer une carapace | `S` ou `↓` | ◯ | B |

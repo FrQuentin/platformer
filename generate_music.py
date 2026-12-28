@@ -2,7 +2,8 @@
 et celle de l'accueil, "music", dans assets/sounds/ (voir `lounge`)
 (pip install numpy, et ffmpeg : brew install ffmpeg).
 
-Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A.
+Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A. Celles
+des niveaux et des boss ont aussi un theme C : voir FORMS.
 Une melodie est ecrite en degres de la gamme : 0 = la tonique, 7 = la meme a
 l'octave, "-" prolonge la note, "." est un silence. Un symbole = une croche.
 """
@@ -145,6 +146,43 @@ SONGS = {
         [5, 1, 3, 4], "9 - . 7 . 9 . 8 | 8 - . 5 . 8 . 10 | 7 . 7 . 5 . 7 9 | 8 . . 6 . . 11 -"),
 }
 
+# Leur troisieme theme : accords, puis melodie.
+BRIDGES = {
+    1: ([5, 3, 0, 4], "9 - 7 9 12 - 9 7 | 10 - 9 7 5 - 7 - | 9 - 7 4 7 - 4 2 | 4 - 6 8 11 - . ."),
+    2: ([0, 3, 6, 0], "7 9 11 9 7 - 4 - | 10 9 7 5 3 - 5 7 | 8 6 3 6 8 - 10 - | 11 - 9 7 4 - . ."),
+    3: ([5, 3, 0, 4], "9 - 7 5 2 - 5 - | 10 - 7 5 3 - 5 - | 7 . 7 4 2 - 4 . | 6 - 4 1 4 - . ."),
+    4: ([0, 6, 1, 0], "7 8 9 8 7 - 4 - | 6 7 8 6 3 - 6 - | 5 6 8 7 5 - 3 - | 4 5 4 2 0 - . ."),
+    5: ([3, 0, 5, 4], "5 - 7 - 10 - 9 - | 11 - 9 - 7 - 9 - | 12 - 9 - 7 - 5 - | 6 - 8 - 11 - - -"),
+    6: ([5, 3, 0, 4], "9 - 10 9 7 - | 10 - 9 7 5 - | 11 - 9 - 7 - | 8 6 4 6 - -"),
+    7: ([5, 3, 0, 4], "9 - - 7 9 - 12 - | 10 - - 9 7 - 5 - | 7 - 9 11 9 - 7 4 | 8 - - 6 4 - - ."),
+    8: ([3, 3, 0, 4], "10 . 7 . 5 . 7 10 | 10 . 7 . 5 3 5 7 | 11 . 9 . 7 . 4 . | 8 . 8 6 4 . 6 8"),
+    9: ([5, 2, 3, 0], "9 - - - 7 - 5 - | 6 - - - 9 - 11 - | 10 - - 9 7 - 5 - | 4 - - - 7 - - -"),
+    10: ([3, 0, 1, 4], "7 5 7 10 7 - 5 . | 7 4 7 9 11 - 9 . | 8 5 8 10 12 - 10 . | 11 8 6 8 11 - . ."),
+    11: ([5, 6, 0, 0], "7 - 9 - 12 - 9 - | 8 - 10 - 13 - 10 - | 11 - 9 - 7 - 4 - | 2 - 4 - 7 - - -"),
+    12: ([0, 6, 5, 4], "7 - 11 - 9 - 7 . | 6 - 10 - 8 - 6 . | 5 - 9 - 7 - 5 . | 4 6 8 11 8 - 6 4"),
+    13: ([3, 0, 5, 4], "10 10 . 9 7 - 5 7 | 9 9 . 7 4 - 7 9 | 12 - 11 9 7 - 5 - | 6 8 11 8 6 - 4 ."),
+    14: ([3, 0, 1, 4], "10 . 9 7 5 . 7 - | 9 . 7 4 2 . 4 - | 8 . 7 5 3 . 5 8 | 11 - 9 8 6 - . ."),
+    15: ([5, 6, 0, 0], "9 - 9 7 5 7 | 8 - 10 8 6 3 | 7 - 9 11 9 7 | 4 5 4 2 0 ."),
+    101: ([5, 6, 0, 0], "9 . 12 . 9 7 5 . | 8 . 10 . 13 10 8 . | 11 . 9 . 7 9 11 . | 9 7 4 2 0 - . ."),
+    102: ([6, 5, 0, 4], "8 10 13 . 10 . 8 6 | 7 9 12 . 9 . 7 5 | 7 9 11 . 9 7 4 . | 8 6 8 11 8 - 6 4"),
+    103: ([2, 5, 1, 4], "9 . 11 . 13 - 11 . | 12 . 9 . 7 - 9 . | 8 . 10 . 12 - 10 . | 11 . 8 . 6 - . ."),
+    104: ([3, 5, 0, 4], "10 - 12 10 7 . 7 5 | 9 - 12 9 7 . 5 7 | 11 - 9 7 4 . 7 9 | 8 . 11 8 6 - 4 ."),
+    "boss": ([5, 3, 0, 4], "12 - 11 9 7 . 9 . | 10 - 9 7 5 . 7 . | 11 . 11 9 7 . 4 . | 8 8 . 6 4 6 8 11"),
+    "captain": ([5, 6, 0, 4], "9 9 . 7 5 - 7 9 | 10 10 . 8 6 - 8 10 | 11 - 9 7 9 - 7 4 | 8 . 6 . 4 - . ."),
+}
+
+# L'ordre des themes, du plus court au plus long : chaque musique prend le premier
+# qui dure LONG secondes. Apres la lettre : "'" double a la tierce, "*" sur l'autre
+# instrument, "_" sans batterie, "1" sans l'accompagnement.
+FORMS = ["A1 A B A' C* C' B* A'",
+         "A1 A B A' C* C' A*_ B* B' C A A'",
+         "A1 A B A' C* C' B A' A*_ B*_ C B' C* A B* A'"]
+PLAIN = "A1 A B A'"
+LONG = 60
+# L'autre instrument, pour varier.
+SECOND = {"carre": "flute", "flute": "cloche", "scie": "carre", "cloche": "flute", "nasal": "flute",
+          "fantome": "cloche", "robot": "carre", "nappe": "cloche", "sifflet": "flute"}
+
 # Basses, en croches : 0 = fondamentale, 4 = quinte, 7 = octave.
 BASSES = {
     "saute": "0 . 4 . 0 . 4 .",
@@ -233,19 +271,29 @@ def compose(number):
     eighth = 60 / tempo / 2
     check(number, chords_a, a, beats)
     check(number, chords_b, b, beats)
-    size = int(RATE * eighth * beats * 16)
+    themes = {"A": (chords_a, a), "B": (chords_b, b)}
+    form = PLAIN
+    if number in BRIDGES:
+        themes["C"] = BRIDGES[number]
+        check(number, *themes["C"], beats)
+        lasts = lambda form: len(form.split()) * 4 * beats * eighth
+        form = next((form for form in FORMS if lasts(form) >= LONG), FORMS[-1])
+    parts = form.split()
+    size = int(RATE * eighth * beats * 4 * len(parts))
     melody, backing = np.zeros(size), np.zeros(size)
     # Ramene chaque partie dans une octave agreable a l'oreille.
     low = root - 12 if root >= 60 else root
     high = root + 12 if root < 60 and root != 54 else root
-    for part, (chords, theme) in enumerate([(chords_a, a), (chords_a, a), (chords_b, b), (chords_a, a)]):
+    for part, name in enumerate(parts):
+        chords, theme = themes[name[0]]
         begin = part * 4 * beats
+        voice = VOICES[SECOND[lead] if "*" in name else lead]
         for i, length, degree in events(theme.replace("|", " ")):
             midi = note(scale, high, int(degree))
-            play(melody, (begin + i) * eighth, length * eighth * 0.95, midi, VOICES[lead], 0.3)
-            if part == 3:  # le dernier A est double a la tierce
+            play(melody, (begin + i) * eighth, length * eighth * 0.95, midi, voice, 0.3)
+            if "'" in name:  # doublee a la tierce
                 play(melody, (begin + i) * eighth, length * eighth * 0.95,
-                     note(scale, high, int(degree) - 2), VOICES[lead], 0.12)
+                     note(scale, high, int(degree) - 2), voice, 0.12)
         for bar, chord in enumerate(chords):
             first = begin + bar * beats
             for i, length, step in events(BASSES[bass]):
@@ -254,7 +302,7 @@ def compose(number):
                      ("triangle", 0, 0.005, 1.5, 0), 0.38)
             if beats == 6:  # valse : l'accord sur les temps 2 et 3
                 strums = [(i, step) for i in (2, 4) for step in (0, 2, 4)]
-            elif part == 0:
+            elif "1" in name:
                 strums = []
             else:  # accord egrene
                 strums = [(i, [0, 2, 4, 2][i % 4]) for i in range(beats)]
@@ -262,7 +310,7 @@ def compose(number):
                 play(backing, (first + i) * eighth, eighth * 0.8, note(scale, low, chord + step),
                      ("square", 0.25, 0.005, 0.15, 0), 0.1)
             for i, symbol in enumerate(DRUMS[drums].split()):
-                if symbol != ".":
+                if symbol != "." and "_" not in name:
                     add(backing, (first + i) * eighth, drum(symbol))
     delay = int(RATE * eighth * 3)
     melody += echo * np.roll(melody, delay) + echo**2 * np.roll(melody, 2 * delay)
