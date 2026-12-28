@@ -81,6 +81,7 @@ impl State {
             dash_pressed: extra == Extra::Dash,
             enter_pressed: extra == Extra::Enter,
             down: extra == Extra::Enter,
+            climb: 0.0,
         };
         self.jump_held = jump;
         advance(

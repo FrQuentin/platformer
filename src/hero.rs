@@ -563,7 +563,9 @@ pub fn animate_hero(
         None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
             -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
         }
-        None if player.is_hanging() => player.swing.map_or(0.0, |swing| swing.angle),
+        None if player.is_hanging() => player
+            .swing
+            .map_or(0.0, |swing| swing.angle + swing.wiggle()),
         _ => acting.lean,
     };
     transform.rotation = Quat::from_rotation_z(tilt);

@@ -78,6 +78,7 @@ Au premier lancement, la leçon de Kitsu te les apprend une par une.
 | Sauter | `Espace` ou `↑` | ✕ | A |
 | Grand rebond, en retombant sur un bloc de note | `Espace` ou `↑` | ✕ | A |
 | Dash | `E` | ▢ | X |
+| Monter ou descendre à une corde | `Z`, `S` ou `↓` | Stick gauche ou croix, haut et bas | Stick gauche ou croix, haut et bas |
 | Attaque vers le bas, en l'air | `S` ou `↓` | ◯ | B |
 | Ramasser, puis lancer une carapace | `S` ou `↓` | ◯ | B |
 | Lancer le feu, avec le pouvoir | `F` | R1 | RB |

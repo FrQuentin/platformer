@@ -1669,6 +1669,7 @@ mod tests {
                 pound_pressed: pound,
                 enter_pressed: false,
                 down: false,
+                climb: 0.0,
             };
             self.jump_held = jump;
             advance(

@@ -54,6 +54,8 @@ NORMAL = -14
 LOUDNESS = {
     # Discrets : les menus et l'editeur.
     **dict.fromkeys(["click", "place", "erase", "undo", "redo"], -17),
+    # Il revient cinq fois par seconde.
+    "climb": -20,
     # Forts : les grands chocs, et les grands moments.
     **dict.fromkeys(["tnt", "explosion", "cannon", "crusher", "thunder", "hurt", "bellow", "howl", "win", "lose", "medal",
                      "achievement"], -11.5),
@@ -509,6 +511,26 @@ def rope(duration=0.62):
     return out
 
 save("rope", rope())
+
+# Il y grimpe : une patte serre la corde, et le chanvre frotte tout bas. Le jeu
+# le joue un peu plus aigu pour l'autre patte.
+def climb(duration=0.13):
+    dice = random.Random(12)
+    n, out = int(RATE * duration), []
+    low = high = thump = 0.0
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.26
+        high += (low - high) * 0.06
+        hemp = low - high
+        thump += (240 - 700 * t) / RATE
+        v = 0.4 * math.sin(2 * math.pi * thump) * math.exp(-t * 55) + 0.7 * hemp * math.exp(-t * 70)
+        # Le frottement s'ouvre et se referme.
+        v += 0.5 * hemp * math.sin(math.pi * i / n) ** 2 * (0.7 + 0.3 * math.sin(2 * math.pi * 70 * t))
+        out.append(v * min(1.0, i / 60, (n - i) / (RATE * 0.03)))
+    return out
+
+save("climb", climb())
 
 # Une carapace part, ou cogne un mur (voir shell.rs) : un choc sec et creux,
 # comme deux noix de coco.

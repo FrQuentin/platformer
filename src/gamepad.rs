@@ -62,6 +62,8 @@ pub struct Pad {
     /// Le stick ou la croix vient d'etre pousse vers le bas.
     pub down: bool,
     was_low: bool,
+    /// Grimper a une corde : de -1 (descendre) a 1 (monter).
+    pub climb: f32,
     pub throw_pressed: bool,
     pub enter_pressed: bool,
     pub eat_pressed: bool,
@@ -232,6 +234,7 @@ pub fn read_pads(
     let low = y < -0.7;
     pad.down = low && !pad.was_low;
     pad.was_low = low;
+    pad.climb = climb_speed(x, y);
     pad.throw_pressed = pressed(buttons.throw);
     pad.enter_pressed = pressed(buttons.enter);
     pad.eat_pressed = pressed(buttons.eat);
@@ -253,6 +256,12 @@ pub fn read_pads(
 /// L'inclinaison du stick vers une vitesse de -1 a 1.
 fn run_speed(x: f32) -> f32 {
     ((x.abs() - DEAD_ZONE) / (FULL_TILT - DEAD_ZONE)).clamp(0.0, 1.0) * x.signum()
+}
+
+/// Le stick doit etre pousse surtout vers le haut ou le bas : se balancer ne fait
+/// pas grimper.
+fn climb_speed(x: f32, y: f32) -> f32 {
+    if y.abs() > x.abs() { run_speed(y) } else { 0.0 }
 }
 
 /// Une seule direction a la fois : la plus marquee.
@@ -619,6 +628,14 @@ mod tests {
         assert_eq!(run_speed(1.0), 1.0);
         assert_eq!(run_speed(-0.9), -1.0);
         assert!((run_speed(-0.5) + 0.5).abs() < 0.001);
+    }
+
+    #[test]
+    fn only_a_vertical_stick_climbs() {
+        assert_eq!(climb_speed(0.0, 1.0), 1.0);
+        assert_eq!(climb_speed(0.3, -1.0), -1.0);
+        assert_eq!(climb_speed(0.9, 0.5), 0.0);
+        assert_eq!(climb_speed(0.0, 0.15), 0.0);
     }
 
     /// Les rappels suivent l'appareil que le joueur vient de toucher.

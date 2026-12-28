@@ -446,6 +446,8 @@ pub struct Input {
     pub enter_pressed: bool,
     /// Se glisser dans le tuyau sous ses pieds.
     pub down: bool,
+    /// A une corde : de -1 (descendre) a 1 (monter).
+    pub climb: f32,
 }
 
 /// Ce qui vient de se passer, pour les sons et les blocs.
@@ -462,6 +464,8 @@ pub struct Moved {
     pub blown: bool,
     /// Il vient d'attraper une corde.
     pub grabbed: bool,
+    /// Il y grimpe, et une patte vient d'avancer : laquelle.
+    pub climbed: Option<bool>,
     pub dashed: bool,
     /// Il commence a glisser dans une pente.
     pub glided: bool,
@@ -522,7 +526,11 @@ pub fn advance(
         return moved;
     }
     if let Some(swing) = &mut player.swing {
-        swing.advance(level, input.direction, dt);
+        let paw = swing.paw();
+        swing.advance(level, input.direction, input.climb, dt);
+        // Se laisser glisser ne compte pas.
+        let climbs = swing.held && input.climb != 0.0 && swing.paw() != paw;
+        moved.climbed = climbs.then_some(swing.paw() % 2 == 0);
     }
     player.floating = false;
     if player.is_hanging()
@@ -984,6 +992,31 @@ fn hang(
     true
 }
 
+/// Les touches choisies dans les reglages. Clavier et manette marchent en meme
+/// temps.
+fn read_input(
+    keys: &ButtonInput<KeyCode>,
+    settings: &Settings,
+    pad: &Pad,
+    player: &Player,
+) -> Input {
+    let held = |key| keys.any_pressed(settings.keys(key));
+    let pressed = |key| keys.any_just_pressed(settings.keys(key));
+    let side = |more, less| f32::from(held(more)) - f32::from(held(less));
+    let low = pressed(GameKey::Pound);
+    Input {
+        direction: (side(GameKey::Right, GameKey::Left) + pad.direction).clamp(-1.0, 1.0),
+        jump_held: held(GameKey::Jump) || pad.jump_held,
+        jump_pressed: pressed(GameKey::Jump) || pad.jump_pressed,
+        dash_pressed: pressed(GameKey::Dash) || pad.dash_pressed,
+        // A une corde, la touche du bas fait descendre : il saute pour lacher.
+        pound_pressed: !player.busy && (low && !player.is_hanging() || pad.pound_pressed),
+        enter_pressed: pressed(GameKey::Enter) || pad.enter_pressed,
+        down: !player.busy && (low || pad.pound_pressed || pad.down),
+        climb: (side(GameKey::Enter, GameKey::Pound) + pad.climb).clamp(-1.0, 1.0),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn player_movement(
     mut commands: Commands,
@@ -1018,24 +1051,7 @@ pub fn player_movement(
     player.invincible = (player.invincible - dt).max(0.0);
     player.star = (player.star - dt).max(0.0);
 
-    // Les touches choisies dans les reglages.
-    let left = keys.any_pressed(settings.keys(GameKey::Left));
-    let right = keys.any_pressed(settings.keys(GameKey::Right));
-    let input = Input {
-        // Clavier et manette marchent en meme temps.
-        direction: ((right as i32 - left as i32) as f32 + pad.direction).clamp(-1.0, 1.0),
-        jump_held: keys.any_pressed(settings.keys(GameKey::Jump)) || pad.jump_held,
-        jump_pressed: keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed,
-        dash_pressed: keys.any_just_pressed(settings.keys(GameKey::Dash)) || pad.dash_pressed,
-        pound_pressed: !player.busy
-            && (keys.any_just_pressed(settings.keys(GameKey::Pound)) || pad.pound_pressed),
-        enter_pressed: keys.any_just_pressed(settings.keys(GameKey::Enter)) || pad.enter_pressed,
-        down: !player.busy
-            && (keys.any_just_pressed(settings.keys(GameKey::Pound))
-                || pad.pound_pressed
-                || pad.down),
-    };
-
+    let input = read_input(&keys, &settings, &pad, &player);
     let mut position = transform.translation.truncate();
     let (was_grounded, fall) = (player.grounded, -velocity.0.y);
     let pounding = player.is_pounding();
@@ -1142,6 +1158,7 @@ pub fn player_movement(
     if moved.grabbed {
         sfx.write(Sfx::Rope);
     }
+    sfx.write_batch(moved.climbed.map(Sfx::Climb));
     if moved.dashed {
         feats.write(Feat::Dash);
         sfx.write(Sfx::Dash);
@@ -1211,6 +1228,37 @@ pub fn player_movement(
 mod tests {
     use super::*;
     use crate::level::{LevelFile, Levels, Theme};
+
+    /// Au clavier, a une corde : la touche des portes monte, celle du bas
+    /// descend sans lacher. En l'air, elle attaque toujours ; a la manette, son
+    /// bouton lache toujours.
+    #[test]
+    fn keys_climb_the_rope() {
+        let mut file = LevelFile::blank("Essai".into());
+        file.paint(IVec2::new(45, 12), ';').unwrap();
+        let level = Level::new(&file);
+        let settings = Settings::default();
+        let mut hanging = Player::default();
+        let place = level.ropes[0].0 - Vec2::Y * 2.5 * TILE;
+        hanging.swing = Swing::grab(&level, None, place, Vec2::ZERO);
+        assert!(hanging.is_hanging());
+        let read = |key, pad: &Pad, player: &Player| {
+            let mut keys = ButtonInput::default();
+            keys.press(key);
+            read_input(&keys, &settings, pad, player)
+        };
+        let pad = Pad::default();
+        assert_eq!(read(KeyCode::KeyW, &pad, &hanging).climb, 1.0);
+        for key in [KeyCode::KeyS, KeyCode::ArrowDown] {
+            let input = read(key, &pad, &hanging);
+            assert!(input.climb == -1.0 && !input.pound_pressed);
+            assert!(read(key, &pad, &Player::default()).pound_pressed);
+        }
+        assert!(read(KeyCode::ArrowUp, &pad, &hanging).jump_pressed);
+        let mut button = Pad::default();
+        button.pound_pressed = true;
+        assert!(read(KeyCode::KeyA, &button, &hanging).pound_pressed);
+    }
 
     /// Le rebond sur un ennemi, en cases : la touche relachee, gardee, ou
     /// appuyee juste apres.

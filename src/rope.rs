@@ -1,5 +1,5 @@
 //! Les cordes qui pendent d'un mat : le heros les attrape au vol, se balance,
-//! et saute pour les lacher.
+//! y monte ou y descend, et saute pour les lacher.
 
 use bevy::prelude::*;
 
@@ -17,6 +17,12 @@ pub const LENGTH: f32 = 5.0 * TILE;
 const HIGHEST: f32 = 0.3 * TILE;
 const SNUG: f32 = 3.2 * TILE;
 const SLIP: f32 = 130.0;
+/// Il grimpe jusque sous la vergue, et descend jusqu'au noeud.
+const TOP: f32 = 1.4 * TILE;
+const CLIMB: f32 = 110.0;
+const DESCENT: f32 = 160.0;
+/// De quoi avancer une patte : il penche d'un cote, puis de l'autre.
+const REACH: f32 = 22.0;
 const LOWEST: f32 = LENGTH - 10.0;
 /// A cette distance de la corde, il l'attrape.
 const GRIP: f32 = 13.0;
@@ -44,6 +50,8 @@ pub struct Swing {
     pub spin: f32,
     /// Ou il la tient, depuis le haut.
     along: f32,
+    /// Il a choisi sa place : il ne se laisse plus glisser.
+    settled: bool,
     pub held: bool,
     /// Depuis combien de temps il l'a lachee.
     free: f32,
@@ -90,6 +98,7 @@ impl Swing {
                     angle,
                     spin: spin.clamp(-FASTEST, FASTEST),
                     along,
+                    settled: false,
                     held: true,
                     free: 0.0,
                 };
@@ -113,12 +122,41 @@ impl Swing {
         self.along * self.spin * Vec2::new(self.angle.cos(), self.angle.sin())
     }
 
+    /// Son balancement quand il grimpe, une patte apres l'autre.
+    pub fn wiggle(&self) -> f32 {
+        0.08 * (std::f32::consts::PI * self.along / REACH).sin()
+    }
+
+    /// La patte qui le tient, et combien de fois elles ont avance.
+    pub fn paw(&self) -> i32 {
+        (self.along / REACH) as i32
+    }
+
+    /// Monte (`climb` positif) ou descend ; un plafond ou le sol l'arrete.
+    fn climb(&mut self, level: &Level, climb: f32, dt: f32) {
+        let before = self.along;
+        self.settled = true;
+        self.along = if climb > 0.0 {
+            before.min((before - climb * CLIMB * dt).max(TOP))
+        } else {
+            (before - climb * DESCENT * dt).min(LOWEST)
+        };
+        if is_stuck(self.place(level), PLAYER_SIZE, level) {
+            self.along = before;
+        }
+    }
+
     /// Le heros se balance ; ou la corde, seule, se calme.
-    pub fn advance(&mut self, level: &Level, push: f32, dt: f32) {
+    pub fn advance(&mut self, level: &Level, push: f32, climb: f32, dt: f32) {
         let before = self.angle;
         if self.held {
+            if climb != 0.0 {
+                self.climb(level, climb, dt);
+            }
             let height = self.along;
-            self.along = height.max((height + SLIP * dt).min(SNUG));
+            if !self.settled {
+                self.along = height.max((height + SLIP * dt).min(SNUG));
+            }
             swing(&mut self.angle, &mut self.spin, push, dt);
             if is_stuck(self.place(level), PLAYER_SIZE, level) {
                 (self.angle, self.along) = (before, height);
@@ -336,7 +374,7 @@ mod tests {
     use super::*;
     use crate::{
         level::LevelFile,
-        player::{Input, advance},
+        player::{Input, Moved, advance},
     };
 
     /// Un trou de douze cases, et une corde au milieu.
@@ -368,7 +406,7 @@ mod tests {
             }
         }
 
-        fn step(&mut self, level: &Level, input: Input, dt: f32) {
+        fn step(&mut self, level: &Level, input: Input, dt: f32) -> Moved {
             self.time += dt;
             advance(
                 &mut self.player,
@@ -379,7 +417,7 @@ mod tests {
                 &mut level.touched.clone(),
                 self.time,
                 dt,
-            );
+            )
         }
 
         fn holds(&self) -> bool {
@@ -479,6 +517,72 @@ mod tests {
         };
         run.step(&level, down, dt);
         assert!(!run.holds() && run.player.pound.is_none());
+    }
+
+    /// Il monte jusque sous la vergue et y reste, puis descend jusqu'au noeud
+    /// sans lacher.
+    #[test]
+    fn it_climbs_up_and_down() {
+        for rate in [30, 60, 240] {
+            let (level, dt) = (gap(), 1.0 / rate as f32);
+            let mut run = Run::new();
+            run.catch(&level, dt);
+            let mut go = |climb, seconds: i32| {
+                for _ in 0..seconds * rate {
+                    let input = Input { climb, ..default() };
+                    run.step(&level, input, dt);
+                }
+                assert!(run.holds(), "{rate} Hz");
+                run.player.swing.unwrap().along
+            };
+            assert!((go(1.0, 3) - TOP).abs() < 0.1, "{rate} Hz");
+            assert!((go(0.0, 2) - TOP).abs() < 0.1, "{rate} Hz : il glisse");
+            assert!((go(-1.0, 3) - LOWEST).abs() < 0.1, "{rate} Hz");
+        }
+    }
+
+    /// Une patte apres l'autre, et plus de bruit une fois en haut, ni en bas.
+    #[test]
+    fn each_paw_is_heard_once() {
+        let (level, dt) = (gap(), 1.0 / 60.0);
+        let mut run = Run::new();
+        run.catch(&level, dt);
+        let mut listen = |climb, frames| -> Vec<bool> {
+            let input = Input { climb, ..default() };
+            let heard = (0..frames).filter_map(|_| run.step(&level, input, dt).climbed);
+            heard.collect()
+        };
+        assert!(listen(0.0, 120).is_empty());
+        for climb in [1.0, -1.0] {
+            listen(climb, 180);
+            assert!(listen(climb, 60).is_empty(), "au bout");
+            let paws = listen(-climb, 180);
+            assert!((4..=6).contains(&paws.len()), "{paws:?}");
+            assert!(paws.windows(2).all(|two| two[0] != two[1]));
+        }
+    }
+
+    /// Pres du sol, il s'arrete avant d'y entrer, et le balancier continue.
+    #[test]
+    fn the_ground_stops_the_climber() {
+        let mut file = LevelFile::blank("Essai".into());
+        file.paint(IVec2::new(45, 6), ';').unwrap();
+        let level = Level::new(&file);
+        let mut swing = Swing {
+            rope: 0,
+            angle: 0.0,
+            spin: 0.0,
+            along: 2.0 * TILE,
+            settled: false,
+            held: true,
+            free: 0.0,
+        };
+        for _ in 0..180 {
+            swing.advance(&level, 0.0, -1.0, 1.0 / 60.0);
+            assert!(!is_stuck(swing.place(&level), PLAYER_SIZE, &level));
+        }
+        assert!(swing.along > 3.0 * TILE && swing.along < LOWEST);
+        assert!(swing.spin.abs() < 0.01);
     }
 
     /// Le mat est sur le pont le plus proche.
