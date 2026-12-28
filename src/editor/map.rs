@@ -30,19 +30,21 @@ pub struct Seen;
 struct Place {
     corner: Vec2,
     size: Vec2,
-    /// Le niveau, en cases.
+    /// Le niveau, en cases, et sa premiere colonne.
     cells: Vec2,
+    first: f32,
 }
 
-/// Le niveau entier, sous-sol et tours compris.
-pub fn cells(level: &LevelFile) -> IVec2 {
-    IVec2::new(level.width(), level.height() + DEPTH)
+/// Le niveau entier, sous-sol et tours compris, ou son niveau cache.
+pub fn cells(level: &LevelFile, inside: bool) -> IVec2 {
+    let part = level.part(inside);
+    IVec2::new(part.end - part.start, level.height() + DEPTH)
 }
 
 impl Place {
     /// Au milieu de sa place, aussi grande que possible.
-    fn new(level: &LevelFile, width: f32) -> Self {
-        let cells = cells(level).as_vec2();
+    fn new(level: &LevelFile, inside: bool, width: f32) -> Self {
+        let cells = cells(level, inside).as_vec2();
         let room = (width - LEFT - RIGHT).max(1.0);
         let size = Vec2::new(room.min(cells.x * STRETCH * TALL / cells.y), TALL);
         let top = (TOP_BAR - 3.0 - TALL) / 2.0;
@@ -51,7 +53,13 @@ impl Place {
             corner,
             size,
             cells,
+            first: level.part(inside).start as f32,
         }
+    }
+
+    /// Du coin de la carte a la case zero.
+    fn shift(self) -> Vec2 {
+        Vec2::new(self.first, -DEPTH as f32)
     }
 
     fn contains(self, cursor: Vec2) -> bool {
@@ -62,11 +70,11 @@ impl Place {
     fn world(self, cursor: Vec2) -> Vec2 {
         let part = (cursor - self.corner) / self.size;
         let cell = Vec2::new(part.x, 1.0 - part.y) * self.cells;
-        (cell - Vec2::Y * DEPTH as f32) * TILE
+        (cell + self.shift()) * TILE
     }
 
     fn screen(self, world: Vec2) -> Vec2 {
-        let part = (world / TILE + Vec2::Y * DEPTH as f32) / self.cells;
+        let part = (world / TILE - self.shift()) / self.cells;
         self.corner + Vec2::new(part.x, 1.0 - part.y) * self.size
     }
 }
@@ -117,7 +125,7 @@ pub fn touch(
 ) {
     let cursor = window.cursor_position().map(|cursor| cursor / scale.0);
     let place = levels.custom.as_ref();
-    let place = place.map(|level| Place::new(level, window.width() / scale.0));
+    let place = place.map(|level| Place::new(level, desk.inside, window.width() / scale.0));
     let busy = desk.name.is_some() || desk.panel.is_some();
     if !mouse.pressed(MouseButton::Left) || busy {
         *held = false;
@@ -158,9 +166,9 @@ pub fn show(
     };
     let (mut image, mut node) = map.into_inner();
     if desk.stale {
-        image.image = images.add(picture(level));
+        image.image = images.add(picture(level, desk.inside));
     }
-    let place = Place::new(level, window.width() / scale.0);
+    let place = Place::new(level, desk.inside, window.width() / scale.0);
     let put = |node: &mut Mut<Node>, corner: Vec2, size: Vec2| {
         let mut wanted = Node::clone(node);
         wanted.left = Val::Px(corner.x);
@@ -219,13 +227,15 @@ fn color(level: &LevelFile, symbol: char, tab: Option<usize>) -> Option<[u8; 3]>
     })
 }
 
-fn points(level: &LevelFile) -> (UVec2, Vec<u8>) {
-    let size = cells(level);
+fn points(level: &LevelFile, inside: bool) -> (UVec2, Vec<u8>) {
+    let size = cells(level, inside);
+    let first = level.part(inside).start;
     let mut data = vec![0; (size.x * size.y * 4) as usize];
     let mut put = |cell: IVec2, [red, green, blue]: [u8; 3]| {
         let row = size.y - 1 - (cell.y + DEPTH);
-        if (0..size.x).contains(&cell.x) && (0..size.y).contains(&row) {
-            let first = ((row * size.x + cell.x) * 4) as usize;
+        let column = cell.x - first;
+        if (0..size.x).contains(&column) && (0..size.y).contains(&row) {
+            let first = ((row * size.x + column) * 4) as usize;
             data[first..first + 4].copy_from_slice(&[red, green, blue, 255]);
         }
     };
@@ -256,8 +266,8 @@ fn points(level: &LevelFile) -> (UVec2, Vec<u8>) {
     (size.as_uvec2(), data)
 }
 
-pub fn picture(level: &LevelFile) -> Image {
-    let (size, data) = points(level);
+pub fn picture(level: &LevelFile, inside: bool) -> Image {
+    let (size, data) = points(level, inside);
     let mut image = Image::new(
         Extent3d {
             width: size.x,
@@ -289,7 +299,7 @@ mod tests {
             level.resize(change).unwrap();
             level.rise(rise).unwrap();
             for width in [1280.0, 1700.0] {
-                let place = Place::new(&level, width);
+                let place = Place::new(&level, false, width);
                 let end = place.corner + place.size;
                 assert!(place.corner.x >= LEFT - 0.01 && end.x <= width - RIGHT + 0.01);
                 assert!(place.corner.y > 0.0 && end.y < TOP_BAR);
@@ -320,7 +330,7 @@ mod tests {
     fn every_symbol_is_on_the_map() {
         let mut level = LevelFile::blank("Essai".into());
         let at = |level: &LevelFile, cell: IVec2| {
-            let (size, data) = points(level);
+            let (size, data) = points(level, false);
             assert_eq!(data.len() as u32, size.x * size.y * 4);
             let row = size.y as i32 - 1 - cell.y - DEPTH;
             let first = ((row * size.x as i32 + cell.x) * 4) as usize;

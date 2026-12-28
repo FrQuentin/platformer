@@ -10,7 +10,7 @@ use crate::{
     game::Game,
     item::Item,
     lang::tr,
-    level::{Level, Levels},
+    level::{CUSTOM, Level, Levels},
     menu::AppState,
     physics::TILE,
     player::{Player, player_movement},
@@ -195,12 +195,18 @@ fn win_cups(
     if !follow(&mut run, &level, place.translation.x, player) {
         return;
     }
-    let Some(ended) = run.take().filter(|_| game.counts()) else {
+    let Some(ended) = run.take().filter(|_| game.counts() || game.level == CUSTOM) else {
         return;
     };
     let left = items.iter();
     let left = left.map(|(item, place)| (item, place.translation.truncate()));
     let cup = Cup::earned(is_complete(&level, left), ended.hit);
+    // Dans un niveau du joueur, elle se montre mais ne se garde pas.
+    if !game.counts() {
+        sfx.write(Sfx::Achievement);
+        won.write(CupWon { cup, step: false });
+        return;
+    }
     let hiding = hiding(&levels);
     let full = |cups: &Cups| cups.count(cup, &hiding) == hiding.len();
     let before = full(&cups);

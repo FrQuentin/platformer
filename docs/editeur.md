@@ -80,6 +80,25 @@ avec la touche des portes. Portes et tuyaux secrets marchent dans les deux sens.
 
 ![Un passage secret](editeur-tuyaux.png)
 
+## Le niveau caché
+
+Chaque niveau peut en cacher un autre, au bout d'un tuyau, dans le même décor. Clique sur
+l'onglet **Niveau caché**, au-dessus du dessin : une petite salle est créée, avec ses deux
+tuyaux, et deux autres sont posés dans ton niveau, un pour y aller et un pour en revenir.
+
+- Chaque onglet montre un seul des deux niveaux, avec sa vue et sa mini-carte.
+- Pour changer de tuyau, prends **Aller caché** ou **Retour caché**, dans **Tuyaux**, et
+  clique sur un autre tuyau.
+- Dans son onglet, **Réglages** change son nom et sa longueur (de 30 à 300 cases), ou le
+  supprime. **Tester** commence dans son tuyau d'arrivée, et **Faisable ?** cherche un chemin
+  jusqu'à sa sortie.
+- En le traversant d'un tuyau à l'autre, on voit la coupe gagnée : bronze, argent ou or. Elle
+  n'est pas gardée.
+- Le départ, le drapeau, les boss et les tours restent dans le niveau. Le niveau caché ne va
+  ni avec la zone sombre, ni avec l'écran qui avance tout seul.
+
+![Le niveau caché](editeur-cache.png)
+
 Les **blocs de note** jouent « Au clair de la lune » de gauche à droite, dans tout le niveau :
 la chanson entière en demande 44, et sa première phrase 11. En sautant juste au moment où il
 retombe dessus, Kitsu monte à plus de 7 cases, au lieu de 4 et demie : de quoi cacher des
@@ -137,11 +156,14 @@ Sur Mac, `Cmd` remplace `Ctrl`. Quand il n'y a plus rien à fermer, `Échap` ram
 
 ## Les réglages d'un niveau
 
-- **Nom** : au clavier, ou avec le clavier à l'écran à la manette.
-- **Monde** : 14 décors, chacun avec son sol, ses ennemis et sa musique. On nage dans
-  l'océan, et on saute plus haut dans l'espace.
-- **Longueur** : de 50 à 800 cases.
-- **Hauteur** : pour monter le plafond de tout le niveau.
+- **Nom** : écris directement au clavier, ou avec le clavier à l'écran à la manette.
+- **Monde** : 14 décors à choisir en image, chacun avec son sol, ses ennemis et sa musique.
+  On nage dans l'océan, et on saute plus haut dans l'espace.
+- **Longueur** : de 50 à 800 cases. **Hauteur** : pour monter le plafond de tout le niveau.
+  Garde **−** ou **+** appuyé pour aller plus vite.
+
+**Plus de réglages** montre les deux qui servent moins souvent :
+
 - **L'écran avance** : tout seul, lentement, normalement ou vite.
 - **Zone sombre** : une salle sans lumière au bout du niveau, courte, moyenne ou longue.
 

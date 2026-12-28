@@ -439,8 +439,9 @@ pub enum Verdict {
     Stuck(Vec<Vec2>),
 }
 
-/// Essaie de finir ce niveau, de plus en plus fort. Rien si on l'arrete.
-fn judge(file: &LevelFile, stop: &AtomicBool) -> Option<Verdict> {
+/// Essaie de finir ce niveau, de plus en plus fort. `inside` : seulement son
+/// niveau cache, d'un tuyau a l'autre. Rien si on l'arrete.
+fn judge(file: &LevelFile, inside: bool, stop: &AtomicBool) -> Option<Verdict> {
     let mut furthest = None;
     for skill in [Skill::Basic, Skill::Moves, Skill::Bricks] {
         let mut level = Level::new(file);
@@ -450,6 +451,16 @@ fn judge(file: &LevelFile, stop: &AtomicBool) -> Option<Verdict> {
             }
             break_all(&mut level);
         }
+        let mut target = None;
+        if inside {
+            let mut ends = level.pipes.iter().map(|(_, end)| *end);
+            let mut end = || ends.find(|end| level.hidden_at(end.x).is_some());
+            let (from, to) = end().zip(end())?;
+            (level.spawn, level.flag) = (from, to);
+            target = Some((Item::Coin, to));
+            // Fermes : sinon il prend le raccourci par dehors.
+            level.pipes.clear();
+        }
         // Un mur ferme tout : inutile de chercher longtemps.
         let closed = distances(&level, level.flag)[index(&level, cell(level.spawn))] == u32::MAX;
         if closed && furthest.is_some() {
@@ -457,7 +468,7 @@ fn judge(file: &LevelFile, stop: &AtomicBool) -> Option<Verdict> {
         }
         let strong = skill != Skill::Basic;
         let first = start(&level, level.spawn, strong);
-        let found = search(&level, &first, None, strong, stop);
+        let found = search(&level, &first, target, strong, stop);
         if stop.load(Relaxed) {
             return None;
         }
@@ -487,10 +498,10 @@ pub struct Search {
 }
 
 impl Search {
-    pub fn new(level: LevelFile) -> Self {
+    pub fn new(level: LevelFile, inside: bool) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let seen = stop.clone();
-        let thread = Some(thread::spawn(move || judge(&level, &seen)));
+        let thread = Some(thread::spawn(move || judge(&level, inside, &seen)));
         Self { stop, thread }
     }
 
@@ -528,7 +539,7 @@ fn a_flag_on_top_of_a_tower() {
     let level = Level::new(&file);
     assert!(!level.is_won(Vec2::new(40.0, 2.5) * TILE));
     assert!(level.is_won(Vec2::new(28.0, 33.0) * TILE));
-    let verdict = judge(&file, &AtomicBool::new(false));
+    let verdict = judge(&file, false, &AtomicBool::new(false));
     let Some(Verdict::Done(Skill::Basic, _, path)) = verdict else {
         panic!("{verdict:?}");
     };
@@ -541,7 +552,7 @@ fn player_levels_are_judged() {
         let mut file = LevelFile::blank("Essai".into());
         edit(&mut file);
         assert_eq!(file.problem(), None);
-        judge(&file, &AtomicBool::new(false)).unwrap()
+        judge(&file, false, &AtomicBool::new(false)).unwrap()
     };
     let column = |file: &mut LevelFile, x: i32, rows: std::ops::Range<i32>, symbol: char| {
         for y in rows {
@@ -594,11 +605,11 @@ fn a_forgotten_search_stops() {
     for y in 2..15 {
         file.paint(IVec2::new(60, y), '#').unwrap();
     }
-    let search = Search::new(file);
+    let search = Search::new(file, false);
     let stop = search.stop.clone();
     drop(search);
     assert!(stop.load(Relaxed));
-    assert_eq!(judge(&LevelFile::blank("Essai".into()), &stop), None);
+    assert_eq!(judge(&LevelFile::blank("Essai".into()), false, &stop), None);
 }
 
 #[test]
@@ -803,6 +814,23 @@ fn the_sea_leads_to_the_beach_but_not_up_the_cliffs() {
         }
         assert_eq!(left, out, "colonne {column} : {}", state.position / TILE);
     }
+}
+
+/// "Faisable ?" dans un niveau cache du joueur, puis avec un mur au milieu.
+#[test]
+fn hidden_levels_of_the_player_are_judged() {
+    let mut file = LevelFile::blank("Essai".into());
+    file.add_hidden().unwrap();
+    let judge = |file: &LevelFile| judge(file, true, &AtomicBool::new(false));
+    let Some(Verdict::Done(Skill::Basic, _, path)) = judge(&file) else {
+        panic!("infaisable");
+    };
+    let start = file.part(true).start as f32 * TILE;
+    assert!(path.iter().all(|place| place.x > start));
+    for y in 2..15 {
+        file.paint(IVec2::new(150, y), '#').unwrap();
+    }
+    assert!(matches!(judge(&file), Some(Verdict::Stuck(_))));
 }
 
 /// On atteint chaque tuyau secret, d'un cote comme de l'autre, et on traverse

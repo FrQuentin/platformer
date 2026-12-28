@@ -62,6 +62,7 @@ mod rope;
 mod save;
 mod scene;
 mod scroll;
+mod secret;
 mod select;
 mod settings;
 mod share;

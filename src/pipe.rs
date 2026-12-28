@@ -17,6 +17,19 @@ use crate::{
 /// d'un tuyau. La premiere entree va avec la premiere sortie, et ainsi de suite.
 pub const MOUTHS: (char, char) = ('"', '\\');
 
+/// Les tuyaux du niveau cache : pour y aller, et pour en revenir. La meme marque
+/// dehors et dedans.
+pub const WAYS: (char, char) = ('\u{2}', '\u{3}');
+
+pub fn is_way(symbol: char) -> bool {
+    symbol == WAYS.0 || symbol == WAYS.1
+}
+
+/// Ce qui se pose sur la moitie gauche d'un tuyau : les passages et les plantes.
+pub fn sits_on(symbol: char) -> bool {
+    matches!(symbol, '"' | '\\' | 'x' | 'y' | 'z') || is_way(symbol)
+}
+
 /// Le temps de descendre, puis autant pour remonter de l'autre cote.
 const SINK: f32 = 0.45;
 /// Il se fait d'abord tout mince, debout sur le tuyau.

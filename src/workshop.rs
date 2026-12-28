@@ -462,7 +462,11 @@ fn icon(shelf: Shelf, workshop: &Workshop) -> (usize, bool) {
 /// Le monde et la longueur.
 fn summary(level: &LevelFile) -> String {
     let world = editor::world_name(level.theme);
-    format!("{world}, {} {}", level.width(), tr("cases", "tiles"))
+    format!(
+        "{world}, {} {}",
+        level.part(false).end,
+        tr("cases", "tiles")
+    )
 }
 
 /// Tourne-t-on une page ? Alors, le bouton qui continue dans ce sens.

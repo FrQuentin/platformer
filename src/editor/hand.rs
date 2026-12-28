@@ -1,6 +1,8 @@
 //! L'editeur a la manette : un curseur sur le niveau, et une case choisie dans
 //! les barres et les reglages.
 
+use std::ops::Range;
+
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 
 use super::*;
@@ -68,13 +70,20 @@ impl Hand {
     }
 
     /// Avance le curseur sans quitter le niveau.
-    fn travel(&mut self, level: &LevelFile, start: Vec2, stick: Vec2, step: IVec2) {
+    fn travel(
+        &mut self,
+        level: &LevelFile,
+        part: Range<i32>,
+        start: Vec2,
+        stick: Vec2,
+        step: IVec2,
+    ) {
         let mut place = self.cursor.unwrap_or(start) + stick;
         if step != IVec2::ZERO {
             place = center((place / TILE).floor().as_ivec2() + step);
         }
-        let low = center(IVec2::new(0, -DEPTH));
-        let high = center(IVec2::new(level.width() as i32, level.height()) - 1);
+        let low = center(IVec2::new(part.start, -DEPTH));
+        let high = center(IVec2::new(part.end, level.height()) - 1);
         self.cursor = Some(place.clamp(low, high));
     }
 }
@@ -168,6 +177,7 @@ fn after(order: Order) -> Option<Order> {
         Order::Pick(_)
         | Order::Recall(_)
         | Order::Mode(_)
+        | Order::Part(_)
         | Order::Paste
         | Order::Judge
         | Order::Begin
@@ -242,7 +252,13 @@ pub fn drive(
         }
         let step = hand.walk(cross, dt);
         let stick = curve(left) * SPEED * view.height * dt;
-        hand.travel(level, view.center, stick, step * IVec2::new(1, 1));
+        hand.travel(
+            level,
+            level.part(desk.inside),
+            view.center,
+            stick,
+            step * IVec2::new(1, 1),
+        );
         hand.pressed = [pressed(South), pressed(West)];
         hand.held = held(South) || held(West);
         if pressed(North) && desk.mode != Mode::Select {
@@ -329,12 +345,30 @@ mod tests {
             ..default()
         };
         let start = Vec2::new(10.2, 5.7) * TILE;
-        hand.travel(&level, start, Vec2::ZERO, IVec2::new(1, 0));
+        hand.travel(
+            &level,
+            level.part(false),
+            start,
+            Vec2::ZERO,
+            IVec2::new(1, 0),
+        );
         assert_eq!(hand.cell(), Some(IVec2::new(11, 5)));
         assert_eq!(hand.cursor, Some(center(IVec2::new(11, 5))));
-        hand.travel(&level, start, Vec2::splat(-1e6), IVec2::ZERO);
+        hand.travel(
+            &level,
+            level.part(false),
+            start,
+            Vec2::splat(-1e6),
+            IVec2::ZERO,
+        );
         assert_eq!(hand.cell(), Some(IVec2::new(0, -DEPTH)));
-        hand.travel(&level, start, Vec2::splat(1e6), IVec2::ONE);
+        hand.travel(
+            &level,
+            level.part(false),
+            start,
+            Vec2::splat(1e6),
+            IVec2::ONE,
+        );
         assert!(level.contains(hand.cell().unwrap()));
         // La souris a repris la main.
         hand.active = false;
@@ -378,7 +412,7 @@ mod tests {
         let frame = Frame::new(Vec2::new(1280.0, 720.0), 1.0);
         let level = LevelFile::blank("Essai".into());
         let mut view = View::whole(frame);
-        view.keep(frame, &level);
+        view.keep(frame, &level, false);
         let still = view;
         let middle = view.world(frame, Vec2::new(640.0, 300.0));
         follow(&mut view, frame, middle);

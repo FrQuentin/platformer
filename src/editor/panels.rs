@@ -58,9 +58,10 @@ pub struct Root(Panel);
 /// Tout le panneau de gauche.
 #[derive(Component)]
 pub struct Side;
-/// Les blocs de la famille ouverte : la famille, le monde, la zone sombre, l'eau.
+/// Les blocs de la famille ouverte : la famille, le monde, la zone sombre, l'eau,
+/// le niveau cache.
 #[derive(Component)]
-pub struct Palette(Option<(usize, Theme, bool, bool)>);
+pub struct Palette(Option<(usize, Theme, bool, bool, bool)>);
 
 /// Le nom sous une case : sans l'explication, qui se lit dans la bulle.
 fn short_name(name: &str) -> String {
@@ -241,6 +242,74 @@ pub fn show_side(desk: Res<Desk>, mut side: Single<&mut Node, With<Side>>) {
     }
 }
 
+/// Les onglets du niveau et de son niveau cache, au-dessus du dessin. Vrai
+/// quand il y en a un.
+#[derive(Component)]
+pub struct Parts(Option<bool>);
+
+pub fn spawn_parts(commands: &mut Commands) {
+    commands.spawn((
+        DespawnOnExit(AppState::Editor),
+        Parts(None),
+        GlobalZIndex(1),
+        BackgroundColor(WELL),
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(TOP_BAR),
+            right: Val::Px(0.0),
+            height: Val::Px(STRIP),
+            padding: UiRect::horizontal(Val::Px(8.0)),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(6.0),
+            ..default()
+        },
+    ));
+}
+
+pub fn fill_parts(
+    mut commands: Commands,
+    ui: Res<UiArt>,
+    levels: Res<Levels>,
+    desk: Res<Desk>,
+    strip: Single<(Entity, &mut Parts, &mut Node)>,
+) {
+    let (entity, mut parts, mut node) = strip.into_inner();
+    let left = Val::Px(if desk.folded { 0.0 } else { SIDE });
+    if node.left != left {
+        node.left = left;
+    }
+    let hidden = levels.custom.as_ref().map(|level| level.hidden.is_some());
+    if hidden.is_none() || parts.0 == hidden {
+        return;
+    }
+    parts.0 = hidden;
+    let hidden = hidden == Some(true);
+    let mut strip = commands.entity(entity);
+    strip.despawn_children().with_children(|strip| {
+        for (inside, image, name) in [
+            (false, FLAG, tr("Niveau", "Level")),
+            (true, PIPE, tr("Niveau caché", "Hidden level")),
+        ] {
+            let order = Order::Part(inside);
+            let node = Node {
+                height: Val::Px(STRIP - 6.0),
+                padding: UiRect::horizontal(Val::Px(12.0)),
+                column_gap: Val::Px(8.0),
+                ..default()
+            };
+            strip
+                .spawn(small_button(order, node))
+                .with_children(|button| {
+                    // Un plus, tant qu'il n'existe pas.
+                    let image = if inside && !hidden { NEW } else { image };
+                    button.spawn(icon_image(&ui, image, 24.0));
+                    button.spawn(label(name, SMALL, Color::WHITE));
+                })
+                .observe(send(order));
+        }
+    });
+}
+
 /// Les blocs de la famille ouverte, avec leur nom.
 pub fn fill_palette(
     mut commands: Commands,
@@ -253,7 +322,8 @@ pub fn fill_palette(
     let Some(level) = &levels.custom else {
         return;
     };
-    let wanted = Some((desk.tab, level.theme, level.dark.is_some(), level.water));
+    let (dark, hidden) = (level.dark.is_some(), level.hidden.is_some());
+    let wanted = Some((desk.tab, level.theme, dark, level.water, hidden));
     if palette.0 == wanted {
         return;
     }

@@ -16,6 +16,7 @@ use crate::{
     lang::tr,
     level::{DEPTH, HEIGHT, LevelFile},
     medal::PER_LEVEL,
+    pipe,
     save::write_json,
     settings::data_path,
 };
@@ -60,7 +61,6 @@ impl LevelFile {
         copy
     }
 
-    /// Ceux-la ne se copient pas, et ne s'effacent pas.
     /// La colonne de gauche du tuyau de cette case. Plusieurs tuyaux colles se
     /// comptent deux par deux.
     pub fn pipe_left(&self, cell: IVec2) -> Option<i32> {
@@ -100,14 +100,15 @@ impl LevelFile {
             }
         }
         let top = half(left) + IVec2::Y;
-        if "\"\\xyz".contains(self.at(top)) {
+        if pipe::sits_on(self.at(top)) {
             rest.push(top);
         }
         rest
     }
 
+    /// Ceux-la ne se copient pas, et ne s'effacent pas.
     pub fn is_unique(symbol: char) -> bool {
-        matches!(symbol, 'P' | 'F') || LOCKED.contains(symbol)
+        matches!(symbol, 'P' | 'F') || LOCKED.contains(symbol) || pipe::is_way(symbol)
     }
 
     pub fn width(&self) -> i32 {
@@ -192,6 +193,26 @@ impl LevelFile {
                 ));
             }
         }
+        if pipe::is_way(symbol) && self.hidden.is_none() {
+            return Err(tr(
+                "Crée d'abord le niveau caché, avec son onglet en haut",
+                "Create the hidden level first, with its tab at the top",
+            ));
+        }
+        if self.is_inside(cell.x) {
+            if self.wall() == Some(cell.x) && (0..HEIGHT as i32).contains(&cell.y) {
+                return Err(tr(
+                    "Ce mur ferme le niveau caché",
+                    "This wall closes the hidden level",
+                ));
+            }
+            if "PF".contains(symbol) {
+                return Err(tr(
+                    "Le départ et le drapeau restent dans le niveau",
+                    "The start and the flag stay in the main level",
+                ));
+            }
+        }
         match old {
             'P' => {
                 return Err(tr(
@@ -224,7 +245,11 @@ impl LevelFile {
         // Un seul depart, un seul drapeau, une seule porte de chaque sorte : ils
         // se deplacent.
         if Self::is_unique(symbol) {
-            let old: Vec<_> = self.cells().filter(|(_, c)| *c == symbol).collect();
+            // Celles du niveau cache sont une de chaque cote.
+            let side = self.is_inside(cell.x);
+            let same = |x: i32| !pipe::is_way(symbol) || self.is_inside(x) == side;
+            let old = self.cells().filter(|(_, c)| *c == symbol);
+            let old: Vec<_> = old.filter(|(cell, _)| same(cell.x)).collect();
             for (cell, _) in old {
                 self.write(cell, '.');
             }
@@ -249,7 +274,15 @@ impl LevelFile {
                 "The boss can't be moved this way: place it again elsewhere",
             ));
         }
-        if !moves.iter().all(|(_, to, _)| self.contains(*to)) {
+        let walls =
+            |cell: &IVec2| self.wall() == Some(cell.x) && (0..HEIGHT as i32).contains(&cell.y);
+        if moves.iter().any(|(from, _, _)| walls(from)) {
+            return Err(tr("Ce mur ne se déplace pas", "This wall can't be moved"));
+        }
+        let fits = |from: &IVec2, to: &IVec2| {
+            self.contains(*to) && self.is_inside(from.x) == self.is_inside(to.x)
+        };
+        if !moves.iter().all(|(from, to, _)| fits(from, to)) {
             return Err(tr("Ça dépasse du niveau", "It goes out of the level"));
         }
         let changes = moves.iter().any(|&(_, to, symbol)| self.at(to) != symbol);
@@ -295,7 +328,7 @@ impl LevelFile {
     }
 
     /// Allonge ou raccourcit le niveau, par la droite. Vrai si ca change. La zone
-    /// sombre reste telle quelle, au bout.
+    /// sombre ou le niveau cache reste tel quel, au bout.
     pub fn resize(&mut self, change: i32) -> Result<bool, &'static str> {
         let mut level = self.clone();
         let tail = level.split_dark();

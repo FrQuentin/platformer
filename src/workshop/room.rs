@@ -687,9 +687,9 @@ fn show_level(
                 add_paragraph(paper, &problem, ALERT);
             }
             // Tout le niveau, comme en haut de l'editeur.
-            let cells = map::cells(level).as_vec2();
+            let cells = map::cells(level, false).as_vec2();
             let width = (2.0 * MAP * cells.x / cells.y).min(MAP_WIDTH);
-            let image = ImageNode::new(images.add(map::picture(level)));
+            let image = ImageNode::new(images.add(map::picture(level, false)));
             let image = image.with_mode(NodeImageMode::Stretch);
             let left = (PAPER_WIDTH - width) / 2.0;
             let place = Node {

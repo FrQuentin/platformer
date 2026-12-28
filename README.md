@@ -86,6 +86,7 @@ Les actions se changent dans **Réglages**.
 ![L'éditeur de niveaux](docs/editeur.png)
 
 Dessine tes niveaux avec tout ce que contient le jeu, à la souris ou à la manette.
+Cache un autre niveau dans le tien, au bout d'un tuyau secret.
 Essaie-les d'une touche, demande au robot s'ils sont faisables, puis partage-les dans un
 fichier `.kitsu`.
 

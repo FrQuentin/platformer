@@ -36,13 +36,14 @@ use crate::{
     keycap::{Cap, Device},
     lang::tr,
     level::{
-        CUSTOM, DEPTH, HEIGHT, Level, LevelEntity, LevelFile, Levels, Theme, center, flag_preview,
-        spawn_level, symbol_sprite,
+        CUSTOM, DEPTH, HEIGHT, Hidden, Level, LevelEntity, LevelFile, Levels, Theme, center,
+        flag_preview, spawn_level, symbol_sprite,
     },
     menu::AppState,
     mine,
     note::{EGG, EGG_BLOCK, NOTE},
     physics::TILE,
+    pipe::{self, WAYS, is_way},
     plant, rope,
     settings::Settings,
     solver::{Search, Skill, Verdict},
@@ -119,6 +120,16 @@ const TABS: [Tab; 12] = [
                 'z',
                 "Plante sournoise : elle se cache dans un tuyau",
                 "Sneaky plant: it hides in a pipe",
+            ),
+            (
+                WAYS.0,
+                "Aller caché : le tuyau qui mène au niveau caché",
+                "Way in: the pipe to the hidden level",
+            ),
+            (
+                WAYS.1,
+                "Retour caché : le tuyau qui en revient",
+                "Way back: the pipe back from the hidden level",
             ),
         ],
     ),
@@ -432,6 +443,7 @@ fn exists(symbol: char, level: &LevelFile) -> bool {
     match symbol {
         // Dans le noir, ce sont des lumieres.
         '!' if level.dark.is_some() => true,
+        _ if is_way(symbol) => level.hidden.is_some(),
         ',' => theme.has_sea(),
         'u' => level.water || theme == Theme::Island,
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
@@ -483,7 +495,12 @@ pub fn is_foe(symbol: char) -> bool {
 
 /// Ce qui se pose sur un tuyau : les passages secrets et les plantes.
 fn sits_on_pipe(symbol: char) -> bool {
-    matches!(symbol, '"' | '\\' | 'x' | 'y' | 'z')
+    pipe::sits_on(symbol)
+}
+
+/// Cette marque ne peut pas prendre la place de celle-la : c'est l'autre bout.
+fn clashes(symbol: char, old: char) -> bool {
+    other_end(symbol) == Some(old) || (symbol != old && is_way(symbol) && is_way(old))
 }
 
 /// L'autre bout de ce qui marche par deux.
@@ -580,10 +597,18 @@ enum Order {
     Resize(i32),
     /// Monte ou descend le plafond.
     Rise(i32),
+    /// Son bouton est reste appuye : encore un pas, en cases, et vers le haut ?
+    Again(i32, bool),
+    /// Montre ou range les reglages qui servent peu.
+    Extra,
     /// L'ecran avance a cette vitesse.
     Scroll(Option<f32>),
     /// La zone sombre, et sa longueur.
     Dark(Option<usize>),
+    /// Montre le niveau, ou son niveau cache ; le cree s'il n'y en a pas.
+    Part(bool),
+    /// Supprime le niveau cache.
+    Unhide,
     /// Le clavier a l'ecran, pour ecrire le nom a la manette.
     Keyboard,
     Letter(char),
@@ -608,8 +633,11 @@ impl Order {
             Self::World(_)
                 | Self::Resize(_)
                 | Self::Rise(_)
+                | Self::Again(..)
+                | Self::Extra
                 | Self::Scroll(_)
                 | Self::Dark(_)
+                | Self::Unhide
                 | Self::Keyboard
                 | Self::Letter(_)
                 | Self::Rub
@@ -656,6 +684,11 @@ impl Order {
             Self::Flip => tr("Retourner (R)", "Flip (R)").into(),
             Self::Test => tr("Tester (Tab)", "Test (Tab)").into(),
             Self::Sheet => tr("Réglages du niveau", "Level settings").into(),
+            Self::Part(true) => tr(
+                "Un petit niveau au bout d'un tuyau secret",
+                "A small level at the end of a secret pipe",
+            )
+            .into(),
             Self::Leave => tr("Retour à mes niveaux", "Back to my levels").into(),
             _ => return None,
         })
@@ -715,7 +748,17 @@ pub struct Desk {
     panel: Option<Panel>,
     /// Le clavier a l'ecran est ouvert.
     typing: bool,
+    /// Les reglages qui servent peu sont montres.
+    extra: bool,
+    /// Combien de pas a deja fait un bouton - ou + maintenu.
+    repeats: u32,
+    /// A la manette, cet appui a deja fait un pas.
+    stepped: bool,
     view: Option<View>,
+    /// On dessine dans le niveau cache.
+    inside: bool,
+    /// Ce qu'on voyait de l'autre cote.
+    other_view: Option<View>,
     message: Option<(String, f32)>,
     /// L'image ne correspond plus au niveau.
     stale: bool,
@@ -861,10 +904,29 @@ impl Desk {
             (&mut self.undo, &mut self.redo)
         };
         if let Some(old) = from.pop() {
+            // On va voir la ou ca change.
+            let inside = old.changes_inside(level);
             to.push(std::mem::replace(level, old));
+            self.show_part(inside);
             self.changed();
             self.noise = Some(if redo { Sfx::Redo } else { Sfx::Undo });
         }
+    }
+
+    /// Passe du niveau a son niveau cache, ou l'inverse. Chacun garde sa vue.
+    fn show_part(&mut self, inside: bool) {
+        if self.inside == inside {
+            return;
+        }
+        self.finish_stroke();
+        self.inside = inside;
+        std::mem::swap(&mut self.view, &mut self.other_view);
+        self.aim = None;
+        self.selection = None;
+        self.search = None;
+        self.verdict = None;
+        // La mini-carte aussi change.
+        self.stale = true;
     }
 
     /// Un changement d'un seul coup. Vrai si le niveau a change.
@@ -897,7 +959,12 @@ impl Desk {
         let mut refused = None;
         let mut changed = false;
         let mut noise = Sfx::Erase;
+        let part = level.part(self.inside);
         for (cell, symbol) in cells {
+            // Rien ne deborde dans le niveau cache, ni dehors.
+            if !part.contains(&cell.x) {
+                continue;
+            }
             // Un tuyau n'est jamais coupe en deux : le reste s'en va avec.
             let rest = if symbol == 'T' {
                 Vec::new()
@@ -948,7 +1015,7 @@ impl Desk {
                 .filter_map(|cell| level.on_pipe(cell))
                 .last()
             {
-                Some(place) if other_end(symbol) == Some(level.at(place)) => {
+                Some(place) if clashes(symbol, level.at(place)) => {
                     self.say(tr(
                         "L'autre bout va sur un autre tuyau",
                         "The other end goes on another pipe",
@@ -1151,6 +1218,17 @@ impl Desk {
             return;
         };
         let name = name.trim();
+        if self.inside {
+            let x = level.part(true).start as usize;
+            let old = level.hidden.as_ref().map(|hidden| hidden.name());
+            if !name.is_empty() && old != Some(name) {
+                self.edit(level, |level| {
+                    level.hidden = Some(Hidden::new(x, name.into()));
+                    Ok(true)
+                });
+            }
+            return;
+        }
         if !name.is_empty() && name != level.name() {
             self.edit(level, |level| {
                 *level = level.renamed(name.into());
@@ -1294,11 +1372,17 @@ fn pipe_start(level: &LevelFile, cell: IVec2) -> IVec2 {
         // Celui d'a droite commence une case plus loin : on se met a cote.
         .or_else(|| near(IVec2::ONE).map(|left| left - 2))
         .filter(|&left| left >= 0);
-    IVec2::new(left.unwrap_or(cell.x), cell.y)
+    // En entier de ce cote, et pas dans le mur du niveau cache.
+    let part = level.part(level.is_inside(cell.x));
+    let first = part.start + i32::from(part.start > 0);
+    let left = left.unwrap_or(cell.x).min(part.end - 2).max(first);
+    IVec2::new(left, cell.y)
 }
 
 /// Hauteur des barres, dans la taille de reference de l'interface.
 const TOP_BAR: f32 = 58.0;
+/// Les onglets du niveau et de son niveau cache, juste dessous.
+const STRIP: f32 = 40.0;
 const BOTTOM_BAR: f32 = 88.0;
 /// Largeur des blocs, a gauche.
 const SIDE: f32 = 312.0;
@@ -1316,7 +1400,7 @@ impl Frame {
     fn new(size: Vec2, scale: f32) -> Self {
         Self {
             size,
-            top: TOP_BAR * scale,
+            top: (TOP_BAR + STRIP) * scale,
             bottom: BOTTOM_BAR * scale,
             left: 0.0,
         }
@@ -1359,7 +1443,7 @@ impl View {
     }
 
     /// On ne perd pas le niveau de vue.
-    fn keep(&mut self, frame: Frame, level: &LevelFile) {
+    fn keep(&mut self, frame: Frame, level: &LevelFile, inside: bool) {
         let unit = self.height / frame.size.y;
         let margin = 2.0 * TILE;
         let clamp = |value: f32, min: f32, max: f32| {
@@ -1370,9 +1454,10 @@ impl View {
             }
         };
         let half = frame.size / 2.0 * unit;
-        let right = level.width() as f32 * TILE + margin;
+        let part = level.part(inside);
+        let (left, right) = (part.start as f32 * TILE, part.end as f32 * TILE + margin);
         // Un petit niveau reste cale a gauche.
-        let min = half.x - margin - frame.left * unit;
+        let min = left + half.x - margin - frame.left * unit;
         self.center.x = self.center.x.clamp(min, (right - half.x).max(min));
         let top = level.height() as f32 * TILE + margin;
         let floor = -DEPTH as f32 * TILE - margin;
@@ -1396,7 +1481,7 @@ impl Plugin for EditorPlugin {
             .add_systems(
                 Update,
                 (
-                    (hand::drive, shortcuts).chain(),
+                    (hand::drive, shortcuts, hold_size).chain(),
                     apply_orders,
                     hear_verdict,
                     map::touch,
@@ -1414,9 +1499,14 @@ impl Plugin for EditorPlugin {
                         cloud_movement,
                         whale_movement,
                     ),
-                    (show_grid, show_whole),
+                    (show_grid, show_whole, draw_curtain),
                     (
-                        (show_sheet, panels::show_panel, panels::show_side),
+                        (
+                            show_sheet,
+                            panels::show_panel,
+                            panels::show_side,
+                            panels::fill_parts,
+                        ),
                         panels::fill_palette,
                         fill_shortlist,
                         find_hint,
@@ -1487,13 +1577,16 @@ enum Field {
     Height,
 }
 
-/// Les reglages du niveau ; vrai avec le clavier a l'ecran.
+/// Les reglages du niveau : avec le clavier a l'ecran, avec ceux qui servent peu.
 #[derive(Component)]
-struct Sheet(bool);
+struct Sheet(bool, bool);
 
 /// L'outil au bout de la souris.
 #[derive(Component)]
 struct Ghost;
+/// Ce qui cache l'autre cote : le niveau cache, ou le niveau.
+#[derive(Component)]
+struct Curtain;
 /// Un morceau de ce qu'on va poser, quand il est grand.
 #[derive(Component)]
 struct WholePart;
@@ -1528,7 +1621,7 @@ const TAB_COLORS: [Color; TABS.len()] = [
     Color::srgb(0.86, 0.44, 0.14),
 ];
 /// Leurs icones, dans editor_icons.png.
-const TAB_ICONS: [usize; TABS.len()] = [16, 80, 17, 18, 81, 19, COIN, 21, 20, 23, SKULL, 22];
+const TAB_ICONS: [usize; TABS.len()] = [16, PIPE, 17, 18, 81, 19, COIN, 21, 20, 23, SKULL, FLAG];
 
 /// Un bouton en relief : clair en haut, sombre en bas.
 fn relief(color: Color) -> BorderColor {
@@ -1638,6 +1731,7 @@ fn enter(
     });
     map::spawn(&mut commands);
     panels::spawn_side(&mut commands, &art);
+    panels::spawn_parts(&mut commands);
     commands.spawn(bar(false)).with_children(|bar| {
         let badge = |bar: &mut ChildSpawnerCommands, button: GamepadButton| {
             bar.spawn((Help::Pad, help_line()))
@@ -1690,7 +1784,7 @@ fn enter(
             Pickable::IGNORE,
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(TOP_BAR + 14.0),
+                top: Val::Px(TOP_BAR + STRIP + 14.0),
                 bottom: Val::Px(8.0),
                 width: Val::Percent(100.0),
                 justify_content: JustifyContent::Center,
@@ -1723,6 +1817,39 @@ fn enter(
         Transform::from_xyz(0.0, 0.0, 6.0),
         Visibility::Hidden,
     ));
+    commands.spawn((
+        DespawnOnExit(AppState::Editor),
+        Curtain,
+        Sprite::from_color(WELL, Vec2::new(WIDE, WIDE)),
+        Transform::from_xyz(0.0, 0.0, 5.5),
+        Visibility::Hidden,
+    ));
+}
+
+/// De quoi cacher tout l'ecran, meme de tres loin.
+const WIDE: f32 = 800.0 * TILE;
+
+/// Cache l'autre cote : le jeu non plus ne le montre pas.
+fn draw_curtain(
+    desk: Res<Desk>,
+    levels: Res<Levels>,
+    curtain: Single<(&mut Transform, &mut Visibility), With<Curtain>>,
+) {
+    let (mut transform, mut visibility) = curtain.into_inner();
+    let hidden = levels
+        .custom
+        .as_ref()
+        .filter(|level| level.hidden.is_some());
+    visibility.set_if_neq(if hidden.is_some() {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
+    if let Some(level) = hidden {
+        let seam = level.part(true).start as f32 * TILE;
+        let side = if desk.inside { -0.5 } else { 0.5 };
+        transform.translation.x = seam + side * WIDE;
+    }
 }
 
 const FAINT: Color = Color::srgb(0.78, 0.73, 0.88);
@@ -1808,6 +1935,8 @@ fn show_tip(
     let (mut node, size, mut visibility) = tip.into_inner();
     // Dans un panneau, tout est deja ecrit.
     let order = hinted.0.filter(|_| desk.zone() == Zone::Bars);
+    // On y est : plus rien a expliquer.
+    let order = order.filter(|&order| order != Order::Part(true) || !desk.inside);
     let shown = order.and_then(|order| {
         let button = buttons.iter().find(|button| button.0.0 == order)?;
         Some((order.name()?, button))
@@ -1830,7 +1959,8 @@ fn show_tip(
         let tall = size.size().y * unit;
         (wanted.top, wanted.bottom) = (Val::Px((middle.y - tall / 2.0).round()), Val::Auto);
     } else if middle.y < screen.y / 2.0 {
-        (wanted.top, wanted.bottom) = (Val::Px(TOP_BAR + 6.0), Val::Auto);
+        let below = (middle.y + half.y + 6.0).max(TOP_BAR + 6.0);
+        (wanted.top, wanted.bottom) = (Val::Px(below.round()), Val::Auto);
     } else {
         let under = screen.y - middle.y + half.y + 12.0;
         (wanted.top, wanted.bottom) = (Val::Auto, Val::Px(under));
@@ -1849,7 +1979,6 @@ fn show_tip(
 }
 
 pub const PENCIL: usize = 24;
-pub const PLANET: usize = 25;
 pub const RULER: usize = 26;
 pub const SCREEN: usize = 27;
 const MOON: usize = 28;
@@ -1879,6 +2008,8 @@ const BLOCKS: usize = 78;
 const COIN: usize = 73;
 const SKULL: usize = 50;
 const DOTS: usize = 79;
+const FLAG: usize = 22;
+const PIPE: usize = 80;
 
 /// La place de son icone dans editor_icons.png (generate_editor_icons.py).
 fn icon(order: Order) -> Option<usize> {
@@ -1897,10 +2028,10 @@ fn icon(order: Order) -> Option<usize> {
         Order::Copy => COPY,
         Order::Cut => 12,
         Order::Paste => 13,
-        Order::Clear => BIN,
+        Order::Clear | Order::Unhide => BIN,
         Order::Flip => FLIP,
         Order::Box => BLOCKS,
-        Order::More => DOTS,
+        Order::More | Order::Extra => DOTS,
         Order::Keys => crate::options::KEYBOARD,
         Order::Pick(ERASER) => 15,
         Order::Tab(tab) => TAB_ICONS[tab],
@@ -1920,24 +2051,6 @@ pub fn icon_image(art: &UiArt, index: usize, size: f32) -> impl Bundle + use<> {
     };
     (
         ImageNode::from_atlas_image(art.editor_icons.clone(), atlas),
-        Node {
-            width: Val::Px(size),
-            height: Val::Px(size),
-            flex_shrink: 0.0,
-            ..default()
-        },
-    )
-}
-
-/// Un monde : un morceau de son sol.
-pub fn ground_image(art: &Art, theme: Theme, size: f32) -> impl Bundle + use<> {
-    let ground = symbol_sprite(art, theme, '#');
-    (
-        ImageNode {
-            image: ground.image,
-            texture_atlas: ground.texture_atlas,
-            ..default()
-        },
         Node {
             width: Val::Px(size),
             height: Val::Px(size),
@@ -2034,20 +2147,6 @@ fn small_button(order: Order, node: Node) -> impl Bundle {
     )
 }
 
-fn text_button(parent: &mut ChildSpawnerCommands, text: &str, order: Order) {
-    let node = Node {
-        height: Val::Px(38.0),
-        padding: UiRect::horizontal(Val::Px(10.0)),
-        ..default()
-    };
-    parent
-        .spawn((
-            small_button(order, node),
-            children![label(text, MEDIUM, Color::WHITE)],
-        ))
-        .observe(send(order));
-}
-
 fn send(order: Order) -> impl Fn(On<PointerClick>, MessageWriter<Order>) {
     move |_, mut orders| {
         orders.write(order);
@@ -2065,7 +2164,7 @@ fn pair_number(symbol: char) -> Option<&'static str> {
 /// Les images de tool_icons.png, dans l'ordre (generate_tool_icons.py).
 const TOOL_ICONS: [char; crate::ui::TOOL_ICONS as usize] = [
     'm', 'w', '1', '2', '~', '%', ';', '<', '>', 'Q', 'q', 'l', 'Y', 'f', 'F', '"', '\\', 'A', 'a',
-    TOWER, RAZE,
+    TOWER, RAZE, WAYS.0, WAYS.1,
 ];
 
 /// L'image d'un outil dans son bouton.
@@ -2293,6 +2392,7 @@ fn light_buttons(
             Order::Paste => desk.aim == Some(Aim::Paste),
             Order::Begin => desk.aim == Some(Aim::Begin),
             Order::Sheet => desk.name.is_some(),
+            Order::Part(inside) => *inside == desk.inside,
             Order::Judge => desk.search.is_some(),
             Order::World(world) => Some(*world) == theme,
             Order::Scroll(speed) => *speed == scroll,
@@ -2376,7 +2476,7 @@ fn hear_verdict(mut desk: ResMut<Desk>, levels: Res<Levels>) {
         }
         None => tr("La recherche a échoué".into(), "The search failed".into()),
     };
-    let boss = levels.custom.as_ref().is_some_and(LevelFile::has_boss);
+    let boss = !desk.inside && levels.custom.as_ref().is_some_and(LevelFile::has_boss);
     if boss && matches!(verdict, Some(Verdict::Done(..))) {
         text += tr(" (sans le boss)", " (boss not included)");
     }
@@ -2699,7 +2799,7 @@ fn apply_orders(
                 if desk.search.take().is_none() {
                     match level.problem() {
                         Some(problem) => desk.say(problem),
-                        None => desk.search = Some(Search::new(level.clone())),
+                        None => desk.search = Some(Search::new(level.clone(), desk.inside)),
                     }
                 }
                 continue;
@@ -2710,7 +2810,35 @@ fn apply_orders(
                     desk.close_sheet(level);
                 } else {
                     desk.aim = None;
-                    desk.name = Some(level.name().into());
+                    let hidden = level.hidden.as_ref().filter(|_| desk.inside);
+                    let name = hidden.map_or(level.name(), |hidden| hidden.name());
+                    desk.name = Some(name.into());
+                    // Ce qui sert deja doit se voir.
+                    desk.extra = level.scroll.is_some() || level.dark.is_some();
+                }
+                continue;
+            }
+            Order::Extra => {
+                desk.extra = !desk.extra;
+                continue;
+            }
+            // On relache un bouton qui a deja avance tout seul.
+            Order::Resize(_) | Order::Rise(_) if desk.repeats > 0 => {
+                desk.repeats = 0;
+                continue;
+            }
+            Order::Again(change, up) => {
+                let changed = if up {
+                    desk.edit(level, |level| level.rise(change))
+                } else {
+                    let inside = desk.inside;
+                    desk.edit(level, |level| level.resize_part(change, inside))
+                };
+                desk.selection = None;
+                desk.repeats += 1;
+                // Tout s'annule en une fois.
+                if changed && (desk.repeats > 1 || desk.stepped) {
+                    desk.undo.pop();
                 }
                 continue;
             }
@@ -2724,7 +2852,7 @@ fn apply_orders(
             }
             Order::Rise(change) => {
                 let tall = level.is_tall();
-                desk.edit(level, |level| level.rise(change));
+                desk.stepped = desk.edit(level, |level| level.rise(change));
                 desk.selection = None;
                 if let Some(problem) = level.area_problem().filter(|_| level.scroll.is_some()) {
                     desk.say(problem);
@@ -2737,7 +2865,8 @@ fn apply_orders(
                 continue;
             }
             Order::Resize(change) => {
-                desk.edit(level, |level| level.resize(change));
+                let inside = desk.inside;
+                desk.stepped = desk.edit(level, |level| level.resize_part(change, inside));
                 desk.selection = None;
                 continue;
             }
@@ -2768,6 +2897,39 @@ fn apply_orders(
                 }
                 continue;
             }
+            Order::Part(inside) => {
+                desk.finish_stroke();
+                let new = inside && level.hidden.is_none();
+                if new && !desk.edit(level, LevelFile::add_hidden) {
+                    continue;
+                }
+                desk.show_part(inside);
+                if new {
+                    desk.noise = Some(Sfx::Place);
+                    desk.say(match level.hidden_problem() {
+                        None => tr(
+                            "Créé ! Ses deux tuyaux sont aussi posés dans l'onglet Niveau",
+                            "Created! Its two pipes are also placed in the Level tab",
+                        ),
+                        Some(problem) => problem,
+                    });
+                }
+                continue;
+            }
+            Order::Unhide => {
+                // Le nom ecrit s'en va avec.
+                desk.name = None;
+                desk.typing = false;
+                if desk.edit(level, LevelFile::remove_hidden) {
+                    desk.show_part(false);
+                    desk.noise = Some(Sfx::Erase);
+                    desk.say(tr(
+                        "Niveau caché supprimé. Annuler le ramène",
+                        "Hidden level deleted. Undo brings it back",
+                    ));
+                }
+                continue;
+            }
             Order::Escape if desk.step_out(level) => continue,
             Order::Escape | Order::Leave => {
                 desk.finish_stroke();
@@ -2790,6 +2952,8 @@ fn apply_orders(
                 }
             },
             Order::BeginAt(cell) => Some(cell),
+            // Dans le niveau cache, on l'essaie depuis son tuyau.
+            Order::Test if desk.inside => level.way(WAYS.0, true),
             Order::Test => None,
         };
         desk.finish_stroke();
@@ -2926,19 +3090,30 @@ fn move_view(
         let slide = hand.pan.x * view.height * 1.4 * dt;
         view.center.x += slide;
         if let Some(place) = &mut hand.cursor {
-            let right = (level.width() as f32 - 0.5) * TILE;
-            place.x = (place.x + slide).clamp(0.5 * TILE, right);
+            let part = level.part(desk.inside);
+            let (left, right) = (part.start as f32 + 0.5, part.end as f32 - 0.5);
+            if (left..=right).contains(&(place.x / TILE)) {
+                place.x = (place.x + slide).clamp(left * TILE, right * TILE);
+            }
             if hand.pan.y != 0.0 {
                 let middle =
                     Vec2::new(size.x + frame.left, frame.top + size.y - frame.bottom) / 2.0;
                 view.zoom(frame, middle, (-hand.pan.y * 1.6 * dt).exp());
             }
         }
-        if let Some(place) = hand.cursor {
+        let part = level.part(desk.inside);
+        let here = |place: &Vec2| part.contains(&((place.x / TILE).floor() as i32));
+        if let Some(place) = hand.cursor.filter(here) {
             hand::follow(&mut view, frame, place);
         }
     }
-    view.keep(frame, level);
+    view.keep(frame, level, desk.inside);
+    // On vient de changer d'onglet : le curseur aussi passe de l'autre cote.
+    let part = level.part(desk.inside);
+    let seen = part.start as f32 * TILE..part.end as f32 * TILE;
+    if hand.cursor.is_some_and(|place| !seen.contains(&place.x)) {
+        hand.cursor = Some(view.center);
+    }
     desk.bypass_change_detection().view = Some(view);
 
     let (mut transform, mut projection) = camera.into_inner();
@@ -2985,6 +3160,17 @@ fn draw(
     let cell = cell.filter(|_| desk.name.is_none() && (hand.active || desk.panel.is_none()));
     let Some(level) = &mut levels.custom else {
         return;
+    };
+    // L'autre cote est cache : on n'y commence rien, et un trait s'arrete au bord.
+    let part = level.part(desk.inside);
+    let beyond = |cell: &IVec2| cell.x != cell.x.clamp(part.start, part.end - 1);
+    let split = level.hidden.is_some();
+    let cell = match cell {
+        Some(cell) if split && beyond(&cell) => desk
+            .stroke
+            .is_some()
+            .then(|| IVec2::new(cell.x.clamp(part.start, part.end - 1), cell.y)),
+        cell => cell,
     };
     desk.bypass_change_detection().hover = cell.filter(|&cell| level.contains(cell));
     let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
@@ -3069,8 +3255,14 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
                 let place = place(symbol, cell, &sprite);
                 (sprite, place)
             }
-            '"' | '\\' => {
-                let mut sprite = symbol_sprite(&art, level.theme, symbol);
+            _ if symbol == '"' || symbol == '\\' || is_way(symbol) => {
+                // Dans le niveau cache, on arrive par l'aller.
+                let shown = match symbol {
+                    way if is_way(way) && level.is_inside(cell.x) == (way == WAYS.0) => '\\',
+                    way if is_way(way) => '"',
+                    symbol => symbol,
+                };
+                let mut sprite = symbol_sprite(&art, level.theme, shown);
                 sprite.custom_size = Some(Vec2::splat(1.5 * TILE));
                 let place = place(symbol, cell, &sprite);
                 (sprite, place)
@@ -3099,6 +3291,7 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
         };
         let up = match symbol {
             '"' | '\\' => 1.75,
+            _ if is_way(symbol) => 1.75,
             '[' | ']' | '{' | '}' => 2.1,
             _ => 1.35,
         };
@@ -3137,16 +3330,28 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
 
 /// Le nom d'un bout de passage, et s'il lui manque l'autre.
 fn end_name(level: &LevelFile, cell: IVec2, symbol: char) -> Option<(String, bool)> {
+    let inside = level.is_inside(cell.x);
+    if is_way(symbol) {
+        let name = match (symbol == WAYS.0, inside) {
+            (true, false) => tr("Vers le niveau caché", "To the hidden level"),
+            (false, false) => tr("Retour du niveau caché", "Back from the hidden level"),
+            (true, true) => tr("Arrivée", "Way in"),
+            (false, true) => tr("Sortie", "Way out"),
+        };
+        return Some((name.into(), level.way(symbol, !inside).is_none()));
+    }
     let other = other_end(symbol)?;
-    let count = level.count(&[symbol]);
+    let here = |symbol| {
+        let cells = level.cells().filter(move |(_, c)| *c == symbol);
+        cells.filter(|(cell, _)| level.is_inside(cell.x) == inside)
+    };
     if sits_on_pipe(symbol) {
+        let count = here(symbol).count();
         // Le jeu les relie de gauche a droite.
         let key = |cell: IVec2| (cell.x, cell.y);
-        let before = level
-            .cells()
-            .filter(|&(c, s)| s == symbol && key(c) < key(cell));
+        let before = here(symbol).filter(|&(c, _)| key(c) < key(cell));
         let rank = before.count();
-        let others = level.count(&[other]);
+        let others = here(other).count();
         let name = if symbol == '"' {
             tr("Entrée", "Entrance")
         } else {
@@ -3193,7 +3398,7 @@ pub fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let shift = match symbol {
         'x' | 'y' | 'z' => Vec2::new(TILE, size.y - TILE),
-        '"' | '\\' => Vec2::new(TILE, 0.0),
+        '"' | '\\' | '\u{2}' | '\u{3}' => Vec2::new(TILE, 0.0),
         'S' | '!' | '[' | ']' | '{' | '}' | 'E' | 'H' | 'R' | 'N' | 'K' | 'V' | 'P' => {
             Vec2::new(0.0, size.y - TILE)
         }
@@ -3236,14 +3441,17 @@ fn show_grid(
     };
     let size = window.size();
     let half = Vec2::new(size.x / size.y, 1.0) * view.height / 2.0;
-    let low = Vec2::new(0.0, -DEPTH as f32 * TILE);
+    let part = level.part(desk.inside);
+    let low = Vec2::new(part.start as f32, -DEPTH as f32) * TILE;
     // Le ciel d'un niveau haut a aussi sa grille.
     let top = if level.is_tall() {
         level.height()
     } else {
         HEIGHT as i32
     };
-    let high = Vec2::new(level.width() as f32, top as f32) * TILE;
+    let high = Vec2::new(part.end as f32, top as f32) * TILE;
+    // Ce qui est de l'autre cote est cache, et ses traits aussi.
+    let shown = |place: Vec2| (low.x..high.x).contains(&place.x);
     let from = (view.center - half).max(low);
     let to = (view.center + half).min(high);
     // Une grille blanche ne se voit pas dans les mondes clairs.
@@ -3280,6 +3488,9 @@ fn show_grid(
     );
     // Le trajet de ce qui bouge.
     for (middle, reach) in hazard::paths(&built) {
+        if !shown(middle) {
+            continue;
+        }
         let color = Color::srgba(1.0, 1.0, 1.0, 0.75);
         gizmos.line_2d(middle - reach, middle + reach, color);
         for end in [middle - reach, middle + reach] {
@@ -3288,14 +3499,15 @@ fn show_grid(
     }
 
     // Ou mene chaque portail.
-    for &(entrance, exit) in &built.portals {
+    let both = |ends: &&(Vec2, Vec2)| shown(ends.0) && shown(ends.1);
+    for &(entrance, exit) in built.portals.iter().filter(both) {
         gizmos
             .arrow_2d(entrance, exit, Color::srgb(0.6, 1.0, 1.0))
             .with_tip_length(12.0);
     }
 
     // Une porte ou un tuyau secret marche dans les deux sens.
-    for &(one, other) in built.doors.iter().chain(&built.pipes) {
+    for &(one, other) in built.doors.iter().chain(&built.pipes).filter(both) {
         gizmos
             .arrow_2d(one, other, Color::srgb(1.0, 0.75, 0.35))
             .with_double_end()
@@ -3317,7 +3529,8 @@ fn show_grid(
         None => {}
     }
 
-    desk.trace.draw(&mut gizmos, from.x - TILE..to.x + TILE);
+    let seen = (from.x - TILE).max(low.x)..(to.x + TILE).min(high.x);
+    desk.trace.draw(&mut gizmos, seen);
 
     // Sans souris, il faut bien voir ou l'on est.
     if let Some(cell) = hand.cell() {
@@ -3337,7 +3550,8 @@ fn show_grid(
     if let Some(area) = desk.selection {
         frame(area, yellow);
     }
-    for tower in level.towers.iter().filter(|_| !level.is_tall()) {
+    let towers = level.towers.iter().filter(|_| !level.is_tall());
+    for tower in towers.filter(|tower| part.contains(&(tower.x as i32))) {
         frame(tower.area(), Color::srgba(1.0, 1.0, 1.0, 0.7));
     }
     let (mut sprite, mut transform, mut visibility) = ghost.into_inner();
@@ -3411,7 +3625,7 @@ fn show_grid(
         cell = place;
         // Deja prise : on ne dessine pas par-dessus.
         let old = level.at(cell);
-        let taken = other_end(symbol) == Some(old);
+        let taken = clashes(symbol, old);
         let color = if taken { red } else { yellow };
         frame(Area::new(cell, cell + IVec2::X), color);
         if taken || old == symbol {
@@ -3536,30 +3750,88 @@ const KEYS: [&str; 4] = [
     "0123456789",
 ];
 
+/// Un bouton - ou + maintenu : l'attente, puis la repetition.
+const HOLD: f32 = 0.4;
+const HOLD_EVERY: f32 = 0.09;
+
+/// Garder - ou + appuye continue tout seul.
+fn hold_size(
+    time: Res<Time<Real>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    pads: Query<&Gamepad>,
+    hand: Res<Hand>,
+    buttons: Query<(&Trigger, &Hovered)>,
+    mut desk: ResMut<Desk>,
+    mut held: Local<(Option<Order>, f32)>,
+    mut orders: MessageWriter<Order>,
+) {
+    let south = GamepadButton::South;
+    let pressed =
+        mouse.just_pressed(MouseButton::Left) || pads.iter().any(|pad| pad.just_pressed(south));
+    let down = if hand.active {
+        pads.iter().any(|pad| pad.pressed(south))
+    } else {
+        mouse.pressed(MouseButton::Left)
+    };
+    let aimed = if hand.active {
+        hand.focus
+    } else {
+        let mut hovered = buttons.iter().filter(|(_, hovered)| hovered.0);
+        hovered.next().map(|(trigger, _)| trigger.0)
+    };
+    let aimed = aimed.filter(|order| matches!(order, Order::Resize(_) | Order::Rise(_)));
+    let (order, wait) = &mut *held;
+    if pressed {
+        let desk = desk.bypass_change_detection();
+        (desk.repeats, desk.stepped) = (0, false);
+        (*order, *wait) = (aimed.filter(|_| desk.name.is_some()), HOLD);
+    }
+    if !down || *order != aimed {
+        *order = None;
+    }
+    let again = match *order {
+        Some(Order::Resize(change)) => Order::Again(change, false),
+        Some(Order::Rise(change)) => Order::Again(change, true),
+        _ => return,
+    };
+    *wait -= time.delta_secs();
+    if *wait <= 0.0 {
+        *wait = HOLD_EVERY;
+        orders.write(again);
+    }
+}
+
+/// L'image d'un monde : celle du premier niveau du jeu qui s'y passe.
+fn world_picture(index: usize) -> String {
+    let number = if index == 0 { 1 } else { index + 2 };
+    format!("previews/{number}.png")
+}
+
 /// Ouvre ou ferme les reglages du niveau.
+#[allow(clippy::too_many_arguments)]
 fn show_sheet(
     mut commands: Commands,
-    art: Res<Art>,
+    assets: Res<AssetServer>,
     ui: Res<UiArt>,
     desk: Res<Desk>,
     sheets: Query<(Entity, &Sheet)>,
 ) {
-    let wanted = desk.name.is_some().then_some(desk.typing);
+    let wanted = desk.name.is_some().then_some((desk.typing, desk.extra));
     let mut found = false;
     for (entity, sheet) in &sheets {
-        if Some(sheet.0) == wanted {
+        if Some((sheet.0, sheet.1)) == wanted {
             found = true;
         } else {
             commands.entity(entity).despawn();
         }
     }
-    let Some(typing) = wanted.filter(|_| !found) else {
+    let Some((typing, extra)) = wanted.filter(|_| !found) else {
         return;
     };
     commands
         .spawn((
             DespawnOnExit(AppState::Editor),
-            Sheet(typing),
+            Sheet(typing, extra),
             GlobalZIndex(2),
             // Le niveau s'assombrit derriere.
             BackgroundColor(Color::srgba(0.05, 0.03, 0.09, 0.6)),
@@ -3588,7 +3860,7 @@ fn show_sheet(
                     if typing {
                         fill_keyboard(sheet, &ui);
                     } else {
-                        fill_sheet(sheet, &art, &ui);
+                        fill_sheet(sheet, &assets, &ui, extra, desk.inside);
                     }
                     let (help, back) = if typing {
                         (Help::Keys, tr("Fini", "Done"))
@@ -3625,12 +3897,12 @@ fn sheet_row() -> Node {
 }
 
 /// Le nom d'un reglage, dans la colonne de gauche.
-fn sheet_name(row: &mut ChildSpawnerCommands, ui: &UiArt, image: usize, text: &str) {
+fn sheet_name(row: &mut ChildSpawnerCommands, ui: &UiArt, image: usize, text: &str, width: f32) {
     row.spawn(icon_image(ui, image, 24.0));
     row.spawn((
         label(text, MEDIUM, YELLOW),
         Node {
-            width: Val::Px(180.0),
+            width: Val::Px(width),
             ..default()
         },
     ));
@@ -3655,7 +3927,7 @@ fn name_box(row: &mut ChildSpawnerCommands) {
 
 fn fill_keyboard(sheet: &mut ChildSpawnerCommands, ui: &UiArt) {
     sheet.spawn(sheet_row()).with_children(|row| {
-        sheet_name(row, ui, PENCIL, tr("Nom", "Name"));
+        sheet_name(row, ui, PENCIL, tr("Nom", "Name"), 90.0);
         name_box(row);
     });
     let key = |width: f32| Node {
@@ -3690,84 +3962,134 @@ fn fill_keyboard(sheet: &mut ChildSpawnerCommands, ui: &UiArt) {
     });
 }
 
-fn fill_sheet(sheet: &mut ChildSpawnerCommands, art: &Art, ui: &UiArt) {
-    sheet
-        .spawn(Node {
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
-        .with_child(label(
-            tr("Réglages du niveau", "Level settings"),
-            BIG,
-            Color::WHITE,
-        ));
+/// Un monde : son paysage, et son nom dessous. Sept par ligne.
+const WORLD: Vec2 = Vec2::new(127.0, 92.0);
+const PICTURE: Vec2 = Vec2::new(114.0, 60.0);
+
+fn fill_sheet(
+    sheet: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    ui: &UiArt,
+    extra: bool,
+    inside: bool,
+) {
     sheet.spawn(sheet_row()).with_children(|row| {
-        sheet_name(row, ui, PENCIL, tr("Nom", "Name"));
+        sheet_name(row, ui, PENCIL, tr("Nom", "Name"), 90.0);
         name_box(row);
-        text_button(row, tr("Écrire", "Write"), Order::Keyboard);
+        // Au clavier, on ecrit directement.
+        let node = Node {
+            height: Val::Px(40.0),
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            ..default()
+        };
+        row.spawn((small_button(Order::Keyboard, node), Help::Sheet))
+            .with_child(label(tr("Écrire", "Write"), MEDIUM, Color::WHITE))
+            .observe(send(Order::Keyboard));
     });
-    sheet
-        .spawn(sheet_row())
-        .with_children(|row| sheet_name(row, ui, PLANET, tr("Monde", "World")));
+    // Le niveau cache est dans le monde de son niveau, et n'a pas de tour.
+    if inside {
+        sheet.spawn(sheet_row()).with_children(|row| {
+            sheet_name(row, ui, RULER, tr("Longueur", "Length"), 118.0);
+            size_buttons(row, Field::Length, Order::Resize, 10);
+        });
+        let foot = Node {
+            justify_content: JustifyContent::SpaceBetween,
+            margin: UiRect::top(Val::Px(4.0)),
+            ..default()
+        };
+        sheet.spawn(foot).with_children(|row| {
+            let text = tr("Supprimer le niveau caché", "Delete the hidden level");
+            icon_button(row, ui, text, Order::Unhide);
+            let image = icon_image(ui, CHECK, 24.0);
+            image_button(row, Some(image), tr("Terminé", "Done"), Order::Close);
+        });
+        return;
+    }
     sheet.spawn(sheet_row()).with_children(|row| {
-        for (theme, french, english) in WORLDS {
-            // Toutes de la meme largeur, cinq par ligne.
+        for (index, (theme, french, english)) in WORLDS.into_iter().enumerate() {
             let node = Node {
-                width: Val::Px(180.0),
-                height: Val::Px(38.0),
-                column_gap: Val::Px(8.0),
+                width: Val::Px(WORLD.x),
+                height: Val::Px(WORLD.y),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(4.0),
                 ..default()
             };
             let order = Order::World(theme);
             row.spawn(small_button(order, node))
                 .with_children(|button| {
-                    button.spawn(ground_image(art, theme, 24.0));
-                    button.spawn(label(tr(french, english), MEDIUM, Color::WHITE));
+                    button.spawn((
+                        ImageNode::new(assets.load(world_picture(index))),
+                        Node {
+                            width: Val::Px(PICTURE.x),
+                            height: Val::Px(PICTURE.y),
+                            ..default()
+                        },
+                    ));
+                    button.spawn(label(tr(french, english), SMALL, Color::WHITE));
                 })
                 .observe(send(order));
         }
     });
-    sheet.spawn(sheet_row()).with_children(|row| {
-        sheet_name(row, ui, RULER, tr("Longueur", "Length"));
-        size_buttons(row, Field::Length, Order::Resize, [10, 50]);
-    });
-    sheet.spawn(sheet_row()).with_children(|row| {
-        sheet_name(row, ui, TALL, tr("Hauteur", "Height"));
-        size_buttons(row, Field::Height, Order::Rise, [5, 15]);
-    });
-    sheet.spawn(sheet_row()).with_children(|row| {
-        sheet_name(row, ui, SCREEN, tr("L'écran avance", "Moving screen"));
-        for (speed, french, english) in SPEEDS {
-            icon_button(row, ui, tr(french, english), Order::Scroll(speed));
-        }
-    });
-    sheet.spawn(sheet_row()).with_children(|row| {
-        sheet_name(row, ui, MOON, tr("Zone sombre", "Dark area"));
-        for (length, french, english) in DARKS {
-            icon_button(row, ui, tr(french, english), Order::Dark(length));
-        }
-    });
-    sheet
-        .spawn(Node {
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
-        .with_children(|row| {
-            let image = icon_image(ui, CHECK, 24.0);
-            image_button(row, Some(image), tr("Terminé", "Done"), Order::Close);
+    // La taille, sur une seule ligne.
+    let sizes = Node {
+        justify_content: JustifyContent::SpaceBetween,
+        ..default()
+    };
+    sheet.spawn(sizes).with_children(|both| {
+        both.spawn(sheet_row()).with_children(|row| {
+            sheet_name(row, ui, RULER, tr("Longueur", "Length"), 118.0);
+            size_buttons(row, Field::Length, Order::Resize, 10);
         });
+        both.spawn(sheet_row()).with_children(|row| {
+            sheet_name(row, ui, TALL, tr("Hauteur", "Height"), 105.0);
+            size_buttons(row, Field::Height, Order::Rise, 5);
+        });
+    });
+    if extra {
+        sheet.spawn(sheet_row()).with_children(|row| {
+            let name = tr("L'écran avance", "Moving screen");
+            sheet_name(row, ui, SCREEN, name, 190.0);
+            for (speed, french, english) in SPEEDS {
+                icon_button(row, ui, tr(french, english), Order::Scroll(speed));
+            }
+        });
+        sheet.spawn(sheet_row()).with_children(|row| {
+            sheet_name(row, ui, MOON, tr("Zone sombre", "Dark area"), 190.0);
+            for (length, french, english) in DARKS {
+                icon_button(row, ui, tr(french, english), Order::Dark(length));
+            }
+        });
+    }
+    let foot = Node {
+        justify_content: JustifyContent::SpaceBetween,
+        margin: UiRect::top(Val::Px(4.0)),
+        ..default()
+    };
+    sheet.spawn(foot).with_children(|row| {
+        let text = if extra {
+            tr("Moins de réglages", "Fewer settings")
+        } else {
+            tr("Plus de réglages", "More settings")
+        };
+        icon_button(row, ui, text, Order::Extra);
+        let image = icon_image(ui, CHECK, 24.0);
+        image_button(row, Some(image), tr("Terminé", "Done"), Order::Close);
+    });
 }
 
 /// La taille du niveau, entre ses boutons - et +.
-fn size_buttons(
-    row: &mut ChildSpawnerCommands,
-    field: Field,
-    order: fn(i32) -> Order,
-    [little, much]: [i32; 2],
-) {
-    for step in [much, little] {
-        text_button(row, &format!("- {step}"), order(-step));
-    }
+fn size_buttons(row: &mut ChildSpawnerCommands, field: Field, order: fn(i32) -> Order, step: i32) {
+    let node = || Node {
+        width: Val::Px(48.0),
+        height: Val::Px(42.0),
+        ..default()
+    };
+    let button = |row: &mut ChildSpawnerCommands, text: &str, order: Order| {
+        row.spawn(small_button(order, node()))
+            .with_child(label(text, BIG, Color::WHITE))
+            .observe(send(order));
+    };
+    button(row, "-", order(-step));
     row.spawn((
         Node {
             width: Val::Px(130.0),
@@ -3776,9 +4098,7 @@ fn size_buttons(
         },
         children![(field, label("", MEDIUM, Color::WHITE))],
     ));
-    for step in [little, much] {
-        text_button(row, &format!("+ {step}"), order(step));
-    }
+    button(row, "+", order(step));
 }
 
 fn write_fields(desk: Res<Desk>, levels: Res<Levels>, mut fields: Query<(&Field, &mut Text)>) {
@@ -3789,7 +4109,10 @@ fn write_fields(desk: Res<Desk>, levels: Res<Levels>, mut fields: Query<(&Field,
         let wanted = match field {
             Field::Title => level.name().into(),
             Field::Name => format!("{}_", desk.name.as_deref().unwrap_or("")),
-            Field::Length => format!("{} {}", level.width(), tr("cases", "tiles")),
+            Field::Length => {
+                let part = level.part(desk.inside);
+                format!("{} {}", part.end - part.start, tr("cases", "tiles"))
+            }
             Field::Height => format!("{} {}", level.height(), tr("cases", "tiles")),
         };
         if text.0 != wanted {
@@ -4388,6 +4711,115 @@ mod tests {
         assert_eq!(level.count(&['C']), 0);
     }
 
+    /// Un appui court fait un pas ; maintenu, il en fait plusieurs, et relacher
+    /// n'en ajoute pas.
+    #[test]
+    fn a_held_button_repeats() {
+        let mut world = World::new();
+        world.init_resource::<Time<Real>>();
+        world.init_resource::<Hand>();
+        world.init_resource::<Messages<Order>>();
+        world.init_resource::<ButtonInput<MouseButton>>();
+        world.insert_resource(Desk {
+            name: Some("Essai".into()),
+            ..default()
+        });
+        world.spawn((Trigger(Order::Resize(10)), Hovered(true)));
+        let mut schedule = Schedule::default();
+        schedule.add_systems(hold_size);
+        let mut run = |down: bool, frames: usize| {
+            for _ in 0..frames {
+                let mut mouse = world.resource_mut::<ButtonInput<MouseButton>>();
+                mouse.clear();
+                if down {
+                    mouse.press(MouseButton::Left);
+                } else {
+                    mouse.release(MouseButton::Left);
+                }
+                let step = std::time::Duration::from_millis(20);
+                world
+                    .resource_mut::<Time<Real>>()
+                    .update_with_duration(step);
+                schedule.run(&mut world);
+            }
+            let sent: Vec<_> = world.resource_mut::<Messages<Order>>().drain().collect();
+            assert!(sent.iter().all(|order| *order == Order::Again(10, false)));
+            sent.len()
+        };
+        assert_eq!(run(true, 10), 0);
+        assert_eq!(run(false, 5), 0);
+        assert!((8..=14).contains(&run(true, 65)));
+        assert_eq!(run(false, 20), 0);
+    }
+
+    /// Chaque monde montre un niveau qui s'y passe vraiment.
+    #[test]
+    fn worlds_have_the_right_picture() {
+        let levels = Levels::load();
+        for (index, (theme, name, _)) in WORLDS.into_iter().enumerate() {
+            let picture = world_picture(index);
+            let number = picture.trim_start_matches("previews/");
+            let number = number.trim_end_matches(".png").parse().unwrap();
+            assert!(levels.get(number).unwrap().theme == theme, "{name}");
+            assert!(std::path::Path::new("assets").join(picture).exists());
+        }
+    }
+
+    /// Dans le niveau cache, tout reste de son cote ; annuler ramene ou il faut.
+    #[test]
+    fn the_hidden_level_has_its_own_tab() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        assert!(!exists(WAYS.0, &level));
+        assert!(desk.edit(&mut level, LevelFile::add_hidden));
+        assert!(exists(WAYS.0, &level));
+        // Un cadre qui deborde ne touche pas l'autre cote.
+        desk.mode = Mode::Rectangle;
+        stroke(&mut desk, &mut level, 'B', at(115, 8), at(125, 8));
+        assert_eq!(level.count(&['B']), 5);
+        desk.show_part(true);
+        stroke(&mut desk, &mut level, 'B', at(115, 9), at(125, 9));
+        assert_eq!(level.count(&['B']), 10);
+        desk.mode = Mode::Brush;
+        assert_eq!(pipe_start(&level, at(120, 9)).x, 121);
+        assert_eq!(pipe_start(&level, at(119, 11)).x, 118);
+        // Ses deux tuyaux ont leur nom, et l'un ne remplace pas l'autre.
+        let arrival = level.way(WAYS.0, true).unwrap();
+        assert!(!end_name(&level, arrival, WAYS.0).unwrap().1);
+        stroke(&mut desk, &mut level, WAYS.1, arrival, arrival);
+        assert_eq!(level.way(WAYS.0, true), Some(arrival));
+        // Son nom est a lui.
+        desk.name = Some("Ma cachette".into());
+        desk.close_sheet(&mut level);
+        assert_eq!(level.hidden.as_ref().unwrap().name(), "Ma cachette");
+        assert_eq!(level.name(), "Essai");
+        // Le nom, puis les briques de chaque cote, puis le niveau cache.
+        for inside in [true, true, false, false] {
+            desk.step_back(&mut level, false);
+            assert_eq!(desk.inside, inside);
+        }
+        assert!(level.hidden.is_none() && desk.undo.is_empty());
+        desk.step_back(&mut level, true);
+        assert!(desk.inside && level.hidden.is_some());
+    }
+
+    #[test]
+    fn the_view_stays_on_its_side() {
+        let mut level = LevelFile::blank("Essai".into());
+        level.add_hidden().unwrap();
+        let frame = Frame::new(Vec2::new(1280.0, 720.0), 1.0);
+        let seam = 120.0 * TILE;
+        let mut view = View::whole(frame);
+        view.keep(frame, &level, true);
+        let left = view.canvas(frame).0.x;
+        assert!((seam - 3.0 * TILE..=seam).contains(&left));
+        view.center.x = 1e9;
+        view.keep(frame, &level, false);
+        let right = view.canvas(frame).1.x;
+        assert!((seam..=seam + 3.0 * TILE).contains(&right));
+    }
+
     /// Les autres passages aussi donnent leur autre bout.
     #[test]
     fn the_other_end_comes_next() {
@@ -4425,7 +4857,7 @@ mod tests {
         let level = LevelFile::blank("Essai".into());
         let frame = Frame::new(Vec2::new(1280.0, 720.0), 1.0);
         let mut view = View::whole(frame);
-        view.keep(frame, &level);
+        view.keep(frame, &level, false);
         // Le bas du niveau est juste au-dessus de la palette, a gauche.
         let corner = view.world(frame, Vec2::new(0.0, 720.0 - BOTTOM_BAR));
         assert!(corner.y.abs() < 0.01 && (-3.0 * TILE..=0.0).contains(&corner.x));
@@ -4435,7 +4867,7 @@ mod tests {
         view.zoom(frame, cursor, 0.7);
         assert!(view.world(frame, cursor).distance(before) < 0.01);
         view.center = Vec2::splat(1e9);
-        view.keep(frame, &level);
+        view.keep(frame, &level, false);
         assert!(view.center.x < level.width() as f32 * TILE);
     }
 
@@ -4462,7 +4894,8 @@ mod tests {
         let speeds = SPEEDS.map(|choice| Scroll(choice.0));
         let darks = DARKS.map(|choice| Dark(choice.0));
         let mut icons: Vec<_> = all.chain(speeds).chain(darks).filter_map(icon).collect();
-        icons.extend([PENCIL, PLANET, RULER, SCREEN, MOON, CHECK]);
+        // Le globe (25) ne sert plus : les mondes ont leur paysage.
+        icons.extend([PENCIL, 25, RULER, SCREEN, MOON, CHECK]);
         icons.extend([NEW, IMPORT, SHARE, BACK, BAG, EXIT, RESTART, HOUSE]);
         // La coupe et les barres : l'accueil a maintenant ses propres images.
         icons.extend([41, 42]);

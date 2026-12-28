@@ -80,7 +80,8 @@ impl Trace {
                     draw_path(gizmos, steps, color);
                 }
             }
-            let Some(&end) = life.path.last().filter(|_| life.died) else {
+            let end = life.path.last().filter(|end| seen.contains(&end.x));
+            let Some(&end) = end.filter(|_| life.died) else {
                 continue;
             };
             // Tombe dans un trou, il est mort sous le niveau.

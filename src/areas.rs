@@ -106,9 +106,10 @@ impl LevelFile {
         self.dark.map(|dark| self.width() as usize - dark)
     }
 
-    /// La premiere colonne de la zone sombre, ou la fin du niveau.
+    /// La premiere colonne de la zone sombre ou du niveau cache, ou la fin du
+    /// niveau.
     fn outdoors(&self) -> i32 {
-        self.dark.map_or(self.width(), |dark| dark as i32)
+        self.wall().unwrap_or(self.width())
     }
 
     pub fn place_area(&mut self, tool: char, cell: IVec2) -> Outcome {
@@ -116,6 +117,12 @@ impl LevelFile {
             return Err(tr(
                 "Ce niveau est déjà haut : dessine ta tour où tu veux",
                 "This level is already tall: draw your tower anywhere",
+            ));
+        }
+        if self.is_inside(cell.x) {
+            return Err(tr(
+                "Les boss et les tours vont dans le niveau, pas dans le niveau caché",
+                "Bosses and towers go in the main level, not in the hidden one",
             ));
         }
         let Some(area) = self.footprint(tool, cell) else {
@@ -535,18 +542,29 @@ impl LevelFile {
         }
         if DOORS.iter().any(|&(a, b)| x(a).is_some() != x(b).is_some()) {
             return Some(tr(
-                "Il manque l'autre bout d'une porte (onglet Zones)",
-                "A door is missing its other end (Areas tab)",
+                "Il manque l'autre bout d'une porte (onglet Passages)",
+                "A door is missing its other end (Passages tab)",
             ));
         }
         let (outside, inside) = pipe::MOUTHS;
-        if self.count(&[outside]) != self.count(&[inside]) {
+        let uneven = |hidden: bool| {
+            let count = |symbol| {
+                let cells = self.cells().filter(|(_, c)| *c == symbol);
+                cells
+                    .filter(|(cell, _)| self.is_inside(cell.x) == hidden)
+                    .count()
+            };
+            count(outside) != count(inside)
+        };
+        if uneven(false) || uneven(true) {
             return Some(tr(
-                "Chaque tuyau secret veut une entrée et une sortie (onglet Zones)",
-                "Each secret pipe needs an entrance and an exit (Areas tab)",
+                "Chaque tuyau secret veut une entrée et une sortie (onglet Tuyaux)",
+                "Each secret pipe needs an entrance and an exit (Pipes tab)",
             ));
         }
-        let mut mouths = self.cells().filter(|(_, c)| [outside, inside].contains(c));
+        let mut mouths = self
+            .cells()
+            .filter(|(_, c)| [outside, inside].contains(c) || pipe::is_way(*c));
         let on_pipe = |cell: IVec2| {
             let below = [-IVec2::Y, IVec2::new(1, -1)].map(|step| self.at(cell + step));
             below == ['T'; 2]
@@ -556,6 +574,9 @@ impl LevelFile {
                 "Une flèche de tuyau se pose au-dessus de sa moitié gauche",
                 "A pipe arrow goes above the left half of a pipe",
             ));
+        }
+        if let Some(problem) = self.hidden_problem() {
+            return Some(problem);
         }
         if let (Some(left), Some(right)) = (x('('), x(')')) {
             if let Some(problem) = self.boss.and_then(|kind| self.wrong_boss(kind)) {

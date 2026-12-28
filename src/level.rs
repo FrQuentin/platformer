@@ -127,7 +127,8 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t";
+const OTHERS: &str =
+    "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -246,10 +247,19 @@ pub struct Hidden {
     /// Sa premiere colonne.
     pub x: usize,
     name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     name_en: String,
 }
 
 impl Hidden {
+    pub fn new(x: usize, name: String) -> Self {
+        Self {
+            x,
+            name,
+            name_en: String::new(),
+        }
+    }
+
     pub fn name(&self) -> &str {
         translated(&self.name, &self.name_en)
     }
@@ -313,6 +323,7 @@ impl LevelFile {
         level.plain_under = level.under.is_empty();
         level.fill_under();
         level.check_shape()?;
+        level.sort_ways();
         Ok(level)
     }
 
@@ -432,6 +443,13 @@ impl LevelFile {
                 return Err("l'endroit sombre a besoin d'un mur a gauche, et de ses portes".into());
             }
         }
+        if let Some(hidden) = &self.hidden {
+            let walled = (0..HEIGHT as i32).all(|y| self.at(IVec2::new(hidden.x as i32, y)) == '#');
+            let misplaced = |(cell, c): (IVec2, char)| "PF".contains(c) && self.is_inside(cell.x);
+            if !walled || self.cells().any(misplaced) {
+                return Err("le niveau cache a besoin d'un mur a gauche, sans P ni F".into());
+            }
+        }
         let arena = ['Z', '(', ')'].map(|symbol| self.count(&[symbol]) > 0);
         if arena != [self.boss.is_some(); 3] || self.count(&['Z']) > 1 {
             return Err("un boss a besoin de son nom, d'un seul Z, et de ( et )".into());
@@ -518,7 +536,9 @@ impl LevelFile {
             (&mut self.hint, 120),
             (&mut self.hint_en, 120),
         ];
-        for (text, longest) in texts {
+        let hidden = self.hidden.iter_mut();
+        let hidden = hidden.flat_map(|one| [(&mut one.name, 30), (&mut one.name_en, 30)]);
+        for (text, longest) in texts.into_iter().chain(hidden) {
             // Les lettres que la police sait dessiner.
             let shown = text.chars().filter(|c| !c.is_control() && *c < '\u{180}');
             *text = shown.take(longest).collect();
@@ -714,17 +734,25 @@ pub struct Level {
 }
 
 impl LevelFile {
-    /// Les deux bouts de chaque tuyau secret, de gauche a droite.
+    /// Les deux bouts de chaque tuyau secret : l'aller et le retour du niveau
+    /// cache, puis les autres, de gauche a droite, chacun de son cote.
     fn pipes(&self) -> Vec<(Vec2, Vec2)> {
-        let ends = [pipe::MOUTHS.0, pipe::MOUTHS.1].map(|symbol| {
+        let ways = [pipe::WAYS.0, pipe::WAYS.1].into_iter();
+        let ways = ways.filter_map(|way| self.way(way, false).zip(self.way(way, true)));
+        let marks = |symbol, inside| {
             let marks = self.cells().filter(|(_, c)| *c == symbol);
-            let mut marks: Vec<_> = marks.map(|(cell, _)| cell).collect();
+            let marks = marks.map(|(cell, _)| cell);
+            let mut marks: Vec<_> = marks
+                .filter(|cell| self.is_inside(cell.x) == inside)
+                .collect();
             marks.sort_by_key(|cell| (cell.x, cell.y));
             marks
+        };
+        let others = [false, true].into_iter().flat_map(|inside| {
+            let ends = marks(pipe::MOUTHS.0, inside).into_iter();
+            ends.zip(marks(pipe::MOUTHS.1, inside))
         });
-        let [outside, inside] = ends;
-        let pairs = outside.into_iter().zip(inside);
-        pairs
+        ways.chain(others)
             .map(|(a, b)| (pipe::mouth(a), pipe::mouth(b)))
             .collect()
     }
@@ -1754,8 +1782,8 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'P' => hero::sprite(art, 0),
         'F' => art.flag.sprite(0),
         '[' | ']' | '{' | '}' => door_sprite(art, theme),
-        '"' => art.blocks.sprite(block::PIPE_IN),
-        '\\' => art.blocks.sprite(block::PIPE_OUT),
+        '"' | '\u{2}' => art.blocks.sprite(block::PIPE_IN),
+        '\\' | '\u{3}' => art.blocks.sprite(block::PIPE_OUT),
         'A' | 'D' => art.traps.looped(trap::PORTAL_IN),
         'a' | 'd' => art.traps.looped(trap::PORTAL_OUT),
         '!' if theme == Theme::Pirate => scenery(theme, art.mast.sprite(0)),

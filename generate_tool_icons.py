@@ -185,6 +185,24 @@ def pipe(out):
     return img
 
 
+def way(back):
+    """Le tuyau du niveau cache : violet, avec une etoile."""
+    img = pipe(back)
+    for y in range(24):
+        for x in range(24):
+            r, g, b, a = img.getpixel((x, y))
+            if (r, g, b) in (BLUE[:3], YELLOW[:3]):
+                img.putpixel((x, y), (W if a else (r, g, b, a)))
+            elif a and g > r and g > b:
+                img.putpixel((x, y), (min(255, r // 2 + g // 2 + 20), g // 3 + b // 5, min(255, g + 40), a))
+    star = new()
+    for x, y in ((19, 1), (18, 2), (19, 2), (20, 2), (17, 3), (18, 3), (19, 3), (20, 3), (21, 3),
+                 (18, 4), (19, 4), (20, 4), (18, 5), (20, 5)):
+        star.putpixel((x, y), YELLOW)
+    img.alpha_composite(outlined(star))
+    return img
+
+
 def portal(out):
     img = new()
     # Les tourbillons : apres les trois lignes du golem de glace et des boulets.
@@ -221,7 +239,7 @@ def tower(raze):
 # Dans l'ordre de TOOL_ICONS (src/editor.rs).
 ICONS = [slide(False), slide(True), blink(False), blink(True), crumble(), cloud(), rope(), belt(True), belt(False),
          cannon(True), cannon(False), laser(), geyser(), fire_lava(), finish(), pipe(False), pipe(True),
-         portal(False), portal(True), tower(False), tower(True)]
+         portal(False), portal(True), tower(False), tower(True), way(False), way(True)]
 
 if __name__ == "__main__":
     # Un pixel transparent autour de chaque image.
