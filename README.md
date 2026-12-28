@@ -47,6 +47,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 
 **Le confort**
 - **Clavier ou manette** Xbox et PlayStation, avec des touches réglables et des vibrations.
+  Passe de l'un à l'autre quand tu veux : les aides à l'écran montrent les touches de celui que
+  tu utilises.
 - **Des réglages complets** : graphismes, vitesse du jeu, filtres pour daltoniens…
 - En **français** et en **anglais**, sur **Mac**, **Windows** et **Linux**.
 
@@ -65,6 +67,10 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 | ![Le combat contre Kuro](docs/kuro.png)<br>Le combat contre Kuro | ![La boutique](docs/boutique.png)<br>La boutique |
 
 ## Les touches
+
+![La leçon de Kitsu : une consigne montre la touche pour écraser les gelées](docs/lecon.png)
+
+Au premier lancement, la leçon de Kitsu te les apprend une par une.
 
 | Action | Clavier | PlayStation | Xbox |
 |---|:---:|:---:|:---:|

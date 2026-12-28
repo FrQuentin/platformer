@@ -30,7 +30,7 @@ use crate::{
     draft,
     finish::POLE,
     game::Game,
-    gamepad::{Icon, PadIcon, icon_index, pad_icon, spawn_entry},
+    gamepad::{Icon, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_entry},
     hazard::{self, cloud_movement, gun_movement, whale_movement},
     item::{content, is_lucky, wrapped},
     keycap::{Cap, Device},
@@ -3004,7 +3004,6 @@ fn tell_the_way_back(
     art: Res<UiArt>,
     game: Res<Game>,
     workshop: Res<Workshop>,
-    hand: Res<Hand>,
 ) {
     if game.level != CUSTOM || !workshop.is_testing() {
         return;
@@ -3026,12 +3025,19 @@ fn tell_the_way_back(
         ))
         .with_children(|line| {
             let text = tr("Retour à l'éditeur", "Back to the editor");
-            let icon = if hand.active {
-                Icon::pad(GamepadButton::Select)
-            } else {
-                Icon::key(KeyCode::Tab)
-            };
-            spawn_entry(line, &art, vec![icon], label(text, SMALL, Color::WHITE));
+            for (with_pad, icon) in [
+                (true, Icon::pad(GamepadButton::Select)),
+                (false, Icon::key(KeyCode::Tab)),
+            ] {
+                let hidden = Node {
+                    display: Display::None,
+                    ..default()
+                };
+                line.spawn((ShownWithPad(with_pad), hidden, Pickable::IGNORE))
+                    .with_children(|line| {
+                        spawn_entry(line, &art, vec![icon], label(text, SMALL, Color::WHITE));
+                    });
+            }
         });
 }
 

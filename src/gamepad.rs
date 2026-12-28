@@ -7,6 +7,7 @@ use bevy::{
     input::{
         InputSystems,
         gamepad::{GamepadConnectionEvent, GamepadRumbleIntensity, GamepadRumbleRequest},
+        mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll},
     },
     prelude::*,
     ui_widgets::ScrollArea,
@@ -26,6 +27,8 @@ use crate::{
 pub const SONY: u16 = 0x054c;
 /// En dessous, le stick est considere comme au repos.
 const DEAD_ZONE: f32 = 0.2;
+/// La souris ne reprend la main qu'au-dela de ce petit mouvement : la table bouge.
+const NUDGE: f32 = 3.0;
 /// A partir d'ici, on court a pleine vitesse.
 const FULL_TILT: f32 = 0.8;
 /// Inclinaison du stick qui compte comme un appui dans les menus.
@@ -39,7 +42,12 @@ const SCROLL_SPEED: f32 = 400.0;
 /// Ce que demandent les manettes pendant cette image.
 #[derive(Resource, Default)]
 pub struct Pad {
-    pub connected: bool,
+    connected: bool,
+    /// Le joueur s'en est servi en dernier, plutot que du clavier ou de la
+    /// souris : les rappels montrent ses boutons.
+    used: bool,
+    /// Un stick ou la croix est pousse.
+    tilted: bool,
     /// Pour dessiner une croix plutot que "A".
     pub playstation: bool,
     /// Le bouton qui vient d'etre appuye, quel qu'il soit.
@@ -70,7 +78,7 @@ pub struct Pad {
     repeat: f32,
 }
 
-/// Un texte d'aide qui change quand une manette est branchee.
+/// Un texte d'aide qui change quand le joueur prend la manette.
 #[derive(Component)]
 pub struct Hint {
     pub keyboard: &'static str,
@@ -90,7 +98,10 @@ impl Plugin for GamepadPlugin {
                     show_with_pad,
                     update_icons,
                     scroll_lists,
-                    rumble.run_if(in_state(AppState::Playing)),
+                    // Posee sur la table, elle ne vibre pas.
+                    rumble
+                        .run_if(in_state(AppState::Playing))
+                        .run_if(|pad: Res<Pad>| pad.used),
                     try_vibration.run_if(in_state(AppState::Settings)),
                     pause_when_unplugged.run_if(in_state(AppState::Playing)),
                 ),
@@ -168,6 +179,10 @@ pub fn read_pads(
     time: Res<Time>,
     settings: Res<Settings>,
     pads: Query<&Gamepad>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    wheel: Res<AccumulatedMouseScroll>,
     mut pad: ResMut<Pad>,
 ) {
     let buttons = &settings.pad;
@@ -183,7 +198,21 @@ pub fn read_pads(
     let x = strongest(|pad| pad.left_stick().x + pad.dpad().x);
     let y = strongest(|pad| pad.left_stick().y + pad.dpad().y);
 
-    pad.connected = !pads.is_empty();
+    let tilt = strongest(|pad| pad.right_stick().length());
+    let tilted = x.abs().max(y.abs()).max(tilt) > MENU_TILT;
+    let pushed = pads
+        .iter()
+        .any(|pad| pad.get_just_pressed().next().is_some());
+    let typed = keys.get_just_pressed().next().is_some()
+        || mouse.get_just_pressed().next().is_some()
+        || wheel.delta != Vec2::ZERO;
+    pad.choose_device(
+        !pads.is_empty(),
+        tilted,
+        pushed,
+        typed,
+        motion.delta.length() > NUDGE,
+    );
     pad.playstation = pads.iter().any(|pad| pad.vendor_id() == Some(SONY));
     pad.pressed = pads
         .iter()
@@ -289,7 +318,7 @@ pub fn pad_icon(art: &UiArt, icon: Option<usize>) -> impl Bundle + use<> {
     )
 }
 
-/// Visible seulement avec une manette (vrai) ou sans (faux).
+/// Visible seulement quand on joue a la manette (vrai), ou au clavier (faux).
 #[derive(Component)]
 pub struct ShownWithPad(pub bool);
 
@@ -470,11 +499,34 @@ impl Pad {
     pub fn silence(&mut self) {
         *self = Self {
             connected: self.connected,
+            used: self.used,
+            tilted: self.tilted,
             playstation: self.playstation,
             held: self.held,
             repeat: self.repeat,
             ..default()
         };
+    }
+
+    /// Le dernier appareil touche. `pushed`, `typed` : un bouton de la manette, une
+    /// touche ou un clic, a l'instant ; `moved` : la souris a bouge.
+    fn choose_device(
+        &mut self,
+        connected: bool,
+        tilted: bool,
+        pushed: bool,
+        typed: bool,
+        moved: bool,
+    ) {
+        // Un stick deja pousse ne dit rien de nouveau.
+        let taken = pushed || (tilted && !self.tilted) || (connected && !self.connected);
+        if taken {
+            self.used = true;
+        } else if typed || (moved && !tilted) {
+            self.used = false;
+        }
+        self.used &= connected;
+        (self.connected, self.tilted) = (connected, tilted);
     }
 
     fn menu_step(&mut self, held: IVec2, dt: f32) {
@@ -493,7 +545,7 @@ impl Pad {
 
 fn show_with_pad(pad: Res<Pad>, mut nodes: Query<(&ShownWithPad, &mut Node)>) {
     for (shown, mut node) in &mut nodes {
-        set_display(&mut node, shown.0 == pad.connected);
+        set_display(&mut node, shown.0 == pad.used);
     }
 }
 
@@ -524,11 +576,7 @@ fn set_display(node: &mut Mut<Node>, visible: bool) {
 
 fn update_hints(pad: Res<Pad>, mut hints: Query<(&Hint, &mut Text)>) {
     for (hint, mut text) in &mut hints {
-        let wanted = if pad.connected {
-            hint.pad
-        } else {
-            hint.keyboard
-        };
+        let wanted = if pad.used { hint.pad } else { hint.keyboard };
         if text.0 != wanted {
             text.0 = wanted.into();
         }
@@ -571,6 +619,32 @@ mod tests {
         assert_eq!(run_speed(1.0), 1.0);
         assert_eq!(run_speed(-0.9), -1.0);
         assert!((run_speed(-0.5) + 0.5).abs() < 0.001);
+    }
+
+    /// Les rappels suivent l'appareil que le joueur vient de toucher.
+    #[test]
+    fn the_last_device_wins() {
+        let mut pad = Pad::default();
+        let mut then = |connected, tilted, pushed, typed, moved| {
+            pad.choose_device(connected, tilted, pushed, typed, moved);
+            pad.used
+        };
+        assert!(!then(false, false, false, true, true));
+        // On la branche, puis on tape au clavier : elle reste branchee.
+        assert!(then(true, false, false, false, false));
+        assert!(!then(true, false, false, true, false));
+        assert!(!then(true, false, false, false, false));
+        // Un bouton, ou le stick.
+        assert!(then(true, false, true, false, false));
+        assert!(!then(true, false, false, false, true));
+        assert!(then(true, true, false, false, false));
+        // La table tremble pendant qu'on pousse le stick.
+        assert!(then(true, true, false, false, true));
+        assert!(!then(true, true, false, true, false));
+        assert!(!then(true, true, false, false, false));
+        // Debranchee.
+        assert!(then(true, false, true, false, false));
+        assert!(!then(false, false, false, false, false));
     }
 
     /// Une nouvelle icone : relancer generate_pad.py.
