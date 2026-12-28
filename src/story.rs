@@ -13,6 +13,7 @@ use crate::{
     level::{Levels, Theme},
     menu::AppState,
     physics::step,
+    results::overshoot,
     shop::{Doll, OutfitArt, spawn_doll},
     sound::Sfx,
     ui::{BIG, LARGE, MEDIUM, UiArt, label},
@@ -23,13 +24,64 @@ struct Scene {
     /// Le fichier, dans assets/story/.
     image: &'static str,
     text: (&'static str, &'static str),
+    /// Celui qui le dit, si ce n'est pas le conteur.
+    voice: Option<Voice>,
     sound: Option<Sfx>,
+}
+
+/// Sa bulle le montre du bout de sa pointe.
+#[derive(Clone, Copy)]
+struct Voice {
+    name: (&'static str, &'static str),
+    color: Color,
+    /// Le bout de la pointe, sur l'ecran.
+    tip: Vec2,
+    /// Le bord gauche de la bulle, et sa largeur.
+    left: f32,
+    width: f32,
+}
+
+const fn voice(name: (&'static str, &'static str), color: Color, tip: Vec2) -> Voice {
+    Voice {
+        name,
+        color,
+        tip,
+        left: 0.0,
+        width: 0.0,
+    }
+}
+
+const fn kuro(tip: Vec2) -> Voice {
+    voice(("Kuro", "Kuro"), Color::srgb(0.45, 0.22, 0.78), tip)
+}
+
+impl Voice {
+    const fn over(self, left: f32, width: f32) -> Self {
+        Self {
+            left,
+            width,
+            ..self
+        }
+    }
+
+    /// Il est a droite de sa bulle : la pointe part de ce cote.
+    fn leans_right(&self) -> bool {
+        self.tip.x > self.left + self.width / 2.0
+    }
+}
+
+const fn said(scene: Scene, voice: Voice) -> Scene {
+    Scene {
+        voice: Some(voice),
+        ..scene
+    }
 }
 
 const fn scene(image: &'static str, french: &'static str, english: &'static str) -> Scene {
     Scene {
         image,
         text: (french, english),
+        voice: None,
         sound: None,
     }
 }
@@ -67,21 +119,41 @@ const INTRO: &[Scene] = &[
     ),
     scene(
         "vow",
-        "Kitsu serre son écharpe. Cette Flamme, il va la ramener !",
-        "Kitsu tightens the scarf. That Flame is coming back home!",
+        "Sur l'autel, il ne reste qu'un peu de fumée. Kitsu serre son écharpe…",
+        "Only a wisp of smoke is left on the altar. Kitsu tightens the scarf…",
+    ),
+    said(
+        scene(
+            "vow",
+            "Cette Flamme, je vais la ramener !",
+            "I'm bringing that Flame back home!",
+        ),
+        voice(
+            ("Kitsu", "Kitsu"),
+            Color::srgb(0.84, 0.36, 0.08),
+            Vec2::new(884.0, 330.0),
+        )
+        .over(850.0, 390.0),
     ),
 ];
 
 const BETRAYAL: &[Scene] = &[
-    scene(
-        "kneel",
-        "Kuro tombe à genoux. « Je voulais juste qu'on me choisisse, moi aussi… »",
-        "Kuro falls to his knees. \"I just wanted to be chosen too…\"",
+    scene("kneel", "Kuro tombe à genoux.", "Kuro falls to his knees."),
+    said(
+        scene(
+            "kneel",
+            "Je voulais juste qu'on me choisisse, moi aussi…",
+            "I just wanted to be chosen too…",
+        ),
+        kuro(Vec2::new(650.0, 326.0)).over(150.0, 510.0),
     ),
-    scene(
-        "captain",
-        "« Mais je n'ai plus la Flamme. Le capitaine Croc-Salé me l'a prise ! »",
-        "\"But I no longer have the Flame. Captain Saltfang took it from me!\"",
+    said(
+        scene(
+            "captain",
+            "Mais je n'ai plus la Flamme. Le capitaine Croc-Salé me l'a prise !",
+            "But I no longer have the Flame. Captain Saltfang took it from me!",
+        ),
+        kuro(Vec2::new(890.0, 240.0)).over(700.0, 540.0),
     ),
     scene(
         "galleon",
@@ -128,24 +200,43 @@ const KING: &[Scene] = &[
         ),
         Sfx::Star,
     ),
-    scene(
-        "king",
-        "« Tu as réuni mon trésor. Ma tenue t'attend à la boutique ! »",
-        "\"You have gathered my treasure. My outfit awaits you in the shop!\"",
+    said(
+        scene(
+            "king",
+            "Tu as réuni mon trésor. Ma tenue t'attend à la boutique !",
+            "You have gathered my treasure. My outfit awaits you in the shop!",
+        ),
+        voice(
+            ("Le Roi des renards", "The King of Foxes"),
+            Color::srgb(0.70, 0.44, 0.04),
+            Vec2::new(664.0, 262.0),
+        )
+        .over(110.0, 580.0),
     ),
 ];
 
 const GUARDIAN: &[Scene] = &[
     scene(
         "trial",
-        "Kuro s'incline en souriant. « Ce n'était pas un combat. C'était ta dernière épreuve. »",
-        "Kuro bows with a smile. \"That was no fight. It was your final trial.\"",
+        "Kuro s'incline en souriant.",
+        "Kuro bows with a smile.",
+    ),
+    said(
+        scene(
+            "trial",
+            "Ce n'était pas un combat. C'était ta dernière épreuve.",
+            "That was no fight. It was your final trial.",
+        ),
+        kuro(Vec2::new(850.0, 236.0)).over(690.0, 540.0),
     ),
     loud(
-        scene(
-            "armor",
-            "« Ce temple garde l'armure des premiers gardiens. Elle attendait un cœur vaillant. »",
-            "\"This temple keeps the armor of the first guardians. It was waiting for a brave heart.\"",
+        said(
+            scene(
+                "armor",
+                "Ce temple garde l'armure des premiers gardiens. Elle attendait un cœur vaillant.",
+                "This temple keeps the first guardians' armor. It was waiting for a brave heart.",
+            ),
+            kuro(Vec2::new(872.0, 240.0)).over(620.0, 630.0),
         ),
         Sfx::Star,
     ),
@@ -266,16 +357,29 @@ impl Plugin for StoryPlugin {
 
 /// L'interface est dessinee pour cette taille (voir display.rs).
 const SCREEN: Vec2 = Vec2::new(1280.0, 720.0);
-const PICTURE: Vec2 = Vec2::new(960.0, 480.0);
+/// Une image de l'histoire, et combien on l'agrandit. Elle depasse de l'ecran
+/// des deux cotes et en haut, pour ceux qui sont plus larges ou plus hauts.
+const PICTURE: Vec2 = Vec2::new(430.0, 240.0);
+const PIXEL: f32 = 4.0;
 const FRAMES: usize = 8;
 const FPS: f32 = 8.0;
 const FADE: f32 = 0.5;
 /// Lettres ecrites par seconde.
 const TYPING: f32 = 45.0;
+/// La bulle arrive apres l'image, puis elle s'ecrit.
+const BUBBLE: f32 = 0.35;
+const POP: f32 = 0.25;
+/// Le conteur : la largeur de sa bulle, et sa place au-dessus des touches.
+const TELLER: f32 = 920.0;
+const TELLER_BOTTOM: f32 = 70.0;
+/// Les coins de bubble.png, et la taille de tail.png.
+const CORNER: f32 = 32.0;
+const TAIL: f32 = 64.0;
 /// Pour ne pas sauter une page en validant la precedente trop vite.
 const PATIENCE: f32 = 0.25;
 
 const NIGHT: Color = Color::srgb(0.05, 0.04, 0.08);
+const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const CREAM: Color = Color::srgb(1.0, 0.96, 0.8);
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.16);
 
@@ -284,8 +388,13 @@ const GOLD: Color = Color::srgb(1.0, 0.80, 0.16);
 struct Stage {
     shown: Option<(Chapter, usize)>,
 }
+/// L'image de la page. `new` : ce n'est pas deja celle d'avant.
 #[derive(Component)]
-struct Picture;
+struct Picture {
+    new: bool,
+}
+#[derive(Component)]
+struct Bubble;
 /// Le texte deja ecrit ; la suite est la aussi, mais invisible : les lignes ne
 /// bougent pas pendant qu'il s'ecrit.
 #[derive(Component)]
@@ -303,6 +412,7 @@ fn spawn_stage(mut commands: Commands) {
             height: Val::Percent(100.0),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
+            overflow: Overflow::clip(),
             ..default()
         },
         BackgroundColor(NIGHT),
@@ -319,8 +429,15 @@ fn spawn_stage(mut commands: Commands) {
     ));
 }
 
-fn letters(scene: &Scene) -> f32 {
-    tr(scene.text.0, scene.text.1).chars().count() as f32
+/// Quand tout le texte est ecrit.
+fn written_at(scene: &Scene) -> f32 {
+    let letters = tr(scene.text.0, scene.text.1).chars().count();
+    BUBBLE + POP + letters as f32 / TYPING
+}
+
+/// Les lettres deja ecrites.
+fn typed(clock: f32) -> usize {
+    ((clock - BUBBLE - POP).max(0.0) * TYPING) as usize
 }
 
 /// Clavier, souris et manette : la suite, ou passer.
@@ -350,7 +467,7 @@ fn read_on(
         story.skip();
     } else if let Some(scene) = story.scene() {
         if confirm && story.clock > PATIENCE {
-            let written = letters(scene) / TYPING;
+            let written = written_at(scene);
             if story.clock < written {
                 story.clock = written;
             } else {
@@ -375,10 +492,11 @@ fn set_stage(
     art: Res<UiArt>,
     outfits: Res<OutfitArt>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    stage: Single<(Entity, &mut Stage)>,
+    stage: Single<(Entity, &mut Stage, &mut Node)>,
+    pictures: Query<&ImageNode, With<Picture>>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    let (entity, mut stage) = stage.into_inner();
+    let (entity, mut stage, mut frame) = stage.into_inner();
     let wanted = story.chapters.front().map(|&chapter| (chapter, story.page));
     // Une fois tout raconte, la derniere image reste le temps de partir.
     if wanted.is_none() || stage.shown == wanted {
@@ -391,9 +509,20 @@ fn set_stage(
         if let Some(sound) = scene.sound {
             sfx.write(sound);
         }
+        // Posee en bas de l'ecran, l'image le remplit en debordant.
+        frame.align_self = AlignSelf::End;
+        frame.overflow = Overflow::visible();
         let image = assets.load(format!("story/{}.png", scene.image));
-        screen.with_children(|screen| add_page(screen, &art, image));
+        let new = pictures.iter().all(|before| before.image != image);
+        let [paper, tail] = ["bubble", "tail"].map(|name| assets.load(format!("story/{name}.png")));
+        screen.with_children(|screen| {
+            add_picture(screen, image, new);
+            add_bubble(screen, scene.voice, paper, tail);
+            add_help(screen, &art, tr("Suite", "Next"));
+        });
     } else {
+        frame.align_self = AlignSelf::Center;
+        frame.overflow = Overflow::clip();
         let kuro = layouts.add(TextureAtlasLayout::from_grid(
             UVec2::splat(KURO as u32),
             4,
@@ -408,49 +537,124 @@ fn set_stage(
     }
 }
 
-fn add_page(screen: &mut ChildSpawnerCommands, art: &UiArt, image: Handle<Image>) {
+fn add_picture(screen: &mut ChildSpawnerCommands, image: Handle<Image>, new: bool) {
+    let size = PICTURE * PIXEL;
     screen.spawn((
-        Picture,
-        ImageNode::new(image).with_color(Color::BLACK),
+        Picture { new },
+        ImageNode::new(image).with_color(if new { Color::BLACK } else { Color::WHITE }),
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px((SCREEN.x - PICTURE.x) / 2.0),
-            top: Val::Px(28.0),
-            width: Val::Px(PICTURE.x),
-            height: Val::Px(PICTURE.y),
+            left: Val::Px((SCREEN.x - size.x) / 2.0),
+            top: Val::Px(SCREEN.y - size.y),
+            width: Val::Px(size.x),
+            height: Val::Px(size.y),
             ..default()
         },
     ));
+}
+
+/// Une bulle de papier : en bas pour le conteur, sinon au-dessus de celui qui
+/// parle. Elle grandit vers le haut avec son texte.
+fn add_bubble(
+    screen: &mut ChildSpawnerCommands,
+    voice: Option<Voice>,
+    paper: Handle<Image>,
+    tail: Handle<Image>,
+) {
+    let (left, width, bottom) = match voice {
+        // La pointe cache le bord de la bulle.
+        Some(voice) => (
+            voice.left,
+            voice.width,
+            SCREEN.y - voice.tip.y + TAIL - 2.0 * PIXEL,
+        ),
+        None => ((SCREEN.x - TELLER) / 2.0, TELLER, TELLER_BOTTOM),
+    };
     screen
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(120.0),
-            right: Val::Px(120.0),
-            top: Val::Px(28.0 + PICTURE.y),
-            height: Val::Px(150.0),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
-        .with_children(|area| {
-            area.spawn((
-                Written,
-                label("", BIG, CREAM),
-                TextLayout::justify(Justify::Center),
-            ))
-            .with_children(|text| {
-                text.spawn((
-                    Unwritten,
-                    TextSpan::default(),
-                    TextFont {
-                        font_size: FontSize::Px(BIG),
+        .spawn((
+            Bubble,
+            UiTransform::from_scale(Vec2::ZERO),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(left),
+                width: Val::Px(width),
+                bottom: Val::Px(bottom),
+                ..default()
+            },
+        ))
+        .with_children(|bubble| {
+            // Le papier et le padding sont sur deux noeuds : sinon, l'image se
+            // dessine a l'interieur du padding.
+            bubble.spawn((
+                ImageNode::new(paper).with_mode(NodeImageMode::Sliced(TextureSlicer {
+                    border: BorderRect::all(CORNER),
+                    max_corner_scale: 1.0,
+                    ..default()
+                })),
+                Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+            ));
+            bubble
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(2.0),
+                    padding: UiRect::new(
+                        Val::Px(30.0),
+                        Val::Px(30.0),
+                        Val::Px(18.0),
+                        Val::Px(24.0),
+                    ),
+                    ..default()
+                })
+                .with_children(|page| {
+                    if let Some(voice) = voice {
+                        page.spawn(label(tr(voice.name.0, voice.name.1), MEDIUM, voice.color));
+                    }
+                    add_text(page);
+                });
+            if let Some(voice) = voice {
+                let right = voice.leans_right();
+                let mut tail = ImageNode::new(tail);
+                tail.flip_x = right;
+                let x = voice.tip.x - voice.left - if right { TAIL } else { 0.0 };
+                bubble.spawn((
+                    tail,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(x),
+                        bottom: Val::Px(2.0 * PIXEL - TAIL),
+                        width: Val::Px(TAIL),
+                        height: Val::Px(TAIL),
                         ..default()
                     },
-                    TextColor(Color::NONE),
                 ));
-            });
+            }
         });
-    add_help(screen, art, tr("Suite", "Next"));
+}
+
+fn add_text(page: &mut ChildSpawnerCommands) {
+    page.spawn((
+        Written,
+        label("", BIG, INK),
+        TextLayout::justify(Justify::Center),
+    ))
+    .with_children(|text| {
+        text.spawn((
+            Unwritten,
+            TextSpan::default(),
+            TextFont {
+                font_size: FontSize::Px(BIG),
+                ..default()
+            },
+            TextColor(Color::NONE),
+        ));
+    });
 }
 
 fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt, next: &str) {
@@ -469,15 +673,25 @@ fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt, next: &str) {
 fn animate_page(
     time: Res<Time>,
     story: Res<Story>,
-    picture: Option<Single<&mut ImageNode, With<Picture>>>,
+    picture: Option<Single<(&Picture, &mut ImageNode)>>,
+    mut bubble: Query<&mut UiTransform, With<Bubble>>,
     images: Res<Assets<Image>>,
     written: Option<Single<&mut Text, With<Written>>>,
     unwritten: Option<Single<&mut TextSpan, With<Unwritten>>>,
 ) {
-    let (Some(scene), Some(mut picture)) = (story.scene(), picture) else {
+    let (Some(scene), Some(picture)) = (story.scene(), picture) else {
         return;
     };
-    let light = (story.clock / FADE).min(1.0);
+    let (page, mut picture) = picture.into_inner();
+    let light = if page.new {
+        (story.clock / FADE).min(1.0)
+    } else {
+        1.0
+    };
+    for mut transform in &mut bubble {
+        let part = (story.clock - BUBBLE) / POP;
+        transform.scale = Vec2::splat(overshoot(part).max(0.0));
+    }
     picture.color = Color::srgb(light, light, light);
     if let Some(image) = images.get(&picture.image) {
         let size = image.size_f32() / Vec2::new(1.0, FRAMES as f32);
@@ -489,7 +703,7 @@ fn animate_page(
         return;
     };
     let text = tr(scene.text.0, scene.text.1);
-    let count = (story.clock * TYPING) as usize;
+    let count = typed(story.clock);
     let cut = text
         .char_indices()
         .nth(count)
@@ -820,13 +1034,40 @@ mod tests {
             (read(16), read(20))
         };
         for scene in ALL.into_iter().flat_map(Chapter::scenes) {
-            let (width, height) = size(scene.image);
-            assert_eq!(height, width / 2 * FRAMES as u32, "{}", scene.image);
+            let sheet = (PICTURE.x as u32, PICTURE.y as u32 * FRAMES as u32);
+            assert_eq!(size(scene.image), sheet, "{}", scene.image);
         }
+        assert_eq!(size("tail"), (TAIL as u32, TAIL as u32));
+        assert!(size("bubble").0 as f32 > 2.0 * CORNER);
         assert_eq!(size("grounds"), (448, 32 * WORLDS as u32));
         assert_eq!(size("kuro"), (4 * KURO as u32, KURO as u32));
         for name in FIRST_WORLDS.iter().flatten() {
             assert!(folder.join(format!("background/{name}.png")).exists());
+        }
+    }
+
+    /// La pointe part bien de la bulle, et tout tient dans l'ecran.
+    #[test]
+    fn bubbles_stay_on_the_screen() {
+        for voice in ALL
+            .into_iter()
+            .flat_map(Chapter::scenes)
+            .filter_map(|scene| scene.voice)
+        {
+            let right = voice.left + voice.width;
+            assert!(voice.left >= 0.0 && right <= SCREEN.x);
+            let start = voice.tip.x - if voice.leans_right() { TAIL } else { 0.0 };
+            assert!(start >= voice.left + 16.0 && start + TAIL <= right - 8.0);
+        }
+    }
+
+    #[test]
+    fn letters_wait_for_the_bubble() {
+        assert_eq!(typed(0.0), 0);
+        assert_eq!(typed(BUBBLE + POP), 0);
+        for scene in INTRO {
+            let text = tr(scene.text.0, scene.text.1);
+            assert!(typed(written_at(scene) + 0.01) >= text.chars().count());
         }
     }
 
