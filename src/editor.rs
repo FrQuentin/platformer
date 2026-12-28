@@ -2898,7 +2898,7 @@ pub fn place(symbol: char, cell: IVec2, sprite: &Sprite) -> Vec2 {
         'S' | '!' | '[' | ']' | '{' | '}' | 'E' | 'H' | 'R' | 'N' | 'K' | 'V' | 'P' => {
             Vec2::new(0.0, size.y - TILE)
         }
-        'i' => Vec2::new(0.0, TILE - size.y),
+        'i' | 'C' => Vec2::new(0.0, TILE - size.y),
         // Son mat est a gauche de l'image.
         'c' => Vec2::new(24.0, size.y - TILE),
         'Q' => Vec2::new(-TILE, 0.0),

@@ -13,6 +13,7 @@ use crate::{
     level::Level,
     particles::puff,
     physics::{TILE, step},
+    pipe,
     player::{PLAYER_SIZE, Player},
     power::Prey,
     settings::{GameKey, Settings},
@@ -36,6 +37,12 @@ pub const FLAT: f32 = 56.0;
 /// Du milieu de son corps au bout de son museau, et dresse contre un mur.
 pub const MUZZLE: f32 = 66.0;
 pub const CLAWS: f32 = 32.0;
+
+/// Pour entrer dans un tuyau, de la queue au museau, ou avec ses neuf queues.
+pub fn thin(wide: bool) -> Vec2 {
+    let half = if wide { 80.0 } else { 64.0 };
+    Vec2::new(pipe::INSIDE / half, 0.7)
+}
 
 /// Il renverse tout au-dela de cette part de sa vitesse.
 pub const RAMPAGE: f32 = 0.6;

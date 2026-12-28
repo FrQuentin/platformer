@@ -287,7 +287,8 @@ pub fn update_auras(
     mut auras: Query<(&Aura, &mut Transform, &mut Visibility)>,
 ) {
     let wolf = player.looks_wolf();
-    let bubble = player.shows_bubble();
+    // Trop large pour un tuyau.
+    let bubble = player.shows_bubble() && player.trip.is_none();
     for (aura, mut transform, mut visibility) in &mut auras {
         let worn = match aura {
             Aura::Bubble => bubble && !wolf,

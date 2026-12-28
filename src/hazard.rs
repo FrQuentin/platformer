@@ -115,13 +115,13 @@ impl Hazard {
         time + self.home.x / TILE * 0.37
     }
 
-    /// L'endroit ou une presse vient de s'ecraser, entre ces deux instants.
+    /// La case du sol ou une presse vient de s'ecraser, entre ces deux instants.
     pub fn impact(&self, before: f32, now: f32) -> Option<Vec2> {
         let Trap::Crusher { drop } = self.trap else {
             return None;
         };
         let falls = |time| ((self.clock(time) - CRUSH_IMPACT) / CRUSH_CYCLE).floor();
-        (falls(now) > falls(before)).then_some(self.home - Vec2::Y * drop)
+        (falls(now) > falls(before)).then_some(self.home - Vec2::Y * (drop + TILE))
     }
 
     /// La bouche d'un canon qui vient de tirer, entre ces deux instants.
@@ -248,7 +248,7 @@ impl Hazard {
                     t if t < CRUSH_RISE => 1.0,
                     t => CRUSH_CYCLE - t,
                 };
-                pose.center.y -= drop * fall;
+                pose.center.y -= PRESS_HANG + drop * fall;
             }
             Trap::Meteor { drop } => {
                 let fallen = clock % (drop / 330.0 + 1.3) * 330.0;
@@ -667,8 +667,10 @@ pub fn laser_movement(time: Res<LevelTime>, mut parts: Query<(&LaserPart, &mut S
 #[derive(Component)]
 pub struct Rod(pub Hazard);
 
-/// Taille d'une presse : deux cases de large.
-pub const PRESS: Vec2 = Vec2::new(2.0 * TILE, TILE);
+/// Taille d'une presse : deux cases de cote. Elle pend sous le haut de sa case.
+pub const PRESS: Vec2 = Vec2::splat(2.0 * TILE);
+/// Son milieu, sous celui de sa case.
+const PRESS_HANG: f32 = (PRESS.y - TILE) / 2.0;
 /// Les images de crusher.png : repos, alerte (deux), chute, choc, remontee.
 /// Le verin vient apres.
 pub const PRESS_FRAMES: usize = 6;
@@ -733,7 +735,7 @@ pub fn press_movement(
         // Ses dents restent ou est le piege.
         let center = hazard.pose(now).center;
         transform.translation.x = center.x + shake;
-        transform.translation.y = center.y + (size.y - TILE) / 2.0;
+        transform.translation.y = center.y + (size.y - PRESS.y) / 2.0;
         sprite.custom_size = Some(size);
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = press_first(level.theme) + image;
@@ -893,9 +895,31 @@ mod tests {
                 _ => unreachable!(),
             }
         };
-        assert_eq!(drop(["..C..", ".....", ".....", ".....", "#####"]), 3.0);
-        assert_eq!(drop(["..C..", ".....", ".....", "...##", "#####"]), 2.0);
-        assert_eq!(drop(["..C#.", "...#.", "...#.", "...#.", "#####"]), 3.0);
+        assert_eq!(drop(["..C..", ".....", ".....", ".....", "#####"]), 2.0);
+        assert_eq!(drop(["..C..", ".....", ".....", "...##", "#####"]), 1.0);
+        assert_eq!(drop(["..C#.", "...#.", "...#.", "...#.", "#####"]), 2.0);
+        // Trop bas pour elle : elle ne tombe pas.
+        assert_eq!(drop(["..C..", "#####", "#####", "#####", "#####"]), 0.0);
+    }
+
+    /// Son verin sort d'un bloc, jamais du vide.
+    #[test]
+    fn every_crusher_hangs_from_a_block() {
+        let levels = crate::level::Levels::load();
+        let mut count = 0;
+        let numbers = 1..=crate::level::SECRET + 4;
+        for number in numbers.filter(|&number| levels.get(number).is_some()) {
+            let level = crate::level::Level::new(levels.get(number).unwrap());
+            for hazard in &level.hazards {
+                if matches!(hazard.trap, Trap::Crusher { .. }) {
+                    count += 1;
+                    let above = (hazard.home / TILE).floor().as_ivec2() + IVec2::Y;
+                    let held = level.is_solid(above);
+                    assert!(held, "niveau {number}, colonne {}", above.x);
+                }
+            }
+        }
+        assert!(count > 30, "{count}");
     }
 
     /// Une dalle se fend, tombe, puis revient entiere ; intacte, elle ne bouge

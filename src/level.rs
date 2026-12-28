@@ -944,6 +944,8 @@ impl Level {
                             free = free.min(below(x));
                         }
                     }
+                    // Elle occupe deja la case du dessous.
+                    free = free.saturating_sub(1);
                 }
                 if symbol == 'i' {
                     self.icicles.push(Icicle::new(home, free));

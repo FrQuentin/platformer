@@ -224,10 +224,10 @@ def preview(number):
                 layer.paste(load(name).crop((1, 26 * row + 1, 25, 26 * row + 25)), (px - 4, py - 4))
                 img.alpha_composite(layer)
                 continue
-            if c == "C":  # deux cases de large
+            if c == "C":  # deux cases de cote
                 left = 34 * 7 * (theme == "castle") + 1
                 layer = Image.new("RGBA", img.size)
-                layer.paste(load("crusher").crop((left, 1, left + 32, 17)), (px - 8, py))
+                layer.paste(load("crusher").crop((left, 1, left + 32, 33)), (px - 8, py))
                 img.alpha_composite(layer)
                 continue
             if c == "X":

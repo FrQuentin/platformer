@@ -12,6 +12,7 @@ use crate::{
     level::{Level, LevelEntity},
     particles::puff,
     physics::{TILE, step},
+    pipe,
     player::{PLAYER_SIZE, Player},
     shop::Wardrobe,
     times::LevelTime,
@@ -49,6 +50,8 @@ const LIFT_SPEED: f32 = 40.0;
 /// Ceux qui volent : la chouette, le fantome et le dragon.
 const FLYING: [usize; 3] = [5, 6, 7];
 
+/// Juste derriere le heros.
+const DEPTH: f32 = 2.9;
 /// Distance gardee derriere le heros.
 const GAP: f32 = 42.0;
 /// La meme, derriere les neuf queues : elles ne doivent pas se melanger.
@@ -384,14 +387,16 @@ pub fn pet_movement(
                 Pet::new(kind, gap, place, &level, now),
                 art.pets.sprite(walk(kind, 0.0)),
                 // Il prend sa place a l'image suivante.
-                Transform::from_xyz(place.x, -1000.0, 2.9),
+                Transform::from_xyz(place.x, -1000.0, DEPTH),
             ));
         }
         return;
     };
     pet.gap = gap;
-    // Il attend pendant que le heros est assomme.
-    if player.death.is_none() {
+    // Il attend pendant que le heros est assomme, ou qu'il remonte d'un tuyau :
+    // il reapparait ensuite pres de lui.
+    let rises = player.trip.is_some_and(|trip| trip.is_rising());
+    if player.death.is_none() && !rises {
         // Pendant la fin du niveau, `riding` n'est plus a jour.
         let riding = player.riding.filter(|_| game.status == Status::Playing);
         if pet.follow(place, riding, &level, now, step(&clock)) {
@@ -443,6 +448,10 @@ pub fn pet_movement(
     let y = at.y + 1.0 + up;
     transform.translation.x = pet.place.at.x;
     transform.translation.y = y;
+    // Il suit le heros derriere le tuyau.
+    let paws = at - Vec2::Y * (PLAYER_SIZE.y / 2.0 - 2.0);
+    let inside = level.solid((paws / TILE).floor().as_ivec2()) == 'T';
+    transform.translation.z = if inside { pipe::BEHIND } else { DEPTH };
     sprite.flip_x = pet.left;
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = frame(pet.kind, clock, mood, low);

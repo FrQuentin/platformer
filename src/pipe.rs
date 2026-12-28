@@ -19,6 +19,10 @@ pub const MOUTHS: (char, char) = ('"', '\\');
 
 /// Le temps de descendre, puis autant pour remonter de l'autre cote.
 const SINK: f32 = 0.45;
+/// Il se fait d'abord tout mince, debout sur le tuyau.
+const SQUEEZE: f32 = 0.1;
+/// Du milieu du tuyau a l'interieur de son bord.
+pub const INSIDE: f32 = 26.0;
 /// Assez pour cacher le loup, plus grand.
 const DEPTH: f32 = 2.3 * TILE;
 /// De combien on peut etre a cote du milieu.
@@ -55,12 +59,17 @@ impl Trip {
         let before = self.clock;
         self.clock += dt;
         let crossed = before < SINK && self.clock >= SINK;
-        let end = if self.clock < SINK {
-            self.from
-        } else {
-            self.to
-        };
-        (end - Vec2::Y * DEPTH * self.depth(), crossed)
+        (self.end() - Vec2::Y * DEPTH * self.depth(), crossed)
+    }
+
+    /// Il est passe de l'autre cote, et remonte.
+    pub fn is_rising(&self) -> bool {
+        self.clock >= SINK
+    }
+
+    /// Debout sur le tuyau de ce cote.
+    pub fn end(&self) -> Vec2 {
+        if self.is_rising() { self.to } else { self.from }
     }
 
     pub fn is_over(&self) -> bool {
@@ -69,7 +78,17 @@ impl Trip {
 
     /// De 0, dehors, a 1, tout au fond.
     fn depth(&self) -> f32 {
-        (1.0 - (self.clock / SINK - 1.0).abs()).clamp(0.0, 1.0)
+        ((self.inward() - SQUEEZE) / (SINK - SQUEEZE)).clamp(0.0, 1.0)
+    }
+
+    /// De 0, sa largeur normale, a 1, assez mince pour le tuyau.
+    pub fn squeeze(&self) -> f32 {
+        (self.inward() / SQUEEZE).clamp(0.0, 1.0)
+    }
+
+    /// Le temps depuis le depart, ou avant l'arrivee.
+    fn inward(&self) -> f32 {
+        SINK - (self.clock - SINK).abs()
     }
 }
 
@@ -294,6 +313,8 @@ mod tests {
         let mut crossed = 0;
         while !trip.is_over() {
             let (place, now) = trip.advance(DT);
+            // Sous le bord, il est toujours mince.
+            assert!(place.y == 0.0 || trip.squeeze() == 1.0);
             if now {
                 assert!(place.x == 500.0 && place.y < -0.9 * DEPTH);
                 crossed += 1;

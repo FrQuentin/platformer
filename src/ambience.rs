@@ -284,7 +284,8 @@ mod tests {
         for i in 0..1800 {
             if let Some(place) = crusher.impact(frame(i), frame(i + 1)) {
                 count += 1;
-                assert!(crusher.pose(frame(i + 1)).center.distance(place) < 0.1);
+                let center = crusher.pose(frame(i + 1)).center;
+                assert!(center.distance(place + Vec2::Y * TILE / 2.0) < 0.1);
             }
         }
         assert_eq!(count, 10);

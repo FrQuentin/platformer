@@ -664,7 +664,7 @@ pub fn load_art(
     let medal = strip("medal.png", UVec2::splat(24), MEDAL_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
-    let crusher = strip("crusher.png", UVec2::new(32, 16), 2 * hazard::PRESS_LOOK);
+    let crusher = strip("crusher.png", UVec2::splat(32), 2 * hazard::PRESS_LOOK);
     let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
     let door = strip("door.png", UVec2::new(28, 36), DOOR_IMAGES);
     let dark = strip("dark.png", UVec2::splat(240), 3);
@@ -834,7 +834,7 @@ mod tests {
             ("power", 18 * power::FIRE_FRAMES, 18),
             ("traps", 26 * LOOP, 26 * trap::ROWS),
             ("gadgets", 18 * LOOP, 18 * gadget::ROWS),
-            ("crusher", 34 * 2 * hazard::PRESS_LOOK, 18),
+            ("crusher", 34 * 2 * hazard::PRESS_LOOK, 34),
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
             ("ropes", 18 * LOOP, 18 * rigging::ROWS),

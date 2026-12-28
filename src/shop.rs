@@ -267,6 +267,11 @@ impl Wardrobe {
         self.worn(COATS).is_some_and(has_tails)
     }
 
+    /// Plus large que le renard : les neuf queues, ou une tenue et ses etoiles.
+    pub fn is_wide(&self) -> bool {
+        self.has_tails() || self.worn(COSTUMES).is_some()
+    }
+
     /// Achete et enfile l'article, ou l'enfile / l'enleve s'il est deja a
     /// nous. Repond faux s'il manque des pieces.
     fn choose(&mut self, index: usize) -> bool {

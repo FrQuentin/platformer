@@ -1,5 +1,5 @@
 //! Les plantes carnivores des tuyaux : elles sortent, puis y rentrent. Elles
-//! restent cachees tant que le heros est sur leur tuyau ou juste a cote.
+//! restent cachees tant que le heros est sur leur tuyau, ou va s'y poser.
 
 use bevy::{audio::Volume, prelude::*};
 
@@ -8,7 +8,7 @@ use crate::{
     art::Art,
     level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
-    player::Player,
+    player::{PLAYER_SIZE, Player},
     settings::Settings,
     sound::volume,
 };
@@ -32,7 +32,11 @@ struct Habits {
     height: f32,
 }
 
-/// Le heros la garde cachee s'il est plus pres que ca du milieu du tuyau.
+/// Debout sur le tuyau, le heros est plus pres que ca de son milieu. Colle
+/// contre lui, il est juste un peu plus loin.
+const ON_TOP: f32 = 1.3 * TILE;
+/// S'il saute plus haut que le tuyau, il la garde cachee d'un peu plus loin :
+/// elle ne sort pas sous ses pieds.
 const SHY: f32 = 1.7 * TILE;
 /// Plus loin que ca, elle dort.
 const SLEEP: f32 = 18.0 * TILE;
@@ -153,7 +157,9 @@ impl Plant {
             sink,
             ..
         } = self.species.habits();
-        if self.clock < rest && gap.abs() < SHY {
+        let above = hero.y > self.home.y + PLAYER_SIZE.y / 2.0 + 2.0;
+        let shy = if above { SHY } else { ON_TOP };
+        if self.clock < rest && gap.abs() < shy {
             self.clock = 0.0;
             return None;
         }
@@ -380,6 +386,35 @@ mod tests {
             // Sur le tuyau, puis tres loin.
             assert_eq!(watch(species, 20.0), (0.0, 0), "{species:?}");
             assert_eq!(watch(species, 900.0), (0.0, 0), "{species:?}");
+        }
+    }
+
+    /// Le heros qui attend, colle au tuyau, ne l'empeche pas de sortir, et ne
+    /// risque rien ; en sautant a cet endroit, il la retient.
+    #[test]
+    fn a_plant_comes_out_beside_the_hero() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let beside = TILE + PLAYER_SIZE.x / 2.0;
+        for species in [Species::Biter, Species::Spitter, Species::Sneaky] {
+            for side in [-1.0, 1.0] {
+                let rises = |up: f32| {
+                    let mut plant = Plant::new(species, Vec2::new(1056.0, 128.0));
+                    let hero = plant.home + Vec2::new(side * beside, up);
+                    let mut count = 0;
+                    for _ in 0..600 {
+                        let event = plant.act(hero, &level, DT);
+                        count += usize::from(event == Some(Event::Rise));
+                        for (center, size) in plant.area().into_iter().chain(plant.fire_area()) {
+                            assert!(!crate::physics::overlaps(hero, PLAYER_SIZE, center, size));
+                        }
+                    }
+                    count
+                };
+                // Au pied du tuyau, sur un sol a sa hauteur, puis en l'air.
+                assert!(rises(PLAYER_SIZE.y / 2.0 - 2.0 * TILE) > 1, "{species:?}");
+                assert!(rises(PLAYER_SIZE.y / 2.0) > 1, "{species:?}");
+                assert_eq!(rises(2.0 * TILE), 0, "{species:?}");
+            }
         }
     }
 

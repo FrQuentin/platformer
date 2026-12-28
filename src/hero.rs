@@ -10,7 +10,9 @@ use crate::{
     game::{Game, Status},
     level::{Level, LevelEntity},
     physics::{GRAVITY, TILE, Velocity, step},
+    pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES},
+    shop::Wardrobe,
     times::LevelTime,
     wolf,
 };
@@ -199,6 +201,10 @@ pub struct Effect;
 /// Du milieu du heros au bas de son image.
 pub const FEET: f32 = 15.0;
 
+/// Du milieu du renard au bout de sa queue, ou de ses neuf queues.
+const TAIL: f32 = 36.0;
+const WIDE: f32 = 48.0;
+
 /// Accroche a une corde, son image recule d'autant.
 const PAWS: f32 = 13.0;
 
@@ -285,6 +291,7 @@ pub fn animate_hero(
     time: Res<Time>,
     level: Res<Level>,
     art: Res<Art>,
+    wardrobe: Res<Wardrobe>,
     hero: Single<
         (
             &Player,
@@ -322,7 +329,11 @@ pub fn animate_hero(
     acting.velocity = velocity;
 
     let mut shown = None;
-    let position = transform.translation.truncate();
+    // Dans un tuyau, la place qu'il a est celle du bord.
+    let position = match player.trip {
+        Some(trip) => trip.end(),
+        None => transform.translation.truncate(),
+    };
     let is_wolf = player.looks_wolf();
     let (first, frames, fps) = if let Some(morph) = player.morph {
         if morph.grows {
@@ -464,7 +475,16 @@ pub fn animate_hero(
     };
     let size = acting.shape() * cell.as_vec2() * 2.0 * acting.shrink;
     sprite.custom_size = Some(size);
-    anchor.0.y = FEET / size.y - 0.5;
+    // Tout ce qu'il porte s'amincit avec lui.
+    let squeeze = player.trip.map_or(0.0, |trip| trip.squeeze());
+    let thin = match (is_wolf, wardrobe.is_wide()) {
+        (true, wide) => wolf::thin(wide),
+        (false, true) => Vec2::new(pipe::INSIDE / WIDE, 1.0),
+        (false, false) => Vec2::new(pipe::INSIDE / TAIL, 1.0),
+    };
+    let thin = Vec2::ONE.lerp(thin, squeeze);
+    transform.scale = thin.extend(1.0);
+    anchor.0.y = FEET / (size.y * thin.y) - 0.5;
 
     if player.finale.is_some() {
         sprite.flip_x = false; // le mat est a sa droite
@@ -503,7 +523,7 @@ pub fn animate_hero(
         false if player.is_hanging() => -PAWS,
         false => -acting.back,
     };
-    anchor.0.x = -side * ahead / size.x;
+    anchor.0.x = -side * ahead * (1.0 - squeeze) / size.x;
     // Assis, il est couche contre la pente ; debout, il se penche un peu.
     let steep = if player.gliding { 0.7 } else { 0.25 };
     let lean = -player.downhill * steep;

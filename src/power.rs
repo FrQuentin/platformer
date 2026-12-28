@@ -510,7 +510,7 @@ pub fn update_glows(
                 // Elle clignote avant de s'eteindre.
                 let lit = player.ring > RING_END || player.ring % 0.24 > 0.1;
                 (
-                    player.ring > 0.0 && lit && !player.awaits(Item::Ring),
+                    player.ring > 0.0 && lit && player.trip.is_none() && !player.awaits(Item::Ring),
                     ring_place(*index, clock, player.wolf),
                 )
             }
