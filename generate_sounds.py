@@ -1,5 +1,9 @@
-"""Genere les sons dans assets/sounds/ (il faut ffmpeg : brew install ffmpeg)."""
+"""Genere les sons dans assets/sounds/ (pip install numpy, et ffmpeg : brew install ffmpeg).
+
+Tous sont mis au meme niveau, a l'oreille : voir LOUDNESS."""
 import math, os, random, struct, subprocess, tempfile, wave
+
+import numpy as np
 
 RATE = 44100
 os.makedirs("assets/sounds/ambience", exist_ok=True)
@@ -44,7 +48,54 @@ def mix(a, b):
     a, b = a + [0.0] * (n - len(a)), b + [0.0] * (n - len(b))
     return [x + y for x, y in zip(a, b)]
 
+# Le volume ressenti, en decibels. Un nouveau son est "normal" sans rien faire.
+# Les musiques sont a -13 (voir generate_music.py), et le jeu les joue moins fort.
+NORMAL = -14
+LOUDNESS = {
+    # Discrets : les menus et l'editeur.
+    **dict.fromkeys(["click", "place", "erase", "undo", "redo"], -17),
+    # Forts : les grands chocs, et les grands moments.
+    **dict.fromkeys(["tnt", "explosion", "cannon", "crusher", "thunder", "hurt", "bellow", "howl", "win", "lose", "medal",
+                     "achievement"], -11.5),
+    # En boucle, derriere tout le reste.
+    **dict.fromkeys(["ambience/portal", "ambience/laser", "ambience/bonus", "ambience/star"], -21),
+}
+CEILING = 0.89
+
+def loudness(samples):
+    """Le plus fort passage de 0,2 s, avec le filtre K de la norme BS.1770 : les
+    aigus comptent plus que les graves, et un son tres court parait moins fort."""
+    n = len(samples) + RATE // 2
+    z = np.exp(-2j * np.pi * np.fft.rfftfreq(n))
+    def biquad(f, q, high, band):
+        k = math.tan(math.pi * f / RATE)
+        b = [high + band * k / q + k * k, 2 * (k * k - high), high - band * k / q + k * k]
+        a = [1 + k / q + k * k, 2 * (k * k - 1), 1 - k / q + k * k]
+        return (b[0] + b[1] * z + b[2] * z * z) / (a[0] + a[1] * z + a[2] * z * z)
+    shelf = 10 ** (3.999843853973347 / 20)
+    curve = biquad(1681.974450955533, 0.7071752369554196, shelf, shelf ** 0.4996667741545416)
+    k = math.tan(math.pi * 38.13547087602444 / RATE)
+    curve = curve * (1 - z) ** 2 / (1 + k / 0.5003270373238773 + k * k + 2 * (k * k - 1) * z + (1 - k / 0.5003270373238773 + k * k) * z * z)
+    heard = np.fft.irfft(np.fft.rfft(samples, n) * curve, n)
+    total = np.concatenate([[0.0], np.cumsum(heard ** 2)])
+    window = RATE // 5
+    return 10 * math.log10((total[window:] - total[:-window]).max() / window + 1e-12) - 0.691
+
+def level(name, samples):
+    """Monte ou baisse le son a son niveau ; ses pointes s'arrondissent au lieu de saturer."""
+    wanted, sound = LOUDNESS.get(name, NORMAL), np.array(samples)
+    gain, knee = 1.0, 0.6
+    for _ in range(12):
+        out = sound * gain
+        over = np.abs(out) > knee
+        if np.abs(out).max() > CEILING:
+            room = CEILING - knee
+            out[over] = np.sign(out[over]) * (knee + room * np.tanh((np.abs(out[over]) - knee) / room))
+        gain *= 10 ** ((wanted - loudness(out)) / 20)
+    return out.tolist()
+
 def save(name, samples):
+    samples = level(name, samples)
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "s.wav")
         with wave.open(path, "wb") as f:
