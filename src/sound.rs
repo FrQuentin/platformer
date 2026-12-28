@@ -81,6 +81,12 @@ pub enum Sfx {
     /// Le golem arrache sa pierre, puis elle tombe ou se brise.
     Golem,
     Boulder,
+    /// L'oeuf eclot ; il monte sur le tanuki, qui gonfle son ventre, ou qui
+    /// s'enfuit (voir tanuki.rs).
+    Hatch,
+    Tanuki,
+    Inflate,
+    Yelp,
     /// Les portes, puis les animaux du bois hante.
     Door,
     /// Les portes en metal.
@@ -100,7 +106,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 49] = [
+    const ALL: [(Self, &str); 53] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -139,6 +145,10 @@ impl Sfx {
         (Self::Shell, "shell"),
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
+        (Self::Hatch, "hatch"),
+        (Self::Tanuki, "tanuki"),
+        (Self::Inflate, "inflate"),
+        (Self::Yelp, "yelp"),
         (Self::Door, "door"),
         (Self::Airlock, "airlock"),
         (Self::Squeak, "squeak"),

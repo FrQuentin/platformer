@@ -18,6 +18,7 @@ use crate::{
     player::{MAX_DASHES, Player},
     settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
+    tanuki::{Tanuki, waits_near},
     times::{LevelTime, format_time},
     ui::{BAR_PADDING, MEDIUM, UiArt, framed, label, pad_bar},
 };
@@ -581,6 +582,9 @@ pub fn update_help_tag(
     mut fed: Local<bool>,
     // Il porte une carapace ; il en a deja lance une.
     mut throws: Local<(bool, bool)>,
+    tanukis: Query<&Tanuki>,
+    // Depuis quand il est sur le tanuki ; il a deja plane, il en est descendu.
+    mut rode: Local<(f32, bool, bool)>,
     mut tag: Single<&mut Node, With<HelpTag>>,
     mut key: Single<&mut KeyCap, With<HelpKey>>,
     mut text: Single<&mut Text, With<HelpText>>,
@@ -597,6 +601,17 @@ pub fn update_help_tag(
     throws.1 |= throws.0 && !player.carries;
     throws.0 = player.carries;
     let shell = (player.near_shell || player.carries) && !throws.1;
+    rode.2 |= rode.0 > 0.0 && !player.mount && player.death.is_none();
+    rode.1 |= player.floating;
+    rode.0 = if player.mount {
+        rode.0 + step(&time)
+    } else {
+        0.0
+    };
+    let climb = !player.mount && !rode.1 && waits_near(&tanukis, place.translation.truncate());
+    // D'abord planer, puis descendre.
+    let float = player.mount && !rode.1;
+    let leave = player.mount && !float && !rode.2 && rode.0 < 12.0;
     let hungry = player.wolf && player.morph.is_none() && !*fed;
     // Elle reste un instant, pour avoir le temps de la lire.
     *left = if player.downhill != 0.0 {
@@ -604,7 +619,8 @@ pub fn update_help_tag(
     } else {
         *left - step(&time)
     };
-    let useful = door || pipe || hungry || shell || (*left > 0.0 && !*learned);
+    let useful =
+        door || pipe || climb || float || leave || hungry || shell || (*left > 0.0 && !*learned);
     // Les menus ont leur propre rappel, au meme endroit.
     let display = if useful && *state.get() == AppState::Playing {
         Display::Flex
@@ -620,6 +636,15 @@ pub fn update_help_tag(
     } else if pipe {
         let help = tr("Entrer dans le tuyau", "Go down the pipe");
         (GameKey::Pound, settings.pad.pound, help)
+    } else if climb {
+        let help = tr("Sauter sur son dos", "Jump on its back");
+        (GameKey::Jump, settings.pad.jump, help)
+    } else if float {
+        let help = tr("Rester appuyé en l'air : planer", "Hold in the air: glide");
+        (GameKey::Jump, settings.pad.jump, help)
+    } else if leave {
+        let help = tr("Descendre du tanuki", "Get off the tanuki");
+        (GameKey::Enter, settings.pad.enter, help)
     } else if hungry {
         let help = tr("Gober un monstre !", "Gobble up a monster!");
         (GameKey::Eat, settings.pad.eat, help)

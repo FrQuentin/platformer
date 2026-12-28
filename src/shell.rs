@@ -58,7 +58,7 @@ pub fn grab_shell(
 ) {
     let (place, mut player) = hero.into_inner();
     (player.busy, player.near_shell) = (false, false);
-    if game.status != Status::Playing || player.death.is_some() || player.wolf {
+    if game.status != Status::Playing || player.death.is_some() || player.wolf || player.mount {
         return;
     }
     let touch = settings.keys(GameKey::Pound);

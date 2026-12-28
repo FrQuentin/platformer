@@ -16,7 +16,11 @@ use crate::{
 /// Son symbole en memoire. Dans les fichiers, c'est `WRITTEN` : une case y est
 /// un seul octet, et tous les autres sont pris.
 pub const NOTE: char = ' ';
-const WRITTEN: char = '♪';
+/// L'oeuf du tanuki (voir tanuki.rs), ecrit 'œ', pour la meme raison.
+pub const EGG: char = '\t';
+/// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
+pub const EGG_BLOCK: char = '\u{1}';
+const WRITTEN: [(char, char); 3] = [(NOTE, '♪'), (EGG, 'œ'), (EGG_BLOCK, 'Œ')];
 
 /// De combien il s'enfonce, et a quelle vitesse.
 const SINK: f32 = 5.0;
@@ -37,19 +41,27 @@ fn tune(rank: usize) -> i8 {
 
 /// Les lignes d'un niveau, dans son fichier et en memoire.
 pub mod score {
-    use super::{NOTE, WRITTEN};
+    use super::WRITTEN;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn serialize<S: Serializer>(lines: &[String], to: S) -> Result<S::Ok, S::Error> {
-        let write = |line: &String| line.replace(NOTE, WRITTEN.encode_utf8(&mut [0; 4]));
+        let write = |line: &String| {
+            WRITTEN
+                .iter()
+                .fold(line.clone(), |line, (symbol, written)| {
+                    line.replace(*symbol, written.encode_utf8(&mut [0; 4]))
+                })
+        };
         lines.iter().map(write).collect::<Vec<_>>().serialize(to)
     }
 
     pub fn deserialize<'a, D: Deserializer<'a>>(from: D) -> Result<Vec<String>, D::Error> {
         let mut lines = Vec::<String>::deserialize(from)?;
         for line in &mut lines {
-            if line.contains(WRITTEN) {
-                *line = line.replace(WRITTEN, NOTE.encode_utf8(&mut [0; 4]));
+            for (symbol, written) in WRITTEN {
+                if line.contains(written) {
+                    *line = line.replace(written, symbol.encode_utf8(&mut [0; 4]));
+                }
             }
         }
         Ok(lines)
@@ -86,8 +98,16 @@ impl Key {
 #[derive(Resource, Default)]
 pub struct Dip {
     depth: f32,
+    /// Sur le tanuki, il est assis plus haut (voir tanuki.rs).
+    pub seat: f32,
     /// Sa vraie hauteur, le temps de l'afficher plus bas.
     real: f32,
+}
+
+impl Dip {
+    pub fn depth(&self) -> f32 {
+        self.depth
+    }
 }
 
 /// Le bloc de note sous ses pieds : celui du milieu, sinon celui d'un bord.
@@ -175,7 +195,7 @@ fn float_note(commands: &mut Commands, art: &Art, cell: IVec2, note: i8) {
 /// porte aussi. Sa vraie place ne change pas : la physique n'en sait rien.
 pub fn dip_hero(mut dip: ResMut<Dip>, mut hero: Single<&mut Transform, With<Player>>) {
     dip.real = hero.translation.y;
-    hero.translation.y -= dip.depth;
+    hero.translation.y += dip.seat - dip.depth;
 }
 
 pub fn lift_hero(dip: Res<Dip>, mut hero: Single<&mut Transform, With<Player>>) {

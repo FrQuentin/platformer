@@ -373,7 +373,7 @@ pub fn pet_movement(
     let (hero, player) = hero.into_inner();
     let place = hero.translation.truncate();
     let now = time.seconds();
-    let gap = if player.wolf {
+    let gap = if player.wolf || player.mount {
         WOLF_GAP
     } else if wardrobe.has_tails() {
         TAILS_GAP

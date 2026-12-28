@@ -39,7 +39,7 @@ use crate::{
     },
     menu::AppState,
     mine,
-    note::NOTE,
+    note::{EGG, EGG_BLOCK, NOTE},
     physics::TILE,
     plant,
     settings::Settings,
@@ -234,6 +234,11 @@ const TABS: [Tab; 8] = [
                 "Bloc surprise : la pleine lune",
                 "Lucky block: the full moon",
             ),
+            (
+                EGG_BLOCK,
+                "Bloc surprise : l'œuf du tanuki",
+                "Lucky block: the tanuki egg",
+            ),
         ],
     ),
     (
@@ -256,6 +261,11 @@ const TABS: [Tab; 8] = [
             ('n', "Ronde de flammes", "Ring of flames"),
             ('t', "Éclair", "Lightning"),
             ('+', "Pleine lune : le loup", "Full moon: the wolf"),
+            (
+                EGG,
+                "Œuf du tanuki, la monture",
+                "Egg of the tanuki, the mount",
+            ),
         ],
     ),
     (
@@ -1904,7 +1914,12 @@ fn add_icon(
     if let Some(kind) = areas::boss(symbol) {
         sprite = boss_art.portrait(kind);
     }
-    match symbol {
+    match content(symbol).unwrap_or(symbol) {
+        // L'oeuf seul : son image a de la place autour.
+        EGG => {
+            sprite.custom_size = Some(Vec2::splat(TILE));
+            rect = Some(Rect::new(12.0, 10.0, 36.0, 34.0));
+        }
         // Le canon des mini images : il tient dans une case.
         'Q' | 'q' => {
             sprite = Sprite {

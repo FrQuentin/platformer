@@ -73,6 +73,7 @@ mod sound;
 mod splash;
 mod stats;
 mod story;
+mod tanuki;
 mod times;
 mod title;
 mod tnt;
@@ -143,6 +144,7 @@ use crate::{
     splash::SplashPlugin,
     stats::StatsPlugin,
     story::StoryPlugin,
+    tanuki::{mount, tanuki_look, tanuki_movement},
     times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
     tnt::{blow_tnt, show_blasts},
@@ -241,12 +243,18 @@ fn main() {
                     restart,
                     tick_time,
                     measure_view,
-                    (grab_shell, player_movement.run_if(is_on_foot), knock_off).chain(),
+                    (
+                        grab_shell,
+                        mount,
+                        player_movement.run_if(is_on_foot),
+                        knock_off,
+                    )
+                        .chain(),
                     (enemy_movement, roll_shells, roll_boulders)
                         .chain()
                         .run_if(foes_move),
                     hold_shell,
-                    boss_fight,
+                    (boss_fight, tanuki_movement).chain(),
                     (
                         (
                             (hazard_movement, press_movement).chain(),
@@ -284,6 +292,7 @@ fn main() {
                         play_morph,
                         play_boost,
                         animate_hero,
+                        tanuki_look,
                         update_auras,
                         update_glows,
                     )

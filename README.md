@@ -28,13 +28,16 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   pour les exposer.
 - **Des blocs de note** qui s'enfoncent sous tes pas et jouent « Au clair de la lune ». Saute
   juste en retombant dessus pour rebondir bien plus haut.
-- **41 succès**, des chronos à battre et un carnet de statistiques.
+- **42 succès**, des chronos à battre et un carnet de statistiques.
 - **3 difficultés**, à changer quand tu veux.
 
 **Kitsu**
 - **Des mouvements qui s'enchaînent** : dash, saut contre les murs, glissade dans les pentes, attaque vers le bas, cordes où se balancer.
 - **Des pouvoirs** : feu de renard, ronde de flammes, éclair, ailes, bulle, étoile.
 - **La pleine lune** le change en loup géant, qui renverse et gobe les monstres.
+- **Le tanuki** sort d'un œuf, parfois caché dans un bloc `?` ou un bloc mystère : saute sur
+  son dos. Garde la touche de saut pour planer, et écrase les hérissons sans te blesser : au
+  bout de 10, tu gagnes le succès « À dos de tanuki ». S'il prend un coup, rattrape-le vite !
 - **50 articles à la boutique** : chapeaux, manteaux, bottes, écharpes, pelages et compagnons.
 
 **Le confort**
@@ -68,7 +71,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 | Ramasser, puis lancer une carapace | `S` ou `↓` | ◯ | B |
 | Lancer le feu, avec le pouvoir | `F` | R1 | RB |
 | Entrer dans un tuyau, debout dessus | `S` ou `↓` | ◯ ou bas | B ou bas |
-| Prendre une porte | `Z` | △ | Y |
+| Prendre une porte, descendre du tanuki | `Z` | △ | Y |
 | Gober un monstre, en loup | `C` | L1 | LB |
 | Recommencer le niveau | `R` | | |
 | Pause | `Échap` | Options | Menu |

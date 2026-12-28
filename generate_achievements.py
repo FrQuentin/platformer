@@ -156,6 +156,14 @@ def fading():
     img.alpha_composite(wings, (12, 0))
     return img
 
+def tanuki():
+    """Kitsu sur le dos du tanuki, qui plane."""
+    img = Image.new("RGBA", (48, 48))
+    img.alpha_composite(load("tanuki").crop((50 * 13 + 1, 1, 50 * 13 + 49, 47)), (0, 2))
+    x = FIRST["assis"] * WIDTH
+    img.alpha_composite(load("hero").crop((x, 0, x + WIDTH, 24)), (1, 0))
+    return img.crop(img.getbbox())
+
 def gate():
     """Le portique de Kuro, sur la carte du monde secret."""
     return load("map_secret").crop((462, 74, 510, 122))
@@ -193,6 +201,7 @@ ICONS = [
     lantern(),
     load("medal").crop((1, 1, 25, 25)).resize((48, 48), Image.NEAREST),
     pipe(),
+    tanuki(),
     swing(),
     shell(),
     fading(),

@@ -39,7 +39,7 @@ Les outils sont rangés par onglets :
 | **Ennemis** | Marcheurs, volants, tortues, golems, requins, piranhas, plantes des tuyaux… |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, mines, geysers… |
 | **Surprises** | Les blocs `?`, avec le bonus de ton choix. Le violet en donne un au hasard à chaque partie |
-| **Bonus** | Pièces, gemmes, grosses pièces (trois au maximum), cœurs et pouvoirs |
+| **Bonus** | Pièces, gemmes, grosses pièces (trois au maximum), cœurs, pouvoirs, et l'œuf du tanuki |
 | **Parcours** | Départ, points de passage, drapeau d'arrivée, décor |
 | **Zones** | Boss avec leur arène, portails, portes, tuyaux secrets, tours à grimper |
 
@@ -53,6 +53,9 @@ Les **blocs de note** jouent « Au clair de la lune » de gauche à droite, dans
 la chanson entière en demande 44, et sa première phrase 11. En sautant juste au moment où il
 retombe dessus, Kitsu monte à plus de 7 cases, au lieu de 4 et demie : de quoi cacher des
 pièces très haut.
+
+L'**œuf du tanuki** se pose sur le sol, avec un peu de place au-dessus. Le niveau doit rester
+faisable sans lui.
 
 Et quatre façons de s'en servir :
 

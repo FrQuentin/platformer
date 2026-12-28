@@ -11,7 +11,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, shop, wolf,
+    plant, shop, tanuki, wolf,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -138,6 +138,8 @@ pub struct Art {
     pub golem: Sheet,
     pub boulder: Sheet,
     pub night_eyes: Sheet,
+    /// Voir tanuki.rs.
+    pub tanuki: Sheet,
     pub night_lights: Sheet,
     pub door: Sheet,
     pub dark: Sheet,
@@ -651,6 +653,7 @@ pub fn load_art(
     let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
     let turtle = strip("turtle.png", UVec2::new(24, 20), turtle::COUNT);
     let golem = strip("golem.png", UVec2::new(40, 48), golem::COUNT);
+    let tanuki = strip("tanuki.png", tanuki::SIZE, tanuki::image::COUNT);
     let boulder = strip("boulder.png", UVec2::splat(18), TURNS);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
@@ -742,6 +745,7 @@ pub fn load_art(
         shark,
         turtle,
         golem,
+        tanuki,
         boulder,
         night_eyes,
         night_lights,
@@ -824,6 +828,7 @@ mod tests {
             ("golem", 42 * golem::COUNT, 50),
             ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
+            ("tanuki", 50 * tanuki::image::COUNT, 48),
             (
                 "icicle",
                 18 * icicle::LOOKS,

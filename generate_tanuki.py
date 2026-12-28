@@ -1,0 +1,169 @@
+"""Dessine le tanuki, la monture (pip install pillow) : assets/tanuki.png, dans
+l'ordre de `image` dans src/tanuki.rs. Il regarde a droite, comme le renard.
+
+Les cases ont de la place sous ses pattes (FLOOR) : quand il plane, son ventre
+gonfle vers le bas, et son dos, ou est assis le heros, ne bouge pas."""
+import math
+
+from PIL import Image
+
+from generate_hero import COLORS as FOX, Canvas, chain, lit
+
+W, H = 48, 46
+FLOOR = 32.6
+COLORS = {
+    "b": (158, 122, 92, 255), "B": (158, 122, 92, 255),   # le poil
+    "v": (246, 226, 190, 255),                            # le ventre
+    "m": (82, 60, 66, 255),                               # le masque et les pattes
+    "w": (255, 246, 226, 255),                            # les joues, le museau
+    "T": (158, 122, 92, 255), "S": (82, 60, 66, 255),     # la queue, ses anneaux
+    "f": (104, 190, 74, 255), "F": (58, 128, 58, 255),    # sa feuille
+    "p": (255, 150, 130, 255), "k": FOX["k"], "g": (255, 255, 255, 255),
+    "r": (216, 76, 92, 255),                              # la bouche
+    "c": (120, 205, 250, 255),                            # les gouttes de sueur
+    "o": (250, 238, 212, 255), "O": (176, 132, 96, 255),  # l'oeuf et ses taches
+}
+PLAIN = "kgprc"
+
+
+def leg(c, x, y, foot, lift, dim=0):
+    c.limb([(x, y), ((x + foot) / 2, y + 2.4), (foot, FLOOR - 1.7 - lift)], [2.6, 2.3, 1.9], "m", dim=dim)
+    c.limb([(foot, FLOOR - 1.5 - lift), (foot + 1.7, FLOOR - 1.4 - lift)], 1.7, "m", dim=dim, edge=False)
+
+
+def tail(c, x, y, angle, curl):
+    points = chain(x, y, angle, curl, 4, 2.6)
+    c.limb(points, [2.2, 3.4, 4, 3.6, 2], "T")
+    for i in (1, 3):
+        c.limb([points[i], points[i + 1]], [3.2 if i == 1 else 3.4, 3.6 if i == 1 else 2], "S", edge=False)
+        middle = ((points[i][0] + points[i + 1][0]) / 2, (points[i][1] + points[i + 1][1]) / 2)
+        c.ball(*middle, 1.5, 3, "T" if i == 1 else "S", edge=False)
+
+
+def head(c, x, y, eyes="open", mouth="smile", ears=0, puff=0):
+    for side, dim in ((3.2, 1), (-4.4, 0)):
+        c.ball(x + side, y - 5.6 + ears, 2.6, 2.5, "m", dim=dim)
+        c.ball(x + side + 0.2, y - 5.2 + ears, 1.2, 1.2, "p", edge=False)
+    c.ball(x, y, 7.8 + puff, 6.4, "b")
+    # Les joues claires, le masque autour des yeux, puis le museau.
+    c.ball(x + 1.6, y + 3, 6 + puff, 3.3, "w", edge=False)
+    c.ball(x - 0.6, y + 0.8, 2.8, 2.6, "m", edge=False)
+    c.ball(x + 5.4, y + 0.6, 2, 2.4, "m", edge=False)
+    c.line([(x - 3.4, y + 2.4), (x - 5.4, y + 3.8)], "m", over=True)
+    c.ball(x + 4.4, y + 3, 3.6, 2.2, "w", edge=False)
+    c.stamp(x + 5, y + 0.6, ["kkk", ".k."])
+    if eyes == "open":
+        for ex in (x - 1.4, x + 4):
+            c.stamp(ex, y - 1, ["kg", "kk", "kk"])
+    elif eyes == "shut":
+        for ex in (x - 2, x + 3.6):
+            c.stamp(ex, y + 0.6, ["ggg"])
+    elif eyes == "happy":
+        c.stamp(x - 2, y, [".g.", "g.g"])
+        c.stamp(x + 3.6, y, ["g.", ".g"])
+    else:  # il a peur
+        c.stamp(x - 2, y - 1, ["ggg", "gkg", "ggg"])
+        c.stamp(x + 3.6, y - 1, ["gg", "kg", "gg"])
+    if mouth == "smile":
+        c.stamp(x + 2, y + 4, ["k..k", ".kk."])
+    elif mouth == "puff":  # les joues pleines
+        c.stamp(x + 4, y + 4, ["kk"])
+        c.ball(x + 0.4, y + 3.4, 1.7, 1.4, "p", edge=False)
+    else:
+        c.stamp(x + 2, y + 3.6, [".kk.", "krrk", ".kk."])
+    if mouth != "puff":
+        c.stamp(x - 3, y + 3, ["pp"])
+    # La feuille des tanukis des contes japonais.
+    c.plate([(x - 3.6, y - 7), (x - 0.6, y - 9.6), (x + 3.6, y - 8.8), (x + 1.2, y - 6)], "f")
+    c.line([(x - 2.4, y - 7), (x + 2, y - 8.6)], "F")
+
+
+def tanuki(front=(0, 0), back=(0, 0), front2=(0, 0), back2=(0, 0), bob=0, wag=(150, -24), nod=0, sweat=None, **face):
+    """Chaque patte : (de combien elle avance, de combien elle se leve)."""
+    c = Canvas(W, H)
+    y = 23.4 - bob
+    tail(c, 11.5, y + 1, *wag)
+    leg(c, 15.5, y + 4, 15 + back2[0], back2[1], 1)
+    leg(c, 28, y + 4, 28.5 + front2[0], front2[1], 1)
+    c.ball(20.5, y, 11.4, 7.4, "b")
+    c.ball(21.5, y + 3.6, 8.4, 3.8, "v", edge=False)
+    leg(c, 13.5, y + 4.4, 12.5 + back[0], back[1])
+    leg(c, 25.5, y + 4.6, 25.5 + front[0], front[1])
+    head(c, 34, y - 3.2 + nod, **face)
+    if sweat is not None:
+        for dx, dy in ((-9, -5 - sweat), (-11, 0 - sweat), (9, -8 + sweat)):
+            c.stamp(34 + dx, y - 3 + dy, ["c", "c"])
+    return c
+
+
+def balloon(size, kick, wag, eyes="shut"):
+    """`size` : de 0 a 1, son ventre. Son dos reste a la meme hauteur."""
+    c = Canvas(W, H)
+    back = 16
+    wide, tall = 11.4 + 3.4 * size, 7.4 + 5 * size
+    y = back + tall
+    tail(c, 21.5 - wide + 2, back + 7, *wag)
+    for x, side in ((13 - 2 * size, -1), (30 + 3 * size, 1)):  # les pattes du fond
+        c.limb([(x, y + 3), (x + side * 3, y + 5 + kick)], [2.2, 1.8], "m", dim=1)
+    c.ball(21.5, y, wide, tall, "b")
+    c.ball(22, y + tall * 0.24, wide * 0.8, tall * 0.7, "v", edge=False)
+    c.stamp(22, y + tall * 0.5, ["B"])  # son nombril
+    for x, side in ((14 - size, -1), (28 + 2 * size, 1)):
+        c.limb([(x, y + tall * 0.55), (x + side * 3.4, y + tall * 0.55 + 2.4 - kick)], [2.4, 2], "m")
+    head(c, 34 + size, back + 4.2, eyes=eyes, mouth="puff", puff=0.6 * size)
+    return c
+
+
+def egg(turn, crack=False):
+    c = Canvas(W, H)
+    x, y, lean = 24, FLOOR - 9.6, turn * 0.16
+    pixels = {}
+    for i, j, px, py in c.cells():
+        dy = py - y
+        dx = px - x - lean * -dy
+        wide = 7.8 - max(0, -dy) * 0.22
+        if (dx / wide) ** 2 + (dy / 9.4) ** 2 <= 1:
+            light = 0.35 * dx / wide - 0.92 * dy / 9.4
+            spots = any((dx - a) ** 2 + (dy - b) ** 2 <= r * r for a, b, r in ((-3.4, -2.6, 2), (3.8, 0.6, 2.2), (-2.4, 4.8, 2.1), (1.6, -6.4, 1.4)))
+            pixels[i, j] = "O" if spots else "o", 1 if light > 0.55 else 0 if light > -0.42 else -1
+    c.paint(pixels)
+    # Une feuille posee dessus : on devine qui est dedans.
+    top = x + lean * 9
+    c.plate([(top - 4, y - 8.4), (top - 0.6, y - 11.4), (top + 4, y - 10.4), (top + 1.4, y - 7.6)], "f")
+    c.line([(top - 2.6, y - 8.6), (top + 2.6, y - 10)], "F")
+    return c
+
+
+def images():
+    walk = []
+    for i in range(6):
+        a = i * math.tau / 6
+        step = lambda p: (3 * math.sin(a + p), max(0, 2.6 * math.cos(a + p)))
+        walk.append(tanuki(front=step(0), back=step(math.pi), front2=step(math.pi), back2=step(0), bob=abs(math.sin(a)) * 1.2,
+                           wag=(150 + 12 * math.sin(a), -24), nod=0.7 * math.cos(2 * a)))
+    rest = [tanuki(wag=(150, -24)), tanuki(bob=-0.4, nod=0.5, wag=(160, -30)), tanuki(bob=-0.6, nod=0.8, wag=(150, -24), eyes="shut"),
+            tanuki(bob=-0.4, nod=0.5, wag=(140, -18))]
+    air = [tanuki(front=(4, 3.4), front2=(3, 4), back=(-3.4, 0.6), back2=(-2.4, 1.4), wag=(205, -10), nod=-0.6),
+           tanuki(front=(2.6, 1.8), front2=(3, 2.6), back=(-1, 2.6), back2=(1, 2), wag=(120, -10), nod=0.4, ears=-0.4)]
+    float_ = [balloon(0.45, 0, (160, -20)), balloon(1, 0, (165, -20), "happy"), balloon(0.94, 1.4, (150, -20), "happy")]
+    flee = []
+    for i in range(4):
+        a = i * math.tau / 4 + 0.6
+        step = lambda p: (5 * math.sin(a + p), max(0, 3.6 * math.cos(a + p)))
+        flee.append(tanuki(front=step(0), front2=step(0.7), back=step(math.pi), back2=step(math.pi + 0.7), bob=abs(math.sin(a)) * 2,
+                           wag=(190 + 14 * (-1) ** i, 8), eyes="scared", mouth="cry", ears=1, sweat=i % 2 * 2))
+    eggs = [egg(turn) for turn in (0, 1, 0, -1)]
+    return walk + rest + air + float_ + flee + eggs
+
+
+def paint(canvas):
+    return canvas.image(lambda part, level, x, y: COLORS[part] if part in PLAIN else lit(COLORS[part], level))
+
+
+if __name__ == "__main__":
+    pictures = [paint(canvas) for canvas in images()]
+    sheet = Image.new("RGBA", ((W + 2) * len(pictures), H + 2))
+    for i, picture in enumerate(pictures):
+        sheet.paste(picture, ((W + 2) * i + 1, 1))
+    sheet.save("assets/tanuki.png")
+    print(len(pictures), "images dans assets/tanuki.png")

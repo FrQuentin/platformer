@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
+    art::Art,
     bits::Remains,
     checkpoint::Banner,
     debug::Debug,
@@ -14,7 +15,7 @@ use crate::{
     item::{Emerging, GEM_VALUE, Item, STAR_TIME},
     level::{BOTTOM, CUSTOM, Level, spawn_level},
     medal::Taken,
-    particles::{float_gain, ice_shards, leaves, sparkle},
+    particles::{egg_shell, float_gain, ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
@@ -22,6 +23,7 @@ use crate::{
     save::Save,
     settings::Settings,
     sound::Sfx,
+    tanuki::{Tanuki, hatch},
     times::{HitStop, LevelTime},
     wolf::body,
 };
@@ -207,6 +209,8 @@ pub fn interactions(
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
     mut stop: ResMut<HitStop>,
+    art: Res<Art>,
+    mut tanukis: Query<&mut Tanuki>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -259,6 +263,10 @@ pub fn interactions(
             // Deja loup : elle vaut une gemme.
             Item::Moon if again => game.add_bonus(GEM_VALUE),
             Item::Moon => player.become_wolf(),
+            Item::Egg => {
+                egg_shell(&mut commands, place);
+                hatch(&mut commands, &art, place);
+            }
             Item::Checkpoint => {}
         }
         commands.entity(entity).despawn();
@@ -278,9 +286,13 @@ pub fn interactions(
     let fall = velocity.0;
     let big = body(&player, &level, position);
     for (entity, mut enemy, look, mut sprite) in &mut enemies {
-        let Some(contact) = enemy.meet(position, big, fall) else {
+        let Some(mut contact) = enemy.meet(position, big, fall) else {
             continue;
         };
+        if player.mount && contact == Contact::Body && enemy.crushed_by(position, fall) {
+            contact = Contact::Stomp;
+            feats.write(Feat::Crush);
+        }
         if contact == Contact::Kick {
             enemy.kick(position);
             sfx.write(Sfx::Shell);
@@ -427,6 +439,15 @@ pub fn interactions(
             player.lose_bubble();
             player.invincible = INVINCIBLE_TIME;
             sfx.write(Sfx::Unshield);
+        } else if player.mount {
+            // Le tanuki prend le coup, et s'enfuit.
+            player.hop_off();
+            player.invincible = INVINCIBLE_TIME;
+            for mut tanuki in tanukis.iter_mut().filter(|tanuki| tanuki.is_ridden()) {
+                tanuki.scare(position, !player.facing_left);
+            }
+            velocity.0.y = velocity.0.y.max(300.0);
+            sfx.write(Sfx::Yelp);
         } else if player.wolf {
             // Il redevient renard, sans perdre de vie.
             player.become_fox();

@@ -9,6 +9,7 @@ use crate::{
     finish::Stage,
     game::{Game, Status},
     level::{Level, LevelEntity},
+    note::Dip,
     physics::{GRAVITY, TILE, Velocity, step},
     pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES},
@@ -360,6 +361,8 @@ pub fn animate_hero(
             Stage::Slide => (pose::WALL, 2, 8.0),
             Stage::Cheer | Stage::Done => (pose::WIN, 4, 8.0),
         }
+    } else if player.mount && !player.is_hanging() {
+        (pose::SIT, 4, 4.0) // sur le dos du tanuki
     } else if player.is_dashing() {
         (pose::DASH, 2, 20.0)
     } else if let Some(pound) = player.pound {
@@ -533,6 +536,7 @@ pub fn animate_hero(
         Some(death) if !death.burning => side * death.elapsed * 3.0,
         // Il brandit son bonus bien droit.
         None if player.boost.is_some() => 0.0,
+        None if player.mount && !player.is_hanging() => acting.lean,
         None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
             -side * (0.45 - velocity.y / 900.0)
         }
@@ -581,6 +585,7 @@ pub fn dash_trail(
     mut commands: Commands,
     time: Res<Time>,
     game: Res<Game>,
+    dip: Res<Dip>,
     mut wait: Local<f32>,
     hero: Single<(&Player, &Sprite, &Anchor, &Transform), Without<Trail>>,
     mut trails: Query<(Entity, &mut Trail, &mut Sprite)>,
@@ -604,6 +609,7 @@ pub fn dash_trail(
         *wait = TRAIL_EVERY;
         let mut place = *transform;
         place.translation.z -= 0.1;
+        place.translation.y += dip.seat;
         let sprite = Sprite {
             color: Color::NONE, // colore des l'image suivante
             ..sprite.clone()

@@ -15,6 +15,7 @@ use crate::{
     player::{PLAYER_SIZE, Player},
     smash::{Debris, Knocked},
     sound::Sfx,
+    tanuki::Tanuki,
 };
 
 /// Au-dela de cette distance du heros, ils attendent.
@@ -377,6 +378,11 @@ impl Enemy {
     }
 
     /// Le heros, a cette place, lui a saute dessus : est-il battu ?
+    /// Un herisson sous les pattes du tanuki : ses piques ne lui font rien.
+    pub fn crushed_by(&self, hero: Vec2, velocity: Vec2) -> bool {
+        self.kind == Kind::Spiky && velocity.y < 0.0 && hero.y > self.position.y + 8.0
+    }
+
     pub fn take_stomp(&mut self, hero: Vec2) -> bool {
         if self.kind == Kind::Turtle {
             if self.shell == Shell::Still {
@@ -1145,6 +1151,7 @@ pub fn revive(
     mut level: ResMut<Level>,
     alive: Query<(Entity, &Enemy)>,
     items: Query<(&Item, &Transform)>,
+    tanukis: Query<Entity, With<Tanuki>>,
 ) {
     if !level.revive {
         return;
@@ -1156,7 +1163,12 @@ pub fn revive(
     for enemy in level.enemies.iter().filter(|enemy| enemy.kind.returns()) {
         spawn_enemy(&mut commands, &art, enemy, level.theme);
     }
-    let flames = level.items.iter().filter(|(item, _)| *item == Item::Flame);
+    // Le tanuki, lui, l'attend dans son oeuf.
+    for tanuki in &tanukis {
+        commands.entity(tanuki).despawn();
+    }
+    let back = |item: &Item| matches!(item, Item::Flame | Item::Egg);
+    let flames = level.items.iter().filter(|(item, _)| back(item));
     for &(item, home) in flames.filter(|(_, home)| !level.is_dark(home.x)) {
         let near = |place: &Transform| place.translation.truncate().distance(home) < TILE;
         if !items

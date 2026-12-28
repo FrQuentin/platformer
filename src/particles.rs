@@ -108,6 +108,17 @@ fn rgb(hex: u32) -> [u8; 3] {
     [red, green, blue]
 }
 
+/// La coquille d'un oeuf.
+pub fn egg_shell(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(250, 238, 212),
+        Color::WHITE,
+        Color::srgb_u8(176, 132, 96),
+    ];
+    impact(commands, place);
+    shards(commands, place, Bit::Shard, colors);
+}
+
 /// Ce qui reste d'une meduse.
 pub fn jelly_bits(commands: &mut Commands, place: Vec2) {
     let colors = [
@@ -241,7 +252,7 @@ pub fn tone(item: Item) -> Color {
         Item::Heart => Color::srgb_u8(240, 70, 90),
         Item::Flame | Item::Bubble => Color::srgb_u8(110, 200, 255),
         Item::Moon => Color::srgb_u8(185, 200, 255),
-        Item::Wings | Item::Checkpoint => Color::WHITE,
+        Item::Wings | Item::Checkpoint | Item::Egg => Color::WHITE,
     }
 }
 

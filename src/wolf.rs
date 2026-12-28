@@ -18,6 +18,7 @@ use crate::{
     power::Prey,
     settings::{GameKey, Settings},
     sound::Sfx,
+    tanuki,
 };
 
 /// Une image de wolf.png, affichee deux fois plus grande.
@@ -374,6 +375,12 @@ pub fn wall_ahead(level: &Level, position: Vec2, side: f32, smashing: bool) -> f
 
 /// Ce que touchent les ennemis et les bonus : le milieu et la taille.
 pub fn body(player: &Player, level: &Level, position: Vec2) -> (Vec2, Vec2) {
+    if player.mount && !player.wolf {
+        let sides = PLAYER_SIZE.x / 2.0 - 1.0;
+        let height = headroom(level, position, sides).clamp(PLAYER_SIZE.y, tanuki::BODY.y);
+        let center = position + Vec2::Y * (height - PLAYER_SIZE.y) / 2.0;
+        return (center, Vec2::new(tanuki::BODY.x, height));
+    }
     if !player.wolf {
         return (position, PLAYER_SIZE);
     }

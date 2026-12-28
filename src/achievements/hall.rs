@@ -12,8 +12,11 @@ use crate::{
 };
 
 const COLUMNS: usize = 10;
-/// Le dernier succes, seul au milieu sous les autres.
+/// Le dernier succes : il faut tous les autres.
 const LEGEND: usize = COUNT - 1;
+/// La derniere ligne, au milieu du mur, et combien elle en a.
+const LAST: usize = LEGEND / COLUMNS;
+const ENDING: usize = COUNT - LAST * COLUMNS;
 /// Le bouton "Retour", apres les succes.
 const BACK: usize = COUNT;
 
@@ -137,7 +140,8 @@ impl Plugin for HallPlugin {
 
 /// Le cadre d'a cote, ou "Retour" sous la derniere ligne.
 pub fn step(index: usize, right: i32, down: i32) -> usize {
-    const LAST: usize = LEGEND / COLUMNS - 1;
+    // La colonne au-dessus du premier de la derniere ligne.
+    const SHIFT: usize = (COLUMNS - ENDING).div_ceil(2);
     if index >= BACK {
         // "Retour" est sous le milieu du mur.
         return match down {
@@ -146,20 +150,14 @@ pub fn step(index: usize, right: i32, down: i32) -> usize {
             _ => LEGEND,
         };
     }
-    if index == LEGEND {
-        return match down {
-            0 => LEGEND,
-            1 => BACK,
-            _ => LAST * COLUMNS + COLUMNS / 2,
-        };
-    }
     let (row, column) = (index / COLUMNS, index % COLUMNS);
-    let column = column
-        .saturating_add_signed(right as isize)
-        .min(COLUMNS - 1);
+    let width = if row == LAST { ENDING } else { COLUMNS };
+    let column = column.saturating_add_signed(right as isize).min(width - 1);
     match down {
-        1 if row == LAST => LEGEND,
+        1 if row == LAST => BACK,
+        1 if row + 1 == LAST => LAST * COLUMNS + column.saturating_sub(SHIFT).min(ENDING - 1),
         -1 if row == 0 => BACK,
+        -1 if row == LAST => (LAST - 1) * COLUMNS + SHIFT + column,
         _ => row.saturating_add_signed(down as isize) * COLUMNS + column,
     }
 }
@@ -410,13 +408,10 @@ fn add_total(screen: &mut ChildSpawnerCommands, ui: &UiArt, done: usize) {
 
 /// Le coin d'un succes sur le mur.
 fn corner(index: usize) -> Vec2 {
-    let row = (index / COLUMNS) as f32;
-    let x = if index == LEGEND {
-        (WIDTH - CELL) / 2.0
-    } else {
-        STEP.x * (index % COLUMNS) as f32
-    };
-    GRID + Vec2::new(x, STEP.y * row)
+    let (row, column) = (index / COLUMNS, index % COLUMNS);
+    let missing = if row == LAST { COLUMNS - ENDING } else { 0 };
+    let column = column as f32 + missing as f32 / 2.0;
+    GRID + STEP * Vec2::new(column, row as f32)
 }
 
 fn add_cell(
@@ -821,13 +816,15 @@ mod tests {
     fn arrows_walk_along_the_wall() {
         assert_eq!([step(0, 1, 0), step(0, -1, 0), step(9, 1, 0)], [1, 0, 9]);
         assert_eq!([step(3, 0, 1), step(13, 0, -1)], [13, 3]);
-        assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, LEGEND]);
+        assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, 40]);
         assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [5, LEGEND]);
-        assert_eq!([step(LEGEND, 0, 1), step(LEGEND, 0, -1)], [BACK, 35]);
-        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND; 2]);
+        // La derniere ligne n'en a que deux, sous les colonnes du milieu.
+        assert_eq!([step(34, 0, 1), step(35, 0, 1)], [40, LEGEND]);
+        assert_eq!([step(40, 0, -1), step(LEGEND, 0, -1)], [34, 35]);
+        assert_eq!([step(40, 0, 1), step(LEGEND, 0, 1)], [BACK; 2]);
+        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND, 40]);
         assert_eq!(step(BACK, 1, 0), BACK);
-        // Des lignes pleines, puis le dernier tout seul.
-        assert_eq!(COUNT % COLUMNS, 1);
+        assert_eq!((LAST, ENDING), (4, 2));
     }
 
     #[test]

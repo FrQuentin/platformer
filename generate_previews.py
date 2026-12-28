@@ -99,7 +99,7 @@ def preview(number):
             return soil(theme, 16 + 2 * ("|" in (c, above)) + (c == "#"), x, y)
         if c == "#":
             # Ses bords a l'air libre : voir `ground_edges` dans src/level.rs.
-            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=_'♪/|"
+            solid = lambda x, y: not (0 <= x < len(tiles[0]) and 0 <= y < 15) or at(x, y) in "#B?TIS<>()Qq34567890&:=_'♪Œ/|"
             top = above not in "#Lf♪" and y > 0
             return soil(theme, top + 2 * (not solid(x - 1, y)) + 4 * (not solid(x + 1, y)) + 8 * (not solid(x, y + 1)), x, y)
         if c == "T":
@@ -110,7 +110,7 @@ def preview(number):
             return liquid(0, x, y - next(k for k in range(y, -2, -1) if at(x, k - 1) not in "Lf"))
         if c in "^v":
             return cell("spikes", 0, 4 * FOE_ROWS.index(theme) + 2 * (c == "v") + x % 2)
-        if c in "34567890&:":  # un bloc surprise
+        if c in "34567890&:Œ":  # un bloc surprise
             c = "?"
         simple = {"S": SPRING, "o": COIN[0]}
         if c == "B":

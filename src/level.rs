@@ -116,7 +116,7 @@ impl Theme {
 }
 
 /// Les symboles des cases solides.
-const SOLID: &str = "#B?TIS<>()Qq34567890&:=_' ";
+const SOLID: &str = "#B?TIS<>()Qq34567890&:=_' \u{1}";
 /// Les deux bouts de chaque porte.
 pub const DOORS: [(char, char); 2] = [('[', ']'), ('{', '}')];
 /// On ouvre une porte d'assez loin pour ne pas devoir s'arreter pile devant.
@@ -127,7 +127,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -166,13 +166,14 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// O dos de baleine, large de trois cases : son jet lance aussi le heros
 ///
 /// Bonus : o piece, $ gemme, U grosse piece (trois par niveau), h coeur, s etoile, W ailes, b bulle,
-/// * flamme (une charge de dash), c point de passage
+/// * flamme (une charge de dash), c point de passage,
+/// œ oeuf du tanuki, la monture (voir tanuki.rs)
 ///
 /// Pouvoirs : r feu de renard, n ronde de flammes, t eclair, + pleine lune (le loup)
 ///
 /// Blocs surprise, pareils a "?" mais avec un bonus dedans : 3 etoile, 4 ailes,
 /// 5 bulle, 6 feu de renard, 7 ronde de flammes, 8 eclair, 9 coeur, 0 flamme,
-/// & gemme, : pleine lune, = un bonus au hasard, different a chaque partie
+/// & gemme, : pleine lune, Œ oeuf du tanuki, = un bonus au hasard, different a chaque partie
 ///
 /// Tuyaux secrets, au-dessus de la moitie gauche d'un tuyau : " une entree, et
 /// \ sa sortie dans la salle ; la premiere va avec la premiere (voir pipe.rs)
@@ -837,7 +838,14 @@ impl Level {
     /// Tire au sort le bonus des blocs mysteres.
     pub fn draw_mysteries(&mut self) {
         for cell in std::mem::take(&mut self.mysteries) {
-            self.gifts.insert(cell, Item::random());
+            // Le tanuki a besoin de place, et ne sert a rien dans l'eau.
+            let above = |up| self.is_solid(cell + IVec2::Y * up);
+            let roomy = !self.swims(center(cell)) && !(1..=5).any(above);
+            let mut item = Item::random();
+            while item == Item::Egg && !roomy {
+                item = Item::random();
+            }
+            self.gifts.insert(cell, item);
         }
     }
 

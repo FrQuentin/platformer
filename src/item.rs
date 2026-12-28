@@ -8,9 +8,11 @@ use crate::{
     art::{Animated, Art, COIN_FRAMES, MEDAL_FRAMES, bonus},
     checkpoint,
     level::{LevelEntity, Theme},
+    note::{EGG, EGG_BLOCK},
     physics::{TILE, step},
     player::Player,
     sound::Sfx,
+    tanuki,
 };
 
 #[derive(Component, Clone, Copy, PartialEq)]
@@ -38,6 +40,8 @@ pub enum Item {
     Thunder,
     /// La pleine lune : il devient loup, jusqu'au prochain coup.
     Moon,
+    /// L'oeuf du tanuki (voir tanuki.rs).
+    Egg,
     /// On repart d'ici apres une mort.
     Checkpoint,
 }
@@ -47,7 +51,7 @@ pub const STAR_TIME: f32 = 8.0;
 
 /// Les blocs surprise : leur symbole, et celui du bonus qui en sort. En jeu, ils
 /// ressemblent tous au bloc "?", qui donne une piece.
-const GIFTS: [(char, char); 10] = [
+const GIFTS: [(char, char); 11] = [
     ('3', 's'),
     ('4', 'W'),
     ('5', 'b'),
@@ -58,6 +62,7 @@ const GIFTS: [(char, char); 10] = [
     ('0', '*'),
     ('&', '$'),
     (':', '+'),
+    (EGG_BLOCK, EGG),
 ];
 
 /// Le symbole du bonus que cache ce bloc.
@@ -102,6 +107,7 @@ impl Item {
             't' => Self::Thunder,
             '+' => Self::Moon,
             'c' => Self::Checkpoint,
+            EGG => Self::Egg,
             _ => return None,
         })
     }
@@ -126,6 +132,7 @@ impl Item {
             Self::Fox | Self::Ring | Self::Thunder => Sfx::Power,
             Self::Moon => Sfx::Howl,
             Self::Checkpoint => Sfx::Checkpoint,
+            Self::Egg => Sfx::Hatch,
         }
     }
 
@@ -196,6 +203,10 @@ impl Item {
             Item::Thunder => art.bonus.looped(bonus::THUNDER),
             Item::Moon => art.bonus.looped(bonus::MOON),
             Item::Checkpoint => checkpoint::sprite(art, theme),
+            Item::Egg => Sprite {
+                custom_size: Some(tanuki::SIZE.as_vec2() * 2.0),
+                ..art.tanuki.sprite(tanuki::image::EGG)
+            },
         }
     }
 }
@@ -228,6 +239,11 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         Item::Ring => Animated::looped(bonus::RING, 11.0),
         Item::Thunder => Animated::looped(bonus::THUNDER, 9.0),
         Item::Moon => Animated::looped(bonus::MOON, 8.0),
+        Item::Egg => Animated {
+            first: tanuki::image::EGG,
+            frames: 4,
+            fps: 6.0,
+        },
         // Il a sa propre animation (voir checkpoint.rs).
         Item::Checkpoint => return entity.id(),
     };

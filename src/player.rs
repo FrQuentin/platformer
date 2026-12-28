@@ -97,6 +97,11 @@ const DASH_REST: f32 = 0.35;
 const NOTE_JUMP: f32 = 880.0;
 const NOTE_TIME: f32 = 0.15;
 
+/// Sur le tanuki, en gardant la touche de saut, il plane ; et de son dos, il
+/// saute un peu plus haut que du sol.
+const FLOAT_FALL: f32 = 95.0;
+const HOP_OFF: f32 = 720.0;
+
 /// Un nuage : jusqu'ou on s'y enfonce avant de passer a travers, et a quelle
 /// vitesse. En courant, on s'enfonce bien moins vite.
 const CLOUD_DEPTH: f32 = 24.0;
@@ -215,6 +220,9 @@ pub struct Player {
     pub carries: bool,
     pub near_shell: bool,
     pub busy: bool,
+    /// Il est sur le dos du tanuki, qui gonfle son ventre (voir tanuki.rs).
+    pub mount: bool,
+    pub floating: bool,
     /// Il passe dans un tuyau secret (voir pipe.rs).
     pub trip: Option<Trip>,
     /// Il vient d'etre touche (voir hero.rs).
@@ -273,6 +281,8 @@ impl Default for Player {
             carries: false,
             near_shell: false,
             busy: false,
+            mount: false,
+            floating: false,
             trip: None,
             death: None,
             finale: None,
@@ -327,6 +337,23 @@ impl Player {
         } else {
             STOMP_BOUNCE
         }
+    }
+
+    /// Il s'assoit sur le tanuki : ce qu'il faisait s'arrete.
+    pub fn climb_on(&mut self) {
+        self.mount = true;
+        (self.dash, self.pound, self.impact) = (0.0, None, 0.0);
+        (self.gliding, self.launched) = (false, false);
+    }
+
+    /// Il descend du tanuki : un petit bond au sol, un grand saut en l'air.
+    pub fn hop_off(&mut self) -> f32 {
+        let speed = if self.grounded { 300.0 } else { HOP_OFF };
+        (self.mount, self.floating, self.launched) = (false, false, true);
+        (self.dash, self.pound, self.gliding) = (0.0, None, false);
+        (self.coyote, self.jump_buffer) = (0.0, 0.0);
+        self.riding = None;
+        speed
     }
 
     /// Il fonce : les ennemis qu'il touche sont assommes.
@@ -497,6 +524,7 @@ pub fn advance(
     if let Some(swing) = &mut player.swing {
         swing.advance(level, input.direction, dt);
     }
+    player.floating = false;
     if player.is_hanging()
         && hang(
             player, position, velocity, input, level, time, dt, &mut moved,
@@ -685,7 +713,17 @@ pub fn advance(
     };
     let pushing = beside.is_some_and(|wall| wall.side as f32 * input.direction > 0.0);
     player.sliding = pushing && velocity.y < 0.0 && !player.is_dashing();
-    let max_fall = if player.sliding { SLIDE_FALL } else { max_fall };
+    // Le tanuki gonfle son ventre.
+    let calm = !player.is_dashing() && !pounding && !player.sliding && !water;
+    player.floating =
+        player.mount && input.jump_held && calm && !player.grounded && velocity.y < 0.0;
+    let max_fall = if player.sliding {
+        SLIDE_FALL
+    } else if player.floating {
+        FLOAT_FALL
+    } else {
+        max_fall
+    };
     velocity.y = (velocity.y - gravity * level.gravity * dt).max(-max_fall);
     if level
         .geysers
@@ -816,6 +854,7 @@ pub fn advance(
     }
 
     player.sunk = sunk;
+    player.floating &= !player.grounded;
     player.flung &= !player.grounded && !hits.wall && !water;
 
     // Une corde a portee : il s'y accroche tout seul.
@@ -1137,7 +1176,12 @@ pub fn player_movement(
         }
         knocked.write(Knocked(cell));
         if let Some(item) = level.gifts.remove(&cell) {
-            spawn_gift(&mut commands, &art, item, (cell.as_vec2() + 0.5) * TILE);
+            let block = (cell.as_vec2() + 0.5) * TILE;
+            spawn_gift(&mut commands, &art, item, block);
+            if item == Item::Egg {
+                // Apres une mort, il l'attend encore sur son bloc (voir `revive`).
+                level.items.push((item, block + Vec2::Y * TILE));
+            }
             sfx.write(Sfx::Bubble);
         } else {
             game.coins += 1;

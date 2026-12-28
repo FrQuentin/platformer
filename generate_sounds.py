@@ -548,3 +548,43 @@ def chime(midi=72, duration=0.9):
     return out
 
 save("note", chime())
+
+# Le tanuki (voir tanuki.rs).
+def yip(notes, wobble=0.05, volume=0.42):
+    """Une petite voix ronde : chaque note (de, a, duree) glisse et s'ouvre."""
+    out = []
+    for start, end, duration in notes:
+        n, phase = int(RATE * duration), 0.0
+        for i in range(n):
+            way, t = i / n, i / RATE
+            pitch = (start + (end - start) * way) * (1 + wobble * math.sin(2 * math.pi * 28 * t))
+            phase += pitch / RATE
+            v = math.sin(2 * math.pi * phase) + 0.45 * math.sin(4 * math.pi * phase) + 0.2 * math.sin(6 * math.pi * phase)
+            out.append(v * volume * math.sin(math.pi * min(1.0, way * 1.02)) ** 0.7)
+    return out
+
+def inflate(duration=0.34):
+    """Il aspire l'air, et son ventre se tend comme un ballon."""
+    dice = random.Random(9)
+    n, low, phase, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        way = i / n
+        low += (dice.uniform(-1, 1) - low) * (0.08 + 0.3 * way)
+        phase += (150 + 330 * way ** 1.4) * (1 + 0.04 * math.sin(2 * math.pi * 34 * i / RATE)) / RATE
+        v = 0.5 * low + 0.55 * math.sin(2 * math.pi * phase)
+        out.append(v * 0.5 * min(1.0, i / 700) * min(1.0, (n - i) / (0.35 * n)))
+    return out
+
+def hatch():
+    """La coquille craque trois fois, puis une petite voix."""
+    dice = random.Random(3)
+    out = [0.0] * int(RATE * 0.2)
+    for start, force in ((0.0, 0.5), (0.06, 0.6), (0.13, 0.9)):
+        for i in range(int(RATE * 0.05)):
+            out[int(RATE * start) + i] += dice.uniform(-1, 1) * force * 0.6 * math.exp(-i / RATE * 90)
+    return out + yip([(520, 900, 0.12), (900, 760, 0.1)])
+
+save("hatch", hatch())
+save("tanuki", yip([(430, 640, 0.09), (560, 880, 0.13)]))
+save("inflate", inflate())
+save("yelp", yip([(980, 620, 0.1), (900, 480, 0.12), (760, 360, 0.16)], wobble=0.12))
