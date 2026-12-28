@@ -13,6 +13,8 @@ use crate::{
 
 /// La place du premier de leurs trois visages dans editor_icons.png.
 pub const FACES: usize = 63;
+/// Et celle de Kitsu.
+const FOX: usize = 70;
 
 /// Le choix du joueur est dans les reglages ; il compte des le debut du niveau
 /// suivant (voir `Game::on` et `Level::adapt`).
@@ -143,7 +145,11 @@ fn spawn_choice(mut commands: Commands, art: Res<UiArt>, settings: Res<Settings>
                     TextLayout::justify(Justify::Center),
                 ));
             });
-        add_back(panel, &art, Difficulty::ALL.len(), BUTTON);
+        let last = Difficulty::ALL.len();
+        let text = tr("Apprendre à jouer", "Learn to play");
+        let mut button = add_button(panel, &art, last, text, Action::Learn);
+        add_image(&mut button, icon_image(&art, FOX, 24.0));
+        add_back(panel, &art, last + 1, BUTTON);
         let note = tr(
             "Tu peux en changer à tout moment dans les réglages.",
             "You can change it at any time in the settings.",
@@ -155,7 +161,15 @@ fn spawn_choice(mut commands: Commands, art: Res<UiArt>, settings: Res<Settings>
 
 fn describe_choice(selection: Res<Selection>, mut text: Single<&mut Text, With<Details>>) {
     let chosen = Difficulty::ALL.get(selection.index);
-    let details = chosen.map_or("", |difficulty| difficulty.details());
+    let lesson = tr(
+        "Une petite leçon avec Kitsu. Ta partie n'est pas effacée.",
+        "A short lesson with Kitsu. Your game is not erased.",
+    );
+    let details = match chosen {
+        Some(difficulty) => difficulty.details(),
+        None if selection.index == Difficulty::ALL.len() => lesson,
+        None => "",
+    };
     if text.0 != details {
         text.0 = details.into();
     }

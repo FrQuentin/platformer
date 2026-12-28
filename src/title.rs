@@ -117,6 +117,7 @@ fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
         // Derriere l'ecran de chargement, l'accueil se prepare deja.
         AppState::Splash
         | AppState::MainMenu
+        | AppState::Welcome
         | AppState::Difficulty
         | AppState::LevelSelect
         | AppState::Shop

@@ -30,6 +30,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   juste en retombant dessus pour rebondir bien plus haut.
 - **43 succès**, des chronos à battre et un carnet de statistiques.
 - **3 difficultés**, à changer quand tu veux.
+- **Une petite leçon** au premier lancement : Kitsu t'apprend chaque mouvement. Elle se refait
+  depuis **Nouvelle partie**, avec **Apprendre à jouer**.
 
 **Kitsu**
 - **Des mouvements qui s'enchaînent** : dash, saut contre les murs, glissade dans les pentes, attaque vers le bas, cordes où se balancer.

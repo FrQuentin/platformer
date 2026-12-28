@@ -636,6 +636,18 @@ fn every_level_can_be_finished_at_any_difficulty() {
     }
 }
 
+/// La lecon du premier lancement, une fois ses briques cassees : sans dash, ni
+/// saut contre les murs.
+#[test]
+fn the_lesson_can_be_finished() {
+    let levels = Levels::load();
+    let mut level = Level::new(levels.get(crate::level::LESSON).unwrap());
+    // Le mur oblige a passer dessous, en cassant le sol.
+    assert!(solve(&level, false).is_err());
+    break_all(&mut level);
+    assert!(solve(&level, false).is_ok());
+}
+
 /// Les briques cassees ne reviennent pas : on ne doit jamais rester bloque.
 #[test]
 fn bricks_are_never_needed() {

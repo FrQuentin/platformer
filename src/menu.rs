@@ -16,7 +16,8 @@ use crate::{
     graphics::Choice as _,
     home,
     lang::tr,
-    level::{CUSTOM, LevelFile, Levels, SECRET, SECRETS, spawn_level},
+    lesson::Lesson,
+    level::{CUSTOM, LESSON, LevelFile, Levels, SECRET, SECRETS, spawn_level},
     medal::{self, Medals, PER_LEVEL},
     options::{Field, Page},
     save::Save,
@@ -36,6 +37,8 @@ pub enum AppState {
     #[default]
     Splash,
     MainMenu,
+    /// Le premier ecran du jeu, et la fin de la lecon (voir lesson.rs).
+    Welcome,
     /// Le choix avant une nouvelle partie (voir difficulty.rs).
     Difficulty,
     LevelSelect,
@@ -71,6 +74,8 @@ struct ReturnTo(AppState);
 pub enum Action {
     /// Fait choisir la difficulte.
     NewGame,
+    /// Commence la lecon (voir lesson.rs).
+    Learn,
     /// Raconte le debut de l'histoire, puis ouvre la carte devant le niveau 1.
     Begin(Difficulty),
     /// Ouvre la carte, devant le niveau sauvegarde.
@@ -341,6 +346,10 @@ fn home_button() -> Choice {
 /// Le bouton qui quitte la partie : un niveau du joueur ramene d'ou il a ete
 /// lance.
 pub fn exit_button(game: &Game, workshop: &Workshop) -> Choice {
+    if game.level == LESSON {
+        let text = tr("Passer la leçon", "Skip the lesson");
+        return (text, Action::Home, editor::FAST);
+    }
     if game.level != CUSTOM {
         return home_button();
     }
@@ -442,6 +451,10 @@ fn check_end(
     mut workshop: ResMut<Workshop>,
     mut next: ResMut<NextState<AppState>>,
 ) {
+    // Sa fin est dans lesson.rs, et on n'y perd pas.
+    if game.level == LESSON {
+        return;
+    }
     if game.level == CUSTOM {
         // Rien a gagner, rien a enregistrer.
         match game.status {
@@ -638,7 +651,8 @@ fn menu_navigation(
             | AppState::Achievements
             | AppState::Podium
             | AppState::Stats
-            | AppState::Difficulty => {
+            | AppState::Difficulty
+            | AppState::Welcome => {
                 actions.write(Action::Home);
             }
             _ => {}
@@ -697,7 +711,13 @@ fn apply_action(
             *game = new.on(settings.difficulty);
             true
         }
+        Action::Learn => {
+            *game = Game::at_level(LESSON, 0).on(settings.difficulty);
+            commands.insert_resource(Lesson::default());
+            true
+        }
         Action::Restart => {
+            commands.insert_resource(Lesson::default());
             game.restart_level(settings.difficulty);
             true
         }
@@ -709,7 +729,7 @@ fn apply_action(
     }
     match action {
         // Deja faites ci-dessus.
-        Action::StartLevel(_) | Action::Restart => {}
+        Action::StartLevel(_) | Action::Restart | Action::Learn => {}
         // L'histoire commence, puis la carte, devant le premier niveau.
         Action::NewGame => next.set(AppState::Difficulty),
         Action::Begin(difficulty) => {

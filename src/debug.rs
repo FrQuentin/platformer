@@ -459,7 +459,7 @@ fn read_input(
         if pressed.contains(&(KeyCode::KeyD, false)) && *state.get() != AppState::Splash {
             debug.open = !debug.open;
             debug.stale = true;
-            if debug.open && game.level != CUSTOM {
+            if debug.open && game.level < CUSTOM {
                 debug.level = game.level;
             }
         }

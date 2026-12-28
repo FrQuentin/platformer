@@ -14,6 +14,7 @@ use crate::{
     menu::AppState,
     physics::step,
     results::overshoot,
+    settings::Settings,
     sound::Sfx,
 };
 
@@ -245,6 +246,7 @@ fn advance(
     mut splash: Single<&mut Splash>,
     mut fill: Single<&mut Node, With<Fill>>,
     mut sfx: MessageWriter<Sfx>,
+    settings: Res<Settings>,
     mut next: ResMut<NextState<AppState>>,
 ) {
     if splash.leaving.is_some() {
@@ -260,7 +262,11 @@ fn advance(
     fill.width = Val::Percent(splash.shown * 100.0);
     if splash.shown >= 1.0 && splash.elapsed >= SHORTEST {
         splash.leaving = Some(0.0);
-        next.set(AppState::MainMenu);
+        next.set(if settings.welcomed {
+            AppState::MainMenu
+        } else {
+            AppState::Welcome
+        });
     }
 }
 

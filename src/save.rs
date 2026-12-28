@@ -11,7 +11,7 @@ use crate::{
     level::Levels,
     medal::{Medals, PER_LEVEL},
     select::Journey,
-    settings::data_path,
+    settings::{Settings, data_path},
     shop::Wardrobe,
     stats::Stats,
     times::BestTimes,
@@ -70,7 +70,8 @@ impl Save {
 }
 
 /// Comme au premier lancement : partie, records, grosses pieces, boutique,
-/// succes, coupes et statistiques. Les reglages et les niveaux du joueur restent.
+/// succes, coupes et statistiques, et l'ecran de bienvenue au prochain lancement.
+/// Les reglages et les niveaux du joueur restent.
 pub fn erase_progress(
     mut best: ResMut<BestTimes>,
     mut medals: ResMut<Medals>,
@@ -80,6 +81,7 @@ pub fn erase_progress(
     mut journey: ResMut<Journey>,
     mut cups: ResMut<Cups>,
     mut workshop: ResMut<Workshop>,
+    mut settings: ResMut<Settings>,
 ) {
     Save::delete();
     // Des fichiers vides plutot qu'effaces : sans eux, on relirait les anciens
@@ -97,6 +99,7 @@ pub fn erase_progress(
     *cups = Cups::default();
     cups.store();
     workshop.close_all();
+    settings.welcomed = false;
     journey.erase();
 }
 

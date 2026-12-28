@@ -473,6 +473,7 @@ fn update_music(
             _ if waits => sink.pause(),
             AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
+            | AppState::Welcome
             | AppState::Difficulty
             | AppState::LevelSelect
             | AppState::Story

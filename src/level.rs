@@ -1,6 +1,6 @@
 //! Les niveaux : lecture des fichiers JSON et construction.
 
-use std::fs;
+use std::{fs, path::PathBuf};
 
 use bevy::{
     asset::io::file::FileAssetReader, platform::collections::HashMap, prelude::*, sprite::Anchor,
@@ -575,10 +575,14 @@ pub struct Levels {
     pub custom: Option<LevelFile>,
     /// La case ou commencer un essai, a la place de son depart.
     pub custom_start: Option<IVec2>,
+    /// La lecon du premier lancement (voir lesson.rs).
+    lesson: LevelFile,
 }
 
 /// Le numero du niveau d'un joueur, loin apres ceux du jeu.
 pub const CUSTOM: usize = 1_000_000;
+/// La lecon. A partir de `CUSTOM`, rien ne compte pour l'aventure.
+pub const LESSON: usize = CUSTOM + 1;
 /// Les niveaux secrets portent les numeros d'apres : 101.json, 102.json...
 pub const SECRET: usize = 100;
 /// Combien il y en a.
@@ -597,20 +601,17 @@ impl Levels {
     /// S'arrete avec un message clair si un fichier est invalide.
     pub fn load() -> Self {
         // Le meme dossier que celui des images.
-        let folder = FileAssetReader::get_base_path().join("assets/levels");
+        let assets = FileAssetReader::get_base_path().join("assets");
+        let folder = assets.join("levels");
+        let open = |path: PathBuf| {
+            fs::read_to_string(&path)
+                .map_err(|error| error.to_string())
+                .and_then(|text| LevelFile::parse(&text))
+                .unwrap_or_else(|error| panic!("Niveau invalide {} : {error}", path.display()))
+        };
         let read = |first: usize| -> Vec<LevelFile> {
             let paths = (first..).map(|number| folder.join(format!("{number}.json")));
-            paths
-                .take_while(|path| path.exists())
-                .map(|path| {
-                    fs::read_to_string(&path)
-                        .map_err(|error| error.to_string())
-                        .and_then(|text| LevelFile::parse(&text))
-                        .unwrap_or_else(|error| {
-                            panic!("Niveau invalide {} : {error}", path.display())
-                        })
-                })
-                .collect()
+            paths.take_while(|path| path.exists()).map(open).collect()
         };
         let levels = read(1);
         assert!(!levels.is_empty(), "Aucun niveau dans {}", folder.display());
@@ -619,12 +620,16 @@ impl Levels {
             secret: read(SECRET + 1),
             custom: None,
             custom_start: None,
+            lesson: open(assets.join("lesson.json")),
         }
     }
 
     pub fn get(&self, number: usize) -> Option<&LevelFile> {
         if number == CUSTOM {
             return self.custom.as_ref();
+        }
+        if number == LESSON {
+            return Some(&self.lesson);
         }
         if number > SECRET {
             return self.secret.get(number - SECRET - 1);

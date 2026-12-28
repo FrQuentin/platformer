@@ -395,7 +395,7 @@ fn remember_level(
     (best, medals): (Res<BestTimes>, Res<Medals>),
     mut journey: ResMut<Journey>,
 ) {
-    if game.level == CUSTOM {
+    if game.level >= CUSTOM {
         return;
     }
     journey.wait_at(game.level);

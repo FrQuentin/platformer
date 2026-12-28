@@ -242,7 +242,7 @@ fn menu_direction(x: f32, y: f32) -> IVec2 {
 /// puis une ligne Xbox (voir generate_pad.py).
 pub const PAD_ICONS: usize = 18;
 /// La derniere : le stick gauche.
-const STICK: usize = PAD_ICONS - 1;
+pub const STICK: usize = PAD_ICONS - 1;
 const ICON_SIZE: f32 = 32.0;
 
 /// La colonne du bouton, ou rien s'il n'a pas d'icone.

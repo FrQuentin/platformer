@@ -1,7 +1,10 @@
 //! Reglages : leurs valeurs, les touches et leur sauvegarde (l'ecran est dans
 //! options.rs).
 
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 use bevy::{
     input::keyboard::{Key, KeyboardInput},
@@ -163,6 +166,8 @@ impl PadBindings {
 // Une valeur absente du fichier prend sa valeur par defaut.
 #[serde(default)]
 pub struct Settings {
+    /// L'ecran de bienvenue a deja ete montre (voir lesson.rs).
+    pub welcomed: bool,
     pub difficulty: Difficulty,
     pub language: Language,
     pub fullscreen: bool,
@@ -227,6 +232,7 @@ impl Default for Settings {
             name: name.to_string(),
         };
         Self {
+            welcomed: true,
             difficulty: Difficulty::default(),
             language: Language::default(),
             fullscreen: true,
@@ -597,6 +603,13 @@ fn linux_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     Some(root.join("kitsu"))
 }
 
+/// Sans reglages, a-t-il quand meme deja joue ? Il a alors d'autres fichiers.
+fn has_played(folder: &Path) -> bool {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut names = files.map(|file| file.file_name().to_string_lossy().into_owned());
+    names.any(|name| name.ends_with(".json"))
+}
+
 impl Settings {
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     pub fn load() -> Self {
@@ -608,6 +621,7 @@ impl Settings {
             }),
             // Premier lancement.
             Err(_) => Self {
+                welcomed: has_played(&data_path("")),
                 language: Language::of_system(),
                 ..Self::default()
             },
@@ -778,6 +792,21 @@ mod tests {
     use super::*;
 
     /// Le dossier de Linux suit XDG_DATA_HOME, s'il est bien rempli.
+    /// L'ecran de bienvenue : au premier lancement, et apres un reset. Pas pour
+    /// qui jouait deja avant qu'il existe.
+    #[test]
+    fn only_new_players_are_welcomed() {
+        let folder = env::temp_dir().join(format!("kitsu_welcome_{}", std::process::id()));
+        assert!(!has_played(&folder));
+        fs::create_dir_all(&folder).unwrap();
+        assert!(!has_played(&folder));
+        fs::write(folder.join("save.json"), "{}").unwrap();
+        assert!(has_played(&folder));
+        fs::remove_dir_all(&folder).unwrap();
+        let welcomed = |text: &str| serde_json::from_str::<Settings>(text).unwrap().welcomed;
+        assert!(welcomed("{}") && !welcomed(r#"{"welcomed": false}"#));
+    }
+
     #[test]
     fn linux_saves_go_to_the_usual_folder() {
         let folder = |xdg: Option<&str>, home: Option<&str>| {

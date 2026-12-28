@@ -42,6 +42,7 @@ mod icicle;
 mod item;
 mod keycap;
 mod lang;
+mod lesson;
 mod level;
 mod medal;
 mod menu;
@@ -120,6 +121,7 @@ use crate::{
     icicle::{icicle_movement, load_cracks},
     item::{raise_gifts, update_auras},
     keycap::KeycapPlugin,
+    lesson::LessonPlugin,
     level::{Levels, spawn_level},
     medal::{Medals, update_medals},
     menu::{AppState, MenuPlugin},
@@ -219,7 +221,7 @@ fn main() {
             (ShopPlugin, AchievementsPlugin, StatsPlugin, CupsPlugin),
             (SettingsPlugin, OptionsPlugin, GraphicsPlugin),
             (SoundPlugin, AmbiencePlugin),
-            (SplashPlugin, TitlePlugin),
+            (SplashPlugin, TitlePlugin, LessonPlugin),
             (
                 TransitionPlugin,
                 (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),

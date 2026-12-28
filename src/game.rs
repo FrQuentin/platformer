@@ -13,6 +13,7 @@ use crate::{
     finish::Finale,
     hero::{Death, respawn},
     item::{Emerging, GEM_VALUE, Item, STAR_TIME},
+    lesson::Lesson,
     level::{BOTTOM, CUSTOM, Level, spawn_level},
     medal::Taken,
     particles::{egg_shell, float_gain, ice_shards, leaves, sparkle},
@@ -126,7 +127,7 @@ impl Game {
     /// Compte-t-il pour les succes et les statistiques ? Ni avec le menu
     /// de debug, ni dans un niveau du joueur : ce serait trop facile.
     pub fn counts(&self) -> bool {
-        !self.debugged && self.level != CUSTOM
+        !self.debugged && self.level < CUSTOM
     }
 
     pub fn add_bonus(&mut self, coins: u32) {
@@ -176,6 +177,7 @@ pub fn restart(
         return;
     }
     game.restart_level(settings.difficulty);
+    commands.insert_resource(Lesson::default());
     commands.run_system_cached(spawn_level);
 }
 
