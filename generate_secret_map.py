@@ -1,227 +1,324 @@
-"""Dessine la carte secrete (pip install pillow numpy) :
-- assets/map_secret.png, 32 images de 640x330, huit par ligne : une boucle de 4 s ;
+"""Dessine la carte secrete, en relief (pip install pillow numpy) :
+- assets/map/secret.png, les iles qui flottent dans la nuit (voir relief.py) ;
+- assets/map/night.png, les etoiles et la comete : une boucle de 8 images ;
+- assets/map/secret_life.png, ce qui bouge sur chaque ile : 24 images par ligne ;
 - assets/portal.png, le portail entre les deux cartes : eteint, puis huit images ;
 - assets/previews/portal.png, sa mini image.
-La place des etapes est dans assets/map.json, que src/select.rs lit aussi.
+A lancer apres generate_map.py, dont il reprend les outils.
 
-Comme dans generate_map.py, `t` va de 0 a 1 : tout doit revenir a son depart."""
-import json
+`t` va de 0 a 1 pendant la boucle : tout doit revenir a son depart."""
 import math
 import random
+import numpy as np
 from PIL import Image, ImageDraw
+from generate_map import H, LIFE, LIFE_FRAMES, W, canvas, crystal, full, save_trails, swing
+from relief import INK, Relief, ball, noise, rgb, road, shade, sheet, tint
 
-W, H, FRAMES, COLUMNS = 640, 330, 32, 8
-PLACES = json.load(open("assets/map.json"))["secret"]["places"]
-TAU = 2 * math.pi
+DEPTH, NIGHT_FRAMES = 684, 8
+STOPS = [(150, 442, 30), (326, 384, 40), (512, 444, 34), (704, 370, 46), (884, 276, 52)]
+BENDS = [(238, 438), (420, 442), (612, 438), (806, 352)]
+# Le sol, ses taches, la roche, le chemin, et les rayons.
+GROUND = [
+    ("6a6cb4", "5a5aa0", "453a74", "a8a8e4", (50, 32)),
+    ("4aa0a4", "3c8a94", "4c4280", "a8dcd8", (74, 46)),
+    ("6cc06a", "58a85c", "5e4874", "d4e8a0", (76, 48)),
+    ("6a58cc", "5846b4", "40307c", "b0a4f8", (72, 46)),
+    ("8a5a9e", "754a8a", "3c2858", "d8a8e0", (78, 50)),
+]
+PEBBLES = [(236, 510, 16), (420, 340, 14), (604, 506, 18), (800, 460, 20), (94, 340, 15), (960, 380, 16), (560, 280, 12)]
 
-def rgb(text):
-    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
-
-INK = rgb("150f2c")
-
-def swing(t, size, turns=1, phase=0.0):
-    return round(size * math.sin(TAU * (t * turns + phase)))
-
-# --- Le ciel ---
-SKY = ["181238", "1c1540", "211a4c", "282058", "302664", "3a2d70", "45357c", "523e86"]
-BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+SKY = ["151034", "1a143e", "20194a", "282058", "302666", "3a2e74", "463882", "564692", "6a56a4"]
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]])
 
 def sky():
-    """Un degrade en damier, et une trainee d'etoiles."""
-    img = Image.new("RGB", (W, H))
-    for y in range(H):
-        for x in range(W):
-            level = y / H * (len(SKY) - 1)
-            band = math.exp(-((y - 150 + 0.28 * (x - 320) + 16 * math.sin(x / 47)) / 34) ** 2)
-            level = min(len(SKY) - 1.01, level + 2.2 * band)
-            step = int(level + BAYER[y % 4][x % 4] / 16)
-            img.putpixel((x, y), rgb(SKY[min(step, len(SKY) - 1)])[:3])
+    """Un degrade en damier, une trainee d'etoiles, la lune et des nuages."""
+    y, x = np.mgrid[0:H, 0:W].astype(float)
+    band = np.exp(-((y - 230 + 0.26 * (x - 512) + 26 * np.sin(x / 75)) / 60) ** 2) * (1 + 0.4 * noise(8, 30, W, H))
+    level = y / H * (len(SKY) - 2) + 2.4 * band
+    step = (level + BAYER[y.astype(int) % 4, x.astype(int) % 4] / 16).astype(int).clip(0, len(SKY) - 1)
+    img = Image.fromarray(np.array([rgb(c) for c in SKY], "uint8")[step]).convert("RGBA")
+    d = ImageDraw.Draw(img)
+    dice = random.Random(12)
+    for _ in range(420):
+        d.point((dice.randrange(W), dice.randrange(480)), fill=full(dice.choice(["6f5cae", "8d7cc8", "b9a8f0"])))
+    for r, color in ((58, "2e2566"), (50, "3a2f78"), (43, "4a3e8e")):
+        d.ellipse([196 - r, 130 - r, 196 + r, 130 + r], fill=full(color))
+    ball(img, 196, 130, 36, "f4e4b0", None)
+    for cx, cy, r in ((184, 118, 7), (206, 140, 9), (180, 146, 4), (212, 114, 4)):
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=full("d8c494"))
+        d.arc([cx - r, cy - r, cx + r, cy + r], 20, 160, fill=full("fff6d4"))
+    for y, size, gap, color in ((558, 30, 58, "5b478f"), (580, 32, 74, "7259a8"), (606, 40, 96, "8d74c4")):
+        for k in range(-1, W // gap + 2):
+            cx, r = k * gap + 13 * (k % 3), size * (0.8 + 0.3 * (k * 7 % 5) / 5)
+            for lift, level in ((0, 1.4), (2, 0.6), (5, 0)):
+                d.ellipse([cx - r, y - r * 0.3 + lift, cx + r, y + r * 1.4 + lift], fill=shade(color, level) + (255,))
+        d.rectangle([0, min(H, y + size * 0.7), W, H], fill=full(color))
     return img
 
-BACK = sky()
-DICE = random.Random(12)
-STARS = [(DICE.randrange(W), DICE.randrange(250), DICE.random(), DICE.randrange(1, 4)) for _ in range(230)]
+class Night(Relief):
+    def __init__(self):
+        super().__init__(W, H, DEPTH, sea=False)
+        self.wobble = noise(21, 24, W, DEPTH) * 0.17 + noise(22, 8, W, DEPTH) * 0.08
+        self.speck = noise(23, 5, W, DEPTH)
+        self.drip = noise(24, 6, W, DEPTH)[0] * 0.3 + noise(25, 3, W, DEPTH)[1] * 0.16
 
-def stars(d, t):
-    for x, y, phase, turns in STARS:
-        glow = math.sin(TAU * (t * turns + phase))
-        color = "ffffff" if glow > 0.5 else "b9a8f0" if glow > -0.4 else "6f5cae"
-        d.point((x, y), fill=rgb(color))
-        if glow > 0.8 and phase > 0.75:
-            for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                d.point((x + i, y + j), fill=rgb("b9a8f0"))
+    def island(self, x, y, rx, ry, z, soil, spots, cliff, hang):
+        """Sa roche pend dessous, en pointe."""
+        far = np.hypot((self.X - x) / rx, (self.Y - y) / ry) + self.wobble
+        paint = np.where((self.speck > 0.4)[..., None], np.array(rgb(spots), float), np.array(rgb(soil), float))
+        here = far < 1
+        low = z - np.where(far < 0.9, 0, 6)
+        self.put(here, low, paint, cliff)
+        round_ = np.sqrt((1 - ((self.X - x) / rx) ** 2).clip(0, 1))
+        self.floor[here] = (z - 10 - hang * round_ ** 1.6 * (0.9 + self.drip[None, :]))[here]
 
-def comet(d, t):
-    """Une etoile filante, une fois par boucle."""
-    part = (t - 0.55) / 0.16
-    if 0 < part < 1:
-        x, y = 500 - 150 * part, 84 + 60 * part
-        for k in range(14):
-            d.point((round(x + k * 1.6), round(y - k * 0.64)), fill=rgb("ffffff" if k < 4 else "b9a8f0" if k < 9 else "6f5cae"))
+def place(n):
+    x, y, z = STOPS[n]
+    return x, y + z, z
 
-def moon(d, x, y):
-    d.ellipse([x - 22, y - 22, x + 22, y + 22], fill=rgb("4a3b8c"))
-    d.ellipse([x - 17, y - 17, x + 17, y + 17], fill=rgb("fff3c8"))
-    d.ellipse([x - 9, y - 19, x + 21, y + 12], fill=rgb("4a3b8c"))
+def ropes(m, x, y):
+    m.drum(x - 44, y - 34, 20, 9, "5cb4b0", "3c3470", flat=0.6)
+    m.drum(x + 46, y - 38, 22, 14, "5cb4b0", "3c3470", flat=0.6)
+    # Un grand portique, d'ou pendent des cordes.
+    img, d = canvas(121, 92)
+    for a in (12, 108):
+        d.rectangle([a - 3, 8, a + 3, 91], fill=full("a8703e"), outline=INK)
+        d.line([a - 1, 10, a - 1, 90], fill=full("e0a868"))
+        d.line([a, 30, a + (15 if a < 60 else -15), 14], fill=full("7a4f2c"), width=3)
+    d.rectangle([2, 7, 118, 13], fill=full("a8703e"), outline=INK)
+    d.line([3, 8, 117, 8], fill=full("e0a868"))
+    m.board(img, x + 1, y - 38, shadow=0)
 
-def mist(d, t):
-    """Une mer de nuages, qui avance d'un motif par boucle."""
-    for y, size, gap, turns, color in ((286, 17, 40, 1, "5b478f"), (300, 19, 64, 1, "7259a8"), (318, 24, 80, 1, "8d74c4")):
-        for k in range(-2, W // gap + 3):
-            x = k * gap + round(gap * t * turns)
-            d.ellipse([x - size - 8, y - size // 2, x + size + 8, y + size], fill=rgb(color))
-        d.rectangle([0, y + 5, W, H], fill=rgb(color))
+def shells(m, x, y):
+    cx, cy = x - 2, y - 44
+    face, d = canvas(84, 14)
+    d.rectangle([0, 0, 84, 14], fill=full("fff0c8"))
+    for u in range(0, 84, 9):
+        d.line([u, 0, u, 14], fill=full("d8bc88"))
+    d.line([0, 12, 84, 12], fill=full("b89868"), width=2)
+    m.drum(cx, cy, 42, 13, "fff0c8", "fff0c8", face, 0.58)
+    far = np.hypot((m.X - cx) / 38, (m.Y - cy) / 22)
+    up = m.height(cx, cy) + 36 * np.sqrt(1 - far.clip(0, 1) ** 2)
+    turn = np.round(((cx - m.X) / 38 * 1.6 + (cy - m.Y) / 22 * 0.3 + 0.4) * 2) / 2
+    angle = np.arctan2((m.Y - cy) / 22, (m.X - cx) / 38)
+    seam = ((angle * 4 / math.pi) % 1 < 0.1) & (far > 0.42) | (np.abs(far - 0.42) < 0.03) | (np.abs(far - 0.82) < 0.025)
+    paint = tint(np.where(seam[..., None], np.array(rgb("1c7a50"), float), np.array(rgb("3cb868"), float)), turn)
+    m.put(far < 1, up, paint, paint, True)
+    for dx, dy, h in ((52, -8, 12), (62, -2, 10), (-58, -6, 12)):
+        face, d = canvas(13, h)
+        d.rectangle([0, 0, 13, h], fill=full("d06a44"))
+        for v in range(0, h, 4):
+            d.line([0, v, 13, v], fill=full("8c3c30"))
+            d.line([(v * 2) % 9 + 2, v, (v * 2) % 9 + 2, v + 4], fill=full("8c3c30"))
+        m.box(x + dx, y + dy, 13, 9, h, "f0a06a", "d06a44", face)
 
-# --- Les iles ---
-def isle(d, x, y, rx, soil, light, rock, t, seed):
-    """Une ile qui flotte : sa roche pend dessous, avec quelques cailloux."""
-    dice = random.Random(seed)
-    dark = tuple(round(c * 0.72) for c in rgb(rock)[:3]) + (255,)
-    ry = rx // 3
-    for i in range(-rx + 1, rx):
-        edge = math.sqrt(1 - (i / rx) ** 2)
-        deep = edge * rx * 0.72 + dice.randrange(5) + 4 * math.sin(i * 0.9)
-        top = y + round(ry * edge)
-        d.line([x + i, top, x + i, top + round(deep)], fill=dark if i > rx * 0.25 else rgb(rock))
-        d.point((x + i, top + round(deep) + 1), fill=INK)
-    d.ellipse([x - rx, y - ry, x + rx, y + ry + 1], fill=INK)
-    d.ellipse([x - rx + 1, y - ry + 1, x + rx - 1, y + ry], fill=rgb(soil))
-    for _ in range(rx):
-        a, r = dice.random() * TAU, math.sqrt(dice.random()) * 0.85
-        d.point((x + round(rx * r * math.cos(a)), y + round(ry * r * math.sin(a))), fill=rgb(light))
-    for k in (-1, 1):  # des cailloux qui flottent
-        cx, cy = x + k * (rx - 4), y + ry + 17 + 5 * k + swing(t, 2, 1, 0.3 * k + seed / 7)
-        d.rectangle([cx - 2, cy - 1, cx + 2, cy + 2], fill=dark, outline=INK)
+def blinks(m, x, y):
+    m.drum(x + 34, y - 44, 26, 16, "7c6ae0", "3a2c78", flat=0.6)
+    m.drum(x + 38, y - 48, 15, 15, "9484f0", "44348a", flat=0.6)
+    for dx, dy, c, tall in ((-54, -30, "35e0f0", 24), (-46, -22, "ff4a9c", 15), (60, -14, "35e0f0", 17), (-60, -12, "b45aff", 13)):
+        m.board(crystal(c, tall), x + dx, y + dy)
 
-def ropes(d, x, y, t):
-    isle(d, x, y - 8, 38, "3f7f8c", "57a3a6", "4c4078", t, 1)
-    for dx, side, phase in ((-23, 1, 0), (25, -1, 0.35)):
-        d.rectangle([x + dx - 1, y - 50, x + dx + 1, y - 10], fill=rgb("a8703e"), outline=INK)
-        d.rectangle([min(x + dx, x + dx + 15 * side), y - 49, max(x + dx, x + dx + 15 * side), y - 47], fill=rgb("a8703e"), outline=INK)
-        top, lean = x + dx + 14 * side, swing(t, 7, 2, phase)
-        for k in range(21):
-            d.rectangle([top + round(lean * (k / 20) ** 1.4), y - 46 + k, top + round(lean * (k / 20) ** 1.4) + 1, y - 46 + k],
-                        fill=rgb("f2d69a" if k % 4 < 2 else "c79a58"))
-        d.rectangle([top + lean - 1, y - 26, top + lean + 2, y - 23], fill=rgb("f2d69a"), outline=INK)
-
-def shells(d, x, y, t):
-    isle(d, x, y - 8, 38, "4f9a55", "78c26a", "5a4468", t, 2)
-    d.pieslice([x - 21, y - 43, x + 19, y - 5], 180, 360, fill=rgb("2faa5f"), outline=INK)
-    d.pieslice([x - 17, y - 40, x + 6, y - 12], 185, 300, fill=rgb("5fd26e"))
-    d.line([(x - 12, y - 24), (x - 7, y - 35), (x + 6, y - 35), (x + 11, y - 24)], fill=rgb("157048"), width=2)
-    d.line([x - 19, y - 24, x + 17, y - 24], fill=rgb("157048"))
-    d.rectangle([x - 23, y - 24, x + 21, y - 19], fill=rgb("fff5d2"), outline=INK)
-    d.rectangle([x - 18, y - 18, x + 16, y - 14], fill=rgb("145548"), outline=INK)
-    glow = math.sin(TAU * t) > -0.85  # des yeux, qui clignent
-    for dx in (-8, 3):
-        d.rectangle([x + dx, y - 17 if glow else y - 16, x + dx + 2, y - 16], fill=rgb("ffe65a"))
-    for dx, dy in ((26, -13), (26, -20), (-34, -11)):
-        d.rectangle([x + dx, y + dy, x + dx + 8, y + dy + 6], fill=rgb("c8643c"), outline=INK)
-        d.line([x + dx + 1, y + dy + 1, x + dx + 7, y + dy + 1], fill=rgb("f0a06a"))
-
-def blinks(d, x, y, t):
-    isle(d, x, y - 8, 36, "4b3f9c", "7a66d6", "3b2c6c", t, 3)
-    first = t < 0.5
-    for i, (dx, dy) in enumerate(((-27, -18), (-13, -28), (1, -38), (15, -48))):
-        on, color = first == (i % 2 == 0), ("35e0f0", "ff4a9c")[i % 2]
-        box = [x + dx, y + dy, x + dx + 11, y + dy + 7]
-        if on:
-            d.rectangle(box, fill=rgb(color), outline=INK)
-            d.line([box[0] + 2, box[1] + 2, box[2] - 3, box[1] + 2], fill=rgb("ffffff"))
-        else:
-            for k in range(0, 12, 3):
-                d.point([(box[0] + k, box[1]), (box[0] + k, box[3])], fill=rgb(color))
-    up = swing(t, 3, 4)
-    wx, wy = x - 14, y - 50 + swing(t, 2)  # les ailes
+def shrine(m, x, y):
+    cy = y - 42
+    for half, h, back in ((46, 8, 0), (38, 8, -5), (30, 8, -10)):
+        m.box(x, cy + back, half * 2, 30 + back, h, "8878b0", "5c4c84")
+    top = cy - 14
+    img, d = canvas(91, 84)
+    mid = 45
     for side in (-1, 1):
-        d.polygon([(wx + side, wy), (wx + 11 * side, wy - 5 - up), (wx + 8 * side, wy + 3), (wx + side, wy + 4)], fill=rgb("ffffff"), outline=INK)
+        a = mid + side * 25
+        for k in range(-4, 5):
+            d.line([a + k, 14, a + k, 83], fill=shade("d84868", -k / 2.4) + (255,))
+        d.rectangle([a - 5, 14, a + 5, 83], outline=INK)
+        d.rectangle([a - 6, 76, a + 6, 83], fill=full("3a2c54"), outline=INK)
+    d.rectangle([mid - 36, 27, mid + 36, 33], fill=full("c03c5c"), outline=INK)
+    d.polygon([(mid - 45, 4), (mid - 30, 9), (mid + 30, 9), (mid + 45, 4), (mid + 40, 17), (mid - 40, 17)], fill=full("f0647c"), outline=INK)
+    d.polygon([(mid - 45, 1), (mid - 30, 6), (mid + 30, 6), (mid + 45, 1), (mid + 43, 7), (mid - 43, 7)], fill=full("4a3a6c"), outline=INK)
+    d.rectangle([mid - 5, 17, mid + 5, 29], fill=full("ffd24a"), outline=INK)
+    # Le masque de Kuro.
+    d.polygon([(mid - 16, 36), (mid - 7, 45), (mid + 7, 45), (mid + 16, 36), (mid + 14, 56), (mid, 68), (mid - 14, 56)], fill=full("4a4070"), outline=INK)
+    d.polygon([(mid - 14, 40), (mid - 7, 47), (mid, 47), (mid, 65), (mid - 12, 55)], fill=full("625690"))
+    d.polygon([(mid - 5, 60), (mid + 5, 60), (mid, 66)], fill=full("e8e0f8"))
+    m.board(img, x, top, shadow=0)
+    for side in (-1, 1):
+        img, d = canvas(15, 24)
+        d.rectangle([5, 8, 9, 23], fill=full("6c5c94"), outline=INK)
+        d.rectangle([1, 4, 13, 9], fill=full("8878b0"), outline=INK)
+        m.board(img, x + side * 56, y - 18)
 
-def shrine(d, x, y, t):
-    isle(d, x, y - 8, 37, "5a3a6e", "7d5296", "35244e", t, 4)
-    stone, shade = rgb("463a66"), rgb("2c2446")
-    for k in range(3):
-        d.rectangle([x - 20 + 3 * k, y - 13 - 3 * k, x + 20 - 3 * k, y - 10 - 3 * k], fill=stone, outline=INK)
-    for dx in (-13, 13):
-        d.rectangle([x + dx - 2, y - 44, x + dx + 2, y - 19], fill=rgb("b03a5c"), outline=INK)
-    d.rectangle([x - 21, y - 49, x + 21, y - 45], fill=rgb("d8506e"), outline=INK)
-    d.rectangle([x - 16, y - 40, x + 16, y - 38], fill=rgb("b03a5c"), outline=INK)
-    # La tete de Kuro, et ses yeux violets.
-    d.polygon([(x - 8, y - 36), (x - 3, y - 31), (x + 3, y - 31), (x + 8, y - 36), (x + 7, y - 26), (x, y - 20), (x - 7, y - 26)], fill=shade, outline=INK)
-    for dx in (-4, 3):
-        d.rectangle([x + dx, y - 28, x + dx + 1, y - 27], fill=rgb("d9a0ff" if math.sin(TAU * t * 2) > 0 else "a04cf0"))
-    for dx, phase in ((-29, 0), (29, 0.4)):
-        d.rectangle([x + dx - 1, y - 18, x + dx + 1, y - 8], fill=stone, outline=INK)
-        high = 7 + swing(t, 2, 4, phase)
-        d.polygon([(x + dx - 4, y - 19), (x + dx + swing(t, 1.5, 3, phase), y - 19 - high), (x + dx + 4, y - 19)], fill=rgb("a04cf0"))
-        d.polygon([(x + dx - 2, y - 19), (x + dx, y - 19 - high // 2), (x + dx + 2, y - 19)], fill=rgb("f0d0ff"))
+def build():
+    m = Night()
+    for x, y, r in PEBBLES:
+        m.island(x, y + 20, r, r * 0.55, 20, "6a6cb4", "5a5aa0", "3c3268", r)
+    for number in sorted(range(5), key=lambda n: STOPS[n][1]):
+        x, y, z = place(number)
+        soil, spots, cliff, _, (rx, ry) = GROUND[number]
+        m.island(x, y - ry * 0.5 + 6, rx, ry, z, soil, spots, cliff, rx * 0.85)
+    for number, scene in ((1, ropes), (2, shells), (3, blinks), (4, shrine)):
+        floor = m.floor.copy()
+        scene(m, *place(number)[:2])
+        m.floor = floor
+    stops = [place(n) for n in range(5)]
+    for (x, y, z), ground in zip(stops, GROUND):
+        far = np.hypot((m.X - x) / 21, (m.Y - y) / 14)
+        m.put(far < 1, z, tint(np.broadcast_to(np.array(rgb(ground[3]), float), m.top.shape), np.where(far > 0.9, -1, 0)), ground[2])
+    heights = [(a[2] + b[2]) / 2 for a, b in zip(stops, stops[1:])]
+    bends = [(x, y + z, z) for (x, y), z in zip(BENDS, heights)]
+    deck, height = road(m, stops, bends, [g[3] for g in GROUND], "8a6ac0")
+    m.floor[deck] = height[deck] - 5
+    x, y, _ = place(0)
+    m.drum(x, y - 3, 30, 4, "9a92c8", "5a508c", flat=0.6)
+    return m
 
-def scene(t):
-    img = BACK.copy()
-    d = ImageDraw.Draw(img)
-    stars(d, t)
-    moon(d, 146, 92)
-    comet(d, t)
-    mist(d, t)
-    x, y = PLACES[0]
-    draws = [(x, y, lambda d, x, y, t: isle(d, x, y - 2, 27, "4a4a8c", "6f70b8", "3c3266", t, 5))]
-    draws += [(x, y, draw) for (x, y), draw in zip(PLACES[1:], (ropes, shells, blinks, shrine))]
-    for x, y, draw in sorted(draws, key=lambda one: one[1]):
-        draw(d, x, y, t)
+def night(t):
+    """Des etoiles qui brillent, et une comete."""
+    img, d = canvas(W, H)
+    dice = random.Random(31)
+    for _ in range(170):
+        x, y, phase = dice.randrange(W), dice.randrange(470), dice.random()
+        glow = math.sin(math.tau * (t + phase))
+        if glow > 0:
+            d.point((x, y), fill=full("ffffff" if glow > 0.6 else "b9a8f0"))
+        if glow > 0.8 and phase > 0.6:
+            for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                d.point((x + i, y + j), fill=full("b9a8f0"))
+    part = (t - 0.3) / 0.5
+    if 0 < part < 1:
+        x, y = 760 - 260 * part, 60 + 100 * part
+        for k in range(26):
+            d.point((round(x + k * 1.6), round(y - k * 0.62)), fill=full("ffffff" if k < 7 else "b9a8f0" if k < 16 else "6f5cae"))
     return img
 
-# --- Le portail : un anneau de pierre sur son rocher, 40x48 ---
+# --- Ce qui bouge. (x, y) : l'etape dans la case. ---
+def pebbles(d, x, y, t, wide):
+    for side in (-1, 1):
+        cx, cy = x + side * wide, y + 4 - swing(t, 3, 1, 0.3 * side)
+        d.rectangle([cx - 3, cy - 2, cx + 3, cy + 3], fill=full("5c5094"), outline=INK)
+        d.line([cx - 2, cy - 2, cx + 2, cy - 2], fill=full("9a8ee0"))
+
+def live_ropes(img, d, x, y, t):
+    top = y - 38 - 14 - 77
+    for dx, phase, long in ((-28, 0, 44), (1, 0.33, 52), (30, 0.66, 44)):
+        lean = swing(t, 10, 1, phase)
+        for k in range(long):
+            at = x + dx + lean * (k / long) ** 1.4
+            d.rectangle([at - 1, top + k, at + 1, top + k], fill=full("f2d69a" if k % 5 < 3 else "b98a4c"))
+        # Une poignee de bois, pour s'y accrocher.
+        d.rectangle([x + dx + lean - 7, top + long, x + dx + lean + 7, top + long + 4], fill=full("ff8a5a"), outline=INK)
+
+def live_shells(img, d, x, y, t):
+    low = y - 27  # des yeux, sous la carapace
+    d.rectangle([x - 20, low - 6, x + 16, low + 1], fill=full("123c38"), outline=INK)
+    if not 0.86 < t < 0.94:
+        for dx in (-13, 6):
+            d.rectangle([x + dx, low - 5, x + dx + 4, low - 1], fill=full("ffe65a"))
+            d.rectangle([x + dx + 1 + round(swing(t, 1.4)), low - 4, x + dx + 2 + round(swing(t, 1.4)), low - 2], fill=INK)
+
+def live_blinks(img, d, x, y, t):
+    first = t < 0.5
+    for i, (dx, dy) in enumerate(((-44, -50), (-24, -72), (0, -92), (24, -112))):
+        color, box = ("35e0f0", "ff4a9c")[i % 2], [x + dx, y + dy, x + dx + 19, y + dy + 12]
+        if first == (i % 2 == 0):
+            d.rectangle(box, fill=full(color), outline=INK)
+            d.rectangle([box[0] + 1, box[1] + 1, box[2] - 1, box[1] + 3], fill=shade(color, 2) + (255,))
+            d.rectangle([box[0] + 1, box[3] - 3, box[2] - 1, box[3] - 1], fill=shade(color, -1.5) + (255,))
+        else:
+            for k in range(0, 20, 4):
+                d.line([box[0] + k, box[1], box[0] + k + 1, box[1]], fill=full(color))
+                d.line([box[0] + k, box[3], box[0] + k + 1, box[3]], fill=full(color))
+            for k in range(0, 13, 4):
+                d.point([(box[0], box[1] + k), (box[2], box[1] + k)], fill=full(color))
+    up, wx, wy = swing(t, 5, 3), x - 40, y - 96 + swing(t, 4)
+    for side in (-1, 1):
+        d.polygon([(wx + side, wy), (wx + 17 * side, wy - 8 - up), (wx + 13 * side, wy + 4), (wx + side, wy + 6)], fill=full("ffffff"), outline=INK)
+        d.line([wx + 3 * side, wy + 3, wx + 11 * side, wy + 1 - up / 2], fill=full("b9a8f0"))
+
+def live_shrine(img, d, x, y, t):
+    glow = full("f0c8ff" if swing(t, 1, 2) > 0 else "b060ff")
+    ey = y - 42 - 14 - 24 - 83 + 52
+    for side in (-1, 1):
+        d.polygon([(x + side * 3, ey + 3), (x + side * 10, ey - 1), (x + side * 9, ey + 4)], fill=glow)
+        fx, fy = x + side * 56, y - 18 - 20
+        tall = 15 + swing(t, 3, 3, side * 0.2)
+        d.polygon([(fx - 6, fy), (fx - 4, fy - tall * 0.5), (fx + swing(t, 3, 2, side * 0.3), fy - tall), (fx + 5, fy - tall * 0.4), (fx + 6, fy)], fill=full("a04cf0"), outline=INK)
+        d.polygon([(fx - 3, fy), (fx, fy - tall * 0.6), (fx + 3, fy)], fill=full("f0d0ff"))
+    for k in range(7):
+        part = (t + k / 7) % 1
+        sx, sy = x - 48 + 16 * k + 4 * math.sin(part * 7), y - 30 - 90 * part
+        d.rectangle([sx, sy, sx + (part < 0.5), sy + (part < 0.5)], fill=full("d9a0ff"))
+
+LIVES = [None, live_ropes, live_shells, live_blinks, live_shrine]
+
+def life(number, t):
+    img, d = canvas(*LIFE)
+    if LIVES[number]:
+        LIVES[number](img, d, LIFE[0] // 2, LIFE[1] - 12, t)
+        pebbles(d, LIFE[0] // 2, LIFE[1] - 12, t, 71)
+    return img
+
+# --- Le portail : un anneau de pierre, 60x72 ---
 def portal(t=None):
-    img = Image.new("RGBA", (40, 48))
-    d = ImageDraw.Draw(img)
-    d.ellipse([3, 35, 36, 47], fill=INK)
-    d.ellipse([4, 36, 35, 45], fill=rgb("5d5878"))
-    d.ellipse([6, 36, 33, 42], fill=rgb("7f7a9c"))
-    for y in range(48):
-        for x in range(40):
-            dx, dy = x - 19.5, y - 21.5
-            far = math.hypot(dx / 14, dy / 18)
-            angle = math.atan2(dy, dx)
-            if far > 1.05:
+    img, d = canvas(60, 72)
+    for k, color in ((0, "231928"), (1, "7a7296")):
+        d.rectangle([12 + k, 58 + k, 47 - k, 71 - k], fill=full(color))
+    d.rectangle([14, 60, 45, 62], fill=full("b0abc8"))
+    for y in range(72):
+        for x in range(60):
+            dx, dy = x - 29.5, y - 33.5
+            far, angle = math.hypot(dx / 22, dy / 28), math.atan2(dy, dx)
+            if far > 1.03:
                 continue
-            if far > 0.97:
-                color = "150f2c"
+            if far > 0.975:
+                color = "231928"
             elif far > 0.7:
-                block = (angle / TAU * 12) % 1 < 0.12
-                lit = -dx - dy > 6
-                color = "3d3856" if block else "b0abc8" if lit else "7f7a9c" if dx < 6 else "5d5878"
-            elif far > 0.62:
-                color = "150f2c" if t is None else "f0d0ff"
+                turn = (angle / math.tau * 12) % 1
+                lit = (-dx - dy) / 40 + (0.25 if far > 0.9 else -0.25 if far < 0.76 else 0)
+                color = "".join(f"{v:02x}" for v in (shade("8a84a8", -2.6) if turn < 0.09 else shade("9892b8", round(lit * 4) / 2)))
+                if turn > 0.45 and turn < 0.62 and 0.8 < far < 0.9:  # des runes
+                    color = "5d5878" if t is None else "e8b0ff"
+            elif far > 0.655:
+                color = "231928" if t is None else "f8e4ff"
             elif t is None:
-                color = "2a2444" if (x + y) % 7 else "3d3856"
+                color = "2a2444" if (x + 2 * y) % 9 else "3d3856"
             else:
-                turn = (angle / TAU * 2 + far * 2.1 - t * 2) % 1
-                color = "ffffff" if far < 0.09 else "f0d0ff" if turn < 0.18 else "a04cf0" if turn < 0.5 else "4a2ab0" if turn < 0.8 else "2a1a78"
-            img.putpixel((x, y), rgb(color))
-    # L'etoile, au sommet.
-    star = "ffd640" if t is not None else "5d5878"
-    d.polygon([(19, 0), (21, 4), (25, 4), (22, 7), (23, 11), (19, 9), (15, 11), (16, 7), (13, 4), (17, 4)], fill=rgb(star), outline=INK)
+                turn = (angle / math.tau * 3 + far * 2.6 - t * 3) % 1
+                color = "ffffff" if far < 0.08 else "f4dcff" if turn < 0.12 else "c078ff" if turn < 0.3 else "9040e8" if turn < 0.55 else "4a2ab0" if turn < 0.8 else "2a1a78"
+            img.putpixel((x, y), full(color))
+    star, points = ("ffd640" if t is not None else "7a7296"), []
+    for k in range(10):
+        r, a = (8.5 if k % 2 == 0 else 3.8), math.tau * k / 10 - math.pi / 2
+        points.append((29.5 + r * math.cos(a), 8.5 + r * math.sin(a)))
+    d.polygon(points, fill=full(star), outline=INK)
     if t is not None:
-        for k in range(5):  # des etincelles s'en echappent
-            part, side = (t + k / 5) % 1, 1 if k % 2 else -1
-            d.point((round(19.5 + side * (4 + 13 * part)), round(24 - 9 * math.sin(math.pi * part) + 6 * part + 2 * k - 5)), fill=rgb("fff3c8"))
+        for k in range(8):  # des etincelles s'en echappent
+            part, side = (t + k / 8) % 1, 1 if k % 2 else -1
+            at = (round(29.5 + side * (6 + 22 * part)), round(36 - 14 * math.sin(math.pi * part) + 9 * part + 3 * k - 10))
+            d.rectangle([at[0], at[1], at[0] + (part < 0.5), at[1] + (part < 0.5)], fill=full("fff3c8"))
     return img
-
-def picture():
-    """La mini image : le portail, en grand, dans la nuit."""
-    img = scene(0.2).crop((112, 58, 264, 138)).resize((304, 160), Image.NEAREST).convert("RGBA")
-    img.alpha_composite(portal(0.1).resize((120, 144), Image.NEAREST), (158, 8))
-    return img.convert("RGB")
 
 if __name__ == "__main__":
-    sheet = Image.new("RGB", (W * COLUMNS, H * FRAMES // COLUMNS))
-    for i in range(FRAMES):
-        sheet.paste(scene(i / FRAMES), (i % COLUMNS * W, i // COLUMNS * H))
-    assert sheet.getcolors(256), "plus de 256 couleurs"
-    sheet.quantize(256, dither=Image.Dither.NONE).save("assets/map_secret.png", optimize=True)
+    save_trails("secret", [s[:2] for s in STOPS], BENDS)
+    m = build()
+    m.cast()
+    land = sky()
+    land.alpha_composite(m.render())
+    land.convert("RGB").save("assets/map/secret.png", optimize=True)
+    # Les etoiles sont derriere les iles.
+    hidden = Image.fromarray(np.where((m.seen >= 0) | m.covered, 255, 0).astype("uint8"))
+    nights = []
+    for i in range(NIGHT_FRAMES):
+        image = night(i / NIGHT_FRAMES)
+        image.paste((0, 0, 0, 0), (0, 0), hidden)
+        nights.append(image)
+    sheet(nights, 4).save("assets/map/night.png", optimize=True)
+    frames = [life(n, i / LIFE_FRAMES) for n in range(len(LIVES)) for i in range(LIFE_FRAMES)]
+    sheet(frames, LIFE_FRAMES).save("assets/map/secret_life.png", optimize=True)
     gates = [portal()] + [portal(i / 8) for i in range(8)]
-    sheet = Image.new("RGBA", (42 * len(gates), 50))
+    strip = Image.new("RGBA", (62 * len(gates), 74))
     for i, image in enumerate(gates):
-        sheet.paste(image, (42 * i + 1, 1))
-    sheet.save("assets/portal.png")
-    picture().save("assets/previews/portal.png")
-    print("Carte secrete dans assets/map_secret.png")
+        strip.paste(image, (62 * i + 1, 1))
+    strip.save("assets/portal.png")
+    x, y, _ = STOPS[0]
+    land.alpha_composite(portal(0.1), (x - 30, y - 64))
+    land.crop((x - 76, y - 74, x + 76, y + 6)).resize((304, 160), Image.NEAREST).convert("RGB").save("assets/previews/portal.png")
+    print("Carte secrete dans assets/map/")

@@ -1,6 +1,7 @@
-//! Le choix du niveau : une carte ou le heros marche d'etape en etape. Elle est
-//! dessinee par generate_map.py ; le chemin est dans assets/map.json. Une fois
-//! toutes les grosses pieces trouvees, un portail mene a la carte secrete.
+//! Le choix du niveau : une carte en relief ou le heros marche d'etape en
+//! etape, suivi par la camera. Elle est dessinee par generate_map.py ; le chemin
+//! est dans assets/map/trails.json. Une fois toutes les grosses pieces trouvees,
+//! un portail mene a la carte secrete (generate_secret_map.py).
 
 use std::{fs, io};
 
@@ -8,6 +9,7 @@ use bevy::{
     asset::io::file::FileAssetReader,
     image::{ImageLoaderSettings, ImageSampler},
     prelude::*,
+    window::PrimaryWindow,
 };
 use serde::Deserialize;
 
@@ -27,34 +29,63 @@ use crate::{
     shop::{Doll, OutfitArt, Wardrobe, spawn_doll},
     sound::Sfx,
     times::{BestTimes, format_time},
-    ui::{MEDIUM, SMALL, UiArt, framed, label},
+    ui::{MEDIUM, SMALL, UiArt, label},
 };
 
 /// Le niveau devant lequel il attend, d'un lancement du jeu a l'autre.
 const FILE: &str = "map.json";
 
-/// Pixels de la carte -> pixels de l'interface.
-const ZOOM: f32 = 3.0;
-/// Kitsu est dessine plus fin que la carte.
-const HERO_ZOOM: f32 = 2.0;
-/// Une des images de map.png, rangees par lignes : l'eau et le decor bougent.
-const MAP: Vec2 = Vec2::new(640.0, 330.0);
-const MAP_COLUMNS: usize = 8;
-/// Une boucle dure quatre secondes.
-const MAP_LOOP: f32 = 4.0;
-/// La carte est un peu plus bas que le milieu, sous le panneau.
-const MAP_DROP: f32 = 8.0;
+/// Pixels de la carte -> pixels de l'interface. Kitsu a la meme finesse.
+const ZOOM: f32 = 2.0;
+/// Plus grande que l'ecran : la camera la parcourt.
+const MAP: Vec2 = Vec2::new(1024.0, 620.0);
+/// Les images de sea.png et night.png, par ligne.
+const SEA_COLUMNS: usize = 4;
+/// Une case de life.png : 24 images par ligne, une ligne par etape. L'etape est
+/// au milieu, a 12 pixels du bas.
+const LIFE: Vec2 = Vec2::new(150.0, 188.0);
+const LIFE_FRAMES: usize = 24;
+const LIFE_FEET: f32 = 12.0;
+/// La duree des boucles.
+const SEA_LOOP: f32 = 3.0;
+const LIFE_LOOP: f32 = 3.0;
+
+/// La camera rejoint Kitsu a ce rythme. Il est un peu sous le milieu de l'ecran,
+/// a cause du panneau.
+const FOLLOW: f32 = 4.0;
+const HERO_DROP: f32 = 50.0;
+/// Au bord de l'ecran, la souris fait voir la carte plus loin.
+const LOOK: Vec2 = Vec2::new(480.0, 260.0);
+const LOOK_EDGE: f32 = 0.45;
+
+/// Des nuages entre la carte et l'oeil : ils passent plus vite que le sol, et
+/// leur ombre glisse dessus. (Leur place dans la carte, et leur image.)
+const PUFFS: [(Vec2, usize); 5] = [
+    (Vec2::new(90.0, 60.0), 0),
+    (Vec2::new(420.0, 250.0), 1),
+    (Vec2::new(760.0, 110.0), 2),
+    (Vec2::new(980.0, 400.0), 0),
+    (Vec2::new(200.0, 500.0), 2),
+];
+const PUFF: Vec2 = Vec2::new(120.0, 52.0);
+const PUFF_NEAR: f32 = 1.35;
+const PUFF_ZOOM: f32 = 3.0;
+const PUFF_SHADOW: Vec2 = Vec2::new(60.0, 110.0);
+const WIND: f32 = 9.0;
+const BIRD: Vec2 = Vec2::new(14.0, 9.0);
 
 /// Vitesse de marche, en pixels de la carte par seconde. Un clic sur une etape
 /// lointaine fait courir.
-const WALK: f32 = 130.0;
-const HURRY: f32 = 90.0;
+const WALK: f32 = 230.0;
+const HURRY: f32 = 180.0;
 /// Le compagnon suit a cette distance, en etapes.
 const LEASH: f32 = 0.24;
 /// La meme, derriere les neuf queues.
 const TAILS_LEASH: f32 = 0.36;
+/// Sa taille, en pixels de l'interface : ses images font 16 pixels.
+const PET: f32 = 48.0;
 /// Points dessines entre deux etapes.
-const DOTS: usize = 11;
+const DOTS: usize = 16;
 
 /// Pendant ce temps, le cadenas tremble et le panneau dit pourquoi.
 const REFUSED: f32 = 1.6;
@@ -65,12 +96,12 @@ const OPEN_TIME: f32 = 0.9;
 /// La traversee du portail : la moitie pour l'aller au noir.
 const WARP: f32 = 1.0;
 /// Les images de portal.png : eteint, puis allume.
-const PORTAL: Vec2 = Vec2::new(40.0, 48.0);
+const PORTAL: Vec2 = Vec2::new(60.0, 72.0);
 const PORTAL_FRAMES: usize = 8;
 /// La carte tremble quand il s'allume.
 const QUAKE: f32 = 1.2;
 
-const PREVIEW: Vec2 = Vec2::new(114.0, 60.0);
+const PREVIEW: Vec2 = Vec2::new(152.0, 80.0);
 
 /// Les deux cartes. Le portail est la derniere etape de l'une, et la premiere
 /// de l'autre.
@@ -98,17 +129,26 @@ impl World {
         }
     }
 
+    /// Le nombre d'images de la mer, ou des etoiles.
     fn frames(self) -> usize {
         match self {
-            Self::Adventure => 64,
-            Self::Secret => 32,
+            Self::Adventure => 12,
+            Self::Secret => 8,
+        }
+    }
+
+    /// Dans la nuit, les nuages sont violets.
+    fn clouds(self) -> Color {
+        match self {
+            Self::Adventure => Color::WHITE,
+            Self::Secret => Color::srgb(0.62, 0.55, 0.92),
         }
     }
 
     /// Autour de l'image, sur un ecran tres large.
     fn around(self) -> Color {
         match self {
-            Self::Adventure => Color::srgb(0.227, 0.624, 0.847),
+            Self::Adventure => Color::srgb_u8(47, 143, 208),
             Self::Secret => Color::srgb_u8(24, 18, 56),
         }
     }
@@ -116,14 +156,14 @@ impl World {
 
 #[derive(Resource, Deserialize)]
 struct Trails {
-    #[serde(flatten)]
     adventure: Trail,
     secret: Trail,
 }
 
 impl Trails {
     fn load() -> Self {
-        serde_json::from_str(include_str!("../assets/map.json")).expect("map.json est valide")
+        serde_json::from_str(include_str!("../assets/map/trails.json"))
+            .expect("trails.json est valide")
     }
 
     fn of(&self, world: World) -> &Trail {
@@ -311,15 +351,69 @@ impl Journey {
     }
 }
 
-/// Chargee au lancement : elle est grande, et doit etre prete a l'ouverture.
+/// Chargees au lancement : elles sont grandes, et doivent etre pretes a
+/// l'ouverture.
 #[derive(Resource)]
-struct MapPicture([Handle<Image>; 2]);
+struct MapArt {
+    /// Pour chaque carte : le sol, la mer ou les etoiles, et ce qui bouge.
+    worlds: [[Handle<Image>; 3]; 2],
+    nodes: Handle<Image>,
+    pips: Handle<Image>,
+    marker: Handle<Image>,
+    cloud: Handle<Image>,
+    lock: Handle<Image>,
+    puff: Handle<Image>,
+    birds: Handle<Image>,
+    card: Handle<Image>,
+}
+
+impl MapArt {
+    fn load(assets: &AssetServer) -> Self {
+        let load = |name: &str| assets.load(format!("map/{name}.png"));
+        Self {
+            worlds: [
+                ["land", "sea", "life"].map(load),
+                ["secret", "night", "secret_life"].map(load),
+            ],
+            nodes: load("nodes"),
+            pips: load("pips"),
+            marker: load("marker"),
+            cloud: load("cloud"),
+            lock: load("lock"),
+            puff: load("puff"),
+            birds: load("birds"),
+            card: load("card"),
+        }
+    }
+}
 
 /// Tout l'ecran de la carte.
 #[derive(Component)]
 struct MapScreen;
+/// Le sol, et tout ce qui est pose dessus.
 #[derive(Component)]
 struct MapImage;
+/// L'endroit de la carte au milieu de l'ecran, en pixels de l'interface. Vide a
+/// l'ouverture : la camera est tout de suite sur Kitsu.
+#[derive(Component, Default)]
+struct Lens(Option<Vec2>);
+/// La mer, ou les etoiles.
+#[derive(Component)]
+struct Sea;
+/// Ce qui bouge autour de cette etape.
+#[derive(Component)]
+struct Life(usize);
+/// Un nuage qui passe ; son ombre est sur le sol.
+#[derive(Component)]
+struct Puff {
+    home: Vec2,
+    shadow: bool,
+}
+#[derive(Component)]
+struct Bird(usize);
+/// La fleche au-dessus du prochain niveau a finir.
+#[derive(Component)]
+struct Marker(usize);
 /// Le noir pendant la traversee.
 #[derive(Component)]
 struct Veil;
@@ -357,9 +451,8 @@ pub struct SelectPlugin;
 
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
-        let assets = app.world().resource::<AssetServer>();
-        let pictures = ["map.png", "map_secret.png"].map(|name| assets.load(name));
-        app.insert_resource(MapPicture(pictures))
+        let art = MapArt::load(app.world().resource::<AssetServer>());
+        app.insert_resource(art)
             .insert_resource(Trails::load())
             .init_resource::<Journey>()
             .add_systems(OnEnter(AppState::LevelSelect), spawn_map)
@@ -376,7 +469,9 @@ impl Plugin for SelectPlugin {
                     travel,
                     show_travelers,
                     lift_fog,
+                    follow_hero,
                     animate_map,
+                    drift_clouds,
                     animate_gate,
                     update_card,
                     update_card_medals,
@@ -472,7 +567,7 @@ fn spawn_map(
     (best, medals): (Res<BestTimes>, Res<Medals>),
     debug: Res<Debug>,
     trails: Res<Trails>,
-    picture: Res<MapPicture>,
+    picture: Res<MapArt>,
     mut journey: ResMut<Journey>,
     wardrobe: Res<Wardrobe>,
 ) {
@@ -521,27 +616,41 @@ fn spawn_map(
         ))
         .with_children(|screen| {
             let size = MAP * ZOOM;
+            let [land, sea, life] = &picture.worlds[world as usize];
             screen
                 .spawn((
                     MapImage,
-                    ImageNode::new(picture.0[world as usize].clone()).with_rect(map_rect(0)),
+                    Lens::default(),
+                    ImageNode::new(land.clone()),
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Percent(50.0),
-                        top: Val::Percent(50.0),
                         width: Val::Px(size.x),
                         height: Val::Px(size.y),
-                        margin: UiRect {
-                            left: Val::Px(-size.x / 2.0),
-                            top: Val::Px(-size.y / 2.0 + MAP_DROP * ZOOM),
-                            ..default()
-                        },
                         ..default()
                     },
                 ))
                 .with_children(|map| {
+                    map.spawn((
+                        Sea,
+                        ImageNode::new(sea.clone()).with_rect(sea_rect(0)),
+                        centered(MAP / 2.0, MAP),
+                        Pickable::IGNORE,
+                    ));
                     add_dots(map, trail, count, open);
-                    let nodes = assets.load("map_nodes.png");
+                    // Ce qui est devant recouvre ce qui est derriere.
+                    let mut order: Vec<_> = (0..open).collect();
+                    order.sort_by(|&a, &b| trail.places[a].y.total_cmp(&trail.places[b].y));
+                    for stop in order {
+                        if world.level(stop).is_some() {
+                            let feet = Vec2::Y * (LIFE.y / 2.0 - LIFE_FEET);
+                            map.spawn((
+                                Life(stop),
+                                ImageNode::new(life.clone()).with_rect(life_rect(stop, 0)),
+                                centered(trail.places[stop] - feet, LIFE),
+                                Pickable::IGNORE,
+                            ));
+                        }
+                    }
                     let seen = seen.min(open);
                     for stop in 0..count {
                         let Some(level) = world.level(stop) else {
@@ -556,7 +665,21 @@ fn spawn_map(
                             (true, false) => 1,
                             (true, true) => 2,
                         } + if boss { 3 } else { 0 };
-                        add_stop(map, &nodes, trail.places[stop], stop, look);
+                        let taken = (stop < open).then(|| medals.get(level));
+                        add_stop(map, &picture, trail.places[stop], stop, look, taken);
+                    }
+                    let next = (0..open).find(|&stop| {
+                        let level = world.level(stop);
+                        level.is_some_and(|level| !best.is_finished(level))
+                    });
+                    if let Some(stop) = next {
+                        let size = Vec2::new(19.0, 22.0);
+                        map.spawn((
+                            Marker(stop),
+                            ImageNode::new(picture.marker.clone()),
+                            centered(trail.places[stop] - Vec2::Y * 30.0, size),
+                            Pickable::IGNORE,
+                        ));
                     }
                     map.spawn((
                         Follower,
@@ -564,7 +687,12 @@ fn spawn_map(
                             sprites.pets.image.clone(),
                             sprites.pets.layout.clone().into(),
                         ),
-                        centered(Vec2::ZERO, Vec2::splat(16.0)),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: Val::Px(PET),
+                            height: Val::Px(PET),
+                            ..default()
+                        },
                         Visibility::Hidden,
                         Pickable::IGNORE,
                     ));
@@ -574,15 +702,27 @@ fn spawn_map(
                         centered(Vec2::ZERO, Vec2::ZERO),
                         Pickable::IGNORE,
                     ))
-                    .with_children(|hero| spawn_doll(hero, &outfits, HERO_ZOOM));
+                    .with_children(|hero| spawn_doll(hero, &outfits, ZOOM));
                     // L'un apres l'autre, sans trainer s'il y en a beaucoup.
                     let pause = (1.5 / (open - seen).max(1) as f32).min(0.3);
                     for stop in (seen..count).filter(|&stop| world.level(stop).is_some()) {
                         let opening =
                             (stop < open).then(|| OPEN_WAIT + pause * (stop - seen) as f32);
-                        add_fog(map, &assets, trail.places[stop], stop, opening, world);
+                        add_fog(map, &picture, trail.places[stop], stop, opening, world);
+                    }
+                    if world == World::Adventure {
+                        add_puffs(map, &picture, world, true);
+                        for bird in 0..5 {
+                            map.spawn((
+                                Bird(bird),
+                                ImageNode::new(picture.birds.clone()).with_rect(bird_rect(0)),
+                                centered(Vec2::ZERO, BIRD),
+                                Pickable::IGNORE,
+                            ));
+                        }
                     }
                 });
+            add_puffs(screen, &picture, world, false);
             let (taken, among) = match world {
                 World::Adventure => (medals.total(), medal::ALL),
                 World::Secret => {
@@ -591,16 +731,51 @@ fn spawn_map(
                 }
             };
             let total = format!("Total : {taken} / {among}");
-            add_card(screen, &art, &assets, world, count, &total);
+            add_card(screen, (&art, &picture), &assets, world, count, &total);
             add_help(screen, &art);
         });
 }
 
-/// Une image de map.png.
-fn map_rect(frame: usize) -> Rect {
-    let cell = UVec2::new((frame % MAP_COLUMNS) as u32, (frame / MAP_COLUMNS) as u32);
+/// Une image de sea.png ou de night.png.
+fn sea_rect(frame: usize) -> Rect {
+    let cell = UVec2::new((frame % SEA_COLUMNS) as u32, (frame / SEA_COLUMNS) as u32);
     let min = cell.as_vec2() * MAP;
     Rect::from_corners(min, min + MAP)
+}
+
+fn life_rect(stop: usize, frame: usize) -> Rect {
+    let min = Vec2::new(frame as f32, stop as f32) * LIFE;
+    Rect::from_corners(min, min + LIFE)
+}
+
+fn bird_rect(frame: usize) -> Rect {
+    let min = Vec2::X * frame as f32 * BIRD.x;
+    Rect::from_corners(min, min + BIRD)
+}
+
+/// Les nuages qui passent, ou leurs ombres.
+fn add_puffs(parent: &mut ChildSpawnerCommands, art: &MapArt, world: World, shadow: bool) {
+    for (home, look) in PUFFS {
+        let min = Vec2::X * look as f32 * PUFF.x;
+        let (color, zoom) = if shadow {
+            (Color::srgba(0.0, 0.05, 0.25, 0.2), ZOOM)
+        } else {
+            (world.clouds(), PUFF_ZOOM)
+        };
+        parent.spawn((
+            Puff { home, shadow },
+            ImageNode::new(art.puff.clone())
+                .with_rect(Rect::from_corners(min, min + PUFF))
+                .with_color(color),
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Px(PUFF.x * zoom),
+                height: Val::Px(PUFF.y * zoom),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+    }
 }
 
 fn add_dots(map: &mut ChildSpawnerCommands, trail: &Trail, count: usize, open: usize) {
@@ -610,10 +785,11 @@ fn add_dots(map: &mut ChildSpawnerCommands, trail: &Trail, count: usize, open: u
         } else {
             Color::srgba(0.14, 0.1, 0.2, 0.45)
         };
-        for i in 1..DOTS {
+        // Pas sous les socles.
+        for i in 2..DOTS - 1 {
             let at = trail.at(leg as f32 + i as f32 / DOTS as f32).round();
             map.spawn((
-                centered(at, Vec2::new(3.0, 2.0)),
+                centered(at, Vec2::new(4.0, 2.0)),
                 BackgroundColor(color),
                 Pickable::IGNORE,
             ));
@@ -621,50 +797,65 @@ fn add_dots(map: &mut ChildSpawnerCommands, trail: &Trail, count: usize, open: u
     }
 }
 
-/// `look` : l'image de map_nodes.png (ferme, a faire, fini ; puis les boss).
+/// `look` : l'image de nodes.png (ferme, a faire, fini ; puis les boss).
+/// `taken` : ses grosses pieces, s'il est ouvert.
 fn add_stop(
     map: &mut ChildSpawnerCommands,
-    nodes: &Handle<Image>,
+    art: &MapArt,
     at: Vec2,
     stop: usize,
     look: usize,
+    taken: Option<[bool; PER_LEVEL]>,
 ) {
-    let size = Vec2::new(18.0, 13.0);
-    let min = Vec2::new(look as f32 * 20.0 + 1.0, 1.0);
-    map.spawn((
-        ImageNode::new(nodes.clone()).with_rect(Rect::from_corners(min, min + size)),
-        centered(at, size),
-    ))
-    .observe(
-        move |_: On<PointerClick>,
-              mut journey: ResMut<Journey>,
-              mut sfx: MessageWriter<Sfx>,
-              mut actions: MessageWriter<Action>| {
-            if journey.stop == Some(stop) && !journey.moving() {
-                let level = journey.enter();
-                actions.write_batch(level.map(Action::StartLevel));
-            } else if !journey.go(stop) {
-                sfx.write(Sfx::Pop);
+    // Un clic sur le decor, derriere le socle, compte aussi.
+    let area = Vec2::new(110.0, 90.0);
+    let middle = Vec2::new(area.x / 2.0, area.y - 22.0);
+    let size = Vec2::new(34.0, 26.0);
+    let min = Vec2::X * look as f32 * size.x;
+    map.spawn(centered(at + Vec2::Y * (area.y / 2.0 - middle.y), area))
+        .with_children(|place| {
+            place.spawn((
+                ImageNode::new(art.nodes.clone()).with_rect(Rect::from_corners(min, min + size)),
+                centered(middle + Vec2::Y, size),
+                Pickable::IGNORE,
+            ));
+            for (i, taken) in taken.into_iter().flatten().enumerate() {
+                let size = Vec2::splat(9.0);
+                let min = Vec2::X * if taken { size.x } else { 0.0 };
+                let across = 11.0 * (i as f32 - (PER_LEVEL as f32 - 1.0) / 2.0);
+                place.spawn((
+                    ImageNode::new(art.pips.clone()).with_rect(Rect::from_corners(min, min + size)),
+                    centered(middle + Vec2::new(across, 17.0), size),
+                    Pickable::IGNORE,
+                ));
             }
-        },
-    );
+        })
+        .observe(
+            move |_: On<PointerClick>,
+                  mut journey: ResMut<Journey>,
+                  mut sfx: MessageWriter<Sfx>,
+                  mut actions: MessageWriter<Action>| {
+                if journey.stop == Some(stop) && !journey.moving() {
+                    let level = journey.enter();
+                    actions.write_batch(level.map(Action::StartLevel));
+                } else if !journey.go(stop) {
+                    sfx.write(Sfx::Pop);
+                }
+            },
+        );
 }
 
 fn add_fog(
     map: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
+    art: &MapArt,
     at: Vec2,
     stop: usize,
     opening: Option<f32>,
     world: World,
 ) {
-    // Dans la nuit, les nuages sont violets.
-    let tint = match world {
-        World::Adventure => Color::WHITE,
-        World::Secret => Color::srgb(0.62, 0.55, 0.92),
-    };
+    let tint = world.clouds();
     // Il couvre l'etape, et surtout son decor, au-dessus.
-    let place = at - Vec2::Y * 16.0;
+    let place = at - Vec2::Y * 38.0;
     map.spawn((
         Fog { stop, opening },
         centered(place, Vec2::ZERO),
@@ -672,12 +863,12 @@ fn add_fog(
     ))
     .with_children(|fog| {
         for (image, size, y, tint) in [
-            ("map_cloud.png", Vec2::new(84.0, 62.0), 0.0, tint),
-            ("map_lock.png", Vec2::new(13.0, 15.0), 10.0, Color::WHITE),
+            (&art.cloud, Vec2::new(172.0, 128.0), 0.0, tint),
+            (&art.lock, Vec2::new(24.0, 28.0), 8.0, Color::WHITE),
         ] {
             fog.spawn((
                 FogImage,
-                ImageNode::new(assets.load(image)).with_color(tint),
+                ImageNode::new(image.clone()).with_color(tint),
                 centered(Vec2::Y * y, size),
                 Pickable::IGNORE,
             ));
@@ -817,7 +1008,7 @@ fn cross_portal(
 /// Le panneau du haut : le niveau ou il se trouve.
 fn add_card(
     screen: &mut ChildSpawnerCommands,
-    art: &UiArt,
+    (art, picture): (&UiArt, &MapArt),
     assets: &AssetServer,
     world: World,
     count: usize,
@@ -841,7 +1032,15 @@ fn add_card(
         .collect();
     screen
         .spawn((
-            framed(art.panel.clone()),
+            // Du bois et des coins de laiton, comme dans les autres menus.
+            ImageNode {
+                image: picture.card.clone(),
+                image_mode: NodeImageMode::Sliced(TextureSlicer {
+                    border: BorderRect::all(24.0),
+                    ..default()
+                }),
+                ..default()
+            },
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(8.0),
@@ -853,7 +1052,7 @@ fn add_card(
                 .spawn(Node {
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(18.0),
-                    padding: UiRect::axes(Val::Px(18.0), Val::Px(17.0)),
+                    padding: UiRect::axes(Val::Px(26.0), Val::Px(21.0)),
                     ..default()
                 })
                 .with_children(|card| {
@@ -863,17 +1062,21 @@ fn add_card(
                         Node {
                             width: Val::Px(PREVIEW.x),
                             height: Val::Px(PREVIEW.y),
+                            border: UiRect::all(Val::Px(3.0)),
+                            box_sizing: BoxSizing::ContentBox,
                             ..default()
                         },
+                        BorderColor::all(INK),
                     ));
                     card.spawn(Node {
                         flex_direction: FlexDirection::Column,
-                        width: Val::Px(380.0),
+                        width: Val::Px(350.0),
+                        row_gap: Val::Px(6.0),
                         ..default()
                     })
                     .with_children(|lines| {
-                        lines.spawn((CardName, label(" ", MEDIUM, Color::WHITE)));
-                        lines.spawn((CardRecord, label(" ", MEDIUM, GOLD)));
+                        lines.spawn((CardName, label(" ", MEDIUM, INK)));
+                        lines.spawn((CardRecord, label(" ", MEDIUM, RECORD)));
                     });
                     card.spawn(Node {
                         flex_direction: FlexDirection::Column,
@@ -891,13 +1094,17 @@ fn add_card(
                                 },
                             ))
                             .with_children(|row| spawn_slots(row, art));
-                        column.spawn(label(total, SMALL, Color::WHITE));
+                        column.spawn(label(total, SMALL, INK));
                     });
                 });
         });
 }
 
-const GOLD: Color = Color::srgb(1.0, 0.80, 0.16);
+/// Les encres du parchemin.
+const INK: Color = Color::srgb(0.17, 0.11, 0.18);
+const RECORD: Color = Color::srgb(0.68, 0.36, 0.04);
+const FAINT: Color = Color::srgb(0.45, 0.38, 0.42);
+const WARNING: Color = Color::srgb(0.78, 0.14, 0.12);
 
 fn add_help(screen: &mut ChildSpawnerCommands, art: &UiArt) {
     screen
@@ -1017,10 +1224,9 @@ fn show_travelers(
     };
     visibility.set_if_neq(Visibility::Inherited);
     let at = trail.at(journey.pet);
-    // Les unites du jeu sont des demi-pixels.
-    let up = pet::height(kind, clock) / 2.0;
-    node.left = Val::Px((at.x - 8.0) * ZOOM);
-    node.top = Val::Px((at.y - 15.0 - up) * ZOOM);
+    let up = pet::height(kind, clock) * PET / 32.0;
+    node.left = Val::Px(at.x * ZOOM - PET / 2.0);
+    node.top = Val::Px(at.y * ZOOM - PET * 15.0 / 16.0 - up);
     image.flip_x = if journey.moving() {
         journey.left
     } else {
@@ -1075,16 +1281,137 @@ fn lift_fog(
     }
 }
 
+/// Le coin de la carte a l'ecran, si `at` doit etre au milieu : sans jamais
+/// montrer ce qu'il y a autour, sauf si l'ecran est plus grand qu'elle.
+fn frame_map(at: Vec2, screen: Vec2) -> (Vec2, Vec2) {
+    let (half, size) = (screen / 2.0, MAP * ZOOM);
+    let middle = |at: f32, half: f32, size: f32| {
+        if half * 2.0 >= size {
+            size / 2.0
+        } else {
+            at.clamp(half, size - half)
+        }
+    };
+    let at = Vec2::new(middle(at.x, half.x, size.x), middle(at.y, half.y, size.y));
+    (at, half - at)
+}
+
+/// La camera suit Kitsu. La souris, pres d'un bord, fait regarder plus loin.
+fn follow_hero(
+    time: Res<Time>,
+    trails: Res<Trails>,
+    journey: Res<Journey>,
+    scale: Res<UiScale>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    mut mouse: MessageReader<CursorMoved>,
+    mut looking: Local<bool>,
+    map: Single<(&mut Node, &mut Lens), With<MapImage>>,
+) {
+    let screen = window.size() / scale.0.max(0.01);
+    if mouse.read().last().is_some() {
+        *looking = true;
+    }
+    if keys.get_just_pressed().next().is_some() || pad.step != IVec2::ZERO {
+        *looking = false;
+    }
+    let hero = trails.of(journey.world).at(journey.spot) * ZOOM;
+    let (mut goal, _) = frame_map(hero - Vec2::Y * HERO_DROP, screen);
+    if let Some(cursor) = window.cursor_position().filter(|_| *looking) {
+        let from = (cursor / window.size() * 2.0 - 1.0).clamp(Vec2::NEG_ONE, Vec2::ONE);
+        let past = (from.abs() - LOOK_EDGE).max(Vec2::ZERO) / (1.0 - LOOK_EDGE);
+        goal += past * from.signum() * LOOK;
+    }
+    let (goal, _) = frame_map(goal, screen);
+    let (mut node, mut lens) = map.into_inner();
+    let part = 1.0 - (-FOLLOW * time.delta_secs()).exp();
+    let at = lens.0.map_or(goal, |at| at.lerp(goal, part));
+    lens.0 = Some(at);
+    let (_, corner) = frame_map(at, screen);
+    (node.left, node.top) = (Val::Px(corner.x.round()), Val::Px(corner.y.round()));
+}
+
 fn animate_map(
     time: Res<Time>,
     journey: Res<Journey>,
-    mut map: Single<&mut ImageNode, With<MapImage>>,
+    mut sea: Single<&mut ImageNode, With<Sea>>,
+    mut lives: Query<(&Life, &mut ImageNode), Without<Sea>>,
+    mut markers: Query<(&Marker, &mut UiTransform, &mut Visibility)>,
 ) {
-    let frames = journey.world.frames();
-    let part = time.elapsed_secs() / MAP_LOOP;
-    let rect = Some(map_rect((part * frames as f32) as usize % frames));
-    if map.rect != rect {
-        map.rect = rect;
+    let clock = time.elapsed_secs();
+    let show = |image: &mut Mut<ImageNode>, rect: Rect| {
+        if image.rect != Some(rect) {
+            image.rect = Some(rect);
+        }
+    };
+    let turn = |long: f32, frames: usize| (clock / long * frames as f32) as usize % frames;
+    let frame = turn(SEA_LOOP, journey.world.frames());
+    show(&mut sea, sea_rect(frame));
+    for (life, mut image) in &mut lives {
+        // Pas tous au meme instant.
+        let frame = (turn(LIFE_LOOP, LIFE_FRAMES) + life.0 * 7) % LIFE_FRAMES;
+        show(&mut image, life_rect(life.0, frame));
+    }
+    for (marker, mut transform, mut visibility) in &mut markers {
+        let hop = (clock * 4.0).sin().abs() * 5.0;
+        transform.translation = Val2::px(0.0, -(hop * ZOOM / 2.0).round() * 2.0);
+        // Kitsu dessus, elle ne sert plus.
+        let here = (journey.spot - marker.0 as f32).abs() < 0.3;
+        visibility.set_if_neq(if here {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
+}
+
+/// Le vent pousse les nuages, leurs ombres et les oiseaux, qui reviennent par
+/// l'autre cote.
+#[allow(clippy::type_complexity)]
+fn drift_clouds(
+    time: Res<Time>,
+    scale: Res<UiScale>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    lens: Single<&Lens>,
+    mut puffs: Query<(&Puff, &mut Node, &mut ImageNode), Without<Bird>>,
+    mut birds: Query<(&Bird, &mut Node, &mut ImageNode), Without<Puff>>,
+) {
+    let clock = time.elapsed_secs();
+    let screen = window.size() / scale.0.max(0.01);
+    let at = lens.0.unwrap_or(MAP * ZOOM / 2.0);
+    for (puff, mut node, mut image) in &mut puffs {
+        let x = (puff.home.x + clock * WIND).rem_euclid(MAP.x + 2.0 * PUFF.x) - PUFF.x;
+        let ground = Vec2::new(x, puff.home.y) * ZOOM;
+        let place = if puff.shadow {
+            ground + PUFF_SHADOW - PUFF * ZOOM / 2.0
+        } else {
+            // Plus pres de l'oeil : il glisse plus vite que le sol.
+            let from = (ground - at) * PUFF_NEAR;
+            // Il encadre la vue, sans jamais cacher Kitsu.
+            let away = (from / screen).length();
+            image
+                .color
+                .set_alpha(((away - 0.38) * 9.0).clamp(0.0, 0.88));
+            from + (screen - PUFF * PUFF_ZOOM) / 2.0
+        };
+        (node.left, node.top) = (Val::Px(place.x.round()), Val::Px(place.y.round()));
+    }
+    for (&Bird(rank), mut node, mut image) in &mut birds {
+        // Un vol en V, qui traverse la carte de temps en temps.
+        let side = rank as f32 - 2.0;
+        let flight = (clock * 46.0).rem_euclid(MAP.x * 2.0) - 60.0;
+        let turn = (clock / (MAP.x * 2.0 / 46.0)) as usize;
+        let y = 90.0 + (turn * 170 % 400) as f32;
+        let place = Vec2::new(
+            flight - side.abs() * 15.0,
+            y + side * 10.0 + 4.0 * (clock * 1.3 + side).sin(),
+        ) * ZOOM;
+        (node.left, node.top) = (Val::Px(place.x.round()), Val::Px(place.y.round()));
+        let rect = Some(bird_rect((clock * 8.0 + rank as f32 * 1.3) as usize % 4));
+        if image.rect != rect {
+            image.rect = rect;
+        }
     }
 }
 
@@ -1138,23 +1465,20 @@ fn update_card(
                 )
             }
         };
-        (why, Color::srgb(1.0, 0.45, 0.4))
+        (why, WARNING)
     } else if level.is_none() {
         let line = match world {
             World::Adventure => tr("Vers l'archipel secret", "To the secret islands"),
             World::Secret => tr("Vers la grande carte", "Back to the main map"),
         };
-        (line.into(), GOLD)
+        (line.into(), RECORD)
     } else if let Some(tenths) = best.get(number) {
         let record = tr("Record :", "Best time:");
-        (format!("{record} {}", format_time(tenths)), GOLD)
+        (format!("{record} {}", format_time(tenths)), RECORD)
     } else if best.is_finished(number) {
-        (tr("Terminé", "Finished").into(), GOLD)
+        (tr("Terminé", "Finished").into(), RECORD)
     } else {
-        (
-            tr("Pas encore terminé", "Not finished yet").into(),
-            Color::srgb(0.75, 0.7, 0.85),
-        )
+        (tr("Pas encore terminé", "Not finished yet").into(), FAINT)
     };
     name.set_if_neq(Text(title));
     let (mut text, mut paint) = record.into_inner();
@@ -1180,7 +1504,7 @@ mod tests {
         }
     }
 
-    /// Un nouveau niveau sans etape : l'ajouter dans assets/map.json.
+    /// Un nouveau niveau sans etape : l'ajouter dans generate_map.py.
     #[test]
     fn every_level_is_on_the_map() {
         let (trails, levels) = (Trails::load(), Levels::load());
@@ -1203,8 +1527,12 @@ mod tests {
     fn the_map_has_all_its_frames() {
         let gates = gate_rect(PORTAL_FRAMES).max + 1.0;
         for (name, size) in [
-            ("map", map_rect(World::Adventure.frames() - 1).max),
-            ("map_secret", map_rect(World::Secret.frames() - 1).max),
+            ("map/land", MAP),
+            ("map/secret", MAP),
+            ("map/sea", sea_rect(World::Adventure.frames() - 1).max),
+            ("map/night", sea_rect(World::Secret.frames() - 1).max),
+            ("map/life", life_rect(14, LIFE_FRAMES - 1).max),
+            ("map/secret_life", life_rect(4, LIFE_FRAMES - 1).max),
             ("portal", gates),
         ] {
             let file = FileAssetReader::get_base_path().join(format!("assets/{name}.png"));
@@ -1212,6 +1540,29 @@ mod tests {
             let side = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
             assert_eq!(UVec2::new(side(16), side(20)), size.as_uvec2(), "{name}");
         }
+    }
+
+    /// Kitsu reste visible partout, et l'ecran est toujours rempli.
+    #[test]
+    fn the_camera_never_leaves_the_map() {
+        let trails = Trails::load();
+        for screen in [Vec2::new(1280.0, 720.0), Vec2::new(1706.0, 720.0)] {
+            for trail in [&trails.adventure, &trails.secret] {
+                for &place in &trail.places {
+                    let hero = place * ZOOM;
+                    let (_, corner) = frame_map(hero - Vec2::Y * HERO_DROP, screen);
+                    assert!(corner.cmple(Vec2::ZERO).all());
+                    assert!((corner + MAP * ZOOM).cmpge(screen).all());
+                    // Ni sous le panneau, ni sous le rappel des touches.
+                    let shown = hero + corner;
+                    assert!(shown.x > 60.0 && shown.x < screen.x - 60.0, "{shown}");
+                    assert!(shown.y > 230.0 && shown.y < screen.y - 80.0, "{shown}");
+                }
+            }
+        }
+        // Un ecran immense : la carte est au milieu.
+        let (_, corner) = frame_map(Vec2::ZERO, Vec2::splat(4000.0));
+        assert_eq!(corner, (Vec2::splat(4000.0) - MAP * ZOOM) / 2.0);
     }
 
     /// Une fleche mene toujours a l'etape d'apres, et une autre a celle

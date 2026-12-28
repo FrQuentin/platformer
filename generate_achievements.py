@@ -175,10 +175,10 @@ def family():
 
 def gate():
     """Le portique de Kuro, sur la carte du monde secret."""
-    return load("map_secret").crop((462, 74, 510, 122))
+    return load("map/secret").crop((836, 112, 932, 208)).resize((48, 48), Image.NEAREST)
 
 def portal():
-    look = load("portal").crop((42, 0, 84, 50))
+    look = load("portal").crop((62, 0, 124, 74)).resize((42, 50), Image.NEAREST)
     return look.crop((0, 1, 42, 49))
 
 def den():

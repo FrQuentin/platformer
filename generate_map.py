@@ -1,460 +1,999 @@
-"""Dessine la carte des niveaux (pip install pillow numpy) :
-- assets/map.png, 64 images de 640x330, huit par ligne : une boucle de 4 s ;
-- assets/map_nodes.png, les etapes ; assets/map_cloud.png et map_lock.png, ce
-  qui cache les niveaux fermes.
-La place des etapes et les virages du chemin sont dans assets/map.json, que
-src/select.rs lit aussi.
+"""Dessine la carte des 15 mondes, en relief (pip install pillow numpy) :
+- assets/map/land.png, les iles et la mer, vues de trois quarts (voir relief.py) ;
+- assets/map/sea.png, l'ecume et les reflets : une boucle de 12 images ;
+- assets/map/life.png, ce qui bouge dans chaque monde : une ligne de 24 images ;
+- assets/map/nodes.png, les etapes ; cloud.png et lock.png, ce qui cache les
+  niveaux fermes ; puff.png et birds.png, qui passent au-dessus de tout.
+La place des etapes est ecrite dans assets/map/trails.json, que src/select.rs lit.
 
-Dans les dessins, `t` va de 0 a 1 pendant la boucle : tout mouvement doit
+Dans ce qui bouge, `t` va de 0 a 1 pendant la boucle : tout mouvement doit
 revenir a son depart quand t vaut 1."""
 import json
 import math
+import os
 import random
 import numpy as np
 from PIL import Image, ImageDraw
+from relief import INK, Relief, ball, bridge_sides, noise, reach, rgb, road, shade, sheet, tint
 
-W, H, FRAMES, COLUMNS = 640, 330, 64, 8
-MAP = json.load(open("assets/map.json"))
-PLACES = MAP["places"]
+W, H, DEPTH = 1024, 620, 684
+LIFE, LIFE_FRAMES, SEA_FRAMES = (150, 188), 24, 12
+FILE = "assets/map/trails.json"
 
-def rgb(text):
-    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+# Chaque etape : sa place a l'ecran, et la hauteur du sol.
+STOPS = [
+    (128, 474, 18), (308, 458, 26), (490, 482, 20), (672, 462, 18), (858, 470, 30),
+    (902, 322, 26), (716, 306, 38), (540, 330, 22), (362, 312, 24), (178, 328, 20),
+    (120, 190, 10), (290, 180, 24), (468, 194, 26), (640, 182, 12), (792, 196, 12),
+    (934, 188, 18),
+]
+BENDS = [
+    (218, 484), (398, 494), (582, 494), (762, 488),
+    (926, 420), (808, 334), (628, 336), (452, 338), (272, 342),
+    (120, 262), (204, 204), (380, 208), (554, 206), (716, 206), (866, 208),
+]
+# Le sol, ses taches, la falaise, le chemin, et les rayons de l'ile.
+GROUND = [
+    ("74c94c", "5fb344", "9a6a40", "e8cf94", (78, 54)),
+    ("8bd358", "74bf4a", "9a6a40", "e8cf94", (80, 54)),
+    ("75688c", "62567a", "4a3f5e", "b09cc0", (78, 56)),
+    ("f0cf88", "e2ba6c", "bd8646", "fff0c4", (80, 54)),
+    ("f2f8ff", "dbeafa", "7fa4cc", "b8d0ea", (80, 58)),
+    ("667a50", "546644", "4a3a52", "a89878", (76, 54)),
+    ("ffffff", "eaf3ff", "b4cdf0", "ffe9a8", (72, 48)),
+    ("8d95a6", "7b8294", "4e5466", "c8c0a8", (78, 52)),
+    ("b9bdd0", "a4a8be", "6a6f88", "e6e8f4", (76, 52)),
+    ("ffc4de", "ffaed2", "d0709e", "fff4d8", (80, 54)),
+    ("e8b48c", "d89a78", "8c5a70", "fff0d0", (34, 20)),
+    ("463284", "3a2872", "241650", "8f6ae0", (74, 52)),
+    ("694050", "583442", "381e2c", "c08a78", (80, 56)),
+    ("f8e2a4", "ecd088", "c89a58", "fff6d4", (72, 42)),
+    ("f8e2a4", "ecd088", "c89a58", "fff6d4", (22, 14)),
+    ("8f88b0", "7d769e", "524a74", "d8d0f0", (34, 24)),
+]
+ISLETS = [(30, 392, 26, 15), (985, 552, 34, 18), (588, 566, 34, 16), (30, 566, 34, 18), (1000, 414, 22, 14),
+          (270, 410, 13, 8), (438, 256, 13, 8), (820, 266, 14, 8), (60, 86, 26, 14), (560, 86, 24, 13), (990, 90, 26, 14)]
 
-INK, WHITE = rgb("231928"), rgb("ffffff")
+# De la place en haut, sous le panneau.
+SKYLINE = 44
+STOPS = [(x, y + SKYLINE, z) for x, y, z in STOPS]
+BENDS = [(x, y + SKYLINE) for x, y in BENDS]
+ISLETS = [(x, y + SKYLINE, rx, ry) for x, y, rx, ry in ISLETS]
 
+def full(color):
+    return rgb(color) + (255,)
+
+def canvas(w, h):
+    img = Image.new("RGBA", (w, h))
+    return img, ImageDraw.Draw(img)
+
+# --- Ce qui tient debout ---
+def tree(size=9, leaf="3fa052", trunk="7a4f2c"):
+    img, d = canvas(size * 2 + 8, size * 2 + 10)
+    x, low = img.width // 2, img.height - 1
+    d.rectangle([x - 2, low - 8, x + 1, low], fill=full(trunk), outline=INK)
+    ball(img, x, low - 6 - size, size, leaf)
+    ball(img, x - size * 0.5, low - 4 - size * 0.8, size * 0.6, leaf, None)
+    return img
+
+def pine(tall=26, leaf="2f7f55", snow=False):
+    img, d = canvas(tall * 3 // 4 | 1, tall + 4)
+    x, low = img.width // 2, img.height - 1
+    d.rectangle([x - 1, low - 4, x + 1, low], fill=full("6e4630"))
+    for k in range(3):
+        half, y = (tall * 0.36) * (1 - k * 0.24), low - 3 - k * tall * 0.24
+        d.polygon([(x - half, y), (x, y - tall * 0.44), (x + half, y)], fill=full(leaf), outline=INK)
+        d.polygon([(x + 1, y - 1), (x + 1, y - tall * 0.36), (x + half - 2, y - 1)], fill=shade(leaf, -1.5) + (255,))
+        light = full("ffffff") if snow else shade(leaf, 1.5) + (255,)
+        d.line([(x - half + 3, y - 2), (x - 1, y - tall * 0.36)], fill=light, width=2 if snow else 1)
+    return img
+
+def bare_tree(tall=26):
+    img, d = canvas(26, tall + 2)
+    x, low, ink = 12, tall + 1, full("33263f")
+    d.line([x, low, x, low - tall * 0.6], fill=ink, width=3)
+    for dx, a, b in ((-9, 0.42, 0.75), (9, 0.35, 0.68), (-5, 0.6, 1), (6, 0.55, 0.95)):
+        d.line([x, low - tall * a, x + dx, low - tall * b], fill=ink, width=2)
+        d.line([x + dx * 0.6, low - tall * (a + b) / 2, x + dx * 1.1, low - tall * (a + b) / 2 - 1], fill=ink)
+    d.line([x - 1, low - 1, x - 1, low - tall * 0.5], fill=full("5d4a6c"))
+    return img
+
+def palm(lean=6, tall=30):
+    img, d = canvas(48, tall + 14)
+    x, low = 24, img.height - 1
+    for k in range(tall):
+        at = x + lean * (k / tall) ** 2 - lean / 2
+        d.line([at - 1, low - k, at + 2, low - k], fill=full("c48c54" if k % 5 else "8a5a34"))
+        d.point((at + 2, low - k), fill=full("8a5a34"))
+    tx, ty = x + lean / 2, low - tall
+    for dx, dy, color in ((-17, 6, "2f9a4e"), (17, 6, "237a44"), (-14, -5, "4fbf5c"), (14, -5, "2f9a4e"), (-6, -9, "4fbf5c"), (5, 9, "2f9a4e")):
+        for w in (3, 1):
+            d.line([(tx, ty), (tx + dx * 0.55, ty + dy * 0.5 - 4), (tx + dx, ty + dy)], fill=full(color) if w == 3 else shade(color, 1.5) + (255,), width=w)
+    for dx in (-2, 2):
+        ball(img, tx + dx, ty + 2, 2.4, "9a6034")
+    return img
+
+def cactus(tall=18):
+    img, d = canvas(17, tall + 2)
+    low = tall + 1
+    for a, b, c, e in ((6, low - tall, 10, low), (1, low - 13, 4, low - 7), (12, low - 15, 15, low - 8)):
+        d.rounded_rectangle([a, b, c, e], 2, fill=full("47a058"), outline=INK)
+        d.line([a + 1, b + 2, a + 1, e - 1], fill=full("8fd07c"))
+    d.rectangle([4, low - 9, 6, low - 8], fill=full("47a058"))
+    d.rectangle([10, low - 10, 12, low - 9], fill=full("47a058"))
+    return img
+
+def lollipop(r, a, b):
+    img, d = canvas(r * 2 + 3, r * 2 + 16)
+    x = img.width // 2
+    d.rectangle([x - 1, r, x + 1, img.height - 1], fill=full("ffffff"), outline=None)
+    d.line([x + 1, r, x + 1, img.height - 1], fill=full("d8c4dc"))
+    ball(img, x, r + 1, r, a)
+    for k in range(34):  # une spirale
+        angle, far = k * 0.42, k / 34 * (r - 2.5)
+        d.point((x + far * math.cos(angle), r + 1 + far * math.sin(angle)), fill=full(b))
+        d.point((x + far * math.cos(angle) + 1, r + 1 + far * math.sin(angle)), fill=full(b))
+    return img
+
+def cane():
+    img, d = canvas(13, 24)
+    path = [(2 + 0, 8), (2, 5), (4, 2), (7, 2), (9, 5)] + [(9, y) for y in range(6, 24)]
+    for w, color in ((5, "231928"), (3, "ffffff")):
+        d.line(path, fill=full(color), width=w)
+    for y in range(4, 24, 5):
+        d.line([8, y + 1, 10, y], fill=full("ff4a6a"), width=2)
+    return img
+
+def rocket():
+    img, d = canvas(33, 58)
+    for side in (-1, 1):
+        d.polygon([(16 + side * 6, 34), (16 + side * 15, 52), (16 + side * 14, 56), (16 + side * 6, 48)], fill=full("dc3c46" if side < 0 else "a82a3a"), outline=INK)
+    for y in range(4, 50):
+        half = 8 * math.sin(math.pi * min(0.5, (y - 2) / 44)) if y < 24 else 8 - (y - 24) * 0.08
+        for x in range(-round(half), round(half) + 1):
+            part = x / max(half, 1)
+            color = ("e84a50" if y < 17 else "f4f6fc")
+            d.point((16 + x, y), fill=shade(color, 0.8 if part < -0.35 else 0 if part < 0.3 else -1.2) + (255,))
+        d.point([(16 - round(half) - 1, y), (16 + round(half) + 1, y)], fill=INK)
+    ball(img, 16, 25, 4.4, "5ac8ff")
+    d.line([9, 38, 23, 38], fill=full("dc3c46"), width=2)
+    d.rectangle([12, 49, 20, 53], fill=full("5a5f74"), outline=INK)
+    return img
+
+def grave(cross=False):
+    img, d = canvas(9, 12)
+    if cross:
+        d.rectangle([3, 0, 5, 11], fill=full("9a92ac"), outline=INK)
+        d.rectangle([0, 3, 8, 5], fill=full("9a92ac"), outline=INK)
+    else:
+        d.rounded_rectangle([0, 0, 8, 14], 4, fill=full("8d86a4"), outline=INK)
+        d.line([2, 5, 6, 5], fill=full("5a5470"))
+    return img
+
+def cherry():
+    img, d = canvas(13, 16)
+    d.arc([5, -4, 15, 10], 180, 270, fill=INK, width=2)
+    ball(img, 6, 10, 5.4, "e0304a")
+    return img
+
+def chest():
+    img, d = canvas(23, 19)
+    d.rectangle([1, 8, 21, 18], fill=full("a8683a"), outline=INK)
+    d.pieslice([1, 1, 21, 17], 180, 360, fill=full("c07c44"), outline=INK)
+    d.rectangle([2, 9, 20, 10], fill=full("ffd24a"))
+    for x in (4, 17):
+        d.line([x, 3, x, 17], fill=full("e0a030"), width=2)
+    d.rectangle([9, 8, 13, 13], fill=full("ffe88a"), outline=INK)
+    return img
+
+def lighthouse():
+    img, d = canvas(19, 46)
+    for y in range(14, 46):
+        half = 4 + (y - 14) * 0.1
+        color = "f4f0e4" if (y // 6) % 2 else "e04a40"
+        d.line([9 - half, y, 9 + half, y], fill=full(color))
+        d.line([9 + half * 0.3, y, 9 + half, y], fill=shade(color, -1.3) + (255,))
+        d.point([(9 - half - 1, y), (9 + half + 1, y)], fill=INK)
+    d.rectangle([4, 6, 14, 13], fill=full("ffe680"), outline=INK)
+    d.polygon([(2, 6), (9, 0), (16, 6)], fill=full("e04a40"), outline=INK)
+    return img
+
+def coral(color):
+    img, d = canvas(15, 15)
+    for path in ([(7, 14), (7, 3)], [(7, 10), (2, 6), (2, 2)], [(7, 8), (12, 5), (12, 1)]):
+        d.line(path, fill=INK, width=4)
+    for path in ([(7, 14), (7, 4)], [(7, 10), (2, 6), (2, 3)], [(7, 8), (12, 5), (12, 2)]):
+        d.line(path, fill=full(color), width=2)
+    return img
+
+def crystal(color, tall=16):
+    img, d = canvas(13, tall + 1)
+    d.polygon([(6, 0), (11, 5), (9, tall), (3, tall), (1, 5)], fill=full(color), outline=INK)
+    d.polygon([(6, 1), (6, tall - 1), (4, tall - 1), (2, 5)], fill=shade(color, 2) + (255,))
+    return img
+
+def windows(w, h, wall, lights, step=(6, 7), size=(3, 4), seed=1, off=0.25, edge=None, door=None):
+    """Une facade percee de fenetres."""
+    dice = random.Random(seed)
+    img, d = canvas(w, h)
+    d.rectangle([0, 0, w, h], fill=full(wall))
+    d.rectangle([w * 3 // 4, 0, w, h], fill=shade(wall, -0.6) + (255,))
+    for y in range(4, h - 4, step[1]):
+        for x in range((w - 2) % step[0] // 2 + 2, w - size[0], step[0]):
+            lit = dice.random() > off
+            d.rectangle([x, y, x + size[0] - 1, y + size[1] - 1], fill=full(dice.choice(lights)) if lit else shade(wall, -1.5) + (255,))
+    if edge:
+        d.rectangle([0, 0, w - 1, h - 1], outline=full(edge))
+    if door:
+        a, b = door
+        d.rectangle([w // 2 - a // 2, h - b, w // 2 + a // 2, h], fill=INK)
+        d.rectangle([w // 2 - a // 2 + 1, h - b + 1, w // 2 + a // 2 - 1, h], fill=full("6e4630"))
+    return img
+
+# --- Les iles ---
+class Sea(Relief):
+    def __init__(self):
+        super().__init__(W, H, DEPTH)
+        self.wobble = noise(1, 26, W, DEPTH) * 0.2 + noise(2, 9, W, DEPTH) * 0.09
+        self.speck, self.rough = noise(3, 5, W, DEPTH), noise(9, 7, W, DEPTH)
+
+    def island(self, x, y, rx, ry, z, soil, spots, cliff):
+        """Un plateau, avec une marche plus basse autour."""
+        far = np.hypot((self.X - x) / rx, (self.Y - y) / ry) + self.wobble
+        paint = np.where((self.speck > 0.4)[..., None], np.array(rgb(spots), float), np.array(rgb(soil), float))
+        here = far < 1
+        low = z * np.where(far < 0.9, 1, 0.5)
+        self.put(here & (low > self.z), low, paint, cliff)
+
+    def hill(self, x, y, rx, ry, h, top, side, step=5, power=0.5, rough=0.0, z0=None):
+        """Une bosse en terrasses ; `power` : 0.5 rond, 1 pointu."""
+        far = np.hypot((self.X - x) / rx, (self.Y - y) / ry)
+        z0 = self.height(x, y) if z0 is None else z0
+        up = h * (1 - far.clip(0, 1) ** 2) ** power if power < 1 else h * (1 - far.clip(0, 1)) ** power
+        up = up * (1 + rough * self.rough)
+        up = z0 + np.floor(up / step) * step
+        here = (far < 1) & (up > self.z) & self.land
+        self.put(here, up, top, side)
+        return here
+
+def place(number):
+    x, y, z = STOPS[number]
+    return x, y + z, z
+
+def meadow(m, x, y):
+    m.hill(x - 34, y - 52, 40, 26, 16, "82d656", "9a6a40", 8)
+    m.hill(x + 40, y - 50, 30, 20, 11, "82d656", "9a6a40", 10)
+    face = windows(34, 20, "f6e6c0", ["8fe0ff"], (22, 30), (6, 6), off=0, door=(7, 12))
+    hx, hy = x - 30, y - 42
+    m.box(hx, hy, 34, 20, 20, "f6e6c0", "f6e6c0", face)
+    m.roof(hx, hy, 34, 20, 16, "e0603e")
+    m.box(hx + 9, hy - 11, 6, 4, 9, "6e4438", "b0705a")
+    for dx, dy, size in ((-64, -34, 8), (-8, -64, 9), (24, -52, 10), (46, -48, 8), (60, -26, 7), (-58, -14, 6)):
+        m.board(tree(size), x + dx, y + dy)
+    for dx, dy, c in ((36, 10, "ff6a7a"), (28, 16, "ffe65a"), (-34, 14, "ffffff"), (44, 2, "ffe65a"), (-46, 4, "ff6a7a"), (12, -24, "ffffff")):
+        img, d = canvas(5, 5)
+        d.rectangle([1, 0, 3, 2], fill=full(c))
+        d.line([2, 3, 2, 4], fill=full("3f8f4a"))
+        m.board(img, x + dx, y + dy, shadow=0)
+
+def hills(m, x, y):
+    m.hill(x - 40, y - 44, 36, 24, 40, "9ade62", "62ac44", 7)
+    m.hill(x + 36, y - 50, 42, 27, 58, "8bd358", "58a040", 7)
+    m.hill(x + 2, y - 34, 28, 17, 24, "aae870", "6cb84a", 7)
+    for dx, dy, size in ((-44, -46, 7), (40, -52, 8), (62, -20, 7), (-66, -20, 6)):
+        m.board(tree(size, "4fb050"), x + dx, y + dy)
+    m.board(pine(22), x + 22, y - 48)
+    m.board(pine(18), x - 26, y - 44)
+
+def cave(m, x, y):
+    h, cy = 74, y - 50
+    m.hill(x, cy, 62, 38, h, "6a5c82", "54486c", 6, 0.95, 0.16)
+    far = np.hypot((m.X - x) / 15, (m.Y - cy) / 9)
+    rim = m.height(x - 17, cy)
+    crater = far < 1
+    m.put(crater, rim - 9, "ffb038", "ff7a20", flat=True)
+    # Deux coulees jusqu'a la mer.
+    for side, wide in ((-1, 5.0), (1, 4.2)):
+        for k in range(190):
+            part = k / 190
+            lx, ly = x + side * (9 + 46 * part + 5 * math.sin(part * 9)), cy + 7 + 62 * part
+            here = (np.hypot(m.X - lx, m.Y - ly) < wide * (0.55 + 0.45 * part)) & m.land & (m.z > 3)
+            m.top[here], m.side[here], m.flat[here] = rgb("ff9a30"), rgb("ff7a20"), True
+            core = here & (np.hypot(m.X - lx, m.Y - ly) < wide * 0.3)
+            m.top[core], m.side[core] = rgb("ffe070"), rgb("ffc048")
+    img, d = canvas(33, 25)
+    d.pieslice([0, 0, 32, 48], 180, 360, fill=full("8d7ea6"), outline=INK)
+    d.pieslice([4, 4, 28, 46], 180, 360, fill=full("1d1526"))
+    d.pieslice([9, 13, 23, 40], 180, 360, fill=full("a8401c"))
+    d.pieslice([12, 18, 20, 36], 180, 360, fill=full("ffb040"))
+    m.board(img, x, y - 21, shadow=0)
+    for dx, dy, c, tall in ((-58, -2, "c078ff", 17), (-50, 4, "8fd0ff", 12), (60, 2, "c078ff", 15), (28, 14, "8fd0ff", 10)):
+        m.board(crystal(c, tall), x + dx, y + dy)
+
+def pyramid(m, x, y, half, h):
+    """Des gradins : la face gauche au soleil, la droite dans l'ombre."""
+    far = np.maximum(np.abs(m.X - x) / half, np.abs(m.Y - y) / (half * 0.6))
+    z0 = m.height(x, y)
+    up = z0 + np.floor(h * (1 - far.clip(0, 1)) / 4) * 4
+    right = (m.X - x) / half > np.abs(m.Y - y) / (half * 0.6)
+    left = (x - m.X) / half > np.abs(m.Y - y) / (half * 0.6)
+    joint = (m.X + (up // 4 % 2) * 4) % 8 < 1
+    paint = tint(np.broadcast_to(np.array(rgb("f0c070"), float), m.top.shape), np.where(right, -1.5, np.where(left, 1, 0)))
+    here = (far < 1) & (up > m.z)
+    m.put(here, up, tint(paint, 0.5 + 0 * up), tint(paint, -0.8 - joint * 0.8), True, flat=True)
+    m.built[here] = False
+    m.top[here & (up > z0 + h * 0.86)] = rgb("ffe65a")
+
+def desert(m, x, y):
+    m.hill(x - 58, y - 14, 24, 14, 8, "f8dc98", "dcae60", 4)
+    m.hill(x + 60, y - 10, 22, 14, 9, "f8dc98", "dcae60", 4)
+    pyramid(m, x + 28, y - 50, 44, 66)
+    pyramid(m, x - 34, y - 44, 30, 42)
+    for dx, dy, tall in ((-64, 0, 18), (56, 6, 20), (-16, -22, 13)):
+        m.board(cactus(tall), x + dx, y + dy)
+    m.board(palm(6, 24), x + 68, y - 24)
+
+def ice(m, x, y):
+    for dx, dy, r, h in ((-42, -48, 32, 58), (34, -52, 32, 60), (0, -56, 44, 100)):
+        far = np.hypot((m.X - x - dx) / r, (m.Y - y - dy) / (r * 0.62))
+        up = h * (1 - far.clip(0, 1)) * (1 + 0.2 * m.rough)
+        z0 = m.height(x + dx, y + dy + r * 0.5)
+        up = np.floor(up / 4) * 4
+        here = (far < 1) & (z0 + up > m.z) & m.land
+        line = h * 0.42 + 9 * np.sin(m.X / 2.6) + 5 * np.sin(m.X / 1.3)
+        snow = (up > line)[..., None]
+        top = np.where(snow, np.array(rgb("ffffff"), float), np.array(rgb("9cc0e6"), float))
+        side = np.where(snow, np.array(rgb("dcebfb"), float), np.array(rgb("6f9acb"), float))
+        m.put(here, z0 + up, top, side)
+    for dx, dy, tall in ((-66, -10, 22), (-54, 2, 18), (64, -8, 24), (54, 6, 18), (28, -20, 18), (-28, -18, 17)):
+        m.board(pine(tall, "4f8f8c", True), x + dx, y + dy)
+
+def haunted(m, x, y):
+    m.hill(x + 4, y - 48, 50, 28, 26, "70855a", "4f3f5a", 9)
+    wall, roof = "6a5680", "3c2c54"
+    lit = ["ffd24a", "ffb030"]
+    hx, hy = x + 2, y - 40
+    m.box(hx, hy - 4, 44, 18, 26, wall, wall, windows(44, 26, wall, lit, (9, 12), (4, 6), 3, 0.4, door=(9, 13)))
+    m.roof(hx, hy - 4, 44, 18, 15, roof)
+    for dx, tall in ((-24, 40), (25, 50)):
+        m.box(hx + dx, hy - 3, 13, 11, tall, wall, wall, windows(13, tall, wall, lit, (7, 13), (4, 6), 5 + tall, 0.2))
+        m.cone(hx + dx, hy - 8, 10, 24, roof, m.height(hx + dx, hy - 8))
+    for dx, dy, tall in ((-60, -22, 28), (-50, -2, 22), (60, -16, 30), (54, 6, 20)):
+        m.board(bare_tree(tall), x + dx, y + dy)
+    for dx, dy, cross in ((-34, 6, False), (-24, 12, True), (34, 10, False), (42, 2, True), (30, -6, False)):
+        m.board(grave(cross), x + dx, y + dy, shadow=3)
+
+def clouds(m, x, y):
+    # Que des boules de nuage.
+    for dx, dy, r, h in ((-52, -18, 26, 16), (52, -20, 27, 18), (-28, -50, 28, 22), (30, -54, 28, 24), (0, -40, 38, 15), (-38, 6, 20, 5), (40, 6, 20, 5), (62, -2, 15, 8), (-64, -2, 14, 7)):
+        m.hill(x + dx, y + dy, r, r * 0.66, h, "ffffff", "cfe0f8", 4, z0=m.height(x, y) - 2)
+    tx, ty = x, y - 38
+    m.box(tx, ty, 58, 26, 5, "fff0c0", "e8c46a")
+    m.box(tx, ty - 3, 52, 21, 4, "fff8dc", "f0d488")
+    img, d = canvas(48, 28)
+    d.rectangle([0, 0, 48, 28], fill=full("8a78b8"))
+    for k in range(5):
+        d.rectangle([k * 10 + 1, 0, k * 10 + 6, 28], fill=full("fff8e4"))
+        d.line([k * 10 + 6, 0, k * 10 + 6, 28], fill=full("d8c8a8"))
+        d.line([k * 10 + 3, 2, k * 10 + 3, 26], fill=full("ecdfc4"))
+        d.rectangle([k * 10, 0, k * 10 + 7, 2], fill=full("ffd24a"))
+    m.box(tx, ty - 6, 48, 16, 28, "fff8dc", "fff8dc", img)
+    m.roof(tx, ty - 6, 48, 16, 14, "ffcc40")
+    ball_img, _ = canvas(11, 11)
+    ball(ball_img, 5, 5, 5, "ffe65a")
+    m.board(ball_img, tx, ty - 15, shadow=0)
+
+def factory(m, x, y):
+    wall = "6c7488"
+    fx, fy = x - 4, y - 34
+    face = windows(84, 28, wall, ["ffb030", "ffd860"], (9, 13), (6, 6), 2, 0.2, door=(12, 14))
+    ImageDraw.Draw(face).line([0, 27, 84, 27], fill=full("ffd020"), width=3)
+    for dx, tall in ((-26, 62), (-6, 50), (30, 72)):
+        img, d = canvas(16, tall)
+        for v in range(tall):
+            for u in range(16):
+                brick = "e8c84a" if 4 < v < 10 else "8a4438" if v % 4 == 0 or (u + v // 4 * 3) % 6 == 0 else "b0604c"
+                d.point((u, v), fill=shade(brick, round((u - 7) / 7 * -3) / 2) + (255,))
+        m.drum(fx + dx, fy - 28, 7, tall, "3a2a30", "a85a48", img, 0.6)
+    m.box(fx, fy, 84, 22, 28, "565d72", wall, face)
+    for k in range(5):  # un toit en dents de scie
+        left = fx - 42 + k * 17
+        here = (m.X >= left) & (m.X < left + 16) & (m.Y < fy) & (m.Y > fy - 22)
+        z0 = m.height(left + 8, fy - 2)
+        m.put(here, z0 + 13 * (1 - (m.X - left) / 16), "8a94ac", "4a5268", True)
+    m.drum(x + 56, y - 24, 14, 26, "a4adc0", "8d95a8", flat=0.6)
+    m.drum(x + 56, y - 24, 10, 5, "c8d0e0", "a4adc0", flat=0.6)
+    for dx, dy in ((-60, -6), (-52, 4), (58, 6)):
+        m.box(x + dx, y + dy, 11, 8, 10, "c88a4a", "a8683a")
+
+def moon(m, x, y):
+    m.hill(x - 40, y - 48, 34, 22, 20, "c8ccdc", "8a8fa8", 5)
+    for dx, dy, r, deep in ((-46, -12, 15, 8), (48, -40, 20, 11), (52, 4, 12, 6), (-20, -58, 11, 6), (14, -34, 9, 5), (-60, -34, 8, 5)):
+        far = np.hypot((m.X - x - dx) / r, (m.Y - y - dy) / (r * 0.66))
+        z0 = m.height(x + dx, y + dy)
+        rim = (far < 1.28) & m.land & (np.abs(m.z - z0) < 10)
+        m.put(rim, z0 + 3, "d8dcea", "8a8fa8")
+        m.put(far < 1, z0 - deep * (1 - far ** 2 * 0.6), "8a8fa8", "767b94")
+    m.board(rocket(), x + 2, y - 42, shadow=9)
+    img, d = canvas(17, 20)
+    d.line([1, 0, 1, 19], fill=full("f4f6fc"), width=1)
+    d.rectangle([2, 0, 15, 8], fill=full("ff8a3c"), outline=INK)
+    m.board(img, x + 28, y - 10, shadow=2)
+
+def candy(m, x, y):
+    cx, cy = x - 2, y - 46
+    for r, h, body, cream in ((38, 20, "ffdca0", "ff8ec0"), (27, 18, "ff9cc8", "fff6fc"), (16, 16, "a8e4f4", "ffffff")):
+        img, d = canvas(r * 2 + 2, h)
+        d.rectangle([0, 0, r * 2 + 2, h], fill=full(body))
+        d.line([0, h - 5, r * 2 + 2, h - 5], fill=shade(body, -1) + (255,), width=2)
+        for k in range(r * 2 + 2):  # le glacage coule
+            d.line([k, 0, k, 3 + 3 * abs(math.sin(k * 0.42))], fill=full(cream))
+        turn = np.asarray(img).copy()
+        for k in range(img.width):
+            turn[:, k, :3] = tint(turn[:, k, :3], np.full(h, round(((k - r) / r * -1.5 - 0.2) * 2) / 2))
+        z0 = m.height(cx, cy)
+        m.drum(cx, cy, r, h, cream, body, Image.fromarray(turn), 0.55, z0)
+    for k in range(8):
+        a = math.tau * k / 8
+        dot, _ = canvas(7, 7)
+        ball(dot, 3, 3, 3.2, "e0304a" if k % 2 else "ffe65a")
+        m.board(dot, cx + 32 * math.cos(a), cy + 17 * math.sin(a), shadow=0)
+    m.board(cherry(), cx, cy + 2, shadow=0)
+    for dx, dy, r, a, b in ((-60, -14, 12, "ff5a9c", "fff0f8"), (58, -18, 14, "4ac0f0", "ffffff"), (42, 6, 8, "ffc040", "fff8e0"), (-46, 8, 8, "a070f0", "f4ecff")):
+        m.board(lollipop(r, a, b), x + dx, y + dy)
+    m.board(cane(), x + 66, y + 0)
+    m.board(cane(), x - 68, y - 2)
+
+def abyss(m, x, y):
+    # Un tourbillon : un vrai trou dans la mer.
+    cx, cy = x - 4, y - 62
+    far = np.hypot((m.X - cx) / 66, (m.Y - cy) / 38)
+    angle = np.arctan2((m.Y - cy) / 38, (m.X - cx) / 66)
+    here = far < 1
+    deep = -54 * (1 - far.clip(0, 1)) ** 1.25
+    bands = ((angle / math.tau * 3 + far * 4.2) % 1)
+    paint = tint(np.broadcast_to(np.array(rgb("2f8fd0"), float), m.top.shape), np.round((far * 4.4 - 4.2) * 2) / 2)
+    paint = np.where((bands < 0.16)[..., None], tint(paint, 1.5), paint)
+    m.put(here, deep, paint, paint, flat=True)
+    m.built[here] = True
+    for dx, dy, c in ((-26, 0, "ff6a80"), (24, 4, "ffb050"), (30, -8, "c078f0"), (-18, -12, "ffb050")):
+        m.board(coral(c), x + dx, y + dy, shadow=3)
+
+def neon(m, x, y):
+    lights = [["35e0f0", "bff8ff"], ["ff4a9c", "ffb0d4"], ["b45aff", "e4c4ff"], ["ffe65a", "fff6b8"]]
+    towers = [(-52, -52, 22, 44, 0), (46, -56, 24, 62, 3), (-26, -58, 22, 78, 1), (6, -54, 26, 96, 2),
+              (-40, -32, 18, 30, 3), (30, -34, 20, 42, 0), (56, -24, 16, 24, 1), (-60, -18, 14, 18, 2)]
+    for dx, dy, w, h, k in towers:
+        edge = lights[k][0]
+        z = m.box(x + dx, y + dy, w, 13, h, "3c2a78", "1c1240", windows(w, h, "1e1444", lights[k] + ["5a4a9c"], (5, 6), (3, 3), h, 0.3, edge))
+        roof = (m.X >= x + dx - w // 2) & (m.X < x + dx - w // 2 + w) & (m.Y <= y + dy) & (m.Y > y + dy - 13)
+        rim = roof & ~((m.X > x + dx - w // 2) & (m.X < x + dx - w // 2 + w - 1) & (m.Y < y + dy) & (m.Y > y + dy - 12))
+        m.top[rim] = rgb(edge)
+    # Des lignes de lumiere au sol.
+    for dy, c in ((16, "ff4a9c"), (-12, "35e0f0")):
+        line = m.land & ~m.built & (np.abs(m.Y - y - dy) < 1) & (np.abs(m.X - x) < 62) & (m.X % 12 < 9)
+        m.top[line], m.flat[line] = rgb(c), True
+
+def castle(m, x, y):
+    wall, dark = "6a4656", "4a2e3c"
+    m.hill(x, y - 46, 66, 34, 14, "694050", "381e2c", 7)
+    cx, cy = x, y - 38
+    def tower(dx, dy, r, tall, cap=None):
+        img = windows(r * 2 + 2, tall, wall, ["ffb040"], (30, 18), (4, 7), tall, 0)
+        face = np.asarray(img).copy()
+        for v in range(0, tall, 4):  # des pierres
+            face[v, :, :3] = tint(face[v, :, :3], np.full(face.shape[1], -0.7))
+        for k in range(face.shape[1]):
+            face[:, k, :3] = tint(face[:, k, :3], np.full(tall, round(((k - r) / r * -1.4 - 0.2) * 2) / 2))
+        m.drum(cx + dx, cy + dy, r, tall, dark, wall, Image.fromarray(face), 0.6)
+        if cap:
+            m.cone(cx + dx, cy + dy, r + 2, cap, "7a3aa8", m.height(cx + dx, cy + dy), 0.6)
+        else:
+            far = np.hypot((m.X - cx - dx) / r, (m.Y - cy - dy) / (r * 0.6))
+            rim = (far <= 1) & (far > 0.66) & ((np.arctan2(m.Y - cy - dy, m.X - cx - dx) * 5 / math.pi) % 1 < 0.55)
+            m.z[rim] += 5
+            m.top[rim] = rgb(wall)
+    img = windows(78, 26, wall, ["3a2230"], (13, 14), (3, 6), 3, 0)
+    d = ImageDraw.Draw(img)
+    for v in range(0, 26, 4):
+        for u in range((v // 4 % 2) * 4, 78, 8):
+            d.point((u, v), fill=shade(wall, -1.5) + (255,))
+    d.pieslice([30, 5, 47, 45], 180, 360, fill=full("a07a68"), outline=INK)
+    d.pieslice([32, 8, 45, 44], 180, 360, fill=full("150c14"))
+    tower(-34, -26, 9, 46, 20)
+    tower(34, -26, 9, 46, 20)
+    tower(0, -22, 17, 78)
+    m.box(cx, cy, 78, 8, 26, dark, wall, img)
+    for k in range(10):
+        left = cx - 39 + k * 8
+        here = (m.X >= left) & (m.X < left + 5) & (m.Y <= cy) & (m.Y > cy - 3)
+        m.z[here] += 5
+    tower(-40, -2, 11, 42)
+    tower(40, -2, 11, 42)
+    # Des fissures de lave.
+    for side in (-1, 1):
+        for k in range(80):
+            lx, ly = x + side * (26 + k * 0.5), y + 12 - k * 0.24 + 3 * math.sin(k / 6)
+            crack = (np.hypot(m.X - lx, m.Y - ly) < 1.6) & m.land & ~m.built
+            m.top[crack], m.flat[crack] = rgb("ff8a28"), True
+
+def island(m, x, y):
+    # Le lagon, et une bosse d'herbe.
+    far = np.hypot((m.X - x - 30) / 25, (m.Y - y + 26) / 13) + m.wobble
+    m.put(far < 1, 5, "5fd4e8", "e8c884", flat=True)
+    m.put(far < 0.62, 5, "3fb4dc", "e8c884", flat=True)
+    m.hill(x - 34, y - 32, 34, 20, 22, "7fd05a", "b08a50", 7)
+    m.board(palm(-9, 34), x - 44, y - 30)
+    m.board(palm(9, 28), x - 20, y - 30)
+    m.board(palm(8, 32), x + 58, y - 14)
+    m.board(palm(-7, 22), x - 60, y - 4)
+    m.board(chest(), x + 2, y - 20, shadow=8)
+    for k in range(-4, 5):
+        for side in (-1, 1):
+            m.top[int(y + 14 + k * side * 0.6), int(x + 38 + k):int(x + 40 + k)] = rgb("e0304a")
+
+def harbor(m, x, y):
+    # Un ponton vers le bateau, qui est dans life.png.
+    here = (np.abs(m.X - x) < 6) & (m.Y < y) & (m.Y > y - 28)
+    m.put(here & ~m.land, 11, np.where((m.Y % 5 < 1)[..., None], np.array(rgb("7a5030"), float), np.array(rgb("b07a48"), float)), "7a5030", True)
+    m.box(x + 13, y + 4, 9, 7, 9, "c88a4a", "a8683a")
+
+def gate(m, x, y):
+    m.drum(x, y - 2, 30, 5, "a49cc4", "6a6290", flat=0.6)
+    m.drum(x, y - 3, 23, 4, "b8b0d6", "7a72a0", flat=0.6)
+    for dx, dy, tall in ((-27, -12, 20), (27, -12, 20)):
+        m.board(crystal("a070f0", tall), x + dx, y + dy)
+
+SCENES = [meadow, hills, cave, desert, ice, haunted, clouds, factory, moon, candy, abyss, neon, castle, island, harbor, gate]
+
+def build():
+    m = Sea()
+    order = sorted(range(len(STOPS)), key=lambda n: STOPS[n][1])
+    for number in order:
+        x, y, z = place(number)
+        soil, spots, cliff, _, (rx, ry) = GROUND[number]
+        # L'etape est devant : le decor a toute la place derriere.
+        m.island(x, y - ry * 0.5 + 6, rx, ry, z, soil, spots, cliff)
+    for x, y, rx, ry in ISLETS:
+        m.island(x, y, rx, ry, 9, "74c94c", "5fb344", "9a6a40")
+    for number in order:
+        if number != 15:
+            x, y, _ = place(number)
+            SCENES[number](m, x, y)
+    # Le dessous des etapes, bien plat, puis le chemin.
+    stops = [place(n) for n in range(len(STOPS))]
+    for (x, y, z), ground in zip(stops, GROUND):
+        far = np.hypot((m.X - x) / 21, (m.Y - y) / 14)
+        m.put(far < 1, z, tint(np.broadcast_to(np.array(rgb(ground[3]), float), m.top.shape), np.where(far > 0.9, -1, 0)), ground[2])
+    heights = [(a[2] + b[2]) / 2 for a, b in zip(stops, stops[1:])]
+    bends = [(x, y + z, z) for (x, y), z in zip(BENDS, heights)]
+    deck, height = road(m, stops, bends, [g[3] for g in GROUND])
+    SCENES[15](m, *place(15)[:2])
+    trees = [(tree, 6), (pine, 18), (tree, 7), (pine, 16)]
+    for i, (x, y, rx, ry) in enumerate(ISLETS):
+        if i == 4:
+            m.board(lighthouse(), x, y - 2)
+        elif rx > 20:
+            for k, dx in enumerate((-0.45, 0.35, -0.02)):
+                make, size = trees[(i + k) % 4]
+                m.board(make(size), x + rx * dx, y - 4 + 5 * (k == 2))
+    m.deck, m.high = deck, height
+    return m
+
+# --- La mer ---
+def paint_sea(m):
+    """Des bandes de plus en plus sombres vers le large."""
+    sea = ~m.land
+    solid = m.land & (m.z >= 0)
+    solid &= ~m.deck
+    m.far = reach(solid, 30)
+    far = m.far + noise(6, 12, W, DEPTH) * 4
+    deep = noise(4, 60, W, DEPTH) + 0.4 * noise(5, 24, W, DEPTH)
+    color = np.zeros(m.top.shape)
+    color[:] = rgb("2f8fd0")
+    color[deep < -0.25] = rgb("2985c6")
+    color[deep < -0.7] = rgb("2479b8")
+    check = (m.X + m.Y) % 2 == 0
+    for limit, soft, tone in ((26, 3, "3a9fda"), (17, 3, "4fb6e4"), (9, 2, "74d2ec")):
+        color[(far < limit) | ((far < limit + soft) & check)] = rgb(tone)
+    m.top[sea], m.side[sea] = color[sea], color[sea]
+    m.flat[sea], m.built[sea] = True, True
+
+def sea_frame(m, t):
+    """L'ecume, et des vaguelettes qui s'etirent puis s'effacent."""
+    y, x = m.seen.clip(0), np.mgrid[0:H, 0:W][1]
+    water = (~m.land)[y, x] & (m.seen >= 0) & ~m.covered
+    far = m.far[y, x]
+    swell = noise(6, 34, W, DEPTH)[y, x]
+    out = np.zeros((H, W, 4), "uint8")
+    edge = 3.6 + 1.9 * np.sin(2 * np.pi * (t + swell * 0.9))
+    out[water & (far >= edge) & (far < edge + 1.5)] = (214, 246, 252, 255)
+    out[water & (far < 1.6)] = (240, 253, 255, 255)
+    dice = random.Random(5)
+    for _ in range(620):
+        px, py, phase = dice.randrange(6, W - 20), dice.randrange(4, H - 4), dice.random()
+        if not water[py, px:px + 14].all() or far[py, px] < 12 or far[py, px + 12] < 12:
+            continue
+        life = (t + phase) % 1
+        size = round(9 * math.sin(math.pi * life) - 1.5)
+        if size > 0:
+            left = round(px + 6 * life - size / 2)
+            out[py, left:left + size] = (128, 208, 240, 255)
+            if size > 5:
+                out[py + 1, left + 2:left + size - 1] = (76, 172, 222, 255)
+    return Image.fromarray(out)
+
+# --- Ce qui bouge. (x, y) : l'etape dans la case. ---
 def swing(t, size, turns=1, phase=0.0):
-    """Va et vient entre -size et size, `turns` fois par boucle."""
-    return round(size * math.sin(2 * math.pi * (t * turns + phase)))
+    return size * math.sin(math.tau * (t * turns + phase))
 
-def loop(t, turns, phase=0.0):
-    """Avance de 0 a 1 puis recommence, `turns` fois par boucle."""
-    return (t * turns + phase) % 1
-
-def mix(a, b, part):
-    return tuple(round(x + (y - x) * part) for x, y in zip(rgb(a), rgb(b)))
+def smoke(img, x, y, t, color, count=4, rise=30, drift=12, size=5):
+    for k in range(count):
+        life = (t + k / count) % 1
+        r = size * (0.45 + 0.75 * life) * min(1, (1 - life) * 3)
+        if r > 1:
+            ball(img, x + drift * life + 2 * math.sin(life * 9), y - rise * life, r, color, None)
 
 def flag(d, x, y, length, height, color, t):
-    """Un fanion accroche a gauche, parcouru par une vague."""
+    d.line([x, y - 2, x, y + 16], fill=INK, width=2)
     for i in range(length):
         half = height * (1 - i / length) / 2
-        middle = y + height / 2 + 1.6 * min(1, i / 4) * math.sin(2 * math.pi * (t * 5 - i / 9))
-        d.line([x + i, round(middle - half), x + i, round(middle + half)], fill=color)
+        middle = y + height / 2 + 2 * min(1, i / 4) * math.sin(math.tau * (t * 3 - i / 11))
+        d.line([x + 2 + i, middle - half, x + 2 + i, middle + half], fill=full(color))
 
-# --- Les terres : (niveau, decalage du centre, rayons, sol, sol fonce, bord) ---
-LANDS = [
-    (1, (-4, -8), (47, 27), "6cc04a", "58a83e", "8a5a34"),
-    (2, (0, -8), (44, 26), "8ccf58", "72b848", "8a5a34"),
-    (3, (0, -10), (42, 26), "6a5f7c", "574d68", "3a3248"),
-    (4, (0, -8), (44, 26), "ecc983", "dcb468", "a8773e"),
-    (5, (4, -10), (50, 30), "eef6ff", "d3e6f7", "7fa8cc"),
-    (6, (6, -8), (42, 25), "5c6b4e", "4a573f", "33283f"),
-    (8, (0, -9), (42, 25), "7d8494", "6a7080", "3c4150"),
-    (9, (0, -9), (40, 25), "a9adc0", "9297ac", "5d6178"),
-    (10, (-4, -9), (46, 26), "ffc0dc", "f7a5cb", "c86a9a"),
-    (12, (0, -9), (38, 25), "3c2a70", "30205c", "1c1238"),
-    (13, (0, -9), (44, 26), "5a3440", "492934", "2a1620"),
-    (14, (0, -5), (33, 17), "f3dca0", "e4c883", "b08a50"),
-]
-# Pour les ecrans tres larges ou tres hauts.
-ISLETS = [(40, 96, 26, 13), (52, 214, 34, 17), (590, 150, 30, 15), (584, 262, 36, 17), (320, 300, 30, 12)]
+def live_meadow(img, d, x, y, t):
+    smoke(img, x - 21, y - 104, t, "f4f6fc", 4, 26, 12, 4)
+    for k in range(2):  # des papillons
+        bx, by = x + 40 + 26 * k + swing(t, 9, 1, k * 0.4), y - 20 - 12 * k + swing(t, 5, 2, k * 0.3)
+        wide = 1 + abs(swing(t, 2.4, 6, k * 0.2))
+        d.rectangle([bx - wide, by - 1, bx + wide, by + 1], fill=full("fff0a0" if k else "ff9ad0"))
+        d.line([bx, by - 1, bx, by + 2], fill=INK)
 
-def noise(seed, scale):
-    """Du bruit doux, entre -1 et 1."""
-    rng = np.random.default_rng(seed)
-    small = Image.fromarray((rng.random((H // scale + 2, W // scale + 2)) * 255).astype("uint8"))
-    big = small.resize(((W // scale + 2) * scale, (H // scale + 2) * scale), Image.BICUBIC)
-    return np.asarray(big, dtype=float)[:H, :W] / 127.5 - 1
+def live_hills(img, d, x, y, t):
+    px, py = x + 6 + swing(t, 5), y - 96 + swing(t, 3, 2)  # un cerf-volant
+    d.line([(px, py + 8), (px - 8, py + 24), (x - 34, y - 60)], fill=full("f4f6fc"))
+    d.polygon([(px, py - 8), (px + 6, py), (px, py + 9), (px - 6, py)], fill=full("ff6a5a"), outline=INK)
+    d.polygon([(px, py - 6), (px, py + 7), (px - 4, py)], fill=full("ffd24a"))
 
-def ground():
-    """Pour chaque pixel : le numero de sa terre, -1 dans l'eau."""
-    ys, xs = np.mgrid[0:H, 0:W]
-    wobble = noise(1, 12) * 0.16 + noise(2, 5) * 0.07
-    best, land = np.full((H, W), 1.0), np.full((H, W), -1)
-    blobs = [(PLACES[n - 1][0] + dx, PLACES[n - 1][1] + dy, rx, ry) for n, (dx, dy), (rx, ry), *_ in LANDS]
-    for i, (x, y, rx, ry) in enumerate(blobs + ISLETS):
-        far = np.hypot((xs - x) / rx, (ys - y) / ry) + wobble
-        inside = far < best
-        best[inside], land[inside] = far[inside], i
-    return land
+def live_cave(img, d, x, y, t):
+    smoke(img, x, y - 118, t, "6a6078", 4, 18, 14, 7)
+    dice = random.Random(3)
+    for k in range(9):
+        life, side = (t * 2 + dice.random()) % 1, dice.uniform(-1, 1)
+        ex, ey = x + side * 26 * life, y - 114 - 40 * life * (1 - life) * 2 + 26 * life * life
+        d.rectangle([ex, ey, ex + 1, ey + 1], fill=full("ffe070" if life < 0.5 else "ff8a28"))
 
-LAND = ground()
-SPECK = noise(3, 3)
+def live_desert(img, d, x, y, t):
+    glow = max(0, swing(t, 4, 1))
+    d.line([x + 28 - glow, y - 109, x + 28 + glow, y - 109], fill=full("fff8c8"))
+    d.line([x + 28, y - 109 - glow, x + 28, y - 109 + glow], fill=full("fff8c8"))
+    for k in range(3):  # le vent pousse le sable
+        life = (t + k / 3) % 1
+        sx, sy = x - 60 + 110 * life, y - 6 + 9 * k
+        d.line([sx, sy, sx + 10 * math.sin(math.pi * life), sy], fill=full("fff4cc"))
 
-def shore():
-    """La distance de chaque pixel d'eau a la terre la plus proche."""
-    far = np.full((H, W), 99.0)
-    solid = np.pad(LAND >= 0, 10)
-    for dy in range(-10, 11):
-        for dx in range(-10, 11):
-            here = solid[10 + dy:10 + dy + H, 10 + dx:10 + dx + W]
-            far[here] = np.minimum(far[here], math.hypot(dx, dy))
-    return far
+def live_ice(img, d, x, y, t):
+    dice = random.Random(8)
+    for _ in range(34):
+        fx, fall, turns = dice.randrange(-70, 70), (t + dice.random()) % 1, dice.random() * 6
+        sx, sy = x + fx + 3 * math.sin(fall * 6 + turns), y - 108 + 112 * fall
+        d.rectangle([sx, sy, sx + (turns > 4), sy + (turns > 4)], fill=full("ffffff"))
 
-def soils():
-    """Les terres et leur falaise ; transparent ailleurs."""
-    img = np.zeros((H, W, 4), dtype="uint8")
-    solid = LAND >= 0
-    for i in range(len(LANDS) + len(ISLETS)):
-        soil, dark, cliff = LANDS[i][3:] if i < len(LANDS) else ("86cc5c", "6fb54a", "8a5a34")
-        here = LAND == i
-        for depth in range(5, 0, -1):
-            down = np.zeros_like(here)
-            down[depth:] = here[:-depth]
-            img[down & ~solid] = rgb(cliff)
-        img[here] = rgb(soil)
-        img[here & (SPECK > 0.42)] = rgb(dark)
-        edge = np.zeros_like(here)
-        edge[1:] = ~solid[:-1]
-        light = tuple(min(255, c + 28) for c in rgb(soil)[:3]) + (255,)
-        img[here & edge] = light
+def live_haunted(img, d, x, y, t):
+    for gx, gy, size, phase in ((x - 44, y - 62, 7, 0), (x + 54, y - 76, 5, 0.5)):
+        gx, gy = gx + swing(t, 7, 1, phase), gy + swing(t, 4, 2, phase)
+        d.ellipse([gx - size, gy - size, gx + size, gy + size], fill=full("f0f2ff"), outline=INK)
+        d.rectangle([gx - size, gy, gx + size, gy + size], fill=full("f0f2ff"))
+        for k in range(-size, size + 1):
+            low = gy + size + 2 * math.sin(k * 1.4 + t * math.tau * 2)
+            d.line([gx + k, gy + size - 1, gx + k, low], fill=full("d4daf6"))
+        for k in (-2, 2):
+            d.rectangle([gx + k - 1, gy - 2, gx + k, gy], fill=INK)
+
+def live_clouds(img, d, x, y, t):
+    for k in range(4):
+        life = (t + k / 4) % 1
+        sx, sy = x - 58 + 38 * k, y - 60 - 16 * (k % 2)
+        size = 4 * math.sin(math.pi * life)
+        d.line([sx - size, sy, sx + size, sy], fill=full("fff3a0"))
+        d.line([sx, sy - size, sx, sy + size], fill=full("fff3a0"))
+
+def live_factory(img, d, x, y, t):
+    for k, (dx, top) in enumerate(((-30, 140), (-10, 128), (26, 150))):
+        smoke(img, x + dx, y - top + 14, (t * 2 + k * 0.3) % 1, "9a9eb0", 3, 18, 14, 6)
+    gx, gy = x + 56, y - 60  # un engrenage
+    for k in range(8):
+        a = math.tau * (k / 8 + t / 4)
+        d.line([gx, gy, gx + 11 * math.cos(a), gy + 11 * math.sin(a)], fill=INK, width=5)
+        d.line([gx, gy, gx + 10 * math.cos(a), gy + 10 * math.sin(a)], fill=full("e0a848"), width=3)
+    ball(img, gx, gy, 7.5, "e0a848")
+    d.ellipse([gx - 2, gy - 2, gx + 2, gy + 2], fill=INK)
+
+def live_moon(img, d, x, y, t):
+    ux, uy = x + 44 + swing(t, 12), y - 84 + swing(t, 4, 2)
+    if t < 0.6:
+        d.polygon([(ux - 4, uy + 5), (ux + 4, uy + 5), (ux + 11, uy + 26), (ux - 11, uy + 26)], fill=(180, 255, 214, 110))
+    ball(img, ux, uy - 3, 7, "8fffc8")
+    d.ellipse([ux - 14, uy - 3, ux + 14, uy + 6], fill=full("a4adc4"), outline=INK)
+    d.arc([ux - 12, uy - 3, ux + 12, uy + 4], 180, 300, fill=full("e4e8f4"))
+    for k in range(4):
+        d.rectangle([ux - 10 + 6 * k, uy + 2, ux - 9 + 6 * k, uy + 3], fill=full("ffe65a" if (k + int(t * 8)) % 2 else "ff6a5a"))
+
+def live_candy(img, d, x, y, t):
+    dice = random.Random(6)
+    for k in range(12):
+        life, color = (t + dice.random()) % 1, dice.choice(["ff5a9c", "ffe65a", "4ac0f0", "ffffff"])
+        sx, sy = x + dice.randrange(-60, 60), y - 112 + 76 * life
+        d.rectangle([sx + 2 * math.sin(life * 12), sy, sx + 2 * math.sin(life * 12) + 1, sy + 1], fill=full(color))
+
+def live_abyss(img, d, x, y, t):
+    cx, cy = x - 4, y - 46
+    for k in range(3):  # l'ecume tourne
+        r = 26 + k * 16
+        for i in range(12):
+            a = math.tau * (t + k * 0.37) + i * 0.09
+            d.point((cx + r * math.cos(a), cy - 12 + k * 3 + r * 0.56 * math.sin(a)), fill=full("c8f0fc"))
+    for dx, phase, tall in ((-34, 0, 34), (34, 0.35, 32), (-14, 0.6, 24), (17, 0.15, 22)):
+        for k in range(tall):  # des tentacules
+            part = k / tall
+            ax = cx + dx + swing(t, 7 * part * part, 1, phase + part * 0.5) + (10 if dx > 0 else -10) * part * part
+            r = 4.6 * (1 - part) + 1.4
+            d.ellipse([ax - r - 1, cy - k - r * 0.6, ax + r + 1, cy - k + r * 0.6], fill=INK)
+            d.ellipse([ax - r, cy - k - r * 0.6, ax + r, cy - k + r * 0.6], fill=full("e85a90"))
+            d.line([ax - r, cy - k, ax - r * 0.3, cy - k], fill=full("ff9cc0"))
+    up = swing(t, 3)
+    ball(img, cx, cy - 18 - up, 17, "f0709c", squash=0.95)
+    for side in (-1, 1):
+        ex, ey = cx + side * 6, cy - 17 - up
+        d.ellipse([ex - 4, ey - 4, ex + 4, ey + 4], fill=full("ffffff"), outline=INK)
+        d.rectangle([ex - 1, ey - 2, ex + 1, ey + 2], fill=INK)
+        d.line([ex - 4, ey - 6 + side, ex + 4, ey - 6 - side], fill=INK, width=2)
+
+def live_neon(img, d, x, y, t):
+    for k, (dx, top, c) in enumerate(((6, 162, "b45aff"), (-26, 148, "ff4a9c"), (46, 106, "ffe65a"))):
+        d.line([x + dx, y - top - 10, x + dx, y - top + 2], fill=INK)
+        on = (int(t * 6) + k) % 2
+        ball(img, x + dx, y - top - 11, 2.6, "ffffff" if on else c, None)
+    for k in range(2):  # des voitures volantes
+        life = (t + k * 0.5) % 1
+        side = 1 if k else -1
+        cx, cy = x + side * (70 - 140 * life), y - 34 - 26 * k
+        d.rectangle([cx - 4, cy - 2, cx + 4, cy + 1], fill=full("35e0f0" if k else "ff4a9c"), outline=INK)
+        d.line([cx + side * 6, cy, cx + side * 12, cy], fill=full("ffffff"))
+
+def live_castle(img, d, x, y, t):
+    flag(d, x, y - 172, 20, 11, "b45aff", t)
+    for dx, phase in ((-18, 0), (18, 0.4)):  # des torches
+        tall = 7 + swing(t, 2, 4, phase)
+        fx, fy = x + dx, y - 26
+        d.polygon([(fx - 3, fy), (fx + swing(t, 2, 3, phase), fy - tall), (fx + 3, fy)], fill=full("ff8a28"))
+        d.polygon([(fx - 1, fy), (fx, fy - tall / 2), (fx + 1, fy)], fill=full("ffe070"))
+    for k in range(2):  # des chauves-souris
+        bx, by = x + swing(t, 56, 1, k * 0.5), y - 84 - 14 * k + swing(t, 5, 2, k * 0.3)
+        up = swing(t, 4, 6, k * 0.3)
+        d.polygon([(bx, by), (bx - 7, by - up), (bx - 4, by + 3), (bx, by + 3), (bx + 4, by + 3), (bx + 7, by - up)], fill=full("2a1830"))
+
+def live_island(img, d, x, y, t):
+    for sx, sy, phase in ((x - 8, y - 34, 0), (x + 12, y - 38, 0.5), (x + 40, y - 22, 0.25)):
+        size = max(0, swing(t, 4, 1, phase))
+        d.line([sx - size, sy, sx + size, sy], fill=full("fff6b0"))
+        d.line([sx, sy - size, sx, sy + size], fill=full("fff6b0"))
+    cx = x - 34 + swing(t, 10)  # un crabe
+    ball(img, cx, y + 10, 4, "f0583c", squash=0.7)
+    d.point([(cx - 5, y + 7), (cx + 5, y + 7), (cx - 4, y + 13), (cx + 4, y + 13)], fill=full("f0583c"))
+
+def live_galleon(img, d, x, y, t):
+    y -= 16 - swing(t, 2)
+    x += 0
+    def sail(sx, top, half, tall):
+        swell = 2 + swing(t, 1.6, 2, sx / 60)
+        for v in range(tall):
+            bow = swell * math.sin(math.pi * v / tall)
+            wide = half * (0.86 + 0.14 * v / tall)
+            d.line([sx - wide + bow, top + v, sx + wide + bow, top + v], fill=full("f6ecd2"))
+            d.line([sx + wide * 0.4 + bow, top + v, sx + wide + bow, top + v], fill=full("dcc9a4"))
+            d.point([(sx - wide + bow - 1, top + v), (sx + wide + bow + 1, top + v)], fill=INK)
+        d.line([sx - half, top - 1, sx + half, top - 1], fill=full("6e4630"), width=2)
+        d.line([sx - half, top + tall, sx + half, top + tall], fill=INK)
+    for dx, top in ((-28, 84), (2, 100), (31, 80)):
+        d.rectangle([x + dx - 1, y - top, x + dx + 1, y - 22], fill=full("8a5a38"), outline=None)
+        d.line([x + dx + 1, y - top, x + dx + 1, y - 22], fill=full("5a3828"))
+    sail(x - 28, y - 80, 12, 18)
+    sail(x - 28, y - 58, 14, 22)
+    sail(x + 31, y - 76, 12, 17)
+    sail(x + 31, y - 55, 14, 20)
+    sail(x + 2, y - 95, 13, 17)
+    sail(x + 2, y - 74, 18, 34)
+    ball(img, x + 4, y - 60, 6.4, "2f2438", None)
+    d.rectangle([x + 1, y - 56, x + 7, y - 51], fill=full("2f2438"))
+    d.rectangle([x, y - 61, x + 2, y - 59], fill=full("f6ecd2"))
+    d.rectangle([x + 6, y - 61, x + 8, y - 59], fill=full("f6ecd2"))
+    # La coque.
+    for v in range(30):
+        part = v / 30
+        left, right = x - 56 + 16 * part ** 1.5, x + 58 - 20 * part ** 1.3
+        lift = 0
+        color = "c08048" if v < 4 else "9a5c34" if v % 6 else "7a4628"
+        d.line([left, y - 34 + v + lift, right, y - 34 + v + lift], fill=full(color))
+        d.line([right - (right - left) * 0.25, y - 34 + v, right, y - 34 + v], fill=shade(color, -1) + (255,))
+        d.point([(left - 1, y - 34 + v), (right + 1, y - 34 + v)], fill=INK)
+    d.rectangle([x - 58, y - 46, x - 34, y - 33], fill=full("a8683a"), outline=INK)
+    d.line([x - 57, y - 45, x - 35, y - 45], fill=full("e0a060"))
+    d.rectangle([x - 53, y - 41, x - 49, y - 37], fill=full("ffe070"), outline=INK)
+    d.rectangle([x - 44, y - 41, x - 40, y - 37], fill=full("ffe070"), outline=INK)
+    d.rectangle([x + 40, y - 42, x + 57, y - 33], fill=full("a8683a"), outline=INK)
+    d.line([x + 57, y - 38, x + 71, y - 48], fill=full("8a5a38"), width=3)
+    for dx in range(-32, 40, 12):
+        d.rectangle([x + dx, y - 24, x + dx + 5, y - 19], fill=INK)
+        d.line([x + dx + 1, y - 21, x + dx + 4, y - 21], fill=full("6a6a78"))
+    flag(d, x + 2, y - 106, 16, 9, "2f2438", t)
+    for k in range(-44, 44, 6):  # l'eau autour
+        foam = y - 5 + swing(t, 1.2, 2, k / 24)
+        slide = (t * 12) % 6
+        d.line([x + k - slide, foam, x + k + 4 - slide, foam], fill=full("e4f8fc"))
+
+LIVES = [live_meadow, live_hills, live_cave, live_desert, live_ice, live_haunted, live_clouds, live_factory, live_moon, live_candy, live_abyss, live_neon, live_castle, live_island, live_galleon]
+
+def life(number, t):
+    """Une case : l'etape est a 12 pixels du bas, au milieu."""
+    img, d = canvas(*LIFE)
+    LIVES[number](img, d, LIFE[0] // 2, LIFE[1] - 12, t)
     return img
 
-SHORE, SOILS = shore(), soils()
-DEEP, SWELL = noise(4, 40) < -0.15, noise(6, 30)
-
-def base(t):
-    img = np.zeros((H, W, 4), dtype="uint8")
-    img[:] = rgb("3a9fd8")
-    # Une eau plus claire autour des terres, plus sombre au large.
-    img[DEEP] = rgb("3394cf")
-    near = SHORE < 8
-    img[near] = rgb("58bfe6")
-    # L'ecume va et vient, pas partout en meme temps.
-    edge = 3.4 + 1.3 * np.sin(2 * np.pi * (t * 2 + SWELL * 0.8))
-    img[(SHORE >= edge) & (SHORE < edge + 1.3)] = rgb("b8ecfa")
-    # Des vaguelettes : elles s'etirent en glissant, puis s'effacent.
-    rng = random.Random(5)
-    for _ in range(420):
-        x, y, phase = rng.randrange(6, W - 14), rng.randrange(4, H - 4), rng.random()
-        if near[y, x] or near[y, x + 8]:
-            continue
-        life = loop(t, 1, phase)
-        size = round(7 * math.sin(math.pi * life) - 1)
-        if size > 0:
-            left = round(x + 6 * life - size / 2)
-            img[y, left:left + size] = rgb("7fd0ef")
-    land = SOILS[..., 3] > 0
-    img[land] = SOILS[land]
-    return Image.fromarray(img)
-
-# --- Le decor de chaque monde. (x, y) : le milieu de l'etape. ---
-def tree(d, x, y, t, leaf="2f8f4a", light="5cba5e"):
-    d.rectangle([x - 1, y - 3, x, y], fill=rgb("7a4f2c"))
-    x += swing(t, 0.9, 1, x / 90)  # le vent passe d'un arbre a l'autre
-    d.ellipse([x - 5, y - 13, x + 4, y - 3], fill=rgb(leaf), outline=INK)
-    d.rectangle([x - 2, y - 11, x, y - 10], fill=rgb(light))
-
-def pine(d, x, y, t, leaf="2f7f55"):
-    d.rectangle([x - 1, y - 2, x, y], fill=rgb("7a4f2c"))
-    for k, half in ((3, 5), (7, 4), (11, 3)):
-        lean = swing(t, k / 12, 1, x / 90)
-        d.polygon([(x - half - 1, y - k + 1), (x + half, y - k + 1), (x - 0.5 + lean, y - k - 5)], fill=rgb(leaf))
-    d.point((x - 1 + lean, y - 12), fill=rgb("8fd0a0"))
-
-def meadow(d, x, y, t):
-    for dx, dy in ((-34, -6), (-24, -14), (24, -14), (31, -5)):
-        tree(d, x + dx, y + dy, t)
-    # La maison de Kitsu.
-    d.rectangle([x - 11, y - 20, x + 9, y - 9], fill=rgb("f2dfb8"), outline=INK)
-    d.polygon([(x - 15, y - 20), (x - 1, y - 32), (x + 13, y - 20)], fill=rgb("dc5a3c"), outline=INK)
-    d.rectangle([x - 3, y - 16, x + 1, y - 9], fill=rgb("7a4f2c"), outline=INK)
-    d.rectangle([x + 4, y - 17, x + 7, y - 14], fill=rgb("8fe0ff"), outline=INK)
-    d.rectangle([x + 5, y - 32, x + 8, y - 26], fill=rgb("8a5a48"), outline=INK)
-    for k in range(4):
-        life = loop(t, 1, k / 4)
-        px, py, half = round(x + 7 + 5 * life + math.sin(life * 9)), round(y - 34 - 18 * life), 2 if 0.15 < life < 0.6 else 1
-        d.rectangle([px - half + 1, py - half + 1, px + half, py + half], fill=rgb("f0f4fa"))
-
-def hills(d, x, y, t):
-    for dx, half, top, color in ((-17, 17, 21, "5fae46"), (16, 18, 25, "6dbd4e"), (0, 15, 15, "82cf5a")):
-        d.pieslice([x + dx - half, y - 8 - top, x + dx + half, y - 8 + top], 180, 360, fill=rgb(color), outline=INK)
-        d.arc([x + dx - half + 3, y - 5 - top, x + dx + half - 3, y - 8 + top], 200, 260, fill=rgb("b4ec84"))
-    tree(d, x + 17, y - 30, t)
-    pine(d, x - 18, y - 27, t)
-    d.rectangle([x - 34, y - 7, x - 28, y - 6], fill=rgb("f5e65a"))
-
-def cave(d, x, y, t):
-    d.polygon([(x - 28, y - 8), (x - 20, y - 26), (x - 7, y - 37), (x + 8, y - 36), (x + 21, y - 24), (x + 28, y - 8)],
-              fill=rgb("5a4f6c"), outline=INK)
-    d.polygon([(x - 20, y - 26), (x - 7, y - 37), (x - 4, y - 20), (x - 14, y - 12)], fill=rgb("75698a"))
-    d.pieslice([x - 11, y - 25, x + 11, y + 9], 180, 360, fill=rgb("1d1526"), outline=INK)
-    glow = mix("ff7a20", "ffb440", round(4 + 4 * math.sin(4 * math.pi * t)) / 8)
-    d.rectangle([x - 9, y - 11, x + 9, y - 8], fill=glow)
-    for k, dx in enumerate((-7, -4, -1, 2, 5, 8)):
-        h = 2 + swing(t, 1.3, 5, k * 0.37) + swing(t, 1.3, 3, k * 0.61)
-        d.line([x + dx, y - 11 - max(0, h), x + dx, y - 11], fill=rgb("ffd860"))
-    for dx in (-8, -3, 4, 8):
-        d.line([x + dx, y - 21 + abs(dx) // 2, x + dx, y - 18 + abs(dx) // 2], fill=rgb("75698a"))
-    d.line([x - 34, y - 2, x - 26, y + 3], fill=glow)
-    d.line([x + 24, y + 1, x + 33, y - 4], fill=glow)
-
-def desert(d, x, y, t):
-    for dx, half, top in ((14, 20, 28), (-15, 15, 20)):
-        d.polygon([(x + dx - half, y - 9), (x + dx, y - 9 - top), (x + dx + half, y - 9)], fill=rgb("e0b060"), outline=INK)
-        d.polygon([(x + dx, y - 9 - top + 1), (x + dx + half - 1, y - 10), (x + dx + half // 3, y - 10)], fill=rgb("b98444"))
-        for k in range(5, top, 5):
-            d.line([x + dx - half * k // top + 2, y - 9 - top + k, x + dx - 2, y - 9 - top + k], fill=rgb("cf9c50"))
-    for dx, dy in ((-34, -5), (33, -1)):
-        d.rectangle([x + dx - 1, y + dy - 11, x + dx + 1, y + dy], fill=rgb("3f8f4a"))
-        d.line([x + dx - 4, y + dy - 8, x + dx - 4, y + dy - 5], fill=rgb("3f8f4a"), width=2)
-        d.line([x + dx - 4, y + dy - 5, x + dx + 4, y + dy - 5], fill=rgb("3f8f4a"))
-        d.line([x + dx + 4, y + dy - 10, x + dx + 4, y + dy - 5], fill=rgb("3f8f4a"), width=2)
-
-def ice(d, x, y, t):
-    for dx, half, top in ((22, 17, 27), (-19, 16, 24), (1, 20, 40)):
-        px, py = x + dx, y - 8
-        d.polygon([(px - half, py), (px, py - top), (px + half, py)], fill=rgb("8fb8de"), outline=rgb("3d5f8c"))
-        d.polygon([(px + 1, py - top + 2), (px + half - 1, py - 1), (px + 4, py - 1)], fill=rgb("6f9acb"))
-        cap = top // 2
-        wide = half * cap // top
-        d.polygon([(px, py - top), (px - wide, py - top + cap), (px - wide // 2, py - top + cap - 4),
-                   (px, py - top + cap), (px + wide // 2, py - top + cap - 4), (px + wide, py - top + cap)], fill=WHITE)
-    for dx, dy in ((-37, -2), (40, -6), (34, 3)):
-        pine(d, x + dx, y + dy, t, "5f93a8")
-    rng = random.Random(8)
-    for _ in range(16):
-        fx, fall = rng.randrange(-34, 40), loop(t, 1, rng.random())
-        d.point((x + fx + round(2 * math.sin(fall * 9)), y - 46 + round(44 * fall)), fill=WHITE)
-
-def dead_tree(d, x, y):
-    ink = rgb("2a2036")
-    d.line([x, y, x, y - 14], fill=ink, width=2)
-    d.line([x, y - 9, x - 5, y - 15], fill=ink)
-    d.line([x + 1, y - 7, x + 6, y - 13], fill=ink)
-    d.line([x - 3, y - 12, x - 6, y - 12], fill=ink)
-    d.line([x + 1, y - 13, x + 3, y - 18], fill=ink)
-
-def haunted(d, x, y, t):
-    for dx, dy in ((-29, -5), (-21, -16), (27, -14), (35, -4)):
-        dead_tree(d, x + dx, y + dy)
-    wall, roof = rgb("4a3a5c"), rgb("2e2340")
-    d.rectangle([x - 12, y - 24, x + 13, y - 8], fill=wall, outline=INK)
-    d.polygon([(x - 16, y - 24), (x + 1, y - 34), (x + 17, y - 24)], fill=roof, outline=INK)
-    d.rectangle([x + 6, y - 38, x + 13, y - 24], fill=wall, outline=INK)
-    d.polygon([(x + 4, y - 38), (x + 9.5, y - 46), (x + 15, y - 38)], fill=roof, outline=INK)
-    lit = rgb("8a6a3a") if 0.6 < t < 0.64 or 0.68 < t < 0.76 else rgb("ffd24a")
-    d.rectangle([x - 8, y - 21, x - 5, y - 17], fill=lit)
-    d.rectangle([x + 8, y - 35, x + 10, y - 32], fill=lit)
-    d.rectangle([x - 1, y - 16, x + 3, y - 8], fill=roof)
-    gx, gy = x - 33 + swing(t, 3), y - 34 + swing(t, 2.5, 2)
-    d.ellipse([gx - 4, gy - 5, gx + 4, gy + 3], fill=rgb("eef0ff"))
-    d.rectangle([gx - 4, gy, gx + 4, gy + 4], fill=rgb("eef0ff"))
-    d.point([(gx - 2, gy - 1), (gx + 1, gy - 1), (gx - 3, gy + 4), (gx, gy + 4), (gx + 3, gy + 4)], fill=INK)
-
-def puffs(d, x, y, shape, fill, shade):
-    for dx, dy, r in shape:
-        d.ellipse([x + dx - r, y + dy - r + 2, x + dx + r, y + dy + r + 2], fill=shade)
-    for dx, dy, r in shape:
-        d.ellipse([x + dx - r, y + dy - r, x + dx + r, y + dy + r], fill=fill)
-
-def clouds(d, x, y, t):
-    up = 1 + swing(t, 1.6)
-    puffs(d, x, y + 14, [(-20, 4, 9), (0, 6, 11), (20, 4, 9)], rgb("2f8bc4"), rgb("2f8bc4"))  # leur ombre
-    puffs(d, x, y - 4 - up, [(-31, 2, 9), (-19, -3, 13), (-2, -4, 16), (16, -3, 14), (31, 2, 9), (-10, 5, 11), (10, 5, 11)],
-          rgb("ffffff"), rgb("bcd6f2"))
-    # Un petit temple dore.
-    y -= up
-    d.rectangle([x - 13, y - 12, x + 13, y - 10], fill=rgb("e0b84a"), outline=INK)
-    for dx in (-11, -4, 3, 10):
-        d.rectangle([x + dx, y - 25, x + dx + 2, y - 12], fill=rgb("fff6d8"), outline=INK)
-    d.polygon([(x - 16, y - 25), (x, y - 35), (x + 16, y - 25)], fill=rgb("ffd24a"), outline=INK)
-
-def factory(d, x, y, t):
-    wall, dark = rgb("4d5364"), rgb("353a48")
-    for k, (dx, h) in enumerate(((-17, 34), (-7, 28), (17, 38))):
-        d.rectangle([x + dx - 3, y - 8 - h, x + dx + 3, y - 8], fill=rgb("8a4a3c"), outline=INK)
-        d.rectangle([x + dx - 2, y - 6 - h, x + dx + 2, y - 4 - h], fill=rgb("e0c040"))
-        for j in range(3):
-            life = loop(t, 2, j / 3 + k * 0.23)
-            px, py, size = round(x + dx + 10 * life), round(y - 10 - h - 13 * life), 1.5 + 1.5 * math.sin(math.pi * life)
-            d.ellipse([px - size, py - size, px + size, py + size], fill=rgb("6a6e7c"))
-    d.rectangle([x - 25, y - 22, x + 25, y - 8], fill=wall, outline=INK)
-    for k in range(4):
-        d.polygon([(x - 25 + k * 12, y - 22), (x - 25 + k * 12, y - 28), (x - 14 + k * 12, y - 22)], fill=dark, outline=INK)
-    for k in range(6):
-        d.rectangle([x - 21 + k * 7, y - 17, x - 18 + k * 7, y - 13], fill=rgb("ffb030" if (k + int(t * 16)) % 4 else "8a5a28"))
-    d.line([x - 24, y - 10, x + 24, y - 10], fill=rgb("ffd020"))
-
-def moon(d, x, y, t):
-    for dx, dy, r in ((-27, -8, 6), (25, -16, 7), (30, -2, 4), (-14, -23, 4)):
-        d.ellipse([x + dx - r, y + dy - r // 2, x + dx + r, y + dy + r // 2], fill=rgb("7d829a"))
-        d.arc([x + dx - r, y + dy - r // 2, x + dx + r, y + dy + r // 2], 0, 180, fill=rgb("d4d8e6"))
-    # Une fusee.
-    d.polygon([(x - 9, y - 9), (x - 5, y - 20), (x + 5, y - 20), (x + 9, y - 9)], fill=rgb("dc3c46"), outline=INK)
-    d.ellipse([x - 6, y - 42, x + 6, y - 10], fill=rgb("f0f4fa"), outline=INK)
-    d.pieslice([x - 6, y - 42, x + 6, y - 18], 200, 340, fill=rgb("dc3c46"))
-    d.ellipse([x - 3, y - 30, x + 3, y - 24], fill=rgb("5ac8ff"), outline=INK)
-    ux, uy = x + 22 + swing(t, 4), y - 33 + swing(t, 2, 2)
-    d.ellipse([ux - 4, uy - 5, ux + 4, uy + 2], fill=rgb("8fffc8"), outline=INK)
-    d.ellipse([ux - 9, uy - 2, ux + 9, uy + 3], fill=rgb("a4adbe"), outline=INK)
-    d.point([(ux - 5 + int(loop(t, 4) * 11), uy + 1)], fill=rgb("ffe65a"))
-
-def candy(d, x, y, t):
-    for dx, dy, r, a, b in ((-31, -8, 8, "ff6ea8", "fff0f8"), (26, -10, 9, "5ac8f0", "fff8e8"), (-18, -22, 6, "ffc040", "fff8e8")):
-        d.line([x + dx, y + dy - r, x + dx, y + dy + 3], fill=WHITE, width=2)
-        cy = y + dy - r - 4
-        d.ellipse([x + dx - r, cy - r, x + dx + r, cy + r], fill=rgb(a), outline=INK)
-        d.arc([x + dx - r + 3, cy - r + 3, x + dx + r - 3, cy + r - 3], t * 720, t * 720 + 270, fill=rgb(b), width=2)
-    # Un gateau.
-    for half, top, low, color in ((14, 18, 8, "ffe0a8"), (10, 26, 18, "ff9ac4"), (6, 33, 26, "fff0f8")):
-        d.rectangle([x - half, y - top, x + half, y - low], fill=rgb(color), outline=INK)
-        for k in range(-half + 2, half - 1, 4):
-            d.rectangle([x + k, y - top + 1, x + k + 1, y - top + 3], fill=rgb("ffffff"))
-    d.ellipse([x - 3, y - 39, x + 3, y - 33], fill=rgb("dc323c"), outline=INK)
-
-def abyss(d, x, y, t):
-    for k, (rx, ry) in enumerate(((36, 25), (28, 19), (19, 13), (10, 7))):
-        d.ellipse([x - rx, y - 13 - ry, x + rx, y - 13 + ry], fill=rgb(["2c84c0", "2268a4", "184c86", "103464"][k]))
-    for k in range(3):  # le tourbillon
-        r = 9 + k * 9
-        d.arc([x - r, y - 13 - r * 0.7, x + r, y - 13 + r * 0.7], t * 360 + k * 60, t * 360 + k * 60 + 110, fill=rgb("9fe0f4"))
-    for dx, dy, c in ((-31, 4, "ff7a8a"), (30, 2, "ffb060"), (-26, -30, "c88af0")):
-        for k in (-3, 0, 3):
-            d.line([x + dx, y + dy, x + dx + k + swing(t, 1.4, 2, dx / 50 + k / 20), y + dy - 7 + abs(k)], fill=rgb(c), width=2)
-    for k, (ox, oy) in enumerate(((-12, -20), (0, -23), (12, -20))):  # une pieuvre
-        d.line([x + ox // 2, y - 20, x + ox, y - 13 + swing(t, 2, 2, k * 0.3)], fill=rgb("e05a8a"), width=3)
-    d.ellipse([x - 9, y - 34, x + 9, y - 17], fill=rgb("f0709c"), outline=INK)
-    d.rectangle([x - 5, y - 27, x - 3, y - 23], fill=INK)
-    d.rectangle([x + 3, y - 27, x + 5, y - 23], fill=INK)
-
-def neon(d, x, y, t):
-    lights = ["35e0f0", "ff4a9c", "b45aff", "ffe65a"]
-    for k, (dx, half, h) in enumerate(((-22, 6, 24), (-9, 7, 37), (6, 6, 29), (20, 7, 34))):
-        d.rectangle([x + dx - half, y - 8 - h, x + dx + half, y - 8], fill=rgb("1c1238"), outline=rgb(lights[k]))
-        for wy in range(y - 4 - h, y - 11, 5):
-            for wx in range(x + dx - half + 3, x + dx + half - 2, 4):
-                if loop(t, 1, (wx * 7 + wy * 3) % 11 / 11) > 0.3:
-                    d.rectangle([wx, wy, wx + 1, wy + 1], fill=rgb(lights[(k + wy) % 2]))
-    d.line([x - 9, y - 50, x - 9, y - 45], fill=rgb("ffffff" if int(t * 8) % 2 else "ff4a9c"))
-    d.line([x - 32, y - 3, x - 14, y - 3], fill=rgb("ff4a9c"))
-    d.line([x + 14, y - 3, x + 31, y - 3], fill=rgb("35e0f0"))
-
-def castle(d, x, y, t):
-    wall, dark = rgb("3a2430"), rgb("28161f")
-    def tower(dx, half, h):
-        d.rectangle([x + dx - half, y - 8 - h, x + dx + half, y - 8], fill=wall, outline=INK)
-        for k in range(-half, half, 4):
-            d.rectangle([x + dx + k, y - 11 - h, x + dx + k + 2, y - 8 - h], fill=wall, outline=INK)
-        glow = mix("ff9a30", "b05a20", max(0, swing(t, 2, 3, dx / 70) + swing(t, 2, 5, dx / 40)) / 4)
-        d.rectangle([x + dx - 1, y - 3 - h, x + dx + 1, y + 1 - h], fill=glow)
-    d.rectangle([x - 24, y - 24, x + 24, y - 8], fill=dark, outline=INK)
-    tower(0, 9, 34)
-    tower(-24, 6, 25)
-    tower(24, 6, 25)
-    d.pieslice([x - 6, y - 21, x + 6, y + 5], 180, 360, fill=rgb("120a10"), outline=rgb("6a4450"))
-    d.line([x, y - 54, x, y - 45], fill=INK)
-    flag(d, x + 1, y - 54, 11, 5, rgb("b45aff"), t)
-    d.line([x - 40, y - 2, x - 28, y + 1], fill=rgb("ff7a20"))
-    d.line([x + 26, y + 2, x + 38, y - 3], fill=rgb("ff7a20"))
-
-def palm(d, x, y, lean, t):
-    sway = swing(t, 1.3, 1, x / 90)
-    for k in range(20):
-        d.rectangle([x + lean * k * k // 400, y - k, x + lean * k * k // 400 + 1, y - k], fill=rgb("b9824e" if k % 4 else "8a5a34"))
-    tx, ty = x + lean + sway, y - 20
-    for dx, dy in ((-11, 3), (-8, -4), (0, -6), (8, -4), (11, 3)):
-        dy += swing(t, 1.2, 2, dx / 30)
-        d.line([tx, ty, tx + dx // 2, ty + dy - 1, tx + dx, ty + dy + 2], fill=rgb("2f9a4e"), width=2)
-        d.point((tx + dx // 2, ty + dy - 2), fill=rgb("8fdc6a"))
-
-def island(d, x, y, t):
-    palm(d, x - 15, y - 6, -5, t)
-    palm(d, x + 14, y - 8, 6, t)
-    d.rectangle([x - 8, y - 17, x + 6, y - 9], fill=rgb("9a6034"), outline=INK)
-    d.pieslice([x - 8, y - 23, x + 6, y - 11], 180, 360, fill=rgb("b8763e"), outline=INK)
-    d.rectangle([x - 2, y - 18, x, y - 14], fill=rgb("ffd24a"), outline=INK)
-    for sx, sy, phase in ((x - 10, y - 23, 0), (x + 8, y - 20, 0.5)):  # l'or brille
-        size = swing(t, 2.4, 2, phase)
-        if size > 0:
-            d.line([sx - size + 1, sy, sx + size - 1, sy], fill=rgb("fff6b0"))
-            d.line([sx, sy - size + 1, sx, sy + size - 1], fill=rgb("fff6b0"))
-    for k in (-1, 0, 1):
-        d.point([(x + 24 + k, y - 4 + k), (x + 24 + k, y - 4 - k)], fill=rgb("dc323c"))
-
-def galleon(d, x, y, t):
-    bob = swing(t, 1.6)
-    y += bob
-    for dx in (-17, 0, 17):
-        d.rectangle([x + dx - 1, y - 46 + abs(dx) // 3, x + dx, y - 16], fill=rgb("8a5a38"))
-    for dx, top, half, h in ((-17, 37, 8, 15), (17, 37, 8, 15), (0, 43, 11, 22)):
-        swell = 1 + swing(t, 1.3, 2, dx / 60)
-        d.polygon([(x + dx - half, y - top), (x + dx + half, y - top), (x + dx + half - 2 + swell, y - top + h // 2),
-                   (x + dx + half, y - top + h), (x + dx - half, y - top + h), (x + dx - half - 2 + swell, y - top + h // 2)],
-                  fill=rgb("efe3c6"), outline=INK)
-    d.ellipse([x - 4, y - 38, x + 4, y - 31], fill=INK)
-    d.rectangle([x - 2, y - 32, x + 2, y - 28], fill=INK)
-    d.point([(x - 2, y - 35), (x + 2, y - 35)], fill=rgb("efe3c6"))
-    d.polygon([(x - 32, y - 23), (x - 24, y - 18), (x + 24, y - 18), (x + 34, y - 25), (x + 27, y - 7), (x - 24, y - 7)],
-              fill=rgb("8a4f2c"), outline=INK)
-    d.line([x - 27, y - 14, x + 28, y - 14], fill=rgb("c88a4a"))
-    for dx in range(-18, 22, 9):
-        d.rectangle([x + dx, y - 12, x + dx + 2, y - 10], fill=INK)
-    flag(d, x + 1, y - 50, 12, 5, INK, t)
-    for k in range(-26, 30, 6):
-        slide, foam = round(6 * loop(t, 4)), y - 6 - bob + swing(t, 1, 4, k / 24)
-        d.line([x + k - slide, foam, x + k + 3 - slide, foam], fill=rgb("d8f4fc"))
-
-SCENES = [meadow, hills, cave, desert, ice, haunted, clouds, factory, moon, candy, abyss, neon, castle, island, galleon]
-
-def scene(t):
-    img = base(t)
-    d = ImageDraw.Draw(img)
-    for x, y, rx, _ in ISLETS:
-        tree(d, x - rx // 3, y, t)
-        pine(d, x + rx // 4, y + 1, t)
-    # Du haut vers le bas : ce qui est devant recouvre.
-    for number in sorted(range(len(SCENES)), key=lambda n: PLACES[n][1]):
-        x, y = PLACES[number]
-        SCENES[number](d, x, y, t)
-    return img
-
-# --- Les etapes : 18x12, ferme / a faire / fini, puis pareil pour un boss ---
-def node(fill, light, dark, boss=False):
-    img = Image.new("RGBA", (18, 13))
-    d = ImageDraw.Draw(img)
-    d.ellipse([0, 2, 17, 12], fill=INK)
-    d.ellipse([1, 2, 16, 11], fill=rgb(dark))
-    d.ellipse([0, 0, 17, 10], fill=INK)
-    d.ellipse([1, 1, 16, 9], fill=rgb("f4ecd8"))
-    d.ellipse([3, 2, 14, 8], fill=rgb(fill))
-    d.line([6, 3, 10, 3], fill=rgb(light))
+# --- Les etapes : un socle de pierre. Fermee, a faire, finie ; puis un boss. ---
+def node(fill, boss=False):
+    img, d = canvas(34, 26)
+    d.ellipse([1, 9, 32, 25], fill=INK)
+    d.ellipse([2, 9, 31, 24], fill=full("6e6684"))
+    d.rectangle([2, 12, 31, 16], fill=full("6e6684"))
+    d.ellipse([1, 4, 32, 20], fill=INK)
+    d.ellipse([2, 5, 31, 19], fill=full("f6eedc"))
+    d.ellipse([5, 6, 28, 18], fill=shade(fill, -2) + (255,))
+    d.ellipse([5, 5, 28, 16], fill=full(fill))
+    d.arc([6, 5, 27, 16], 170, 290, fill=shade(fill, 2.4) + (255,))
+    for x in (4, 29):
+        d.line([x, 17, x, 20], fill=full("a49cba"))
     if boss:
-        d.rectangle([6, 3, 11, 6], fill=WHITE)
-        d.rectangle([7, 7, 10, 7], fill=WHITE)
-        d.point([(7, 4), (7, 5), (10, 4), (10, 5)], fill=INK)
+        d.ellipse([11, 6, 22, 13], fill=full("ffffff"))
+        d.rectangle([14, 12, 19, 15], fill=full("ffffff"))
+        d.rectangle([13, 9, 15, 11], fill=INK)
+        d.rectangle([18, 9, 20, 11], fill=INK)
+        d.point([(16, 14), (18, 14)], fill=INK)
     return img
 
 def cloud():
     """Ce qui cache un niveau ferme."""
-    img = Image.new("RGBA", (84, 62))
-    d = ImageDraw.Draw(img)
-    puffs(d, 42, 32, [(-29, 6, 11), (-18, -8, 14), (0, -14, 15), (18, -8, 14), (29, 6, 11), (-14, 12, 14), (14, 12, 14), (0, 4, 18)],
-          rgb("f4f8ff"), rgb("b4c8e6"))
-    return img
+    img, _ = canvas(172, 128)
+    shape = [(-60, 14, 23), (-40, -14, 28), (0, -30, 32), (40, -16, 28), (60, 12, 23), (-30, 26, 28), (30, 26, 28), (0, 8, 40), (0, 32, 26)]
+    mask = np.zeros((128, 172))
+    ys, xs = np.mgrid[0:128, 0:172]
+    level = np.full((128, 172), -9.0)
+    for dx, dy, r in shape:
+        far = np.hypot(xs - 86 - dx, ys - 64 - dy) / r
+        lit = -((xs - 86 - dx) * 0.6 + (ys - 64 - dy)) / r
+        here = far <= 1
+        mask[here] = 1
+        level[here] = np.maximum(level, lit)[here]
+    out = np.zeros((128, 172, 4), "uint8")
+    check = (xs + ys) % 2 * 0.12
+    for limit, color in ((-9, "9db8e0"), (-0.72, "bcd2f0"), (-0.35, "dbe8fa"), (0.1, "f4f9ff"), (0.62, "ffffff")):
+        here = (mask > 0) & (level + check >= limit)
+        out[here] = full(color)
+    return Image.fromarray(out)
 
 def lock():
-    img = Image.new("RGBA", (13, 15))
-    d = ImageDraw.Draw(img)
-    d.ellipse([2, 0, 10, 10], outline=INK, width=3)
-    d.arc([3, 1, 9, 9], 180, 360, fill=rgb("c8d0e0"))
-    d.rectangle([0, 6, 12, 14], fill=rgb("ffc832"), outline=INK)
-    d.line([1, 7, 11, 7], fill=rgb("fff0a0"))
-    d.rectangle([5, 9, 7, 12], fill=INK)
+    img, d = canvas(24, 28)
+    d.ellipse([4, 1, 19, 18], outline=INK, width=5)
+    d.ellipse([5, 2, 18, 17], outline=full("c8d0e0"), width=3)
+    d.arc([5, 2, 18, 17], 180, 260, fill=full("ffffff"))
+    d.rounded_rectangle([1, 11, 22, 27], 3, fill=full("ffc832"), outline=INK)
+    d.rectangle([3, 13, 20, 14], fill=full("fff0a0"))
+    d.rectangle([3, 24, 20, 25], fill=full("d08a1c"))
+    d.ellipse([9, 15, 14, 20], fill=INK)
+    d.rectangle([11, 18, 12, 23], fill=INK)
     return img
 
+def puff(seed):
+    """Un nuage leger, qui passe entre la carte et l'oeil."""
+    dice = random.Random(seed)
+    img, _ = canvas(120, 52)
+    out = np.zeros((52, 120, 4), "uint8")
+    ys, xs = np.mgrid[0:52, 0:120]
+    level = np.full((52, 120), -9.0)
+    for k in range(7):
+        x, r = 20 + 13.5 * k, 10 + 9 * math.sin(math.pi * (k + 0.6) / 7.2) + dice.uniform(-2, 2)
+        y = 34 - r * 0.45 + 3 * (k % 2)
+        here = np.hypot(xs - x, (ys - y) * 1.15) <= r
+        level[here] = np.maximum(level, -((xs - x) * 0.6 + ys - y) / r)[here]
+    for limit, color in ((-8, "dcebff"), (-0.5, "f0f7ff"), (0.1, "ffffff")):
+        out[level >= limit] = full(color)
+    return Image.fromarray(out)
+
+def bird(k):
+    img, d = canvas(14, 9)
+    up = (-3, 0, 3, 0)[k]
+    d.line([(1, 4 + up), (4, 3 + up / 3), (6, 5), (8, 3 + up / 3), (12, 4 + up)], fill=full("ffffff"), width=2)
+    d.line([6, 5, 8, 5], fill=full("ffb040"))
+    return img
+
+def pips():
+    """Les grosses pieces d'un niveau, sous son etape : manquante, trouvee."""
+    cells = []
+    for color in ("5a5270", "ffcc30"):
+        img, _ = canvas(9, 9)
+        ball(img, 4, 4, 4, color)
+        cells.append(img)
+    return sheet(cells, 2)
+
+def marker():
+    """Il flotte au-dessus du prochain niveau a finir."""
+    img, d = canvas(19, 22)
+    d.polygon([(4, 0), (14, 0), (14, 9), (18, 9), (9, 21), (0, 9), (4, 9)], fill=full("ff5a44"), outline=INK)
+    d.polygon([(5, 1), (7, 1), (7, 10), (9, 18), (2, 10), (5, 10)], fill=full("ffa080"))
+    return img
+
+def card():
+    """Le panneau : un parchemin dans un cadre de bois, coins de laiton. Dessine
+    a l'echelle de l'interface ; 24 pixels de bord ne s'etirent pas."""
+    img, d = canvas(32, 32)
+    d.rounded_rectangle([0, 0, 31, 31], 2, fill=INK)
+    d.rounded_rectangle([1, 1, 30, 30], 1, fill=full("a8683a"))
+    d.line([2, 1, 29, 1], fill=full("e0a060"))
+    d.line([1, 2, 1, 29], fill=full("c88448"))
+    d.line([2, 30, 29, 30], fill=full("6e4028"))
+    d.line([30, 2, 30, 29], fill=full("7e4a2c"))
+    d.rectangle([4, 4, 27, 27], fill=INK)
+    d.rectangle([5, 5, 26, 26], fill=full("f6e8c4"))
+    d.line([5, 5, 26, 5], fill=full("c8b083"))
+    d.line([5, 6, 5, 26], fill=full("dcc89c"))
+    d.line([6, 26, 26, 26], fill=full("fff6dc"))
+    for x in (0, 25):
+        for y in (0, 25):
+            d.rectangle([x, y, x + 6, y + 6], fill=INK)
+            d.rectangle([x + 1, y + 1, x + 5, y + 5], fill=full("e8b040"))
+            d.line([x + 1, y + 1, x + 5, y + 1], fill=full("ffe890"))
+            d.rectangle([x + 3, y + 3, x + 4, y + 4], fill=full("8a5a1c"))
+    return img.resize((96, 96), Image.NEAREST)
+
+def compass(land):
+    """Une rose des vents, gravee dans la mer."""
+    d = ImageDraw.Draw(land)
+    x, y = 762, 592
+    for k in range(8):
+        a, r = math.tau * k / 8, 20 if k % 2 == 0 else 11
+        tip = (x + r * math.cos(a), y + r * 0.62 * math.sin(a))
+        for side, color in ((-1, "8fd4f0"), (1, "1f6ca8")):
+            b = a + side * math.pi / 8
+            d.polygon([(x, y), tip, (x + 6 * math.cos(b), y + 4 * math.sin(b))], fill=full(color))
+    d.ellipse([x - 25, y - 16, x + 25, y + 16], outline=full("5fb8e4"))
+
+def save_trails(key, stops, bends):
+    trails = json.load(open(FILE)) if os.path.exists(FILE) else {}
+    trails[key] = {"places": stops, "bends": bends}
+    text = ",\n".join(f'  "{k}": {json.dumps(v)}' for k, v in sorted(trails.items()))
+    open(FILE, "w").write("{\n" + text + "\n}\n")
+
 if __name__ == "__main__":
-    sheet = Image.new("RGB", (W * COLUMNS, H * FRAMES // COLUMNS))
-    for i in range(FRAMES):
-        sheet.paste(scene(i / FRAMES).convert("RGB"), (i % COLUMNS * W, i // COLUMNS * H))
-    # Peu de couleurs : une palette divise le poids du fichier.
-    assert sheet.getcolors(256), "plus de 256 couleurs"
-    sheet.quantize(256, dither=Image.Dither.NONE).save("assets/map.png", optimize=True)
-    looks = [("8a8698", "a8a4b4", "4a4658"), ("e64632", "ff9a80", "8a2a20"), ("ffc828", "fff0a0", "a87414")]
-    nodes = [node(*look, boss) for boss in (False, True) for look in looks]
-    sheet = Image.new("RGBA", (20 * len(nodes), 15))
-    for i, image in enumerate(nodes):
-        sheet.paste(image, (20 * i + 1, 1))
-    sheet.save("assets/map_nodes.png")
-    cloud().save("assets/map_cloud.png")
-    lock().save("assets/map_lock.png")
-    print("Carte dans assets/map.png")
+    os.makedirs("assets/map", exist_ok=True)
+    save_trails("adventure", [s[:2] for s in STOPS], BENDS)
+    m = build()
+    paint_sea(m)
+    bridge_sides(m, m.deck, m.high, "b07a48", "6e4630", "1f6ca8")
+    m.cast()
+    land = m.render()
+    compass(land)
+    land.convert("RGB").save("assets/map/land.png", optimize=True)
+    if "--quick" not in os.sys.argv:  # sinon, seulement les iles
+        sheet([sea_frame(m, i / SEA_FRAMES) for i in range(SEA_FRAMES)], 4).save("assets/map/sea.png", optimize=True)
+        frames = [life(n, i / LIFE_FRAMES) for n in range(len(LIVES)) for i in range(LIFE_FRAMES)]
+        sheet(frames, LIFE_FRAMES).save("assets/map/life.png", optimize=True)
+        looks = ["8a8698", "ee4a38", "ffcc30"]
+        sheet([node(look, boss) for boss in (False, True) for look in looks], 6).save("assets/map/nodes.png")
+        cloud().save("assets/map/cloud.png")
+        lock().save("assets/map/lock.png")
+        sheet([puff(k) for k in range(3)], 3).save("assets/map/puff.png")
+        sheet([bird(k) for k in range(4)], 4).save("assets/map/birds.png")
+        pips().save("assets/map/pips.png")
+        marker().save("assets/map/marker.png")
+        card().save("assets/map/card.png")
+    print("Carte dans assets/map/")

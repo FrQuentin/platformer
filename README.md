@@ -18,7 +18,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 ## Le jeu
 
 **L'aventure**
-- **15 mondes** reliés par une carte, avec 6 boss et une histoire en images.
+- **15 mondes** reliés par une grande carte en relief, avec 6 boss et une histoire en images.
 - **45 grosses pièces** bien cachées. Trouve-les toutes, et un portail s'éveille…
 - **Des tuyaux secrets** dans 12 niveaux : un petit éclat les trahit. La plupart mènent à
   une salle au trésor sous le sol…
