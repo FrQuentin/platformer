@@ -555,7 +555,7 @@ fn content(workshop: &Workshop, levels: &Levels) -> Page {
 }
 
 /// Le bouton d'a cote. `rows` : combien il y en a sur chaque ligne.
-fn step(rows: &[usize], index: usize, right: i32, down: i32) -> usize {
+pub fn step(rows: &[usize], index: usize, right: i32, down: i32) -> usize {
     let mut first = 0;
     let mut row = 0;
     while row + 1 < rows.len() && index >= first + rows[row] {

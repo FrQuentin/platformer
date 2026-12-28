@@ -81,6 +81,7 @@ mod title;
 mod tnt;
 mod transition;
 mod ui;
+mod victory;
 mod wolf;
 mod workshop;
 
@@ -98,7 +99,7 @@ use crate::{
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     defeat::DefeatPlugin,
-    difficulty::DifficultyPlugin,
+    difficulty::GatesPlugin,
     display::DisplayPlugin,
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
@@ -226,7 +227,8 @@ fn main() {
                 TransitionPlugin,
                 (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),
                 StoryPlugin,
-                DifficultyPlugin,
+                GatesPlugin,
+                victory::VictoryPlugin,
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),
         ))

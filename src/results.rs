@@ -14,6 +14,7 @@ use crate::{
     lang::tr,
     level::{Levels, SECRET},
     medal::{Medals, PER_LEVEL, Taken},
+    scene::strip,
     select::preview,
     settings::Settings,
     shop::{Doll, OutfitArt, spawn_doll},
@@ -248,17 +249,13 @@ pub fn fill(
     let Some(level) = levels.get(game.level) else {
         return;
     };
-    let mut strip = |side: u32, count: usize| {
-        layouts.add(TextureAtlasLayout::from_grid(
-            UVec2::splat(side),
-            count as u32,
-            1,
-            Some(UVec2::splat(2)),
-            Some(UVec2::ONE),
-        ))
-    };
-    let (badge_layout, confetti_layout) =
-        (strip(BADGE, 2 * BADGE_COUNT), strip(6, CONFETTI_FRAMES));
+    let badges = strip(
+        &assets,
+        &mut layouts,
+        "badges",
+        UVec2::splat(BADGE),
+        2 * BADGE_COUNT,
+    );
     let owned = medals.get(game.level);
     let total = level.total_coins();
     let outcome = Outcome {
@@ -298,20 +295,8 @@ pub fn fill(
                     ));
                 });
             // Un sans-faute en merite deux fois plus.
-            let amount = settings.particles.ratio().min(1.5);
-            let count = CONFETTI as f32 * amount * if outcome.is_perfect() { 2.0 } else { 1.0 };
-            for i in 0..count as usize {
-                screen.spawn((
-                    Confetto(i as f32 + 0.5),
-                    ImageNode::from_atlas_image(
-                        assets.load("ui/confetti.png"),
-                        confetti_layout.clone().into(),
-                    )
-                    .with_color(COLORS[i % COLORS.len()]),
-                    sized(0.0, 0.0, Vec2::splat(18.0)),
-                    Visibility::Hidden,
-                ));
-            }
+            let amount = if outcome.is_perfect() { 2.0 } else { 1.0 };
+            add_confetti(screen, &assets, &mut layouts, &settings, amount);
             add_sides(screen, &art, &outfits, image("podium"), level.theme.row());
             let number = game.level;
             let title = match number.checked_sub(SECRET) {
@@ -351,8 +336,7 @@ pub fn fill(
                             panel.spawn(label(level.name(), MEDIUM, GOLD));
                             add_medals(panel, &art, &image("socket"), outcome.medals);
                             add_numbers(panel, &ui, &outcome, &game, &time, &best);
-                            let badges = assets.load("ui/badges.png");
-                            add_badges(panel, badges, badge_layout, outcome.badges);
+                            add_badges(panel, badges, outcome.badges);
                         });
                     if outcome.is_perfect() {
                         let stamp = tr("stamp", "stamp_en");
@@ -370,6 +354,27 @@ pub fn fill(
             add_help(screen, &ui);
         });
     });
+}
+
+/// Ils tombent en boucle, `amount` fois plus nombreux que d'habitude.
+pub fn add_confetti(
+    screen: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    settings: &Settings,
+    amount: f32,
+) {
+    let count = CONFETTI as f32 * settings.particles.ratio().min(1.5) * amount;
+    let size = UVec2::splat(6);
+    let image = strip(assets, layouts, "confetti", size, CONFETTI_FRAMES);
+    for i in 0..count as usize {
+        screen.spawn((
+            Confetto(i as f32 + 0.5),
+            image.clone().with_color(COLORS[i % COLORS.len()]),
+            sized(0.0, 0.0, Vec2::splat(18.0)),
+            Visibility::Hidden,
+        ));
+    }
 }
 
 /// Kitsu fait la fete a gauche ; a droite, le drapeau de ce monde.
@@ -572,12 +577,7 @@ fn add_numbers(
         });
 }
 
-fn add_badges(
-    panel: &mut ChildSpawnerCommands,
-    image: Handle<Image>,
-    layout: Handle<TextureAtlasLayout>,
-    badges: [bool; BADGE_COUNT],
-) {
+fn add_badges(panel: &mut ChildSpawnerCommands, badges: ImageNode, won: [bool; BADGE_COUNT]) {
     let names = [
         tr("Toutes les pièces", "All the coins"),
         tr("Aucune vie perdue", "No life lost"),
@@ -591,11 +591,11 @@ fn add_badges(
         })
         .with_children(|row| {
             let mut rank = 0;
-            for (i, (name, won)) in names.into_iter().zip(badges).enumerate() {
-                let atlas = TextureAtlas {
-                    layout: layout.clone(),
-                    index: i + if won { 0 } else { BADGE_COUNT },
-                };
+            for (i, (name, won)) in names.into_iter().zip(won).enumerate() {
+                let mut image = badges.clone();
+                if let Some(atlas) = &mut image.texture_atlas {
+                    atlas.index = i + if won { 0 } else { BADGE_COUNT };
+                }
                 let start = BADGES + BADGE_GAP * i as f32;
                 row.spawn(Node {
                     width: Val::Px(164.0),
@@ -606,7 +606,7 @@ fn add_badges(
                 })
                 .with_children(|cell| {
                     let mut icon = cell.spawn((
-                        ImageNode::from_atlas_image(image.clone(), atlas),
+                        image,
                         Node {
                             width: Val::Px(3.0 * BADGE as f32),
                             height: Val::Px(3.0 * BADGE as f32),

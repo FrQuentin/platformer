@@ -23,7 +23,7 @@ pub const FRAMES: usize = 24;
 /// Celle qui le represente dans la boutique : debout.
 pub const PORTRAIT: usize = image::STAND;
 /// La premiere image de chaque animation.
-mod image {
+pub mod image {
     pub const WALK: usize = 0; // 6 images
     pub const STAND: usize = 6; // 4 images
     pub const BLINK: usize = 10;

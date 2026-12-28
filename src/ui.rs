@@ -2,27 +2,13 @@
 
 use bevy::prelude::*;
 
-use crate::{gamepad::PAD_ICONS, keycap, lang::tr, menu::Action};
-
-/// Un titre dessine, dans les deux langues.
-pub struct Title {
-    french: Handle<Image>,
-    english: Handle<Image>,
-}
-
-impl Title {
-    pub fn image(&self) -> &Handle<Image> {
-        tr(&self.french, &self.english)
-    }
-}
+use crate::{gamepad::PAD_ICONS, keycap, menu::Action};
 
 #[derive(Resource)]
 pub struct UiArt {
     pub panel: Handle<Image>,
     pub button: Handle<Image>,
     pub button_selected: Handle<Image>,
-    pub title_won: Title,
-    pub title_difficulty: Title,
     pub star_full: Handle<Image>,
     pub star_empty: Handle<Image>,
     pub trophy: Handle<Image>,
@@ -68,16 +54,10 @@ pub const TOOL_ICONS: u32 = 23;
 impl FromWorld for UiArt {
     fn from_world(world: &mut World) -> Self {
         let assets = world.resource::<AssetServer>();
-        let title = |name: &str| Title {
-            french: assets.load(format!("ui/title_{name}.png")),
-            english: assets.load(format!("ui/title_{name}_en.png")),
-        };
         Self {
             panel: assets.load("ui/panel.png"),
             button: assets.load("ui/button.png"),
             button_selected: assets.load("ui/button_selected.png"),
-            title_won: title("won"),
-            title_difficulty: title("difficulty"),
             star_full: assets.load("ui/star_full.png"),
             star_empty: assets.load("ui/star_empty.png"),
             trophy: assets.load("ui/trophy.png"),

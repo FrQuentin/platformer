@@ -308,6 +308,7 @@ fn choose_music(
         (AppState::LevelSelect, _) if journey.in_secret() => special("stars"),
         (AppState::LevelSelect, _) => special("map"),
         (AppState::Story, _) if story.in_credits() => special("credits"),
+        (AppState::Won, _) => special("credits"),
         (AppState::Story, _) => special("story"),
         // `OnTitle` a une image de retard en quittant la carte.
         (state, _) if on_title.0 && *state != AppState::Playing => 0,
@@ -483,6 +484,7 @@ fn update_music(
             | AppState::Difficulty
             | AppState::LevelSelect
             | AppState::Story
+            | AppState::Won
             | AppState::Shop
             | AppState::Achievements
             | AppState::Podium

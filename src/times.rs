@@ -9,7 +9,6 @@ use crate::{
     achievements::Feat,
     debug::Debug,
     game::{Game, Status},
-    lang::tr,
     menu::AppState,
     physics::step,
     save::write_json,
@@ -40,20 +39,6 @@ impl LevelTime {
     /// En dixiemes de seconde, comme a l'affichage.
     pub fn tenths(&self) -> u32 {
         (self.seconds * 10.0) as u32
-    }
-
-    /// La phrase affichee quand le niveau est fini.
-    pub fn summary(&self) -> String {
-        let record = if self.record {
-            tr("   Nouveau record !", "   New record!")
-        } else {
-            ""
-        };
-        format!(
-            "{} {}{record}",
-            tr("Temps :", "Time:"),
-            format_time(self.tenths())
-        )
     }
 }
 

@@ -8,17 +8,17 @@ use bevy::{
 
 use crate::{
     achievements::{self, Feat},
-    difficulty::Difficulty,
+    difficulty::{self, Difficulty},
     display::screen_size,
     editor::{self, icon_image},
     game::{Game, Status},
-    gamepad::{Pad, spawn_menu_bar},
+    gamepad::Pad,
     graphics::Choice as _,
     home,
     lang::tr,
     lesson::Lesson,
     level::{CUSTOM, LESSON, LevelFile, Levels, SECRET, SECRETS, spawn_level},
-    medal::{self, Medals, PER_LEVEL},
+    medal::{self, Medals},
     options::{Field, Page},
     save::Save,
     select::Journey,
@@ -27,8 +27,9 @@ use crate::{
     stats,
     story::{self, Chapter, Story},
     times::{BestTimes, LevelTime, format_time},
-    ui::{BIG, MEDIUM, MenuButton, UiArt, button, framed, label},
-    workshop::{Shelf, Workshop},
+    ui::{BIG, MenuButton, UiArt, button, label},
+    victory,
+    workshop::{self, Shelf, Workshop},
 };
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
@@ -147,7 +148,6 @@ impl Plugin for MenuPlugin {
             .add_message::<Action>()
             .add_message::<Hovered>()
             .init_resource::<ReturnTo>()
-            .add_systems(OnEnter(AppState::Won), spawn_won_menu)
             .add_systems(
                 Update,
                 (
@@ -161,88 +161,9 @@ impl Plugin for MenuPlugin {
     }
 }
 
-/// Fond assombri + panneau central, detruits en quittant `state`.
-/// `content` ajoute le contenu du panneau.
-pub fn spawn_screen(
-    commands: &mut Commands,
-    art: &UiArt,
-    state: AppState,
-    title: &Handle<Image>,
-    content: impl FnOnce(&mut ChildSpawnerCommands),
-) -> Entity {
-    // Apres une victoire, on attend un instant.
-    let delay = match state {
-        AppState::Won => 0.6,
-        _ => 0.0,
-    };
-    commands.insert_resource(Selection::after(delay));
-
-    commands
-        .spawn((
-            DespawnOnExit(state.clone()),
-            GlobalZIndex(1),
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.12, 0.6)),
-        ))
-        .with_children(|screen| {
-            // Bevy dessine l'image a l'interieur du padding : le cadre et le
-            // padding doivent donc etre sur deux noeuds differents.
-            screen
-                .spawn((
-                    framed(art.panel.clone()),
-                    Node {
-                        min_width: Val::Px(560.0),
-                        flex_direction: FlexDirection::Column,
-                        ..default()
-                    },
-                ))
-                .with_children(|frame| {
-                    frame
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            row_gap: Val::Px(20.0),
-                            // En bas, la place du rappel des boutons.
-                            padding: UiRect::new(
-                                Val::Px(64.0),
-                                Val::Px(64.0),
-                                Val::Px(40.0),
-                                Val::Px(66.0),
-                            ),
-                            ..default()
-                        })
-                        .with_children(|panel| {
-                            panel.spawn(ImageNode::new(title.clone()));
-                            content(panel);
-                        });
-                    // Apres une victoire, on ne peut pas revenir.
-                    let back = state != AppState::Won;
-                    spawn_menu_bar(frame, art, back);
-                });
-        })
-        .id()
-}
-
-/// Ajoute un bouton, cliquable et survolable a la souris.
-pub fn add_button<'a>(
-    panel: &'a mut ChildSpawnerCommands,
-    art: &UiArt,
-    index: usize,
-    text: &str,
-    action: Action,
-) -> EntityCommands<'a> {
-    add_sized_button(panel, art, index, text, action, BUTTON)
-}
-
 pub const BUTTON: Vec2 = Vec2::new(320.0, 52.0);
 
-/// Le meme bouton, a une autre taille.
+/// Ajoute un bouton, cliquable et survolable a la souris.
 pub fn add_sized_button<'a>(
     panel: &'a mut ChildSpawnerCommands,
     art: &UiArt,
@@ -335,7 +256,7 @@ pub fn retry_button() -> Choice {
     )
 }
 
-fn home_button() -> Choice {
+pub fn home_button() -> Choice {
     (
         tr("Menu principal", "Main menu"),
         Action::Home,
@@ -359,70 +280,6 @@ pub fn exit_button(game: &Game, workshop: &Workshop) -> Choice {
         tr("Mes niveaux", "My levels")
     };
     (text, Action::Shelf(Shelf::Leave), editor::BRUSH)
-}
-
-fn spawn_won_menu(
-    mut commands: Commands,
-    art: Res<UiArt>,
-    game: Res<Game>,
-    levels: Res<Levels>,
-    time: Res<LevelTime>,
-    medals: Res<Medals>,
-) {
-    let total = levels.total_coins();
-    // 1 etoile pour avoir fini, 2 avec la moitie des pieces, 3 avec toutes.
-    let stars = 1 + u32::from(game.coins * 2 >= total) + u32::from(game.coins >= total);
-
-    spawn_screen(
-        &mut commands,
-        &art,
-        AppState::Won,
-        art.title_won.image(),
-        |panel| {
-            panel.spawn(ImageNode::new(art.trophy.clone()));
-            panel
-                .spawn(Node {
-                    column_gap: Val::Px(12.0),
-                    ..default()
-                })
-                .with_children(|row| {
-                    for i in 0..3 {
-                        let image = if i < stars {
-                            art.star_full.clone()
-                        } else {
-                            art.star_empty.clone()
-                        };
-                        row.spawn(ImageNode::new(image));
-                    }
-                });
-            let score = format!(
-                "{} {} / {total}   {} {}",
-                tr("Pièces :", "Coins:"),
-                game.coins,
-                tr("Vies restantes :", "Lives left:"),
-                game.lives
-            );
-            panel.spawn(label(&score, MEDIUM, Color::WHITE));
-            let big = Medals::summary(medals.total(), PER_LEVEL * levels.names().count());
-            panel.spawn(label(&big, MEDIUM, Color::WHITE));
-            // Le panneau cache le bandeau du menu de debug.
-            let mode = if game.debugged {
-                tr("   (debug)", "   (debug)")
-            } else {
-                ""
-            };
-            let level = tr("Difficulté :", "Difficulty:");
-            let summary = format!(
-                "{}   {level} {}{mode}",
-                time.summary(),
-                game.difficulty.name()
-            );
-            panel.spawn(label(&summary, MEDIUM, Color::WHITE));
-            let again = tr("Rejouer", "Play again");
-            let choices = [(again, Action::NewGame, editor::RESTART), home_button()];
-            add_choices(panel, &art, &choices);
-        },
-    );
 }
 
 fn open_pause(
@@ -618,6 +475,10 @@ fn menu_navigation(
         selection.index = achievements::step(selection.index, right, down);
     } else if *state.get() == AppState::MyLevels {
         selection.index = workshop.step(selection.index, right, down);
+    } else if *state.get() == AppState::Difficulty {
+        selection.index = workshop::step(&difficulty::ROWS, selection.index, right, down);
+    } else if *state.get() == AppState::Won {
+        selection.index = workshop::step(&victory::ROWS, selection.index, right, down);
     } else if *state.get() == AppState::MainMenu {
         selection.index = home::step(selection.index, count, right, down);
     } else if down != 0 {

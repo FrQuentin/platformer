@@ -94,6 +94,59 @@ pub fn open(
         });
 }
 
+/// Un decor qui remplit l'ecran, pose en bas : `sky` remplit le reste. Celui
+/// qui l'ouvre fait avancer son `Clock`, qu'il retrouve avec `marker`.
+pub fn open_decor(
+    commands: &mut Commands,
+    state: AppState,
+    marker: impl Component,
+    sky: Color,
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    commands
+        .spawn((
+            DespawnOnExit(state),
+            marker,
+            Clock::default(),
+            GlobalZIndex(1),
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::End,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(sky),
+        ))
+        .with_children(|root| {
+            root.spawn(Node {
+                width: Val::Px(SCREEN.x),
+                height: Val::Px(SCREEN.y),
+                flex_shrink: 0.0,
+                ..default()
+            })
+            .with_children(content);
+        });
+}
+
+/// Une bande d'images de assets/ui/ (voir `strip` dans generate_results.py).
+pub fn strip(
+    assets: &AssetServer,
+    layouts: &mut Assets<TextureAtlasLayout>,
+    name: &str,
+    size: UVec2,
+    count: usize,
+) -> ImageNode {
+    let gap = Some(UVec2::splat(2));
+    let layout = TextureAtlasLayout::from_grid(size, count as u32, 1, gap, Some(UVec2::ONE));
+    ImageNode::from_atlas_image(
+        assets.load(format!("ui/{name}.png")),
+        layouts.add(layout).into(),
+    )
+}
+
 fn advance(time: Res<Time>, clock: Single<(&mut Clock, &Veil, &mut BackgroundColor)>) {
     let (mut clock, veil, mut background) = clock.into_inner();
     clock.now += step(&time);

@@ -1,20 +1,16 @@
-//! Facile, moyen ou difficile : ce que cela change, et l'ecran pour choisir.
+//! Facile, moyen ou difficile : ce que cela change. L'ecran pour choisir est
+//! dans difficulty/gates.rs.
 
-use bevy::prelude::*;
+mod gates;
+
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    editor::icon_image,
-    lang::tr,
-    menu::{Action, AppState, BUTTON, Selection, add_back, add_button, add_image, spawn_screen},
-    settings::Settings,
-    ui::{MEDIUM, UiArt, label},
-};
+pub use gates::{GatesPlugin, ROWS};
+
+use crate::lang::tr;
 
 /// La place du premier de leurs trois visages dans editor_icons.png.
 pub const FACES: usize = 63;
-/// Et celle de Kitsu.
-const FOX: usize = 70;
 
 /// Le choix du joueur est dans les reglages ; il compte des le debut du niveau
 /// suivant (voir `Game::on` et `Level::adapt`).
@@ -101,77 +97,6 @@ impl Difficulty {
     pub fn turned(self, step: i8) -> Self {
         let count = Self::ALL.len();
         Self::ALL[(self.index() + count).saturating_add_signed(step.into()) % count]
-    }
-}
-
-pub struct DifficultyPlugin;
-
-impl Plugin for DifficultyPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::Difficulty), spawn_choice)
-            .add_systems(
-                Update,
-                describe_choice.run_if(in_state(AppState::Difficulty)),
-            );
-    }
-}
-
-/// Explique le choix selectionne.
-#[derive(Component)]
-struct Details;
-
-/// Au debut d'une nouvelle partie.
-fn spawn_choice(mut commands: Commands, art: Res<UiArt>, settings: Res<Settings>) {
-    let state = AppState::Difficulty;
-    let title = art.title_difficulty.image();
-    spawn_screen(&mut commands, &art, state, title, |panel| {
-        for (index, difficulty) in Difficulty::ALL.into_iter().enumerate() {
-            let action = Action::Begin(difficulty);
-            let mut button = add_button(panel, &art, index, difficulty.name(), action);
-            add_image(&mut button, icon_image(&art, FACES + index, 24.0));
-        }
-        panel
-            .spawn(Node {
-                width: Val::Px(660.0),
-                height: Val::Px(72.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            })
-            .with_children(|area| {
-                area.spawn((
-                    Details,
-                    label("", MEDIUM, Color::srgb(1.0, 0.80, 0.25)),
-                    TextLayout::justify(Justify::Center),
-                ));
-            });
-        let last = Difficulty::ALL.len();
-        let text = tr("Apprendre à jouer", "Learn to play");
-        let mut button = add_button(panel, &art, last, text, Action::Learn);
-        add_image(&mut button, icon_image(&art, FOX, 24.0));
-        add_back(panel, &art, last + 1, BUTTON);
-        let note = tr(
-            "Tu peux en changer à tout moment dans les réglages.",
-            "You can change it at any time in the settings.",
-        );
-        panel.spawn(label(note, MEDIUM, Color::srgb(0.75, 0.70, 0.85)));
-    });
-    commands.insert_resource(Selection::at(settings.difficulty.index()));
-}
-
-fn describe_choice(selection: Res<Selection>, mut text: Single<&mut Text, With<Details>>) {
-    let chosen = Difficulty::ALL.get(selection.index);
-    let lesson = tr(
-        "Une petite leçon avec Kitsu. Ta partie n'est pas effacée.",
-        "A short lesson with Kitsu. Your game is not erased.",
-    );
-    let details = match chosen {
-        Some(difficulty) => difficulty.details(),
-        None if selection.index == Difficulty::ALL.len() => lesson,
-        None => "",
-    };
-    if text.0 != details {
-        text.0 = details.into();
     }
 }
 
