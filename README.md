@@ -46,7 +46,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 **Le confort**
 - **Clavier ou manette** Xbox et PlayStation, avec des touches réglables et des vibrations.
 - **Des réglages complets** : graphismes, vitesse du jeu, filtres pour daltoniens…
-- En **français** et en **anglais**, sur **Mac** et **Windows**.
+- En **français** et en **anglais**, sur **Mac**, **Windows** et **Linux**.
 
 ![La carte des 15 mondes](docs/carte.png)
 
@@ -95,7 +95,9 @@ fichier `.kitsu`.
 
 ### Depuis le code
 
-Il faut [Rust](https://rustup.rs). La première compilation prend plusieurs minutes.
+Il faut [Rust](https://rustup.rs). La première compilation prend plusieurs minutes. Sur
+Ubuntu et Debian, installe d'abord : `sudo apt install build-essential pkg-config
+libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`.
 
 ```sh
 git clone https://github.com/FrQuentin/platformer.git
@@ -109,6 +111,8 @@ cargo run --release
   `target/Kitsu-Mac.zip`, à mettre en ligne.
 - **Windows** : sur GitHub, onglet **Actions** → **Windows** → **Run workflow**, puis
   télécharge `Kitsu-Windows` en bas de la page.
+- **Linux** : pareil, avec **Actions** → **Linux** et `Kitsu-Linux`. Pour jouer, décompresse
+  `Kitsu-Linux.tar.gz` et lance `Kitsu/kitsu`.
 
 ## Sous le capot
 

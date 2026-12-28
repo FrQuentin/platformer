@@ -573,16 +573,28 @@ const SLOWEST: u8 = 50;
 /// Ou enregistrer un fichier du joueur.
 /// Sur macOS : ~/Library/Application Support/Platformer/
 /// Sur Windows : %APPDATA%\Kitsu\
+/// Sur Linux : ~/.local/share/kitsu/
 pub fn data_path(file: &str) -> PathBuf {
-    let (variable, folder) = if cfg!(windows) {
-        ("APPDATA", "Kitsu")
-    } else {
-        ("HOME", "Library/Application Support/Platformer")
-    };
-    match env::var_os(variable) {
-        Some(root) => PathBuf::from(root).join(folder).join(file),
-        None => PathBuf::from(file),
+    data_folder(|name| env::var_os(name).map(PathBuf::from))
+        .unwrap_or_default()
+        .join(file)
+}
+
+fn data_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
+    if cfg!(windows) {
+        return Some(variable("APPDATA")?.join("Kitsu"));
     }
+    if cfg!(target_os = "macos") {
+        return Some(variable("HOME")?.join("Library/Application Support/Platformer"));
+    }
+    linux_folder(variable)
+}
+
+/// La norme XDG : un chemin relatif ne compte pas.
+fn linux_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
+    let chosen = variable("XDG_DATA_HOME").filter(|path| path.has_root());
+    let root = chosen.or_else(|| Some(variable("HOME")?.join(".local/share")))?;
+    Some(root.join("kitsu"))
 }
 
 impl Settings {
@@ -764,6 +776,22 @@ mod tests {
     use bevy::{ecs::system::RunSystemOnce, input::ButtonState};
 
     use super::*;
+
+    /// Le dossier de Linux suit XDG_DATA_HOME, s'il est bien rempli.
+    #[test]
+    fn linux_saves_go_to_the_usual_folder() {
+        let folder = |xdg: Option<&str>, home: Option<&str>| {
+            linux_folder(|name| match name {
+                "XDG_DATA_HOME" => xdg.map(PathBuf::from),
+                _ => home.map(PathBuf::from),
+            })
+        };
+        let usual = Some(PathBuf::from("/home/kitsu/.local/share/kitsu"));
+        assert_eq!(folder(None, Some("/home/kitsu")), usual);
+        assert_eq!(folder(Some(""), Some("/home/kitsu")), usual);
+        assert_eq!(folder(Some("/data"), None), Some("/data/kitsu".into()));
+        assert_eq!(folder(None, None), None);
+    }
 
     #[test]
     fn key_names_follow_the_keyboard() {

@@ -1,0 +1,38 @@
+# Fabrique la version Linux : onglet Actions > Linux > Run workflow, puis
+# telecharger "Kitsu-Linux" en bas de la page de l'execution.
+name: Linux
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Un systeme assez ancien : le jeu marche sur lui et sur les plus recents.
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Installer les outils
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl git \
+            pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      # Une archive tar : un zip oublierait que le jeu peut etre lance.
+      - name: Preparer l'archive
+        run: |
+          mkdir Kitsu
+          cp target/release/kitsu Kitsu/
+          cp -r assets Kitsu/
+          tar -czf Kitsu-Linux.tar.gz Kitsu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kitsu-Linux
+          path: Kitsu-Linux.tar.gz
+          if-no-files-found: error
