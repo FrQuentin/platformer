@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     achievements::Progress,
+    chatter::Chatter,
     cups::{Cup, Cups, hiding},
     level::Levels,
     medal::{Medals, PER_LEVEL},
@@ -79,6 +80,7 @@ pub fn erase_progress(
     mut wardrobe: ResMut<Wardrobe>,
     mut progress: ResMut<Progress>,
     mut stats: ResMut<Stats>,
+    mut chatter: ResMut<Chatter>,
     mut memoir: ResMut<Memoir>,
     mut journey: ResMut<Journey>,
     mut cups: ResMut<Cups>,
@@ -98,6 +100,7 @@ pub fn erase_progress(
     progress.store();
     *stats = Stats::default();
     stats.store();
+    chatter.erase();
     memoir.erase();
     memoir.store();
     *cups = Cups::default();

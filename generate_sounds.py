@@ -54,6 +54,8 @@ NORMAL = -14
 LOUDNESS = {
     # Discrets : les menus et l'editeur.
     **dict.fromkeys(["click", "place", "erase", "undo", "redo", "page"], -17),
+    # Une petite phrase, par-dessus le jeu.
+    "chirp": -20, "mumble": -20,
     # Il revient cinq fois par seconde.
     "climb": -20,
     # Forts : les grands chocs, et les grands moments.
@@ -623,6 +625,25 @@ def paper(duration=0.36):
     return out
 
 save("page", paper())
+
+# Une petite phrase : trois syllabes sans mots, legeres pour Kitsu, plus graves
+# et plus molles pour un ennemi.
+def babble(midis, duration, wah):
+    out = []
+    for k, midi in enumerate(midis):
+        n, phase = int(RATE * duration), 0.0
+        for i in range(n):
+            way = i / n
+            phase = (phase + freq(midi + 1.5 * math.sin(math.pi * way)) / RATE) % 1.0
+            # La bouche s'ouvre puis se ferme : les harmoniques suivent.
+            mouth = math.sin(math.pi * way)
+            v = sum(math.sin(2 * math.pi * h * phase) * (wah * mouth) ** (h - 1) / h for h in range(1, 7))
+            out.append(v * 0.3 * mouth ** 0.7)
+        out += [0.0] * int(RATE * 0.018)
+    return out
+
+save("chirp", babble([79, 83, 81], 0.062, 0.7))
+save("mumble", babble([57, 55, 59], 0.075, 0.95))
 # Annuler revient en arriere, retablir repart en avant.
 save("undo", notes([76], 0.05, shape="triangle", volume=0.26) + notes([69], 0.09, shape="triangle", volume=0.26))
 save("redo", notes([69], 0.05, shape="triangle", volume=0.26) + notes([76], 0.09, shape="triangle", volume=0.26))

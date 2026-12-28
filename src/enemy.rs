@@ -425,6 +425,25 @@ impl Enemy {
         self.velocity = Vec2::ZERO;
     }
 
+    /// La chauve-souris pend au plafond, la tortue est au fond de sa carapace.
+    pub fn is_dozing(&self) -> bool {
+        match self.kind {
+            Kind::Bat => self.clock <= 0.0,
+            Kind::Turtle => self.is_still() && self.clock < SHELL_NAP - SHELL_WAKE,
+            _ => false,
+        }
+    }
+
+    /// Il a vu le heros, et prend son elan.
+    pub fn is_about_to_charge(&self) -> bool {
+        self.kind == Kind::Charger && self.clock > 0.0 && self.clock < CHARGE_START
+    }
+
+    /// Voit-il quelqu'un a cette place ?
+    pub fn notices(&self, place: Vec2, level: &Level) -> bool {
+        self.sees(place - self.position, level)
+    }
+
     /// Elle tombe de ses pattes, et ne se reveille pas tout de suite.
     pub fn drop_shell(&mut self) {
         self.shell = Shell::Still;

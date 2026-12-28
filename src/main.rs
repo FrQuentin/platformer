@@ -13,6 +13,7 @@ mod bits;
 mod boost;
 mod boss;
 mod camera;
+mod chatter;
 mod checkpoint;
 mod clip;
 mod cups;
@@ -229,7 +230,12 @@ fn main() {
                 TransitionPlugin,
                 (DefeatPlugin, HomePlugin, PausePlugin, ScenePlugin),
                 StoryPlugin,
-                (GatesPlugin, den::DenPlugin, memoir::MemoirPlugin),
+                (
+                    GatesPlugin,
+                    den::DenPlugin,
+                    memoir::MemoirPlugin,
+                    chatter::ChatterPlugin,
+                ),
                 victory::VictoryPlugin,
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),

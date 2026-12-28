@@ -31,6 +31,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **44 succès**, des chronos à battre et un carnet de statistiques.
 - **Le carnet de souvenirs de Kitsu**, dans le menu pause : une page illustrée par monde fini, où
   il raconte son voyage à sa façon, selon tes exploits. Et quelques pages secrètes…
+- **Des petites phrases** : de temps en temps, Kitsu et les 39 familles d'ennemis disent un mot dans
+  une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **3 difficultés**, à changer quand tu veux.
 - **Une petite leçon** au premier lancement : Kitsu t'apprend chaque mouvement. Elle se refait
   depuis **Nouvelle partie**, avec **Apprendre à jouer**.

@@ -104,13 +104,16 @@ pub enum Sfx {
     Redo,
     /// Une page du carnet de souvenirs (voir memoir.rs).
     Page,
+    /// Une petite phrase de Kitsu, et d'un ennemi (voir chatter.rs).
+    Chirp,
+    Mumble,
     /// Le logo de l'ecran de chargement.
     Studio,
 }
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 55] = [
+    const ALL: [(Self, &str); 57] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -165,6 +168,8 @@ impl Sfx {
         (Self::Undo, "undo"),
         (Self::Redo, "redo"),
         (Self::Page, "page"),
+        (Self::Chirp, "chirp"),
+        (Self::Mumble, "mumble"),
         (Self::Studio, "studio"),
     ];
 

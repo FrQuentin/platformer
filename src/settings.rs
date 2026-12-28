@@ -179,6 +179,8 @@ pub struct Settings {
     pub fps_limit: u16,
     pub show_timer: bool,
     pub show_progress: bool,
+    /// Les petites phrases (voir chatter.rs).
+    pub chatter: bool,
     /// Pause, ou silence, quand une autre fenetre passe devant.
     pub pause_away: bool,
     pub mute_away: bool,
@@ -242,6 +244,7 @@ impl Default for Settings {
             fps_limit: 0,
             show_timer: true,
             show_progress: true,
+            chatter: true,
             pause_away: true,
             mute_away: false,
             upscaler: Upscaler::default(),
@@ -522,6 +525,7 @@ impl Settings {
             Field::MuteAway => self.mute_away = !self.mute_away,
             Field::Timer => self.show_timer = !self.show_timer,
             Field::Progress => self.show_progress = !self.show_progress,
+            Field::Chatter => self.chatter = !self.chatter,
             Field::Preset => {
                 // D'un melange personnel, on revient d'abord a la qualite normale.
                 let preset = Preset::of(self).map_or(Preset::High, |preset| preset.turned(step));
