@@ -60,7 +60,7 @@ pub struct UiArt {
 }
 
 /// Le nombre d'icones dans editor_icons.png.
-pub const EDITOR_ICONS: u32 = 82;
+pub const EDITOR_ICONS: u32 = 84;
 /// Et dans tool_icons.png.
 pub const TOOL_ICONS: u32 = 23;
 

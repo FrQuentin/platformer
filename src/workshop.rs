@@ -2,6 +2,7 @@
 
 mod room;
 mod thumbnail;
+mod unlock;
 
 use std::{
     cmp::Reverse,
@@ -17,9 +18,11 @@ use crate::{
     game::Game,
     lang::tr,
     level::{CUSTOM, LevelFile, Levels, spawn_level},
+    medal::{Medals, PER_LEVEL, Taken},
     menu::{Action, AppState, Selection},
     settings::Settings,
     share,
+    workshop::unlock::Found,
 };
 
 /// Les niveaux par ligne, et par page.
@@ -47,6 +50,12 @@ pub enum Shelf {
     Share(usize),
     AskDelete(usize),
     Delete(usize),
+    /// Le choix du niveau qui ouvrira celui-ci, et la page de ce choix.
+    Keys(usize, usize),
+    /// Le premier s'ouvre avec le second.
+    Key(usize, usize),
+    /// Il redevient un niveau comme les autres.
+    Free(usize),
     /// Echap : l'ecran d'avant.
     Back,
     /// Quitte la partie, vers l'ecran d'ou elle a ete lancee.
@@ -56,6 +65,10 @@ pub enum Shelf {
 #[derive(Resource)]
 pub struct Workshop {
     entries: Vec<Entry>,
+    /// Ce qu'on a pris dans chacun, pour ouvrir les autres.
+    found: Found,
+    /// Le fichier du niveau joue. Un essai de l'editeur ne compte pas.
+    playing: Option<String>,
     /// Les fichiers recus, et leur niveau s'il est lisible.
     received: Vec<(PathBuf, Option<LevelFile>)>,
     page: Shelf,
@@ -81,6 +94,8 @@ impl Default for Workshop {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            found: Found::default(),
+            playing: None,
             received: Vec::new(),
             page: Shelf::List(0),
             focus: None,
@@ -105,6 +120,12 @@ impl Workshop {
         settings: &Settings,
         next: &mut NextState<AppState>,
     ) {
+        if from == AppState::Editor {
+            self.playing = None;
+        }
+        let owned = self.playing.as_deref();
+        let owned = owned.map_or([false; PER_LEVEL], |file| self.found.get(file));
+        commands.queue(move |world: &mut World| world.resource_mut::<Medals>().lend(owned));
         self.from = from;
         *game = Game::at_level(CUSTOM, 0).on(settings.difficulty);
         commands.run_system_cached(spawn_level);
@@ -120,8 +141,81 @@ impl Workshop {
         self.from == AppState::Editor
     }
 
-    /// Range un nouveau niveau, et rend sa place.
-    fn add(&mut self, file: String, level: LevelFile) -> Option<usize> {
+    /// Le niveau joue est fini : garde ses grosses pieces, et dit ce qui vient
+    /// de s'ouvrir.
+    pub fn finish(&mut self, taken: Taken) -> Vec<String> {
+        let Some(file) = self.playing.clone() else {
+            return Vec::new();
+        };
+        let opened = self.keep(&file, taken);
+        self.found.store();
+        opened
+    }
+
+    fn keep(&mut self, file: &str, taken: Taken) -> Vec<String> {
+        let all = 0..self.entries.len();
+        let closed: Vec<_> = all.filter(|&i| !self.is_open(i)).collect();
+        self.found.keep(file, taken);
+        let opened = closed.into_iter().filter(|&i| self.is_open(i));
+        opened
+            .map(|i| {
+                let tag = unlock::tag(&self.entries, i).unwrap_or_default();
+                let name = self.entries[i].level.name();
+                tr(
+                    format!("{tag} est ouvert : {name} !"),
+                    format!("{tag} is open: {name}!"),
+                )
+            })
+            .collect()
+    }
+
+    fn is_open(&self, i: usize) -> bool {
+        unlock::is_open(&self.entries, &self.found, i)
+    }
+
+    /// Menu de debug : oublie tout ce qu'on a pris dans ces niveaux.
+    pub fn close_all(&mut self) {
+        self.found = Found::default();
+        self.found.store();
+    }
+
+    /// L'inverse : ils sont tous finis, avec leurs grosses pieces.
+    pub fn open_all(&mut self) {
+        for entry in draft::load_all().0 {
+            self.found.keep(&entry.file, [true; PER_LEVEL]);
+        }
+        self.found.store();
+    }
+
+    /// Choisit le niveau qui ouvre celui-ci, ou aucun.
+    fn set_opener(&mut self, i: usize, key: Option<usize>) {
+        let key = key.and_then(|key| self.entries.get(key));
+        let key = key.map(|entry| entry.file.clone());
+        let Some(entry) = self.entries.get_mut(i) else {
+            return;
+        };
+        let before = std::mem::replace(&mut entry.level.opened_by, key);
+        if let Err(error) = draft::store(&entry.file, &entry.level) {
+            entry.level.opened_by = before;
+            self.news = Some(save_error(&error));
+        }
+    }
+
+    /// Ce fichier n'existe plus : un autre pourra reprendre son nom, sans rien
+    /// ouvrir ni fermer.
+    fn forget(&mut self, file: &str) {
+        self.found.forget(file);
+        self.found.store();
+        for i in 0..self.entries.len() {
+            if self.entries[i].level.opened_by.as_deref() == Some(file) {
+                self.set_opener(i, None);
+            }
+        }
+    }
+
+    /// Range un nouveau niveau, et rend sa place. Il est toujours ouvert.
+    fn add(&mut self, file: String, mut level: LevelFile) -> Option<usize> {
+        level.opened_by = None;
         if let Err(error) = draft::store(&file, &level) {
             self.news = Some(save_error(&error));
             return None;
@@ -177,6 +271,7 @@ impl Workshop {
             Shelf::List(_) => Some(Shelf::List(leaf)),
             Shelf::Originals(_) => Some(Shelf::Originals(leaf)),
             Shelf::Received(_) => Some(Shelf::Received(leaf)),
+            Shelf::Keys(i, _) => Some(Shelf::Keys(i, leaf)),
             _ => None,
         }
     }
@@ -189,16 +284,18 @@ impl Workshop {
             let old = self.entries.get(i)?;
             entries.iter().position(|entry| entry.file == old.file)
         };
-        let page = match self.page {
+        let follow = |shelf| match shelf {
             Shelf::Open(i) => place(i).map(Shelf::Open),
             Shelf::AskDelete(i) => place(i).map(Shelf::AskDelete),
-            page => Some(page),
+            Shelf::Keys(i, leaf) => place(i).map(|i| Shelf::Keys(i, leaf)),
+            Shelf::Free(i) => place(i).map(Shelf::Free),
+            Shelf::Play(i) => place(i).map(Shelf::Play),
+            Shelf::Share(i) => place(i).map(Shelf::Share),
+            shelf => Some(shelf),
         };
-        let focus = match self.focus {
-            Some(Shelf::Open(i)) => place(i).map(Shelf::Open),
-            focus => focus,
-        };
-        self.page = page.unwrap_or(Shelf::List(0));
+        let page = follow(self.page).unwrap_or(Shelf::List(0));
+        let focus = self.focus.and_then(follow);
+        self.page = page;
         self.focus = focus;
         self.entries = entries;
     }
@@ -221,7 +318,11 @@ pub struct WorkshopPlugin;
 
 impl Plugin for WorkshopPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Workshop>()
+        let workshop = Workshop {
+            found: Found::load(),
+            ..default()
+        };
+        app.insert_resource(workshop)
             .add_plugins(room::RoomPlugin)
             .add_systems(
                 OnEnter(AppState::MyLevels),
@@ -318,7 +419,7 @@ impl Page {
     }
 
     /// "Retour", puis la page d'avant et celle d'apres.
-    fn close(&mut self, leaf: usize, leaves: usize, page: fn(usize) -> Shelf) {
+    fn close(&mut self, leaf: usize, leaves: usize, page: impl Fn(usize) -> Shelf) {
         self.leaf = (leaf, leaves);
         self.bottom.push((tr("Retour", "Back"), Shelf::Back));
         if leaf > 0 {
@@ -365,12 +466,35 @@ fn content(workshop: &Workshop, levels: &Levels) -> Page {
             page.cards = places.map(Shelf::Import).collect();
             page.close(leaf, leaves, Shelf::Received);
         }
+        Shelf::Keys(i, leaf) => {
+            page.hint = Some(tr("Quel niveau doit l'ouvrir ?", "Which level opens it?").into());
+            let keys = unlock::openers(&workshop.entries, i);
+            if keys.is_empty() {
+                page.message = Some(
+                    tr(
+                        "Il faut un autre niveau, qui ne s'ouvre pas avec celui-ci.",
+                        "You need another level, one that this level doesn't open.",
+                    )
+                    .into(),
+                );
+            }
+            let (places, leaf, leaves) = turn(leaf, keys.len());
+            page.cards = keys[places].iter().map(|&key| Shelf::Key(i, key)).collect();
+            page.close(leaf, leaves, |leaf| Shelf::Keys(i, leaf));
+        }
         Shelf::Open(i) => {
+            page.hint = unlock::condition(&workshop.entries, &workshop.found, i);
+            let lock = if unlock::opener(&workshop.entries, i).is_some() {
+                (tr("Toujours ouvert", "Always open"), Shelf::Free(i))
+            } else {
+                (tr("À débloquer", "To unlock"), Shelf::Keys(i, 0))
+            };
             page.side = vec![
                 (tr("Modifier", "Edit"), Shelf::Edit(i)),
                 (tr("Jouer", "Play"), Shelf::Play(i)),
                 (tr("Partager", "Share"), Shelf::Share(i)),
                 (tr("Dupliquer", "Duplicate"), Shelf::Duplicate(i)),
+                lock,
                 (tr("Supprimer", "Delete"), Shelf::AskDelete(i)),
             ];
             page.bottom = vec![(tr("Retour", "Back"), Shelf::Back)];
@@ -444,12 +568,16 @@ fn icon(shelf: Shelf, workshop: &Workshop) -> (usize, bool) {
         // De la liste a la liste : une autre page.
         (Shelf::List(to), Shelf::List(from))
         | (Shelf::Originals(to), Shelf::Originals(from))
-        | (Shelf::Received(to), Shelf::Received(from)) => return (editor::NEXT, to < from),
+        | (Shelf::Received(to), Shelf::Received(from))
+        | (Shelf::Keys(_, to), Shelf::Keys(_, from)) => return (editor::NEXT, to < from),
         // Le garder, plutot que le supprimer.
         (Shelf::Open(_), Shelf::AskDelete(_)) => editor::CHECK,
         (Shelf::New, _) => editor::NEW,
+        (Shelf::Keys(..) | Shelf::Key(..), _) => editor::LOCK,
+        (Shelf::Free(_), _) => editor::UNLOCK,
         (Shelf::Received(_) | Shelf::Import(_), _) => editor::IMPORT,
         (Shelf::Edit(_) | Shelf::Open(_), _) => editor::PENCIL,
+        (Shelf::Play(i), _) if !workshop.is_open(i) => editor::LOCK,
         (Shelf::Play(_), _) => editor::PLAY,
         (Shelf::Originals(_) | Shelf::Duplicate(_) | Shelf::Copy(_), _) => editor::COPY,
         (Shelf::Share(_), _) => editor::SHARE,
@@ -483,6 +611,9 @@ fn page_turn(from: Shelf, to: Shelf) -> Option<Option<Shelf>> {
         (Shelf::List(from), Shelf::List(to)) => further(from, to).map(Shelf::List),
         (Shelf::Originals(from), Shelf::Originals(to)) => further(from, to).map(Shelf::Originals),
         (Shelf::Received(from), Shelf::Received(to)) => further(from, to).map(Shelf::Received),
+        (Shelf::Keys(i, from), Shelf::Keys(_, to)) => {
+            further(from, to).map(|leaf| Shelf::Keys(i, leaf))
+        }
         _ => return None,
     })
 }
@@ -511,6 +642,7 @@ fn apply_shelf(
         Shelf::Received(_) => Some(Shelf::Received(0)),
         Shelf::Open(i) => Some(Shelf::Open(i)),
         Shelf::AskDelete(i) => Some(Shelf::AskDelete(i)),
+        Shelf::Keys(i, _) => Some(Shelf::Keys(i, 0)),
         _ => None,
     };
     if let Some(leaf) = page_turn(workshop.page, shelf) {
@@ -519,7 +651,17 @@ fn apply_shelf(
         focus = leaf.filter(|_| selection.index >= above);
     }
     match shelf {
-        Shelf::List(_) | Shelf::Originals(_) => {}
+        Shelf::List(_) | Shelf::Originals(_) | Shelf::Keys(..) => {}
+        Shelf::Key(i, key) => {
+            workshop.set_opener(i, Some(key));
+            page = Shelf::Open(i);
+            focus = Some(Shelf::Free(i));
+        }
+        Shelf::Free(i) => {
+            workshop.set_opener(i, None);
+            page = Shelf::Open(i);
+            focus = Some(Shelf::Keys(i, 0));
+        }
         Shelf::Received(_) => workshop.look_for_levels(),
         Shelf::Import(i) => {
             if let Some((path, _)) = workshop.received.get(i).cloned() {
@@ -544,7 +686,7 @@ fn apply_shelf(
                 next.set(AppState::MainMenu);
                 return;
             }
-            Shelf::AskDelete(i) => page = Shelf::Open(i),
+            Shelf::AskDelete(i) | Shelf::Keys(i, _) => page = Shelf::Open(i),
             Shelf::Open(i) => page = Shelf::List(i / PAGE),
             _ => page = Shelf::List(0),
         },
@@ -567,8 +709,9 @@ fn apply_shelf(
                 Shelf::Play(_) => {
                     page = Shelf::Open(i);
                     focus = Some(shelf);
-                    // Le probleme est deja ecrit sur la page.
-                    if entry.level.problem().is_none() {
+                    // Le probleme, ou comment l'ouvrir, est deja ecrit sur la page.
+                    if entry.level.problem().is_none() && workshop.is_open(i) {
+                        workshop.playing = Some(entry.file);
                         workshop.page = page;
                         workshop.focus = focus;
                         levels.custom = Some(entry.level);
@@ -605,6 +748,8 @@ fn apply_shelf(
                     if let Err(error) = draft::delete(&entry.file) {
                         let text = tr("Impossible de supprimer :", "Could not delete:");
                         workshop.news = Some(format!("{text} {error}"));
+                    } else {
+                        workshop.forget(&entry.file);
                     }
                     page = Shelf::List(i / PAGE);
                 }
@@ -719,13 +864,33 @@ mod tests {
         assert_eq!(page_turn(Shelf::Open(0), Shelf::List(0)), None);
     }
 
+    #[test]
+    fn finishing_a_level_opens_the_next_ones() {
+        let mut workshop = Workshop::default();
+        workshop.replace(vec![entry("a", 2), entry("b", 1)]);
+        workshop.entries[1].level.opened_by = Some("a".into());
+        assert!(!workshop.is_open(1));
+        // Le bouton et la phrase de sa page suivent.
+        workshop.page = Shelf::Open(1);
+        let page = content(&workshop, &Levels::load());
+        assert!(page.hint.is_some());
+        assert!(page.side.iter().any(|choice| choice.1 == Shelf::Free(1)));
+        let opened = workshop.keep("a", [false; PER_LEVEL]);
+        assert_eq!(opened.len(), 1);
+        assert!(workshop.is_open(1));
+        // Une seule fois.
+        assert!(workshop.keep("a", [true; PER_LEVEL]).is_empty());
+        // Un essai de l'editeur ne compte pas.
+        assert!(workshop.finish([true; PER_LEVEL]).is_empty());
+    }
+
     /// Chaque page a un bouton pour en sortir, et tient dans l'ecran.
     #[test]
     fn every_page_has_a_way_out() {
         let levels = Levels::load();
         let mut workshop = Workshop::default();
         for i in 0..20 {
-            workshop.entries.push(entry("level_1.json", i));
+            workshop.entries.push(entry(&format!("level_{i}.json"), i));
             workshop.received.push(("Kitsu.kitsu".into(), None));
         }
         for page in [
@@ -735,13 +900,14 @@ mod tests {
             Shelf::Received(1),
             Shelf::Open(0),
             Shelf::AskDelete(0),
+            Shelf::Keys(0, 1),
         ] {
             workshop.page = page;
             let page = content(&workshop, &levels);
             let rows = page.rows();
             let mut buttons = rows.iter().flatten();
             assert!(buttons.any(|shelf| matches!(shelf, Shelf::Back | Shelf::Open(0))));
-            assert!(rows.len() <= 6 && page.cards.len() <= PAGE);
+            assert!(rows.len() <= 7 && page.cards.len() <= PAGE);
             assert!(page.top.len().max(page.bottom.len()) <= 3);
         }
     }

@@ -7,7 +7,12 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    game::Game, lang::tr, level::SECRET, save::write_json, settings::data_path, ui::UiArt,
+    game::Game,
+    lang::tr,
+    level::{CUSTOM, SECRET},
+    save::write_json,
+    settings::data_path,
+    ui::UiArt,
 };
 
 const FILE: &str = "medals.json";
@@ -24,7 +29,13 @@ pub fn count(taken: Taken) -> usize {
 
 /// Celles de chaque niveau. Le format du fichier : {"1": [true, false, true]}
 #[derive(Resource, Default, Serialize, Deserialize)]
-pub struct Medals(BTreeMap<usize, Taken>);
+#[serde(transparent)]
+pub struct Medals(
+    BTreeMap<usize, Taken>,
+    /// Celles du niveau du joueur en cours, gardees par workshop/unlock.rs.
+    #[serde(skip)]
+    Taken,
+);
 
 impl Medals {
     pub fn load() -> Self {
@@ -38,7 +49,15 @@ impl Medals {
     }
 
     pub fn get(&self, level: usize) -> Taken {
+        if level == CUSTOM {
+            return self.1;
+        }
         self.0.get(&level).copied().unwrap_or_default()
+    }
+
+    /// On joue un niveau du joueur : celles qu'il y a deja prises.
+    pub fn lend(&mut self, taken: Taken) {
+        self.1 = taken;
     }
 
     /// Ajoute celles d'un niveau fini. Vrai s'il y en a de nouvelles.
@@ -149,7 +168,12 @@ mod tests {
         assert_eq!(medals.total(), 2);
         medals.keep(SECRET + 1, [true; PER_LEVEL]);
         assert_eq!((medals.total(), medals.secret_total()), (2, 3));
+        // Celles du joueur ne sont ni comptees ni ecrites.
+        medals.lend([true; PER_LEVEL]);
+        assert_eq!(medals.get(CUSTOM), [true; PER_LEVEL]);
+        assert_eq!((medals.total(), medals.secret_total()), (2, 3));
         let text = serde_json::to_string(&medals).unwrap();
+        assert!(text.starts_with('{') && !text.contains("1000000"));
         let read: Medals = serde_json::from_str(&text).unwrap();
         assert_eq!(read.get(2), [true, false, true]);
     }

@@ -2002,6 +2002,8 @@ pub const RESTART: usize = 44;
 pub const HOUSE: usize = 45;
 // La suite est dans settings.rs, difficulty.rs et shop.rs, puis celle-ci.
 pub const TALL: usize = 75;
+pub const LOCK: usize = 82;
+pub const UNLOCK: usize = 83;
 /// Les dernieres, apres celle de options.rs.
 const FLIP: usize = 77;
 const BLOCKS: usize = 78;
@@ -4912,8 +4914,8 @@ mod tests {
         assert_eq!(TALL + 1, crate::options::JAWS);
         assert_eq!(crate::options::JAWS + 1, FLIP);
         assert_eq!(
-            [FLIP + 1, BLOCKS + 1, DOTS + 3],
-            [BLOCKS, DOTS, count as usize]
+            [FLIP + 1, BLOCKS + 1, DOTS + 3, LOCK + 1, UNLOCK + 1],
+            [BLOCKS, DOTS, LOCK, UNLOCK, count as usize]
         );
         // Les suivantes sont celles des reglages : voir le test de options.rs.
         let last = crate::options::KEYBOARD;

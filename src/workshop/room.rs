@@ -4,7 +4,9 @@
 
 use bevy::prelude::*;
 
-use super::{ACROSS, Choice, Page, Shelf, Workshop, content, icon, shorten, summary, thumbnail};
+use super::{
+    ACROSS, Choice, Page, Shelf, Workshop, content, icon, shorten, summary, thumbnail, unlock,
+};
 use crate::{
     art::Art,
     editor::{self, icon_image, map},
@@ -55,13 +57,15 @@ const CELL: f32 = 7.5;
 const BUTTON: f32 = 44.0;
 const TOP: f32 = 160.0;
 const BOTTOM: f32 = 610.0;
-const DEED: Vec2 = Vec2::new(616.0, 58.0);
+const DEED: Vec2 = Vec2::new(616.0, 50.0);
 
 const COUNTER: Vec2 = Vec2::new(176.0, 52.0);
 const TOOL: Vec2 = Vec2::new(20.0, 34.0);
 /// Le milieu de chaque outil, sur le mur.
 const TOOLS: [f32; 4] = [248.0, 306.0, 974.0, 1038.0];
 const PINS: usize = 4;
+/// Le cadenas d'un niveau encore ferme, sur sa carte.
+const PADLOCK: Vec2 = Vec2::new(39.0, 45.0);
 
 /// Tout est deja en place quand on change seulement de page.
 const SETTLED: f32 = 10.0;
@@ -100,7 +104,9 @@ impl Plugin for RoomPlugin {
 fn subject(page: Shelf, chosen: Shelf) -> Option<Shelf> {
     match (page, chosen) {
         (Shelf::Open(i) | Shelf::AskDelete(i), _) => Some(Shelf::Open(i)),
-        (_, Shelf::Open(_) | Shelf::Copy(_) | Shelf::Import(_) | Shelf::New) => Some(chosen),
+        (_, Shelf::Open(_) | Shelf::Copy(_) | Shelf::Import(_) | Shelf::Key(..) | Shelf::New) => {
+            Some(chosen)
+        }
         (Shelf::List(_), Shelf::Originals(_) | Shelf::Received(_)) => Some(chosen),
         _ => None,
     }
@@ -149,6 +155,14 @@ fn deed(shelf: Shelf) -> &'static str {
         Shelf::Play(_) => tr("L'essayer en entier", "Try the whole level"),
         Shelf::Share(_) => tr("En faire un fichier à envoyer", "Make a file to send"),
         Shelf::Duplicate(_) => tr("En garder deux versions", "Keep two versions"),
+        Shelf::Keys(..) => tr(
+            "Comme S1 : un autre niveau l'ouvre",
+            "Like S1: another level opens it",
+        ),
+        Shelf::Free(_) => tr(
+            "Plus besoin de le débloquer",
+            "No need to unlock it anymore",
+        ),
         Shelf::AskDelete(_) => tr("L'effacer pour toujours", "Erase it forever"),
         _ => "",
     }
@@ -201,9 +215,13 @@ fn read<'a>(
             let name = name.unwrap_or_else(|| file.to_string_lossy().into_owned());
             (level.as_ref(), name, None)
         }
-        Shelf::Open(i) => {
+        Shelf::Open(i) | Shelf::Key(_, i) => {
             let level = workshop.entries.get(i).map(|entry| &entry.level);
             let name = level.map_or("", LevelFile::name).to_string();
+            let name = match unlock::tag(&workshop.entries, i) {
+                Some(tag) => format!("{tag}. {name}"),
+                None => name,
+            };
             (level, name, None)
         }
         _ => (None, String::new(), None),
@@ -336,7 +354,7 @@ impl Painter<'_> {
         let (level, name, preview) = read(shelf, self.workshop, self.levels);
         let playable = level.is_some_and(|level| {
             // Les autres ont deja ete verifies.
-            !matches!(shelf, Shelf::Open(_)) || level.problem().is_none()
+            !matches!(shelf, Shelf::Open(_) | Shelf::Key(..)) || level.problem().is_none()
         });
         let spot = Vec2::new((place % ACROSS) as f32, (place / ACROSS) as f32);
         let spot = spot * (CARD + CARD_GAP);
@@ -368,6 +386,12 @@ impl Painter<'_> {
                 }
                 let middle = sized(CARD.x / 2.0 - 13.5, -7.0, Vec2::splat(27.0));
                 button.spawn((pin, middle, Pickable::IGNORE));
+                if matches!(shelf, Shelf::Open(i) | Shelf::Key(_, i) if !self.workshop.is_open(i)) {
+                    let corner = CARD - PADLOCK - Vec2::new(12.0, 28.0);
+                    let padlock = ImageNode::new(self.assets.load("ui/padlock.png"));
+                    let place = sized(corner.x, corner.y, PADLOCK);
+                    button.spawn((padlock, place, Pickable::IGNORE));
+                }
             });
         });
     }
@@ -420,7 +444,13 @@ impl Painter<'_> {
                             self.note(column, text, CREAM, 560.0);
                         }
                         for (i, &choice) in page.side.iter().enumerate() {
-                            let more = Some(deed(choice.1));
+                            let more = match choice.1 {
+                                Shelf::Play(i) if !self.workshop.is_open(i) => {
+                                    tr("Encore fermé", "Still locked")
+                                }
+                                shelf => deed(shelf),
+                            };
+                            let more = Some(more);
                             self.button(column, index + i, choice, DEED, more);
                         }
                     });
@@ -672,7 +702,7 @@ fn show_level(
                 return;
             };
             let problem = match shown {
-                Shelf::Open(_) => level.problem(),
+                Shelf::Open(_) | Shelf::Key(..) => level.problem(),
                 _ => None,
             };
             let mut lines = details(level);
@@ -801,7 +831,7 @@ mod tests {
         let lines = (super::super::PAGE / ACROSS) as f32;
         let cards = Vec2::new(ACROSS as f32, lines) * (CARD + CARD_GAP) - CARD_GAP;
         assert!(cards.x <= inside.x && cards.y <= inside.y, "{cards}");
-        assert!(5.0 * DEED.y + 4.0 * 9.0 <= inside.y);
+        assert!(6.0 * DEED.y + 5.0 * 9.0 <= inside.y);
         // L'image, son cadre et ses marges, puis le texte et ses interlignes.
         let picture = thumbnail::ROWS as f32 * BIG_CELL + 8.0 + 14.0;
         let text = 1.2 * (BIG + 3.0 * MEDIUM);

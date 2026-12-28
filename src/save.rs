@@ -15,6 +15,7 @@ use crate::{
     shop::Wardrobe,
     stats::Stats,
     times::BestTimes,
+    workshop::Workshop,
 };
 
 const FILE: &str = "save.json";
@@ -78,6 +79,7 @@ pub fn erase_progress(
     mut stats: ResMut<Stats>,
     mut journey: ResMut<Journey>,
     mut cups: ResMut<Cups>,
+    mut workshop: ResMut<Workshop>,
 ) {
     Save::delete();
     // Des fichiers vides plutot qu'effaces : sans eux, on relirait les anciens
@@ -94,6 +96,7 @@ pub fn erase_progress(
     stats.store();
     *cups = Cups::default();
     cups.store();
+    workshop.close_all();
     journey.erase();
 }
 
@@ -106,6 +109,7 @@ pub fn unlock_everything(
     mut wardrobe: ResMut<Wardrobe>,
     mut progress: ResMut<Progress>,
     mut cups: ResMut<Cups>,
+    mut workshop: ResMut<Workshop>,
 ) {
     for level in levels
         .names()
@@ -125,6 +129,7 @@ pub fn unlock_everything(
         cups.keep(level, Cup::Gold);
     }
     cups.store();
+    workshop.open_all();
 }
 
 #[cfg(test)]

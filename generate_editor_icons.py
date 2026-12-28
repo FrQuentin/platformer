@@ -909,6 +909,28 @@ bbcccbbccc
 bbbbbbbbbb
 ubbbuubbbu
 uuuuuuuuuu"""
+ICONS["lock"] = """
+...ssss...
+..ss..ss..
+..s....s..
+..s....s..
+yyyyyyyyyy
+yffyyyyyyo
+yyyykkyyyo
+yyyykkyyyo
+yyyyyyyyyo
+oooooooooo"""
+ICONS["unlock"] = """
+.....ssss.
+....ss..ss
+....s....s
+....s.....
+gggggggggg
+gllgggggge
+ggggkkgggt
+ggggkkgggt
+gggggggggt
+tttttttttt""".replace("e", "t")
 ICONS["redo"] = "\n".join(line[::-1] for line in ICONS["undo"].split("\n"))
 ICONS["right"] = "\n".join(line[::-1] for line in ICONS["left"].split("\n"))
 
@@ -922,7 +944,7 @@ ORDER = ["leave", "settings", "undo", "redo", "judge", "begin", "test", "brush",
          "bell", "left", "right", "jump", "pound", "fire", "door", "pause",
          "easy", "medium", "hard", "hats", "coats", "boots", "scarves", "furs", "pets", "legend",
          "coin", "gift", "height", "eat", "flip", "blocks", "dots",
-         "pipe", "sea"]
+         "pipe", "sea", "lock", "unlock"]
 
 def color(name):
     return tuple(int(COLORS[name][i:i + 2], 16) for i in (0, 2, 4)) + (255,)

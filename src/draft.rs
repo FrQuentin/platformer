@@ -485,7 +485,7 @@ fn path(folder: &Path, file: &str) -> PathBuf {
 }
 
 /// Les numeros se rangent comme des nombres : 2 avant 10.
-fn rank(file: &str) -> (u32, String) {
+pub fn rank(file: &str) -> (u32, String) {
     let digits: String = file.chars().filter(char::is_ascii_digit).collect();
     (digits.parse().unwrap_or(u32::MAX), file.into())
 }

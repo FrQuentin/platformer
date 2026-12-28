@@ -447,10 +447,16 @@ fn check_end(
         match game.status {
             Status::Won => {
                 let time = format_time(time.tenths());
-                workshop.news = Some(tr(
+                let mut news = tr(
                     format!("Niveau fini en {time} !"),
                     format!("Level finished in {time}!"),
-                ));
+                );
+                if !game.debugged {
+                    for opened in workshop.finish(game.medals) {
+                        news = format!("{news}\n{opened}");
+                    }
+                }
+                workshop.news = Some(news);
                 next.set(workshop.origin());
             }
             Status::Lost => next.set(AppState::Lost),

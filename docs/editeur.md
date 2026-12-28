@@ -28,6 +28,18 @@ planche dit pourquoi. `Tab` (ou L1 et R1) change de page.
 Valide un niveau pour le **modifier**, le **jouer**, le **partager**, le **dupliquer** ou le
 **supprimer**.
 
+### Les niveaux à débloquer
+
+Fais tes propres S1, S2, S3… Sur la page d'un niveau, clique sur **À débloquer**, puis choisis
+le niveau qui l'ouvrira. Le tien reste fermé, avec un cadenas, jusqu'à ce qu'on finisse
+l'autre avec toutes ses grosses pièces. On peut les prendre en plusieurs parties. S'il n'en a
+pas, il suffit de le finir.
+
+- Ils peuvent se suivre : S1 ouvre S2, qui ouvre S3.
+- Même fermé, un niveau se modifie et s'essaie dans l'éditeur. Ces essais n'ouvrent rien.
+- **Toujours ouvert** en refait un niveau comme les autres.
+- Un niveau partagé ou dupliqué est toujours ouvert.
+
 ## Dessiner
 
 ![L'éditeur de niveaux](editeur.png)

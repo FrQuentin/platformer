@@ -33,7 +33,10 @@ fn file_stem(name: &str) -> String {
 
 /// Ecrit le niveau dans ce dossier, sans jamais remplacer un fichier.
 fn export_to(folder: &Path, level: &LevelFile) -> io::Result<String> {
-    let text = serde_json::to_string_pretty(&stored(level))?;
+    let mut level = stored(level);
+    // Chez un ami, le niveau qui l'ouvre n'existe pas.
+    level.opened_by = None;
+    let text = serde_json::to_string_pretty(&level)?;
     let stem = file_stem(level.name());
     for number in 1..1000 {
         let name = match number {

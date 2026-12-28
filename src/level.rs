@@ -239,6 +239,9 @@ pub struct LevelFile {
     pub dark: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<Hidden>,
+    /// Le fichier du niveau qui l'ouvre (voir workshop/unlock.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_by: Option<String>,
 }
 
 /// Un niveau cache dans un autre.
