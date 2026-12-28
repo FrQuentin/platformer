@@ -16,6 +16,7 @@ use crate::{
     level::{Level, Levels, SECRET, SECRETS},
     medal::{self, Medals},
     menu::AppState,
+    physics::TILE,
     player::Player,
     save::write_json,
     settings::data_path,
@@ -120,6 +121,8 @@ pub struct Progress {
     secret_unhurt: u32,
     /// Les niveaux dont on a trouve le niveau cache (voir pipe.rs).
     hidden: BTreeSet<usize>,
+    /// La taniere de Kuro a ete trouvee (voir den.rs).
+    den: bool,
 }
 
 impl Progress {
@@ -247,11 +250,17 @@ struct Achievement {
 
 /// Temps a battre au niveau 1, en dixiemes de seconde.
 const FAST: u32 = 650;
-const COUNT: usize = 43;
+const COUNT: usize = 44;
 /// Combien de niveaux en cachent un autre.
 const HIDDEN: u32 = 5;
 
-/// Meme ordre que les images de generate_achievements.py.
+/// Le succes secret : l'ecran ne dit pas ce que c'est tant qu'on ne l'a pas.
+const DEN: &str = "den";
+const MYSTERY: (&str, &str) = ("???", "???");
+const MYSTERY_TEXT: (&str, &str) = ("C'est un secret...", "It's a secret...");
+
+/// Meme ordre que les images de generate_achievements.py. Apres elles, le point
+/// d'interrogation du succes secret.
 const ACHIEVEMENTS: [Achievement; COUNT] = [
     Achievement {
         id: "first_level",
@@ -615,6 +624,13 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         value: |facts| facts.progress.secret_hard.len() as u32,
     },
     Achievement {
+        id: DEN,
+        names: ("Un vieil ami", "An old friend"),
+        texts: ("Trouver la tanière de Kuro", "Find Kuro's den"),
+        goal: 1,
+        value: |facts| u32::from(facts.progress.den),
+    },
+    Achievement {
         id: "legend",
         names: ("La légende de Kitsu", "The Legend of Kitsu"),
         texts: (
@@ -628,6 +644,26 @@ const ACHIEVEMENTS: [Achievement; COUNT] = [
         },
     },
 ];
+
+impl Achievement {
+    /// Son nom et ce qu'il faut faire, si on a le droit de le savoir.
+    fn words(&self, done: bool) -> [(&'static str, &'static str); 2] {
+        if self.id == DEN && !done {
+            [MYSTERY, MYSTERY_TEXT]
+        } else {
+            [self.names, self.texts]
+        }
+    }
+}
+
+/// Le rang de son image : un point d'interrogation pour le secret pas trouve.
+fn picture(index: usize, done: bool) -> usize {
+    if ACHIEVEMENTS[index].id == DEN && !done {
+        COUNT
+    } else {
+        index
+    }
+}
 
 /// Les succes qui viennent d'etre atteints.
 fn newly_reached(facts: &Facts) -> Vec<usize> {
@@ -721,6 +757,10 @@ fn find_secrets(
     let hidden = level.hidden_at(place.x).is_some() && player.grounded && player.death.is_none();
     if hidden && game.counts() && !progress.hidden.contains(&game.level) {
         progress.hidden.insert(game.level);
+    }
+    // Le faux mur, epais de deux cases, est derriere lui.
+    if hidden && game.counts() && !progress.den && level.in_den(place.x - 2.0 * TILE) {
+        progress.den = true;
     }
 }
 
@@ -938,6 +978,7 @@ mod tests {
             });
         }
         progress.secrets = 1;
+        progress.den = true;
         progress.hidden = (1..=HIDDEN as usize).collect();
         (1..=LEVELS).chain(secrets).for_each(|level| {
             best.improve(level, FAST);
@@ -1024,6 +1065,47 @@ mod tests {
         let mut progress: Progress = serde_json::from_str(&text).unwrap();
         progress.hidden.insert(hiding[0]);
         assert_eq!(reached(&progress, &best, 0, 0, 0), ["explorer"]);
+    }
+
+    /// Rien ne dit ce que c'est avant de l'avoir. Il faut etre entre pour de bon,
+    /// et la sauvegarde le garde.
+    #[test]
+    fn the_den_stays_a_secret_until_found() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let index = (0..COUNT).find(|&i| ACHIEVEMENTS[i].id == DEN).unwrap();
+        let den = &ACHIEVEMENTS[index];
+        assert_eq!(den.words(false), [MYSTERY, MYSTERY_TEXT]);
+        assert_eq!(den.words(true), [den.names, den.texts]);
+        assert_eq!(
+            [picture(index, false), picture(index, true)],
+            [COUNT, index]
+        );
+        assert_eq!([picture(0, false), picture(0, true)], [0, 0]);
+
+        let levels = Levels::load();
+        let found = |cells: f32, grounded, casual| {
+            let level = Level::new(levels.get(4).unwrap());
+            let place = Vec3::new(level.den.unwrap() + cells * TILE, 2.5 * TILE, 0.0);
+            let mut world = World::new();
+            world.insert_resource(level);
+            let mut game = Game::default();
+            game.level = if casual { crate::level::CUSTOM } else { 4 };
+            world.insert_resource(game);
+            world.init_resource::<Progress>();
+            let mut player = Player::default();
+            player.grounded = grounded;
+            world.spawn((player, Transform::from_translation(place)));
+            world.run_system_once(find_secrets).unwrap();
+            world.remove_resource::<Progress>().unwrap()
+        };
+        assert!(!found(-1.0, true, false).den && !found(1.0, true, false).den);
+        assert!(!found(6.0, false, false).den && !found(6.0, true, true).den);
+        let progress = found(6.0, true, false);
+        let text = serde_json::to_string(&progress).unwrap();
+        let progress: Progress = serde_json::from_str(&text).unwrap();
+        let reached = reached(&progress, &BestTimes::default(), 0, 0, 0);
+        assert_eq!(reached, [DEN]);
     }
 
     /// Chaque couleur ne compte qu'une fois, et la sauvegarde les garde.

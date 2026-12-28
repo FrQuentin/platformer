@@ -494,7 +494,7 @@ fn add_cell(
         ))
         .with_children(|cell| {
             cell.spawn(framed(usize::from(state.done)));
-            let mut image = icon(icons, index);
+            let mut image = icon(icons, picture(index, state.done));
             if !state.done {
                 image.color = SHADOW;
             }
@@ -765,7 +765,7 @@ fn show(
     let pop = overshoot((now - hall.since) / 0.32).max(0.0);
 
     let (mut image, mut transform) = shown.into_inner();
-    let corner = Vec2::new(hall.shown as f32 * ICON, 0.0);
+    let corner = Vec2::new(picture(hall.shown, done) as f32 * ICON, 0.0);
     let rect = Some(Rect::from_corners(corner, corner + ICON));
     let color = if done { Color::WHITE } else { SHADOW };
     if image.rect != rect || image.color != color {
@@ -833,16 +833,14 @@ fn write_plaque(
     let (clock, hall) = *hall;
     let achievement = &ACHIEVEMENTS[hall.shown];
     let Status { done, value } = hall.states[hall.shown];
+    let [name, words] = achievement.words(done);
     for (line, mut text, mut color) in &mut lines {
         let (wanted, tint) = match line {
             Line::Name => (
-                tr(achievement.names.0, achievement.names.1).to_string(),
+                tr(name.0, name.1).to_string(),
                 if done { GOLD } else { CREAM },
             ),
-            Line::Text => (
-                tr(achievement.texts.0, achievement.texts.1).to_string(),
-                CREAM,
-            ),
+            Line::Text => (tr(words.0, words.1).to_string(), CREAM),
             Line::Count if done => (
                 tr("Débloqué !", "Unlocked!").to_string(),
                 Color::srgb(0.55, 0.9, 0.45),
@@ -889,14 +887,14 @@ mod tests {
         assert_eq!([step(3, 0, 1), step(13, 0, -1)], [13, 3]);
         assert_eq!([step(3, 0, -1), step(30, 0, 1)], [BACK, 40]);
         assert_eq!([step(BACK, 0, 1), step(BACK, 0, -1)], [5, LEGEND]);
-        // La derniere ligne n'en a que trois, sous les colonnes du milieu.
-        assert_eq!([step(34, 0, 1), step(35, 0, 1)], [40, 41]);
+        // La derniere ligne n'en a que quatre, sous les colonnes du milieu.
+        assert_eq!([step(33, 0, 1), step(34, 0, 1)], [40, 41]);
         assert_eq!([step(36, 0, 1), step(39, 0, 1)], [LEGEND; 2]);
-        assert_eq!([step(40, 0, -1), step(LEGEND, 0, -1)], [34, 36]);
+        assert_eq!([step(40, 0, -1), step(LEGEND, 0, -1)], [33, 36]);
         assert_eq!([step(40, 0, 1), step(LEGEND, 0, 1)], [BACK; 2]);
-        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND, 41]);
+        assert_eq!([step(LEGEND, 1, 0), step(LEGEND, -1, 0)], [LEGEND, 42]);
         assert_eq!(step(BACK, 1, 0), BACK);
-        assert_eq!((LAST, ENDING), (4, 3));
+        assert_eq!((LAST, ENDING), (4, 4));
     }
 
     /// Un oeuf par pelage, cote a cote, sans depasser de l'image.
@@ -927,6 +925,6 @@ mod tests {
         assert_eq!(size("niche"), [NICHE.x as u32, NICHE.y as u32]);
         assert_eq!(size("banner"), [BANNER.x as u32, BANNER.y as u32]);
         assert_eq!(size("hall_ribbon"), size("ribbon"));
-        assert_eq!(size("achievements"), [48 * COUNT as u32, 48]);
+        assert_eq!(size("achievements"), [48 * (COUNT as u32 + 1), 48]);
     }
 }

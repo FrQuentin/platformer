@@ -181,6 +181,26 @@ def portal():
     look = load("portal").crop((42, 0, 84, 50))
     return look.crop((0, 1, 42, 49))
 
+def den():
+    """La pierre de Kuro, avec sa patte, dans sa taniere."""
+    img = Image.new("RGBA", (24, 24))
+    wall = load("den/back").crop((0, 0, 24, 24))
+    img.alpha_composite(wall)
+    stone = load("den/tablet")
+    img.alpha_composite(stone.crop(stone.getbbox()).resize((16, 18), Image.NEAREST), (4, 6))
+    paw = load("den/paw")
+    img.paste((84, 74, 114, 255), (7, 10, 17, 21))
+    img.alpha_composite(paw.crop(paw.getbbox()), (7, 10))
+    return img.resize((48, 48), Image.NEAREST)
+
+def mystery():
+    """Un point d'interrogation, tant que le succes secret n'est pas trouve."""
+    img = Image.new("RGBA", (12, 12))
+    draw = ImageDraw.Draw(img)
+    for box in ((3, 1, 8, 2), (2, 2, 3, 4), (8, 2, 9, 5), (6, 5, 8, 6), (5, 6, 6, 8), (5, 10, 6, 11)):
+        draw.rectangle(box, (255, 255, 255, 255))
+    return img.resize((48, 48), Image.NEAREST)
+
 # Meme ordre que ACHIEVEMENTS dans src/achievements.rs.
 ICONS = [
     flag(), boss(0), boss(1), boss(2), boss(3), boss(4),
@@ -220,7 +240,9 @@ ICONS = [
     violet(load("medal").crop((1, 1, 25, 25))).resize((48, 48), Image.NEAREST),
     violet(small("ui/heart_full")),
     violet(face(2)),
+    den(),
     small("ui/trophy"),
+    mystery(),  # a la place de den()
 ]
 sheet = Image.new("RGBA", (48 * len(ICONS), 48))
 for i, icon in enumerate(ICONS):
