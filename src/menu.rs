@@ -1,10 +1,6 @@
 //! Les ecrans : accueil, pause, victoire et defaite.
 
-use bevy::{
-    prelude::*,
-    ui_widgets::{ControlOrientation, Scrollbar, ScrollbarThumb},
-    window::Monitor,
-};
+use bevy::{prelude::*, window::Monitor};
 
 use crate::{
     achievements::{self, Feat},
@@ -226,22 +222,6 @@ pub fn add_image(button: &mut EntityCommands, image: impl Bundle) {
             place.spawn(image);
         });
     });
-}
-
-/// Une barre verticale, a faire glisser a la souris.
-pub fn add_scrollbar(parent: &mut ChildSpawnerCommands, list: Entity) {
-    parent.spawn((
-        Scrollbar::new(list, ControlOrientation::Vertical, 24.0),
-        Node {
-            width: Val::Px(12.0),
-            ..default()
-        },
-        BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
-        children![(
-            ScrollbarThumb::default(),
-            BackgroundColor(Color::srgb(0.92, 0.49, 0.14)),
-        )],
-    ));
 }
 
 /// Un bouton d'un menu de la partie : son texte, son action et son icone.

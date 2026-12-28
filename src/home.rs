@@ -1,32 +1,35 @@
-//! L'accueil : le logo tombe lettre par lettre, une grande carte reprend la
-//! partie, et des tuiles menent aux autres ecrans. Il est pose sur la scene de
-//! title.rs ; ses images viennent de generate_home.py.
+//! L'accueil : le logo tombe lettre par lettre, et des planches de bois menent
+//! aux autres ecrans, devant la maison de Kitsu (voir scenery.rs). Le logo et les
+//! icones viennent de generate_home.py, le reste de generate_menu.py.
 
-use bevy::{prelude::*, ui_widgets::ScrollArea};
+use bevy::prelude::*;
 
 use crate::{
     achievements::Progress,
+    art::Art,
     editor::{self, icon_image},
     gamepad::spawn_menu_bar,
     lang::tr,
     level::Levels,
     medal::{Medals, PER_LEVEL},
-    menu::{
-        Action, AppState, Selection, add_bare_button, add_image, add_scrollbar, add_sized_button,
-    },
+    menu::{Action, AppState, Hovered, Selection},
     physics::step as tick,
     results::{CREAM, Clock, GOLD, How, SCREEN, at, enter, play, sized},
     save::Save,
     select::preview,
+    shop::OutfitArt,
     splash::Splash,
-    times::{BestTimes, format_time},
+    times::BestTimes,
     title::Floating,
-    ui::{BIG, MEDIUM, SMALL, UiArt, framed, label},
+    ui::{BAR_PADDING, BIG, MEDIUM, MenuButton, SMALL, UiArt, label, pad_bar},
 };
+
+mod scenery;
+
+use scenery::{Mood, add_scenery};
 
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const BROWN: Color = Color::srgb(0.42, 0.30, 0.30);
-const FAINT: Color = Color::srgb(0.6, 0.55, 0.7);
 
 pub const LETTER: UVec2 = UVec2::new(30, 46);
 pub const LETTERS: usize = 5;
@@ -35,13 +38,17 @@ pub const TAIL_FRAMES: usize = 6;
 const ICON: UVec2 = UVec2::splat(24);
 const GLINT_FRAMES: usize = 4;
 
-/// La colonne du milieu, et ce qu'elle contient.
+/// Les planches, et ou elles sont.
+const LEFT: f32 = 60.0;
+const TOP: f32 = 232.0;
 const WIDTH: f32 = 456.0;
 const GAP: f32 = 8.0;
-const CARD: Vec2 = Vec2::new(WIDTH, 104.0);
-const LINE: Vec2 = Vec2::new(WIDTH, 44.0);
-const COLUMNS: usize = 3;
-const TILE: Vec2 = Vec2::new((WIDTH - 2.0 * GAP) / COLUMNS as f32, 82.0);
+const CARD: Vec2 = Vec2::new(WIDTH, 112.0);
+const LINE: Vec2 = Vec2::new(WIDTH, 48.0);
+const TILE: Vec2 = Vec2::new((WIDTH - GAP) / COLUMNS as f32, 60.0);
+const QUIT: Vec2 = Vec2::new(240.0, 46.0);
+const COLUMNS: usize = 2;
+const POST: Vec2 = Vec2::new(28.0, 680.0);
 
 /// Francais, anglais, et ou elle mene. Dans l'ordre de home_icons.png.
 const TILES: [(&str, &str, Action); 6] = [
@@ -53,9 +60,6 @@ const TILES: [(&str, &str, Action); 6] = [
     ("Réglages", "Settings", Action::OpenSettings),
 ];
 
-/// Hauteur visible de la liste des temps : 9 niveaux.
-const TIMES_HEIGHT: f32 = 9.0 * 25.0 - 4.0;
-
 /// L'image d'un bouton : elle sautille quand il est choisi.
 #[derive(Component)]
 struct Hopping {
@@ -64,9 +68,15 @@ struct Hopping {
     way: Vec2,
 }
 
-/// Un bouton qui grossit un peu quand il est choisi.
+/// Le bois d'un bouton : il est dore, et avance un peu, quand il est choisi.
 #[derive(Component)]
-struct Swelling;
+struct Plank {
+    index: usize,
+    /// De quel cote il avance.
+    way: f32,
+    plain: Handle<Image>,
+    chosen: Handle<Image>,
+}
 
 #[derive(Component)]
 struct Looping {
@@ -75,15 +85,12 @@ struct Looping {
     late: f32,
 }
 
-/// Une barre du carnet, et la part qu'elle atteint.
-#[derive(Component)]
-struct Filling(f32);
-
 pub struct HomePlugin;
 
 impl Plugin for HomePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::MainMenu), spawn_home)
+        app.add_plugins(scenery::SceneryPlugin)
+            .add_systems(OnEnter(AppState::MainMenu), spawn_home)
             .add_systems(
                 Update,
                 (advance, liven)
@@ -111,8 +118,8 @@ pub fn step(index: usize, count: usize, right: i32, down: i32) -> usize {
     if down != 0 {
         let (next, wide) =
             rows[(row + rows.len()).saturating_add_signed(down as isize) % rows.len()];
-        // Une ligne seule mene a la tuile du milieu.
-        return next + if wide == long { column } else { wide / 2 };
+        // Une ligne seule mene a la tuile de gauche.
+        return next + if wide == long { column } else { 0 };
     }
     first + (column + long).saturating_add_signed(right as isize) % long
 }
@@ -121,6 +128,8 @@ pub fn step(index: usize, count: usize, right: i32, down: i32) -> usize {
 fn spawn_home(
     mut commands: Commands,
     ui: Res<UiArt>,
+    art: Res<Art>,
+    outfits: Res<OutfitArt>,
     levels: Res<Levels>,
     best: Res<BestTimes>,
     medals: Res<Medals>,
@@ -128,6 +137,12 @@ fn spawn_home(
     assets: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
+    let finished: Vec<bool> = levels
+        .names()
+        .map(|(number, _)| best.is_finished(number))
+        .collect();
+    let done = finished.iter().filter(|&&done| done).count();
+    let mood = Mood::after(done, finished.len());
     let save = Save::load(&levels);
     commands.insert_resource(Selection::at(0));
     let mut strip = |name: &str, size: UVec2, count: usize| {
@@ -156,10 +171,12 @@ fn spawn_home(
                 height: Val::Percent(100.0),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
                 ..default()
             },
         ))
         .with_children(|root| {
+            add_scenery(root, &assets, &art, &outfits, mood, &finished);
             root.spawn(Node {
                 width: Val::Px(SCREEN.x),
                 height: Val::Px(SCREEN.y),
@@ -168,34 +185,31 @@ fn spawn_home(
                 ..default()
             })
             .with_children(|screen| {
-                add_logo(screen, (logo, tail, glint), ribbon, levels.names().count());
+                add_posts(screen, &assets);
+                add_logo(screen, (logo, tail, glint), ribbon, finished.len());
                 screen
-                    .spawn((
-                        Node {
-                            width: Val::Px(WIDTH),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(GAP),
-                            ..at((SCREEN.x - WIDTH) / 2.0, 226.0)
-                        },
-                        enter(0.1, How::Slide(Vec2::Y * 160.0)),
-                    ))
+                    .spawn(Node {
+                        width: Val::Px(WIDTH),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::Px(GAP),
+                        ..at(LEFT, TOP)
+                    })
                     .with_children(|column| {
                         let level = save.as_ref().map(|save| save.level);
-                        let picture = preview(level.unwrap_or(1)).map(|path| assets.load(path));
-                        add_card(column, &ui, &levels, level, picture);
+                        add_card(column, &ui, &assets, &levels, level);
                         let mut index = 1;
                         if level.is_some() {
                             let text = tr("Nouvelle partie", "New game");
-                            add_line(column, &ui, index, text, Action::NewGame, editor::NEW);
+                            let line = (index, text, Action::NewGame);
+                            add_line(column, &ui, &assets, "line", LINE, line, editor::NEW);
                             index += 1;
                         }
-                        add_tiles(column, &ui, icons, index);
-                        let text = tr("Quitter", "Quit");
-                        let last = index + TILES.len();
-                        add_line(column, &ui, last, text, Action::Quit, editor::EXIT);
+                        add_tiles(column, &assets, icons, index);
+                        let line = (index + TILES.len(), tr("Quitter", "Quit"), Action::Quit);
+                        add_line(column, &ui, &assets, "quit", QUIT, line, editor::EXIT);
                     });
-                add_notebook(screen, &ui, &levels, &best, &medals, &progress);
-                add_best_times(screen, &ui, &levels, &best);
+                add_score(screen, &ui, (done, finished.len()), &medals, &progress);
                 spawn_menu_bar(screen, &ui, false);
             });
         });
@@ -214,7 +228,7 @@ fn add_logo(
     let letter = LETTER.as_vec2() * ZOOM;
     let width = STEP * (LETTERS - 1) as f32 + letter.x;
     screen
-        .spawn((Floating, at((SCREEN.x - width) / 2.0, -6.0)))
+        .spawn((Floating, at(LEFT + (WIDTH - width) / 2.0, -6.0)))
         .with_children(|place| {
             let size = TAIL.as_vec2() * ZOOM;
             place.spawn((
@@ -277,13 +291,76 @@ fn add_logo(
         });
 }
 
+/// Les poteaux qui portent les planches, plantes dans l'herbe.
+fn add_posts(screen: &mut ChildSpawnerCommands, assets: &AssetServer) {
+    for x in [36.0, WIDTH - 36.0 - POST.x] {
+        screen.spawn((
+            ImageNode::new(assets.load("home/post.png")),
+            sized(LEFT + x, 206.0, POST),
+            enter(0.05, How::Slide(Vec2::Y * 560.0)),
+            Pickable::IGNORE,
+        ));
+    }
+}
+
+/// Une planche cliquable, a remplir ; `wood` est son image dans assets/home/.
+fn add_plank(
+    parent: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    wood: &str,
+    size: Vec2,
+    (index, action): (usize, Action),
+    content: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    let plain = assets.load(format!("home/{wood}.png"));
+    let chosen = assets.load(format!("home/{wood}_on.png"));
+    let way = if wood == "left" { -1.0 } else { 1.0 };
+    parent
+        .spawn((
+            MenuButton { index, action },
+            Node {
+                width: Val::Px(size.x),
+                height: Val::Px(size.y),
+                ..default()
+            },
+            enter(
+                0.12 + 0.05 * index as f32,
+                How::Slide(Vec2::NEG_X * (LEFT + WIDTH + 40.0)),
+            ),
+        ))
+        .observe(
+            move |_: On<PointerOver>, mut hovered: MessageWriter<Hovered>| {
+                hovered.write(Hovered(index));
+            },
+        )
+        .observe(
+            move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                actions.write(action);
+            },
+        )
+        .with_children(|button| {
+            button
+                .spawn((
+                    ImageNode::new(plain.clone()),
+                    Plank {
+                        index,
+                        way,
+                        plain,
+                        chosen,
+                    },
+                    sized(0.0, 0.0, size),
+                ))
+                .with_children(content);
+        });
+}
+
 /// La grande carte : l'image du niveau, et ou l'on en est.
 fn add_card(
     column: &mut ChildSpawnerCommands,
     ui: &UiArt,
+    assets: &AssetServer,
     levels: &Levels,
     level: Option<usize>,
-    picture: Option<Handle<Image>>,
 ) {
     let (text, action) = match level {
         Some(_) => (tr("Continuer", "Continue"), Action::Continue),
@@ -291,39 +368,30 @@ fn add_card(
     };
     let number = level.unwrap_or(1);
     let name = levels.get(number).map_or("", |file| file.name());
-    let mut card = add_bare_button(column, ui, 0, action, CARD);
-    card.insert(Swelling).with_children(|card| {
-        if let Some(picture) = picture {
+    add_plank(column, assets, "card", CARD, (0, action), |card| {
+        if let Some(picture) = preview(number) {
             card.spawn((
-                sized(12.0, 11.0, Vec2::new(158.0, 82.0)),
-                BackgroundColor(INK),
-                Pickable::IGNORE,
-            ))
-            .with_child((
-                ImageNode::new(picture),
-                sized(3.0, 1.0, Vec2::new(152.0, 80.0)),
+                ImageNode::new(assets.load(picture)),
+                sized(20.0, 15.0, Vec2::new(152.0, 80.0)),
             ));
         }
-        card.spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(2.0),
-                ..at(186.0, 18.0)
-            },
-            Pickable::IGNORE,
-        ))
+        card.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(1.0),
+            ..at(192.0, 12.0)
+        })
         .with_children(|words| {
             words.spawn(label(text, BIG, INK));
             let level = tr("Niveau", "Level");
-            words.spawn(label(&format!("{level} {number}  -  {name}"), SMALL, BROWN));
+            words.spawn(label(&format!("{level} {number}"), SMALL, BROWN));
+            words.spawn(label(name, SMALL, BROWN));
         });
         card.spawn((
             Hopping {
                 index: 0,
                 way: Vec2::X,
             },
-            at(WIDTH - 54.0, 20.0),
-            Pickable::IGNORE,
+            at(WIDTH - 62.0, 18.0),
         ))
         .with_child(icon_image(ui, editor::PLAY, 36.0));
     });
@@ -332,19 +400,38 @@ fn add_card(
 fn add_line(
     column: &mut ChildSpawnerCommands,
     ui: &UiArt,
-    index: usize,
-    text: &str,
-    action: Action,
+    assets: &AssetServer,
+    wood: &str,
+    size: Vec2,
+    (index, text, action): (usize, &str, Action),
     icon: usize,
 ) {
-    let mut line = add_sized_button(column, ui, index, text, action, LINE);
-    line.insert(Swelling);
-    add_image(&mut line, icon_image(ui, icon, 24.0));
+    add_plank(column, assets, wood, size, (index, action), |line| {
+        line.spawn(Node {
+            width: Val::Percent(100.0),
+            height: Val::Percent(100.0),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: Val::Px(14.0),
+            ..default()
+        })
+        .with_children(|line| {
+            line.spawn(icon_image(ui, icon, 24.0));
+            line.spawn(label(text, MEDIUM, INK));
+        });
+    });
 }
 
-fn add_tiles(column: &mut ChildSpawnerCommands, ui: &UiArt, icons: ImageNode, first: usize) {
+/// Des fleches, une a gauche, une a droite, comme sur un panneau de bois.
+fn add_tiles(
+    column: &mut ChildSpawnerCommands,
+    assets: &AssetServer,
+    icons: ImageNode,
+    first: usize,
+) {
     column
         .spawn(Node {
+            width: Val::Px(WIDTH),
             flex_wrap: FlexWrap::Wrap,
             column_gap: Val::Px(GAP),
             row_gap: Val::Px(GAP),
@@ -357,217 +444,73 @@ fn add_tiles(column: &mut ChildSpawnerCommands, ui: &UiArt, icons: ImageNode, fi
                     atlas.index = i;
                 }
                 let index = first + i;
-                let mut tile = add_bare_button(grid, ui, index, action, TILE);
-                tile.insert(Swelling).with_children(|tile| {
+                let (wood, x) = if i % COLUMNS == 0 {
+                    ("left", 24.0)
+                } else {
+                    ("right", 8.0)
+                };
+                add_plank(grid, assets, wood, TILE, (index, action), |tile| {
                     tile.spawn((
                         Hopping {
                             index,
                             way: Vec2::NEG_Y,
                         },
                         icon,
-                        sized((TILE.x - 48.0) / 2.0, 6.0, ICON.as_vec2() * 2.0),
-                        Pickable::IGNORE,
+                        sized(x, 6.0, ICON.as_vec2() * 2.0),
                     ));
-                    tile.spawn((
-                        label(tr(french, english), SMALL, INK),
-                        Node {
-                            position_type: PositionType::Absolute,
-                            bottom: Val::Px(7.0),
-                            ..default()
-                        },
-                    ));
+                    tile.spawn((label(tr(french, english), MEDIUM, INK), at(x + 56.0, 15.0)));
                 });
             }
         });
 }
 
-/// Un panneau sur un cote, avec son titre.
-fn add_panel(
+/// En bas a droite : ce qui est fini, et ce qui reste a trouver.
+fn add_score(
     screen: &mut ChildSpawnerCommands,
     ui: &UiArt,
-    place: Node,
-    from: Vec2,
-    title: &str,
-    content: impl FnOnce(&mut ChildSpawnerCommands),
-) {
-    screen
-        .spawn((
-            framed(ui.panel.clone()),
-            place,
-            enter(0.2, How::Slide(from)),
-        ))
-        .with_children(|frame| {
-            frame
-                .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(4.0),
-                    padding: UiRect::axes(Val::Px(24.0), Val::Px(20.0)),
-                    ..default()
-                })
-                .with_children(|panel| {
-                    panel.spawn(label(title, MEDIUM, GOLD));
-                    content(panel);
-                });
-        });
-}
-
-/// Le carnet : ce qui est fini, et ce qui reste a trouver.
-fn add_notebook(
-    screen: &mut ChildSpawnerCommands,
-    ui: &UiArt,
-    levels: &Levels,
-    best: &BestTimes,
+    levels: (usize, usize),
     medals: &Medals,
     progress: &Progress,
 ) {
-    let total = levels.names().count();
-    let finished = levels
-        .names()
-        .filter(|&(number, _)| best.is_finished(number))
-        .count();
-    let (unlocked, achievements) = progress.unlocked();
-    let icon = |image: &Handle<Image>| ImageNode::new(image.clone());
-    let rows = [
-        (
-            icon(&ui.progress_flag),
-            tr("Niveaux finis", "Levels finished"),
-            (finished, total),
-        ),
-        (
-            icon(&ui.medal_full),
-            tr("Grosses pièces", "Big coins"),
-            (medals.total(), total * PER_LEVEL),
-        ),
-        (
-            icon(&ui.trophy),
-            tr("Succès", "Achievements"),
-            (unlocked, achievements),
-        ),
+    let scores = [
+        (&ui.progress_flag, levels),
+        (&ui.medal_full, (medals.total(), levels.1 * PER_LEVEL)),
+        (&ui.trophy, progress.unlocked()),
     ];
-    let title = tr("Mon aventure", "My adventure");
-    let place = at(32.0, 238.0);
-    add_panel(screen, ui, place, Vec2::NEG_X * 420.0, title, |panel| {
-        for (image, name, (done, among)) in rows {
-            panel
-                .spawn(Node {
+    screen
+        .spawn((
+            pad_bar(ui),
+            Node {
+                position_type: PositionType::Absolute,
+                right: Val::Px(20.0),
+                bottom: Val::Px(10.0),
+                column_gap: Val::Px(22.0),
+                padding: BAR_PADDING,
+                ..default()
+            },
+            enter(0.9, How::Slide(Vec2::Y * 120.0)),
+        ))
+        .with_children(|bar| {
+            for (image, (done, among)) in scores {
+                bar.spawn(Node {
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(14.0),
-                    height: Val::Px(54.0),
+                    column_gap: Val::Px(8.0),
                     ..default()
                 })
-                .with_children(|row| {
-                    row.spawn((
-                        image,
+                .with_children(|score| {
+                    score.spawn((
+                        ImageNode::new(image.clone()),
                         Node {
-                            width: Val::Px(33.0),
-                            height: Val::Px(33.0),
+                            width: Val::Px(27.0),
+                            height: Val::Px(27.0),
                             ..default()
                         },
                     ));
-                    row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(6.0),
-                        width: Val::Px(224.0),
-                        ..default()
-                    })
-                    .with_children(|column| {
-                        column
-                            .spawn(Node {
-                                justify_content: JustifyContent::SpaceBetween,
-                                ..default()
-                            })
-                            .with_children(|line| {
-                                let done_all = done >= among;
-                                line.spawn(label(name, SMALL, Color::WHITE));
-                                let color = if done_all { GOLD } else { CREAM };
-                                line.spawn(label(&format!("{done} / {among}"), SMALL, color));
-                            });
-                        column.spawn((
-                            Node {
-                                height: Val::Px(9.0),
-                                ..default()
-                            },
-                            BackgroundColor(Color::srgb(0.14, 0.10, 0.20)),
-                            children![(
-                                Filling((done as f32 / among.max(1) as f32).min(1.0)),
-                                Node {
-                                    width: Val::Percent(0.0),
-                                    ..default()
-                                },
-                                BackgroundColor(Color::srgb(1.0, 0.8, 0.16)),
-                            )],
-                        ));
-                    });
+                    let color = if done >= among { GOLD } else { CREAM };
+                    score.spawn(label(&format!("{done} / {among}"), MEDIUM, color));
                 });
-        }
-    });
-}
-
-/// Le tableau des meilleurs temps, a droite des boutons.
-fn add_best_times(
-    screen: &mut ChildSpawnerCommands,
-    ui: &UiArt,
-    levels: &Levels,
-    best: &BestTimes,
-) {
-    let place = Node {
-        position_type: PositionType::Absolute,
-        right: Val::Px(32.0),
-        top: Val::Px(238.0),
-        ..default()
-    };
-    let title = tr("Meilleurs temps", "Best times");
-    add_panel(screen, ui, place, Vec2::X * 420.0, title, |panel| {
-        panel
-            .spawn(Node {
-                column_gap: Val::Px(14.0),
-                ..default()
-            })
-            .with_children(|row| {
-                // Molette et barre deplacent cette liste.
-                let list = row
-                    .spawn((
-                        ScrollArea,
-                        ScrollPosition::default(),
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(4.0),
-                            max_height: Val::Px(TIMES_HEIGHT),
-                            overflow: Overflow::scroll_y(),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|list| {
-                        for (number, name) in levels.names() {
-                            add_time(list, &format!("{number}. {name}"), best.get(number));
-                        }
-                    })
-                    .id();
-                add_scrollbar(row, list);
-            });
-    });
-}
-
-fn add_time(list: &mut ChildSpawnerCommands, name: &str, tenths: Option<u32>) {
-    list.spawn(Node {
-        justify_content: JustifyContent::SpaceBetween,
-        align_items: AlignItems::Center,
-        column_gap: Val::Px(24.0),
-        height: Val::Px(21.0),
-        // Sinon les lignes s'ecrasent au lieu de defiler.
-        flex_shrink: 0.0,
-        ..default()
-    })
-    .with_children(|row| match tenths {
-        Some(tenths) => {
-            row.spawn(label(name, SMALL, Color::WHITE));
-            row.spawn(label(&format_time(tenths), SMALL, GOLD));
-        }
-        None => {
-            row.spawn(label(name, SMALL, FAINT));
-            row.spawn(label("-:--.-", SMALL, FAINT));
-        }
-    });
+            }
+        });
 }
 
 /// Au lancement, le logo attend que l'ecran de chargement soit parti.
@@ -577,32 +520,28 @@ fn advance(time: Res<Time>, splash: Query<(), With<Splash>>, mut clock: Single<&
     }
 }
 
-/// Combien une barre est remplie : elles montent apres l'entree du carnet.
-fn filled(now: f32) -> f32 {
-    let t = ((now - 0.6) / 0.8).clamp(0.0, 1.0);
-    1.0 - (1.0 - t).powi(3)
-}
-
 #[allow(clippy::type_complexity)]
 fn liven(
     time: Res<Time>,
     clock: Single<&Clock>,
     selection: Res<Selection>,
-    mut buttons: Query<(&crate::ui::MenuButton, &mut UiTransform), With<Swelling>>,
-    mut icons: Query<(&Hopping, &mut UiTransform), Without<Swelling>>,
-    mut loops: Query<(&Looping, &mut ImageNode)>,
-    mut bars: Query<(&Filling, &mut Node)>,
+    mut planks: Query<(&Plank, &mut ImageNode, &mut UiTransform)>,
+    mut icons: Query<(&Hopping, &mut UiTransform), Without<Plank>>,
+    mut loops: Query<(&Looping, &mut ImageNode), Without<Plank>>,
 ) {
     let now = clock.now;
     let quick = 1.0 - (-18.0 * time.delta_secs()).exp();
-    for (button, mut transform) in &mut buttons {
-        let wanted = if button.index == selection.index {
-            1.03
-        } else {
-            1.0
+    for (plank, mut image, mut transform) in &mut planks {
+        let chosen = plank.index == selection.index;
+        let wood = if chosen { &plank.chosen } else { &plank.plain };
+        if image.image != *wood {
+            image.image = wood.clone();
+        }
+        let wanted = if chosen { 10.0 * plank.way } else { 0.0 };
+        let Val::Px(x) = transform.translation.x else {
+            continue;
         };
-        let scale = transform.scale.x + (wanted - transform.scale.x) * quick;
-        transform.scale = Vec2::splat(scale);
+        transform.translation.x = Val::Px(x + (wanted - x) * quick);
     }
     for (icon, mut transform) in &mut icons {
         let hop = if icon.index == selection.index {
@@ -621,28 +560,25 @@ fn liven(
             atlas.index = index;
         }
     }
-    for (bar, mut node) in &mut bars {
-        node.width = Val::Percent(100.0 * bar.0 * filled(now));
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Avec une sauvegarde : 0 et 1 seuls, les tuiles 2 a 7, puis Quitter.
+    /// Avec une sauvegarde : 0 et 1 seuls, les fleches 2 a 7, puis Quitter.
     #[test]
-    fn arrows_follow_the_tiles() {
+    fn arrows_follow_the_planks() {
         let down = |index| step(index, 9, 0, 1);
         let up = |index| step(index, 9, 0, -1);
         assert_eq!(
-            [down(0), down(1), down(3), down(6), down(8)],
-            [1, 3, 6, 8, 0]
+            [down(0), down(1), down(3), down(5), down(7), down(8)],
+            [1, 2, 5, 7, 8, 0]
         );
-        assert_eq!([up(0), up(8), up(6), up(2), up(1)], [8, 6, 3, 1, 0]);
+        assert_eq!([up(0), up(8), up(6), up(3), up(1)], [8, 6, 4, 1, 0]);
         let right = |index| step(index, 9, 1, 0);
-        assert_eq!([right(0), right(2), right(4), right(7)], [0, 3, 2, 5]);
-        assert_eq!(step(2, 9, -1, 0), 4);
+        assert_eq!([right(0), right(2), right(3)], [0, 3, 2]);
+        assert_eq!(step(2, 9, -1, 0), 3);
     }
 
     /// Meme sans sauvegarde, tous les boutons s'atteignent.
@@ -672,6 +608,21 @@ mod tests {
         let strip = |cell: UVec2, count: usize| [(cell.x + 2) * count as u32, cell.y + 2];
         assert_eq!(size("logo"), strip(LETTER, LETTERS));
         assert_eq!(size("logo_tail"), strip(TAIL, TAIL_FRAMES));
+        let post = size("../home/post");
+        assert_eq!(UVec2::from(post).as_vec2() * 2.0, POST);
         assert_eq!(size("home_icons"), strip(ICON, TILES.len()));
+        // Les planches sont dessinees a moitie de leur taille.
+        for (wood, place) in [
+            ("card", CARD),
+            ("line", LINE),
+            ("left", TILE),
+            ("right", TILE),
+            ("quit", QUIT),
+        ] {
+            for end in ["", "_on"] {
+                let drawn = size(&format!("../home/{wood}{end}"));
+                assert_eq!(UVec2::from(drawn).as_vec2() * 2.0, place, "{wood}{end}");
+            }
+        }
     }
 }
