@@ -1,5 +1,8 @@
-//! L'ecran des reglages : des onglets, une liste d'options, et a droite une
-//! fiche qui explique celle qui est choisie.
+//! L'ecran des reglages : des onglets, une liste d'options, et a gauche une
+//! plaque qui explique celle qui est choisie. Le decor est dans
+//! options/machine.rs.
+
+mod machine;
 
 use bevy::{
     prelude::*,
@@ -10,6 +13,8 @@ use bevy::{
     window::PrimaryWindow,
 };
 
+use machine::{MachinePlugin, Slots, add_vent, furnish, image};
+
 use crate::{
     editor::{self, icon_image},
     gamepad::{Icon, Pad, PadIcon, icon_index, pad_icon, spawn_bars},
@@ -19,7 +24,7 @@ use crate::{
     menu::{Action, AppState, Hovered, Selection, add_image},
     settings::{GameKey, PadKey, Rebinding, Settings, Target},
     sound::Sfx,
-    ui::{BIG, MEDIUM, MenuButton, UiArt, button, framed, label},
+    ui::{BIG, MEDIUM, MenuButton, SMALL, UiArt, button, framed, label},
 };
 
 /// Un reglage qu'on change avec gauche / droite.
@@ -365,6 +370,21 @@ impl Field {
         }
     }
 
+    /// Oui ou non, pour ceux qui n'ont que ces deux positions.
+    fn switch(self, settings: &Settings) -> Option<bool> {
+        Some(match self {
+            Self::PauseAway => settings.pause_away,
+            Self::Timer => settings.show_timer,
+            Self::Progress => settings.show_progress,
+            Self::Fullscreen => settings.fullscreen,
+            Self::Vsync => settings.vsync,
+            Self::Fps => settings.show_fps,
+            Self::Crt => settings.crt,
+            Self::MuteAway => settings.mute_away,
+            _ => return None,
+        })
+    }
+
     /// Sans effet pour l'instant : il s'affiche en gris.
     fn is_idle(self, settings: &Settings) -> bool {
         match self {
@@ -377,29 +397,24 @@ impl Field {
     }
 
     fn value(self, settings: &Settings) -> String {
-        let on_off = |on| {
-            if on {
+        if let Some(on) = self.switch(settings) {
+            let word = if on {
                 tr("Oui", "Yes")
             } else {
                 tr("Non", "No")
-            }
-        };
+            };
+            return word.into();
+        }
         match self {
             Self::Language => tr("Français", "English").into(),
             Self::Difficulty => settings.difficulty.name().into(),
-            Self::PauseAway => on_off(settings.pause_away).into(),
-            Self::Timer => on_off(settings.show_timer).into(),
-            Self::Progress => on_off(settings.show_progress).into(),
-            Self::Fullscreen => on_off(settings.fullscreen).into(),
             Self::Resolution if settings.fullscreen => tr("Écran entier", "Full screen").into(),
             Self::Resolution => {
                 let [width, height] = settings.resolution;
                 format!("{width} x {height}")
             }
-            Self::Vsync => on_off(settings.vsync).into(),
             Self::FpsLimit if settings.fps_limit == 0 => tr("Aucune", "None").into(),
             Self::FpsLimit => format!("{} FPS", settings.fps_limit),
-            Self::Fps => on_off(settings.show_fps).into(),
             Self::Preset => match Preset::of(settings) {
                 Some(preset) => preset.name().into(),
                 None => tr("Personnalisé", "Custom").into(),
@@ -409,8 +424,6 @@ impl Field {
             Self::AntiAliasing => settings.antialiasing.name().into(),
             Self::Glow => settings.glow.name().into(),
             Self::Particles => settings.particles.name().into(),
-            Self::Crt => on_off(settings.crt).into(),
-            Self::MuteAway => on_off(settings.mute_away).into(),
             Self::GameSpeed => format!("{}%", settings.game_speed),
             Self::ColorFilter => settings.color_filter.name().into(),
             _ => format!("{}%", settings.slider(self)),
@@ -522,6 +535,8 @@ impl Target {
 #[derive(Component, Clone, Copy)]
 enum Caption {
     Field(Field),
+    /// Sur un petit ecran sombre.
+    Screen(Field),
     Rebind(Target),
 }
 
@@ -553,6 +568,7 @@ pub struct OptionsPlugin;
 impl Plugin for OptionsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Page>()
+            .add_plugins(MachinePlugin)
             .add_systems(OnExit(AppState::Settings), cancel_rebinding)
             .add_systems(
                 Update,
@@ -560,6 +576,7 @@ impl Plugin for OptionsPlugin {
                     show_page,
                     slide_held,
                     update_captions,
+                    update_switches,
                     update_names,
                     update_bound_icons,
                     update_sliders,
@@ -578,19 +595,27 @@ fn cancel_rebinding(mut rebinding: ResMut<Rebinding>) {
 const INK: Color = Color::srgb(0.14, 0.10, 0.16);
 const FADED: Color = Color::srgb(0.55, 0.50, 0.52);
 const GOLD: Color = Color::srgb(1.0, 0.80, 0.25);
+/// Un petit ecran, ce qui y est ecrit, et ce qui est sans effet.
 const DARK: Color = Color::srgb(0.14, 0.10, 0.20);
+const LIT: Color = Color::srgb(1.0, 0.90, 0.66);
+const DIM: Color = Color::srgb(0.46, 0.42, 0.54);
+/// Un onglet ferme.
+const CLOSED: Color = Color::srgb(0.70, 0.69, 0.76);
 
-const WIDTH: f32 = 1152.0;
 /// La hauteur d'un onglet.
 const TAB: f32 = 44.0;
-const ROW: Vec2 = Vec2::new(700.0, 42.0);
-/// Huit lignes (neuf se serrent un peu) : le panneau garde sa taille d'un onglet a l'autre.
-const BODY: f32 = 8.0 * ROW.y + 7.0 * GAP;
-const GAP: f32 = 4.0;
-/// La place des valeurs, a droite des lignes.
-const VALUE: f32 = 320.0;
-const TRACK: Vec2 = Vec2::new(236.0, 22.0);
-const THUMB: f32 = 16.0;
+/// La largeur d'une ligne, et la place des valeurs, a droite.
+const ROW: f32 = 644.0;
+const VALUE: f32 = 300.0;
+const TRACK: Vec2 = Vec2::new(210.0, 27.0);
+const THUMB: f32 = 21.0;
+const SWITCH: Vec2 = Vec2::new(66.0, 30.0);
+
+/// La hauteur des lignes et leur ecart : le tableau garde sa taille d'un onglet
+/// a l'autre.
+fn row_height(count: usize) -> (f32, f32) {
+    if count > 7 { (35.0, 3.0) } else { (44.0, 5.0) }
+}
 
 /// La page actuellement a l'ecran, et sa langue.
 #[derive(Component, PartialEq)]
@@ -601,6 +626,8 @@ struct ShownPage(Page, Language);
 fn show_page(
     mut commands: Commands,
     art: Res<UiArt>,
+    assets: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
     page: Res<Page>,
     shown: Query<(Entity, &ShownPage)>,
 ) {
@@ -614,173 +641,123 @@ fn show_page(
     }
     // La langue est la premiere ligne de son onglet : on y reste.
     commands.insert_resource(Selection::at(0));
-    commands
-        .spawn((
-            wanted,
-            DespawnOnExit(AppState::Settings),
-            GlobalZIndex(1),
-            Node {
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            // Plus clair que les autres ecrans : on voit l'effet des reglages.
-            BackgroundColor(Color::srgba(0.05, 0.05, 0.12, 0.35)),
-        ))
-        .with_children(|screen| {
-            // Le cadre et le padding sont sur deux noeuds (voir spawn_screen).
-            screen
-                .spawn((framed(art.panel.clone()), Node::default()))
-                .with_children(|frame| {
-                    frame
-                        .spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            align_items: AlignItems::Center,
-                            row_gap: Val::Px(12.0),
-                            padding: UiRect::new(
-                                Val::Px(24.0),
-                                Val::Px(24.0),
-                                Val::Px(22.0),
-                                // La place du rappel des boutons.
-                                Val::Px(64.0),
-                            ),
-                            ..default()
-                        })
-                        .with_children(|panel| {
-                            panel.spawn(ImageNode::new(art.title_settings.image().clone()));
-                            spawn_tabs(panel, &art, *page);
-                            spawn_body(panel, &art, *page);
-                            spawn_footer(panel, &art, *page);
-                        });
-                    spawn_help(frame, &art);
-                });
-        });
-}
-
-fn spawn_tabs(panel: &mut ChildSpawnerCommands, art: &UiArt, open: Page) {
-    panel
-        .spawn(Node {
-            width: Val::Px(WIDTH),
-            column_gap: Val::Px(GAP),
-            ..default()
-        })
-        .with_children(|tabs| {
-            for &page in Page::ALL {
-                let image = if page == open {
-                    art.button_selected.clone()
-                } else {
-                    art.button.clone()
-                };
-                tabs.spawn((
-                    framed(image),
-                    Node {
-                        // Les noms longs prennent plus de place que les courts.
-                        flex_grow: 1.0,
-                        height: Val::Px(TAB),
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        column_gap: Val::Px(6.0),
-                        ..default()
-                    },
-                ))
-                .with_children(|tab| {
-                    tab.spawn(icon_image(art, page.icon(), 24.0));
-                    tab.spawn(label(page.name(), MEDIUM, INK));
-                })
-                .observe(
-                    move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
-                        actions.write(Action::OpenPage(page));
-                    },
-                );
-            }
-        });
-}
-
-/// La liste a gauche, la fiche a droite.
-fn spawn_body(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
-    panel
-        .spawn(Node {
-            width: Val::Px(WIDTH),
-            height: Val::Px(BODY),
-            column_gap: Val::Px(16.0),
-            ..default()
-        })
-        .with_children(|body| {
-            body.spawn(Node {
+    let size = (SWITCH / 3.0).as_uvec2();
+    let layout = TextureAtlasLayout::from_grid(size, 2, 1, Some(UVec2::splat(2)), Some(UVec2::ONE));
+    let parts = Parts {
+        art: &art,
+        arrow: image(&assets, "machine_arrow"),
+        knob: image(&assets, "machine_knob"),
+        switch: ImageNode::from_atlas_image(
+            assets.load("ui/machine_switch.png"),
+            layouts.add(layout).into(),
+        ),
+    };
+    let mut root = commands.spawn((wanted, DespawnOnExit(AppState::Settings), GlobalZIndex(1)));
+    let slots = Slots {
+        tabs: &|line| spawn_tabs(line, &art, *page),
+        sheet: &|sheet| spawn_details(sheet, &art),
+        rack: &|list| {
+            let count = page.fields().len() + page.targets().len();
+            let (_, gap) = row_height(count);
+            let rows = Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(GAP),
+                row_gap: Val::Px(gap),
                 ..default()
-            })
-            .with_children(|list| {
+            };
+            list.spawn(rows).with_children(|rows| {
                 for (index, &field) in page.fields().iter().enumerate() {
-                    field_row(list, art, index, field);
+                    field_row(rows, &parts, index, field, count);
                 }
                 for (index, target) in page.targets().into_iter().enumerate() {
-                    rebind_row(list, art, index, target);
+                    rebind_row(rows, &art, index, target, count);
                 }
             });
-            spawn_details(body, art);
-        });
+            if count <= 5 {
+                add_vent(list, &assets);
+            }
+        },
+        footer: &|line| spawn_footer(line, &art, *page),
+        help: &|screen| spawn_help(screen, &art),
+    };
+    furnish(&mut root, &assets, previous.is_some(), slots);
 }
 
-fn spawn_details(body: &mut ChildSpawnerCommands, art: &UiArt) {
-    body.spawn((
-        Node {
-            flex_grow: 1.0,
-            flex_basis: Val::Px(0.0),
-            height: Val::Percent(100.0),
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(14.0),
-            padding: UiRect::all(Val::Px(22.0)),
-            ..default()
-        },
-        BackgroundColor(DARK),
-    ))
-    .with_children(|sheet| {
-        sheet
-            .spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(12.0),
-                ..default()
+fn spawn_tabs(line: &mut ChildSpawnerCommands, art: &UiArt, open: Page) {
+    line.spawn(Node {
+        width: Val::Percent(100.0),
+        column_gap: Val::Px(4.0),
+        ..default()
+    })
+    .with_children(|tabs| {
+        for &page in Page::ALL {
+            let (image, color) = if page == open {
+                (art.button_selected.clone(), Color::WHITE)
+            } else {
+                (art.button.clone(), CLOSED)
+            };
+            tabs.spawn((
+                ImageNode {
+                    color,
+                    ..framed(image)
+                },
+                Node {
+                    // Les noms longs prennent plus de place que les courts.
+                    flex_grow: 1.0,
+                    height: Val::Px(TAB),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    column_gap: Val::Px(6.0),
+                    ..default()
+                },
+            ))
+            .with_children(|tab| {
+                tab.spawn(icon_image(art, page.icon(), 24.0));
+                tab.spawn(label(page.name(), MEDIUM, INK));
             })
-            .with_children(|top| {
-                top.spawn((DetailIcon, icon_image(art, editor::GEAR, 48.0)));
-                top.spawn((Detail::Title, label("", BIG, GOLD)));
-            });
-        sheet.spawn((Detail::Text, label("", MEDIUM, Color::WHITE)));
-        let gray = Color::srgb(0.75, 0.70, 0.85);
-        sheet.spawn((Detail::Note, label("", MEDIUM, gray)));
+            .observe(
+                move |_: On<PointerClick>, mut actions: MessageWriter<Action>| {
+                    actions.write(Action::OpenPage(page));
+                },
+            );
+        }
     });
 }
 
-fn spawn_footer(panel: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
-    let first = page.fields().len() + page.targets().len();
-    panel
+fn spawn_details(sheet: &mut ChildSpawnerCommands, art: &UiArt) {
+    sheet
         .spawn(Node {
-            column_gap: Val::Px(16.0),
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(12.0),
             ..default()
         })
-        .with_children(|footer| {
-            for (index, text, action, icon) in [
-                (
-                    first,
-                    tr("Tout par défaut", "Reset all"),
-                    Action::ResetSettings,
-                    editor::RESTART,
-                ),
-                (first + 1, tr("Retour", "Back"), Action::Back, editor::BACK),
-            ] {
-                let size = Vec2::new(300.0, 44.0);
-                let mut button = add_row(footer, art, index, action, size, true);
-                button.with_child(label(text, MEDIUM, INK));
-                add_image(&mut button, icon_image(art, icon, 24.0));
-            }
+        .with_children(|top| {
+            top.spawn((DetailIcon, icon_image(art, editor::GEAR, 36.0)));
+            top.spawn((Detail::Title, label("", BIG, GOLD)));
         });
+    sheet.spawn((Detail::Text, label("", MEDIUM, Color::WHITE)));
+    let gray = Color::srgb(0.75, 0.70, 0.85);
+    sheet.spawn((Detail::Note, label("", SMALL, gray)));
 }
 
-/// En bas du panneau : les boutons de la manette, ou les touches.
+fn spawn_footer(footer: &mut ChildSpawnerCommands, art: &UiArt, page: Page) {
+    let first = page.fields().len() + page.targets().len();
+    for (index, text, action, icon) in [
+        (
+            first,
+            tr("Tout par défaut", "Reset all"),
+            Action::ResetSettings,
+            editor::RESTART,
+        ),
+        (first + 1, tr("Retour", "Back"), Action::Back, editor::BACK),
+    ] {
+        let size = Vec2::new(300.0, 44.0);
+        let mut button = add_row(footer, art, index, action, size, true);
+        button.with_child(label(text, MEDIUM, INK));
+        add_image(&mut button, icon_image(art, icon, 24.0));
+    }
+}
+
+/// En bas de l'ecran : les boutons de la manette, ou les touches.
 fn spawn_help(frame: &mut ChildSpawnerCommands, art: &UiArt) {
     let (confirm, back) = (tr("Valider", "Confirm"), tr("Retour", "Back"));
     let next = tr("Onglet suivant", "Next tab");
@@ -864,38 +841,90 @@ fn fill_row(
     });
 }
 
-fn field_row(list: &mut ChildSpawnerCommands, art: &UiArt, index: usize, field: Field) {
+/// Les pieces des lignes (voir generate_machine.py).
+struct Parts<'a> {
+    art: &'a UiArt,
+    arrow: ImageNode,
+    knob: ImageNode,
+    switch: ImageNode,
+}
+
+/// L'interrupteur d'un reglage a deux positions.
+#[derive(Component)]
+struct FieldSwitch(Field);
+
+fn field_row(
+    list: &mut ChildSpawnerCommands,
+    parts: &Parts,
+    index: usize,
+    field: Field,
+    count: usize,
+) {
     let slides = field.is_slider();
-    let mut row = add_row(list, art, index, Action::Adjust(field, 1), ROW, !slides);
+    let size = Vec2::new(ROW, row_height(count).0);
+    let action = Action::Adjust(field, 1);
+    let mut row = add_row(list, parts.art, index, action, size, !slides);
     let name = (FieldName(field), label(field.name(), MEDIUM, INK));
     fill_row(&mut row, name, |value| {
-        let text = (label("", MEDIUM, INK), Caption::Field(field));
         if slides {
             value
-                .spawn(slider(field))
+                .spawn(slider(field, parts.knob.clone()))
                 .observe(slide)
                 .observe(click_slider);
-            value.spawn(text);
+            screen(value, field, Val::Px(76.0));
+        } else if field.switch(&Settings::default()).is_some() {
+            let node = Node {
+                width: Val::Px(SWITCH.x),
+                height: Val::Px(SWITCH.y),
+                ..default()
+            };
+            value.spawn(node);
+            value.spawn((label("", MEDIUM, INK), Caption::Field(field)));
+            value.spawn((
+                FieldSwitch(field),
+                parts.switch.clone(),
+                Node {
+                    width: Val::Px(SWITCH.x),
+                    height: Val::Px(SWITCH.y),
+                    ..default()
+                },
+            ));
         } else {
-            arrow(value, "<", Action::Adjust(field, -1));
-            value.spawn(text);
-            arrow(value, ">", Action::Adjust(field, 1));
+            arrow(value, parts, true, Action::Adjust(field, -1));
+            screen(value, field, Val::Px(VALUE - 76.0));
+            arrow(value, parts, false, Action::Adjust(field, 1));
         }
     });
 }
 
-fn arrow(value: &mut ChildSpawnerCommands, text: &str, action: Action) {
+/// La valeur d'un reglage, sur un petit ecran.
+fn screen(value: &mut ChildSpawnerCommands, field: Field, width: Val) {
+    let node = Node {
+        width,
+        height: Val::Px(30.0),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        border: UiRect::top(Val::Px(3.0)),
+        ..default()
+    };
+    let shade = BorderColor::all(Color::srgb(0.07, 0.05, 0.11));
+    value
+        .spawn((node, BackgroundColor(DARK), shade))
+        .with_child((label("", MEDIUM, LIT), Caption::Screen(field)));
+}
+
+fn arrow(value: &mut ChildSpawnerCommands, parts: &Parts, flip_x: bool, action: Action) {
     value
         .spawn((
+            ImageNode {
+                flip_x,
+                ..parts.arrow.clone()
+            },
             Node {
-                width: Val::Px(40.0),
+                width: Val::Px(30.0),
                 height: Val::Px(30.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
                 ..default()
             },
-            BackgroundColor(DARK),
-            children![label(text, MEDIUM, GOLD)],
         ))
         .observe(
             move |mut click: On<PointerClick>, mut actions: MessageWriter<Action>| {
@@ -906,8 +935,15 @@ fn arrow(value: &mut ChildSpawnerCommands, text: &str, action: Action) {
         );
 }
 
-fn rebind_row(list: &mut ChildSpawnerCommands, art: &UiArt, index: usize, target: Target) {
-    let mut row = add_row(list, art, index, Action::Rebind(target), ROW, true);
+fn rebind_row(
+    list: &mut ChildSpawnerCommands,
+    art: &UiArt,
+    index: usize,
+    target: Target,
+    count: usize,
+) {
+    let size = Vec2::new(ROW, row_height(count).0);
+    let mut row = add_row(list, art, index, Action::Rebind(target), size, true);
     fill_row(&mut row, label(target.name(), MEDIUM, INK), |value| {
         value
             .spawn(Node {
@@ -938,7 +974,7 @@ struct FieldFill(Field);
 #[derive(Component)]
 struct FieldThumb(Field);
 
-fn slider(field: Field) -> impl Bundle {
+fn slider(field: Field, knob: ImageNode) -> impl Bundle {
     let part = |width: f32, height: f32| Node {
         position_type: PositionType::Absolute,
         width: Val::Px(width),
@@ -961,22 +997,16 @@ fn slider(field: Field) -> impl Bundle {
             ..default()
         },
         children![
-            (part(TRACK.x, 10.0), BackgroundColor(DARK)),
+            (part(TRACK.x, 12.0), BackgroundColor(DARK)),
             (
                 FieldFill(field),
-                part(0.0, 10.0),
+                Node {
+                    margin: UiRect::left(Val::Px(3.0)),
+                    ..part(0.0, 6.0)
+                },
                 BackgroundColor(Color::srgb(0.92, 0.49, 0.14)),
             ),
-            (
-                FieldThumb(field),
-                SliderThumb,
-                Node {
-                    border: UiRect::all(Val::Px(3.0)),
-                    ..part(THUMB, TRACK.y)
-                },
-                BackgroundColor(Color::srgb(1.0, 0.96, 0.85)),
-                BorderColor::all(INK),
-            ),
+            (FieldThumb(field), SliderThumb, knob, part(THUMB, TRACK.y),),
         ],
     )
 }
@@ -1125,10 +1155,26 @@ fn update_captions(
                 color.set_if_neq(ink(field, &settings));
                 field.value(&settings)
             }
+            Caption::Screen(field) => {
+                let tint = if field.is_idle(&settings) { DIM } else { LIT };
+                color.set_if_neq(TextColor(tint));
+                field.value(&settings)
+            }
             Caption::Rebind(target) => target.value(&settings, &rebinding),
         };
         if text.0 != wanted {
             text.0 = wanted;
+        }
+    }
+}
+
+fn update_switches(settings: Res<Settings>, mut switches: Query<(&FieldSwitch, &mut ImageNode)>) {
+    for (switch, mut image) in &mut switches {
+        let wanted = usize::from(switch.0.switch(&settings) == Some(true));
+        if image.texture_atlas.as_ref().map(|atlas| atlas.index) != Some(wanted)
+            && let Some(atlas) = &mut image.texture_atlas
+        {
+            atlas.index = wanted;
         }
     }
 }
