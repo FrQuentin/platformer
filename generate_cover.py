@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from generate_grounds import WORLDS
+
 ASSETS = Path("assets")
 WORLD = "castle"
 WIDTH, HEIGHT = 315, 250
@@ -40,7 +42,7 @@ def stand(cover, image, middle):
 def background():
     cover = load(f"background/{WORLD}_sky.png").resize((WIDTH, HEIGHT), Image.NEAREST)
     # Le lointain est decale : son volcan se dresse a droite, pas sur Kitsu.
-    for layer, left in (("drift", 60), ("far", 130), ("mid", 60), ("glow", 60), ("near", 60)):
+    for layer, left in (("drift", 60), ("far", 130), ("mid", 60), ("glow", 60), ("near", 131)):
         if layer == "far":  # l'astre passe devant les etoiles
             cover.alpha_composite(load(f"background/{WORLD}_orb.png"), (WIDTH // 2 - 48, 76))
         image = load(f"background/{WORLD}_{layer}.png")
@@ -49,13 +51,15 @@ def background():
 
 
 def ground(cover):
-    dark, light, edge = (58, 36, 52, 255), (92, 58, 74, 255), (168, 104, 122, 255)
-    cover.paste(light, (0, GROUND, WIDTH, HEIGHT))
-    for row, y in enumerate(range(GROUND + 3, HEIGHT, 8)):
-        cover.paste(dark, (0, y, WIDTH, y + 1))
-        for x in range(row % 2 * 8, WIDTH, 16):
-            cover.paste(dark, (x, y, x + 1, y + 8))
-    cover.paste(edge, (0, GROUND, WIDTH, GROUND + 3))
+    """Le sol du monde et son dessus : voir generate_grounds.py et generate_depth.py."""
+    grounds, tops, line = load("grounds.png"), load("tops.png"), WORLDS.index(WORLD)
+    for x in range(0, WIDTH, 16):
+        column = x // 16 % 4
+        for row, y in enumerate(range(GROUND, HEIGHT, 16)):
+            left, top = 18 * (4 * (row == 0) + column) + 1, 18 * (4 * line + row % 4) + 1
+            cover.alpha_composite(grounds.crop((left, top, left + 16, top + 16)), (x, y))
+        left, top = 18 * column + 1, 28 * line + 1
+        cover.alpha_composite(tops.crop((left, top, left + 16, top + 10)), (x, GROUND - 10))
 
 
 def logo():

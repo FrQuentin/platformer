@@ -719,6 +719,10 @@ fn animate_page(
 /// Les images du jeu, agrandies.
 const ZOOM: f32 = 3.0;
 const TILE: f32 = 16.0 * ZOOM;
+/// Une ligne de grounds.png : le dessus du sol, qui depasse de BACK derriere les
+/// pieds, puis deux cases.
+const GROUND: Vec2 = Vec2::new(448.0, BACK + 32.0);
+const BACK: f32 = 10.0;
 /// Taille de Kuro dans kuro.png.
 const KURO: f32 = 48.0;
 /// Du premier nom au mot de la fin, puis le temps de le lire.
@@ -854,9 +858,9 @@ fn add_credits(
     let mut ground = layer(
         Layer::Ground,
         assets.load("story/grounds.png"),
-        Vec2::new(448.0, 32.0) * ZOOM,
+        GROUND * ZOOM,
     );
-    ground.2.top = Val::Px(SCREEN.y - 2.0 * TILE);
+    ground.2.top = Val::Px(SCREEN.y - 2.0 * TILE - BACK * ZOOM);
     screen.spawn(ground);
     screen.spawn(Scenery(scenery));
 
@@ -986,8 +990,8 @@ fn roll_credits(
             }
             Layer::Ground => {
                 let Some(mut image) = image else { continue };
-                let top = Vec2::Y * 32.0 * world as f32;
-                image.rect = Some(Rect::from_corners(top, top + Vec2::new(448.0, 32.0)));
+                let top = Vec2::Y * GROUND.y * world as f32;
+                image.rect = Some(Rect::from_corners(top, top + GROUND));
                 transform.translation = Val2::px(snap(-walked.rem_euclid(TILE)), 0.0);
             }
             Layer::Veil => {
@@ -1039,7 +1043,10 @@ mod tests {
         }
         assert_eq!(size("tail"), (TAIL as u32, TAIL as u32));
         assert!(size("bubble").0 as f32 > 2.0 * CORNER);
-        assert_eq!(size("grounds"), (448, 32 * WORLDS as u32));
+        assert_eq!(
+            size("grounds"),
+            (GROUND.x as u32, GROUND.y as u32 * WORLDS as u32)
+        );
         assert_eq!(size("kuro"), (4 * KURO as u32, KURO as u32));
         for name in FIRST_WORLDS.iter().flatten() {
             assert!(folder.join(format!("background/{name}.png")).exists());

@@ -31,13 +31,19 @@ def load(name):
     return Image.open(f"assets/{name}.png").convert("RGBA")
 
 HERO, OUTFITS, BOSSES = load("hero"), load("outfits"), load("bosses")
-GROUNDS = load("grounds")
+GROUNDS, TOPS = load("grounds"), load("tops")
+BACK = 10  # le dessus du sol, au-dessus de sa case
 MAST, MEDAL = load("mast"), load("medal")
 
 def tile(world, column, row, top):
     """Une case de grounds.png : voir generate_grounds.py."""
     x, y = 4 * top + column % 4, 4 * ROWS.index(world) + row % 4
     return GROUNDS.crop((x * 18 + 1, y * 18 + 1, x * 18 + 17, y * 18 + 17))
+
+def cap(world, column):
+    """Le dessus de cette case, derriere les pieds : voir generate_depth.py."""
+    x, y = 18 * (column % 4) + 1, 28 * ROWS.index(world) + 1
+    return TOPS.crop((x, y, x + 16, y + BACK))
 
 def hero(i):
     return HERO.crop((i * WIDTH, 0, (i + 1) * WIDTH, HEIGHT))
@@ -141,6 +147,7 @@ def ground(img, world, y):
     for column in range(-(-img.width // 16)):
         for row, below in enumerate(range(y, img.height, 16)):
             img.alpha_composite(tile(world, column, row, row == 0), (column * 16, below))
+        img.alpha_composite(cap(world, column), (column * 16, y - BACK))
 
 BLUES = [(38, 92, 220), (70, 160, 250), (150, 225, 255), (240, 252, 255)]
 
@@ -282,9 +289,9 @@ def blades(img, color, light, t, seed=2):
 def flowers(img, seed=5, count=34):
     rng, d = random.Random(seed), ImageDraw.Draw(img)
     for _ in range(count):
-        x, y = rng.randrange(W), G - rng.randrange(1, 4)
+        x, y = rng.randrange(W), G - rng.randrange(1, 9)
         color = rng.choice(((255, 240, 150), (255, 170, 190), (255, 255, 255), (170, 150, 255)))
-        d.line((x, y, x, G), (60, 130, 60, 255))
+        d.line((x, y, x, y + 3), (60, 130, 60, 255))
         d.rectangle((x - 1, y - 2, x + 1, y - 1), color + (255,))
         d.point((x, y - 2), (255, 200, 60, 255))
 
@@ -521,6 +528,7 @@ def scene_galleon(t):
     for x in range(0, 208, 16):
         for row in range(4):
             put(beach, tile("island", x // 16, row, row == 0), x, G + 16 * row)
+        put(beach, cap("island", x // 16), x, G - BACK)
     line = lambda x: G + max(0, x - 124) ** 1.35 * 0.32
     for x in range(208):
         top = round(line(x) + pulse(t + x / 30, 1) * (x > 124))
@@ -821,11 +829,13 @@ SCENES = {name[6:]: draw for name, draw in list(globals().items()) if name.start
 
 def grounds():
     """Une ligne par monde : prairie, grotte, puis l'ordre de WORLDS."""
-    img = Image.new("RGBA", (448, 32 * len(ROWS)))
+    high = BACK + 32
+    img = Image.new("RGBA", (448, high * len(ROWS)))
     for line, world in enumerate(ROWS):
         for column in range(28):
+            img.paste(cap(world, column), (column * 16, high * line))
             for row in range(2):
-                img.paste(tile(world, column, row, row == 0), (column * 16, 32 * line + 16 * row))
+                img.paste(tile(world, column, row, row == 0), (column * 16, high * line + BACK + 16 * row))
     return img
 
 def draw_sheet(name):
