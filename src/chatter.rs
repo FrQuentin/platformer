@@ -528,7 +528,7 @@ fn listen(
 }
 
 /// Une grande police reduite : nette malgre le zoom de la camera.
-const ZOOM: f32 = 4.0 / 9.0;
+const ZOOM: f32 = 10.0 / 27.0;
 /// Devant tout, meme l'obscurite de la foret (voir dark.rs).
 const FRONT: f32 = 7.6;
 /// Lettres par seconde, puis le temps de lire.
@@ -548,7 +548,7 @@ const BORDER: f32 = 4.0;
 const TAIL: Vec2 = Vec2::new(8.0, 7.0);
 /// La pointe recouvre le bord de la bulle.
 const OVERLAP: f32 = 4.0;
-const PADDING: Vec2 = Vec2::new(10.0, 4.0);
+const PADDING: Vec2 = Vec2::new(8.0, 3.0);
 const MARGIN: f32 = 8.0;
 /// Sous le compteur, en haut de l'ecran.
 const HUD: f32 = 64.0;
