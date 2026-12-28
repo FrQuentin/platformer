@@ -202,6 +202,10 @@ impl Plugin for JournalPlugin {
 /// Gauche, droite, L1 et R1 tournent les pages, d'ou qu'on soit. Rend le
 /// bouton choisi : le marque-page ouvert, ou "Retour".
 pub fn turn_pages(index: usize, leaf: &mut Leaf, right: i32, down: i32, turn: i32) -> usize {
+    // Un clic vient peut-etre de choisir un autre marque-page.
+    if index < BACK {
+        leaf.0 = index;
+    }
     let shift = (right + turn).signum();
     if shift != 0 {
         leaf.0 = (leaf.0 as i32 + shift).rem_euclid(LEAVES as i32) as usize;
@@ -972,6 +976,9 @@ mod tests {
     #[test]
     fn pages_turn_from_anywhere() {
         let mut leaf = Leaf(0);
+        // Un clic sur le troisieme marque-page, sans toucher au clavier.
+        assert_eq!((turn_pages(2, &mut leaf, 0, 0, 0), leaf.0), (2, 2));
+        leaf.0 = 0;
         assert_eq!(turn_pages(0, &mut leaf, 1, 0, 0), 1);
         assert_eq!(turn_pages(1, &mut leaf, 0, 1, 0), BACK);
         assert_eq!((turn_pages(BACK, &mut leaf, 0, 0, -1), leaf.0), (BACK, 0));

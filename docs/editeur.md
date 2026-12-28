@@ -16,15 +16,17 @@ ou entièrement à la manette.
 
 ![Mes niveaux](mes-niveaux.png)
 
-Chaque niveau a une carte avec son image, son monde et sa longueur. Le dernier modifié
-est en premier, et `Tab` (ou L1 et R1) change de page.
+Dans l'atelier, tes niveaux sont punaisés sur le tableau de liège, le dernier modifié en
+premier. Celui que tu choisis s'étale sur la planche à dessin : son image, son monde, ce
+qu'il contient et une vue du niveau entier. Un nom en rouge n'est pas encore jouable, et la
+planche dit pourquoi. `Tab` (ou L1 et R1) change de page.
 
 - **Nouveau** : un niveau vide, prêt à dessiner.
 - **Copier un niveau** : pars d'une copie d'un des 15 niveaux du jeu.
 - **Importer** : ajoute le niveau d'un ami.
 
-Choisis un niveau pour ouvrir sa fiche : ce qu'il contient, une vue de tout le niveau, et
-de quoi le **modifier**, le **jouer**, le **partager**, le **dupliquer** ou le **supprimer**.
+Valide un niveau pour le **modifier**, le **jouer**, le **partager**, le **dupliquer** ou le
+**supprimer**.
 
 ## Dessiner
 

@@ -1,5 +1,6 @@
 //! "Mes niveaux" : la liste des niveaux du joueur, et ce qu'on en fait.
 
+mod room;
 mod thumbnail;
 
 use std::{
@@ -11,40 +12,19 @@ use std::{
 use bevy::{prelude::*, window::FileDragAndDrop};
 
 use crate::{
-    art::Art,
     draft::{self, Entry},
-    editor::{self, Desk, icon_image, map},
+    editor::{self, Desk},
     game::Game,
     lang::tr,
     level::{CUSTOM, LevelFile, Levels, spawn_level},
-    menu::{
-        Action, AppState, Selection, add_bare_button, add_image, add_sized_button, spawn_screen,
-    },
-    select,
+    menu::{Action, AppState, Selection},
     settings::Settings,
     share,
-    ui::{BIG, MEDIUM, SMALL, UiArt, label},
 };
 
 /// Les niveaux par ligne, et par page.
-const ACROSS: usize = 4;
-const PAGE: usize = 2 * ACROSS;
-const GAP: f32 = 12.0;
-/// La carte d'un niveau, et une case de son image.
-const CARD: Vec2 = Vec2::new(233.0, 176.0);
-const CELL: f32 = 11.0;
-const WIDTH: f32 = ACROSS as f32 * (CARD.x + GAP) - GAP;
-const BUTTON: f32 = 44.0;
-/// Une case de l'image de la fiche.
-const BIG_CELL: f32 = 22.0;
-/// Le niveau entier, sous la fiche.
-const MAP: f32 = 46.0;
-const MAP_WIDTH: f32 = 758.0;
-
-const YELLOW: Color = Color::srgb(1.0, 0.80, 0.16);
-const INK: Color = Color::srgb(0.14, 0.10, 0.16);
-const FADED: Color = Color::srgb(0.38, 0.28, 0.32);
-const RED: Color = Color::srgb(0.70, 0.10, 0.12);
+const ACROSS: usize = 3;
+const PAGE: usize = 3 * ACROSS;
 
 /// Un bouton de ces ecrans. Les nombres sont la place dans la liste.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -83,6 +63,12 @@ pub struct Workshop {
     focus: Option<Shelf>,
     /// Combien de boutons sur chaque ligne, pour s'y deplacer.
     rows: Vec<usize>,
+    /// Ces boutons, dans l'ordre.
+    buttons: Vec<Shelf>,
+    /// Ce que montre la planche a dessin, si le bouton choisi n'en dit rien.
+    first: Shelf,
+    /// On change de page sans quitter l'atelier.
+    inside: bool,
     /// La page montree, et leur nombre.
     leaf: (usize, usize),
     /// D'ou l'on a lance le niveau : l'editeur, ou cette liste.
@@ -99,6 +85,9 @@ impl Default for Workshop {
             page: Shelf::List(0),
             focus: None,
             rows: Vec::new(),
+            buttons: Vec::new(),
+            first: Shelf::New,
+            inside: false,
             leaf: (0, 1),
             from: AppState::MyLevels,
             news: None,
@@ -233,9 +222,10 @@ pub struct WorkshopPlugin;
 impl Plugin for WorkshopPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Workshop>()
+            .add_plugins(room::RoomPlugin)
             .add_systems(
                 OnEnter(AppState::MyLevels),
-                (read_files, spawn_page).chain(),
+                (read_files, room::spawn_page).chain(),
             )
             .add_systems(Update, apply_shelf.run_if(not(in_state(AppState::Playing))))
             .add_systems(Update, drop_files.run_if(in_state(AppState::MyLevels)));
@@ -251,6 +241,7 @@ fn drop_files(
     for file in files.read() {
         if let FileDragAndDrop::DroppedFile { path_buf, .. } = file {
             workshop.import(path_buf);
+            workshop.inside = true;
             next.set(AppState::MyLevels);
         }
     }
@@ -298,12 +289,15 @@ type Choice = (&'static str, Shelf);
 /// Ce qu'il y a sur une page, de haut en bas.
 #[derive(Default)]
 struct Page {
-    lines: Vec<String>,
+    /// Au-dessus du tableau, sans boutons a cet endroit.
+    hint: Option<String>,
+    /// Au milieu du tableau.
+    message: Option<String>,
     /// Cote a cote, en haut.
     top: Vec<Choice>,
     /// Les niveaux, chacun avec son image.
     cards: Vec<Shelf>,
-    /// L'un sous l'autre, a cote de la fiche d'un niveau.
+    /// L'un sous l'autre : ce qu'on peut faire d'un niveau.
     side: Vec<Choice>,
     /// Cote a cote, en bas.
     bottom: Vec<Choice>,
@@ -344,15 +338,14 @@ fn content(workshop: &Workshop, levels: &Levels) -> Page {
     };
     match workshop.page {
         Shelf::Originals(leaf) => {
-            page.lines
-                .push(tr("Quel niveau copier ?", "Which level to copy?").into());
+            page.hint = Some(tr("Quel niveau copier ?", "Which level to copy?").into());
             let numbers: Vec<_> = levels.names().map(|(number, _)| number).collect();
             let (places, leaf, leaves) = turn(leaf, numbers.len());
             page.cards = numbers[places].iter().map(|&n| Shelf::Copy(n)).collect();
             page.close(leaf, leaves, Shelf::Originals);
         }
         Shelf::Received(leaf) => {
-            page.lines.push(
+            page.hint = Some(
                 tr(
                     "Les fichiers .kitsu du dossier Téléchargements",
                     "The .kitsu files in your Downloads folder",
@@ -360,7 +353,7 @@ fn content(workshop: &Workshop, levels: &Levels) -> Page {
                 .into(),
             );
             if workshop.received.is_empty() {
-                page.lines.push(
+                page.message = Some(
                     tr(
                         "Il n'y en a pas encore. Tu peux aussi en glisser un sur la fenêtre.",
                         "None yet. You can also drop one on the window.",
@@ -373,20 +366,17 @@ fn content(workshop: &Workshop, levels: &Levels) -> Page {
             page.close(leaf, leaves, Shelf::Received);
         }
         Shelf::Open(i) => {
-            let level = &workshop.entries[i].level;
-            // On peut toujours le modifier, mais pas le jouer.
-            page.lines.extend(level.problem());
             page.side = vec![
                 (tr("Modifier", "Edit"), Shelf::Edit(i)),
                 (tr("Jouer", "Play"), Shelf::Play(i)),
                 (tr("Partager", "Share"), Shelf::Share(i)),
                 (tr("Dupliquer", "Duplicate"), Shelf::Duplicate(i)),
                 (tr("Supprimer", "Delete"), Shelf::AskDelete(i)),
-                (tr("Retour", "Back"), Shelf::Back),
             ];
+            page.bottom = vec![(tr("Retour", "Back"), Shelf::Back)];
         }
         Shelf::AskDelete(i) => {
-            page.lines.push(
+            page.message = Some(
                 tr(
                     "Supprimer ce niveau pour toujours ?",
                     "Delete this level forever?",
@@ -410,7 +400,7 @@ fn content(workshop: &Workshop, levels: &Levels) -> Page {
                 (tr("Importer", "Import"), Shelf::Received(0)),
             ];
             if workshop.entries.is_empty() {
-                page.lines.push(
+                page.message = Some(
                     tr(
                         "Aucun niveau pour l'instant : à toi de jouer !",
                         "No levels yet: your turn!",
@@ -473,286 +463,6 @@ fn icon(shelf: Shelf, workshop: &Workshop) -> (usize, bool) {
 fn summary(level: &LevelFile) -> String {
     let world = editor::world_name(level.theme);
     format!("{world}, {} {}", level.width(), tr("cases", "tiles"))
-}
-
-/// Ce qu'on y trouve, une ligne par chose.
-fn details(level: &LevelFile) -> Vec<String> {
-    let mut foes = 0;
-    let mut coins = 0;
-    let mut medals = 0;
-    for (_, symbol) in level.cells() {
-        foes += usize::from(editor::is_foe(symbol));
-        coins += usize::from(matches!(symbol, 'o' | '?'));
-        medals += usize::from(symbol == 'U');
-    }
-    let boss = if level.has_boss() {
-        tr(", et un boss !", ", and a boss!")
-    } else {
-        ""
-    };
-    vec![
-        summary(level),
-        format!("{} {foes}{boss}", tr("Ennemis :", "Enemies:")),
-        format!(
-            "{} {coins}   {} {medals} / 3",
-            tr("Pièces :", "Coins:"),
-            tr("Grosses pièces :", "Big coins:")
-        ),
-    ]
-}
-
-struct Painter<'a> {
-    ui: &'a UiArt,
-    art: &'a Art,
-    assets: &'a AssetServer,
-    workshop: &'a Workshop,
-    levels: &'a Levels,
-}
-
-impl Painter<'_> {
-    /// Un bouton avec son icone.
-    fn button(
-        &self,
-        parent: &mut ChildSpawnerCommands,
-        index: &mut usize,
-        (text, shelf): Choice,
-        width: f32,
-    ) {
-        let action = Action::Shelf(shelf);
-        let size = Vec2::new(width, BUTTON);
-        let mut button = add_sized_button(parent, self.ui, *index, text, action, size);
-        let (icon, flipped) = icon(shelf, self.workshop);
-        let turned = if flipped { -1.0 } else { 1.0 };
-        let turned = UiTransform::from_scale(Vec2::new(turned, 1.0));
-        add_image(&mut button, (icon_image(self.ui, icon, 24.0), turned));
-        *index += 1;
-    }
-
-    fn row(&self, parent: &mut ChildSpawnerCommands, index: &mut usize, choices: &[Choice]) {
-        if choices.is_empty() {
-            return;
-        }
-        let node = Node {
-            width: Val::Px(WIDTH),
-            column_gap: Val::Px(GAP),
-            ..default()
-        };
-        parent.spawn(node).with_children(|row| {
-            for &choice in choices {
-                self.button(row, index, choice, (WIDTH - 2.0 * GAP) / 3.0);
-            }
-        });
-    }
-
-    /// Un niveau : son image, son nom, et une ligne de plus.
-    fn card(&self, parent: &mut ChildSpawnerCommands, index: &mut usize, shelf: Shelf) {
-        let (level, name, preview) = match shelf {
-            Shelf::Copy(number) => {
-                let level = self.levels.get(number);
-                let name = level.map_or("", LevelFile::name);
-                (level, format!("{number}. {name}"), select::preview(number))
-            }
-            Shelf::Import(i) => {
-                let (path, level) = &self.workshop.received[i];
-                let file = path.file_stem().unwrap_or_default();
-                let name = level.as_ref().map(|level| level.name().to_string());
-                let name = name.unwrap_or_else(|| file.to_string_lossy().into_owned());
-                (level.as_ref(), name, None)
-            }
-            Shelf::Open(i) => {
-                let level = &self.workshop.entries[i].level;
-                (Some(level), level.name().to_string(), None)
-            }
-            _ => return,
-        };
-        let (line, color) = match level {
-            None => (tr("Fichier illisible", "Unreadable file").into(), RED),
-            Some(level) if matches!(shelf, Shelf::Open(_)) && level.problem().is_some() => {
-                (tr("Pas encore jouable", "Not playable yet").into(), RED)
-            }
-            Some(level) => (summary(level), FADED),
-        };
-        let mut button = add_bare_button(parent, self.ui, *index, Action::Shelf(shelf), CARD);
-        button.with_children(|button| {
-            // Le contenu est dans un autre noeud : le padding decalerait le
-            // cadre.
-            button
-                .spawn((
-                    Pickable::IGNORE,
-                    Node {
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        row_gap: Val::Px(1.0),
-                        ..default()
-                    },
-                ))
-                .with_children(|card| {
-                    match (preview, level) {
-                        (Some(preview), _) => {
-                            let size = Vec2::new(thumbnail::COLUMNS as f32, thumbnail::ROWS as f32);
-                            card.spawn((
-                                ImageNode::new(self.assets.load(preview)),
-                                sized(size * CELL),
-                                Pickable::IGNORE,
-                            ));
-                        }
-                        (None, Some(level)) => {
-                            thumbnail::add(card, self.art, self.assets, level, CELL);
-                        }
-                        (None, None) => {
-                            let size = Vec2::new(thumbnail::COLUMNS as f32, thumbnail::ROWS as f32);
-                            let shade = BackgroundColor(Color::srgba(0.14, 0.10, 0.16, 0.35));
-                            card.spawn((sized(size * CELL), shade, Pickable::IGNORE));
-                        }
-                    }
-                    let name = shorten(&name, 27);
-                    card.spawn((label(&name, SMALL, INK), Pickable::IGNORE));
-                    card.spawn((label(&line, SMALL, color), Pickable::IGNORE));
-                });
-        });
-        *index += 1;
-    }
-
-    /// La fiche d'un niveau : en grand, avec ce qu'on y trouve.
-    fn sheet(
-        &self,
-        parent: &mut ChildSpawnerCommands,
-        index: &mut usize,
-        level: &LevelFile,
-        choices: &[Choice],
-    ) {
-        let column = |gap: f32| Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(gap),
-            ..default()
-        };
-        let both = Node {
-            column_gap: Val::Px(32.0),
-            ..default()
-        };
-        parent.spawn(both).with_children(|both| {
-            both.spawn(column(6.0)).with_children(|left| {
-                let frame = Node {
-                    border: UiRect::all(Val::Px(4.0)),
-                    ..default()
-                };
-                left.spawn((frame, BorderColor::all(INK)))
-                    .with_children(|frame| {
-                        thumbnail::add(frame, self.art, self.assets, level, BIG_CELL);
-                    });
-                for line in details(level) {
-                    left.spawn(label(&line, MEDIUM, Color::WHITE));
-                }
-            });
-            both.spawn(column(8.0)).with_children(|right| {
-                for &choice in choices {
-                    self.button(right, index, choice, 300.0);
-                }
-            });
-        });
-    }
-}
-
-fn sized(size: Vec2) -> Node {
-    Node {
-        width: Val::Px(size.x),
-        height: Val::Px(size.y),
-        flex_shrink: 0.0,
-        ..default()
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn spawn_page(
-    mut commands: Commands,
-    ui: Res<UiArt>,
-    art: Res<Art>,
-    assets: Res<AssetServer>,
-    mut images: ResMut<Assets<Image>>,
-    levels: Res<Levels>,
-    mut workshop: ResMut<Workshop>,
-) {
-    let page = content(&workshop, &levels);
-    let news = workshop.news.take();
-    let title = ui.title_editor.image();
-    let rows = page.rows();
-    let buttons: Vec<_> = rows.iter().flatten().copied().collect();
-    let focus = workshop.focus.take();
-    let focus = focus.and_then(|shelf| buttons.iter().position(|other| *other == shelf));
-    // Sinon le premier niveau de la page, ou le premier bouton.
-    let first = page.cards.first();
-    let first = first.and_then(|card| buttons.iter().position(|other| other == card));
-    let focus = focus.or(first).unwrap_or(0);
-    workshop.rows = rows.iter().map(Vec::len).collect();
-    workshop.leaf = page.leaf;
-
-    let painter = Painter {
-        ui: &ui,
-        art: &art,
-        assets: &assets,
-        workshop: &workshop,
-        levels: &levels,
-    };
-    spawn_screen(&mut commands, &ui, AppState::MyLevels, title, |panel| {
-        let shown = match workshop.page {
-            Shelf::Open(i) | Shelf::AskDelete(i) => workshop.entries.get(i),
-            _ => None,
-        };
-        if let Some(entry) = shown {
-            let name = shorten(entry.level.name(), 40);
-            panel.spawn(label(&name, BIG, YELLOW));
-        }
-        for line in &page.lines {
-            panel.spawn(label(line, MEDIUM, Color::WHITE));
-        }
-        if let Some(news) = news {
-            panel.spawn(label(&news, MEDIUM, YELLOW));
-        }
-        let mut index = 0;
-        let list = Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: Val::Px(GAP),
-            ..default()
-        };
-        panel.spawn(list).with_children(|list| {
-            painter.row(list, &mut index, &page.top);
-            for cards in page.cards.chunks(ACROSS) {
-                let row = Node {
-                    width: Val::Px(WIDTH),
-                    column_gap: Val::Px(GAP),
-                    ..default()
-                };
-                list.spawn(row).with_children(|row| {
-                    for &card in cards {
-                        painter.card(row, &mut index, card);
-                    }
-                });
-            }
-            if let Some(entry) = shown {
-                painter.sheet(list, &mut index, &entry.level, &page.side);
-                // Tout le niveau, comme en haut de l'editeur.
-                let cells = map::cells(&entry.level).as_vec2();
-                let width = (2.0 * MAP * cells.x / cells.y).min(MAP_WIDTH);
-                let image = ImageNode::new(images.add(map::picture(&entry.level)));
-                let image = image.with_mode(NodeImageMode::Stretch);
-                list.spawn((image, sized(Vec2::new(width, MAP))));
-            }
-            painter.row(list, &mut index, &page.bottom);
-        });
-        let (leaf, leaves) = page.leaf;
-        if leaves > 1 {
-            let text = format!("Page {} / {leaves}", leaf + 1);
-            let corner = Node {
-                position_type: PositionType::Absolute,
-                top: Val::Px(24.0),
-                right: Val::Px(32.0),
-                ..default()
-            };
-            panel.spawn((label(&text, MEDIUM, YELLOW), corner));
-        }
-    });
-    commands.insert_resource(Selection::at(focus));
 }
 
 /// Tourne-t-on une page ? Alors, le bouton qui continue dans ce sens.
@@ -908,6 +618,7 @@ fn apply_shelf(
     }
     workshop.page = page;
     workshop.focus = focus;
+    workshop.inside = true;
     // Le meme ecran, a nouveau : il change de page.
     next.set(AppState::MyLevels);
 }

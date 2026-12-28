@@ -366,6 +366,27 @@ pub fn spawn_tab_bar(parent: &mut ChildSpawnerCommands, art: &UiArt) {
     spawn_bars(parent, art, pad, keys);
 }
 
+/// Pareil, dans un ecran a plusieurs pages.
+pub fn spawn_page_bar(parent: &mut ChildSpawnerCommands, art: &UiArt) {
+    let page = tr("Autre page", "Other page");
+    let (choose, confirm) = (tr("Choisir", "Select"), tr("Valider", "Confirm"));
+    let back = tr("Retour", "Back");
+    let turns = [GamepadButton::LeftTrigger, GamepadButton::RightTrigger];
+    let pad = vec![
+        (turns.map(Icon::pad).into(), page),
+        (vec![Icon::Pad(Some(STICK))], choose),
+        (vec![Icon::pad(GamepadButton::South)], confirm),
+        (vec![Icon::pad(GamepadButton::East)], back),
+    ];
+    let keys = vec![
+        (vec![Icon::key(KeyCode::Tab)], page),
+        (vec![Icon::Device(Device::Arrows)], choose),
+        (vec![Icon::key(KeyCode::Enter)], confirm),
+        (vec![Icon::key(KeyCode::Escape)], back),
+    ];
+    spawn_bars(parent, art, pad, keys);
+}
+
 /// En bas de `parent`, l'un ou l'autre rappel : a la manette, ou au clavier.
 pub fn spawn_bars(
     parent: &mut ChildSpawnerCommands,
