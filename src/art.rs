@@ -409,7 +409,7 @@ pub mod drifter {
     pub const JELLY: usize = 1;
     pub const URCHIN: usize = 2;
     pub const PIRANHA: usize = 3;
-    /// Il se cache les yeux, guette, puis fonce (voir ghost.rs).
+    /// Il ferme les yeux, en rouvre un, puis fonce (voir ghost.rs).
     pub const GHOST_SHY: usize = 4;
     pub const GHOST_PEEK: usize = 5;
     pub const GHOST_CHASE: usize = 6;

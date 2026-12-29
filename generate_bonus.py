@@ -336,93 +336,105 @@ def moon(i):
     twinkle(glow, 20, 17, i - 4)
     return glow
 
-# --- Le fantome ---
-def ghost(i, mood="calme"):
-    """`mood` : calme, cache (les pattes sur les yeux), guette (il en baisse une)
-    ou fonce (la gueule ouverte). Il regarde a droite, sauf calme."""
-    body, _ = new()
-    lean = [1.2 * wave(i, -0.05 * y / 3) * (y / 20) for y in range(N)]  # le bas traine derriere
-    for y in range(2, 22):
-        for x in range(N):
-            dx = x - MID - lean[y]
-            if y < 10:
-                half = 7.6 * math.sqrt(max(0, 1 - ((10 - y) / 8.3) ** 2))
-            else:
-                half = 7.6 + (y - 10) * 0.08
-            hem = 19 + 1.8 * math.sin(dx * 1.25 + 2 * math.pi * i / FRAMES)
-            if abs(dx) > half or y > hem:
-                continue
-            color = rgb("f5f5ff")
-            if dx > half - 2.2 or (dx > half - 3.4 and (x + y) % 2):
-                color = rgb("c3c3f0")
-            elif y > hem - 2.5:
-                color = rgb("d7d2fa")
-            elif dx < -half + 1.5 and y < 11:
-                color = WHITE
-            alpha = 255 if y < 15 else 255 - (y - 14) * 16  # il s'efface vers le bas
-            body.putpixel((x, y), color[:3] + (alpha,))
-    arm = round(1.4 * wave(i, 0.3))
-    if mood == "fonce":
-        arm = 0
-    for side, x in () if mood in ("cache", "guette") else ((-1, 3), (1, 18)):  # deux petits bras leves
-        for a, b in ((x, 12 - arm * side), (x + 1, 12 - arm * side), (x + 2, 12 - arm * side), (x, 11 - arm * side), (x + 1, 11 - arm * side),
-                     (x + (0 if side < 0 else 2), 11 - arm * side), (x + 1, 13 - arm * side), (x + 2, 13 - arm * side)):
-            dots(body, [(a, b)], rgb("ffffff" if side < 0 else "d2d2f5"))
-    img = outlined(body, rgb("50468c"))
-    x = round(wave(i) * 0.6)
-    if mood != "calme":
-        return ghost_face(img, i, mood)
-    if i == 6:
-        for side in (7 + x, 14 + x):
-            dots(img, [(side, 9), (side + 1, 9), (side + 2, 9)], INK)
+# --- Le fantome : un petit esprit tout rond, et sa queue de brume ---
+MIST = [rgb("ffffff"), rgb("f3f0ff"), rgb("d9d3fb"), rgb("b5abf0"), rgb("8f9cf0")]
+NIGHT = rgb("41357c")
+
+def spirit(i, mood):
+    """Son corps, sans visage. Il regarde a droite, sa queue traine a gauche."""
+    img, _ = new()
+    beat = 2 * math.pi * i / FRAMES
+    rush = mood == "fonce"
+    # Du crane au bout de la queue : (x, y, rayon).
+    if rush:
+        spine = [(13.5, 10, 7.8), (12, 13.4, 6), (7, 15.4, 3.4), (3.8, 15, 1.9), (1.6, 13.4, 0.8)]
     else:
-        for side in (7 + x, 14 + x):
-            d = ImageDraw.Draw(img)
-            d.rectangle((side, 7, side + 2, 10), fill=INK)
-            dots(img, [(side, 7), (side + 1, 7), (side, 8)], WHITE)
-            dots(img, [(side + 2, 10)], rgb("8c5adc"))
-    dots(img, [(6 + x, 12), (7 + x, 12), (16 + x, 12), (17 + x, 12)], rgb("ffb4dc"))
-    d = ImageDraw.Draw(img)
-    big = i in (1, 2, 3, 4)  # bouh !
-    d.rectangle((10 + x, 12, 13 + x, 14 + big), fill=rgb("5a3296"))
-    d.rectangle((11 + x, 14 + big, 12 + x, 14 + big), fill=rgb("ff82b4"))
-    dots(img, [(10 + x, 12), (13 + x, 12)], WHITE)
+        spine = [(12.5, 10, 7.8), (11.8, 14, 6.2), (9, 18, 3.6), (5.4, 19.8, 2.1), (2.4, 18.4, 0.9)]
+    points = []
+    for k in range(len(spine) - 1):
+        for step in range(8):
+            t = step / 8
+            x, y, r = (a + (b - a) * t for a, b in zip(spine[k], spine[k + 1]))
+            far = (k + t) / (len(spine) - 1)  # la queue ondule, pas la tete
+            points.append((x, y + 1.9 * far ** 1.5 * math.sin(beat - 3.4 * far), r))
+    body = {(x, y) for x in range(1, N - 1) for y in range(1, N - 1)
+            if any(math.hypot(x - a, y - b) <= r for a, b, r in points)}
+    x0, y0 = spine[0][:2]
+    for x, y in body:
+        low = (0.42 * (x - x0) + 0.9 * (y - y0)) / 7.8
+        tone = 0 if low < -0.5 else 1 if low < (0.1 if rush else 0.32) else 2 if low < 0.78 else 3
+        # Un reflet bleu tout en bas, comme un feu follet.
+        if tone >= 2 and (x, y + 1) not in body:
+            tone = 4
+        dots(img, [(x, y)], MIST[tone])
+    dots(img, [(round(x0) - 5, round(y0) - 3), (round(x0) - 4, round(y0) - 4), (round(x0) - 5, round(y0) - 2)], WHITE)
     return img
 
-def ghost_face(img, i, mood):
+def paw(img, x, y, rows):
+    """Une petite patte ronde. k : son bord, w : elle, s : son ombre."""
+    ink = {"k": rgb("7a6fc4"), "w": WHITE, "s": MIST[2]}
+    for j, row in enumerate(rows):
+        for k, c in enumerate(row):
+            if c != ".":
+                dots(img, [(x + k, y + j)], ink[c])
+
+HAND = [".kkk.", "kwwwk", "kwwsk", ".kkk."]
+
+def ghost(i, mood="calme"):
+    """`mood` : calme, cache (les yeux fermes tres fort, les pattes sur les joues),
+    guette (il en rouvre un) ou fonce (la gueule ouverte)."""
+    img = spirit(i, mood)
     d = ImageDraw.Draw(img)
-    pink, plum = rgb("ff9cc8"), rgb("5a3296")
+    pink, plum = rgb("ffa3cf"), rgb("5a2f93")
     if mood == "fonce":
-        for side, brow in ((8, 1), (15, -1)):  # les sourcils fronces
-            d.rectangle((side, 6, side + 2, 9), fill=INK)
-            dots(img, [(side + 1, 7), (side + 2, 7)], rgb("ff5078"))
-            dots(img, [(side - 1, 4), (side, 5), (side + 1, 5), (side + 2, 6)] if brow > 0 else
-                 [(side + 3, 4), (side + 2, 5), (side + 1, 5), (side, 6)], INK)
-        wide = i % 4 in (1, 2)  # sa gueule claque
-        low = 17 if wide else 15
-        d.rectangle((8, 11, 17, low), fill=plum)
-        dots(img, [(8, 11), (17, 11), (8, low), (17, low)], rgb("e6e1fc"))
-        d.rectangle((11, low - 2, 15, low), fill=rgb("ff5a8c"))
-        d.line((12, low - 2, 14, low - 2), fill=rgb("ff96b4"))
-        dots(img, [(9, 11), (10, 11), (10, 12), (9, 12), (15, 11), (16, 11), (15, 12), (16, 12), (12, 11), (13, 11)], WHITE)
+        img = outlined(img, NIGHT)
+        d = ImageDraw.Draw(img)
+        # Les memes grands yeux, coupes en biais par les paupieres.
+        for x, lids in ((10, (5, 6, 7)), (16, (7, 6, 5))):
+            for k, top in enumerate(lids):
+                d.line((x + k, top, x + k, 10), fill=INK)
+            dots(img, [(x + 1, 8)], WHITE)
+            dots(img, [(x + 1, 10), (x + 2, 10)], rgb("7f63e0"))
+        dots(img, [(8, 11), (9, 11), (20, 11)], pink)
+        # Un grand sourire qui s'ouvre et se ferme, avec deux crocs.
+        low = 14 + (0, 1, 2, 2, 1, 0, 1, 1)[i]
+        d.rectangle((11, 12, 18, low - 1), fill=plum)
+        d.line((12, low, 17, low), fill=plum)
+        d.line((13, low, 16, low), fill=rgb("ff7fa8"))
+        dots(img, [(12, 12), (12, 13), (17, 12), (17, 13)], WHITE)
+        up = round(wave(i))
+        paw(img, 4, 9 + up, [".kkk", "kwwk", "kwsk", ".kk."])
+        paw(img, 19, 13 - up, [".kk.", "kwwk", "kwsk", ".kk."])
         return img
-    shake = (0, 1)[i % 2] if mood == "cache" else 0
-    dots(img, [(6, 13), (7, 13), (8, 13), (16, 13), (17, 13), (18, 13), (7, 14), (17, 14)], pink)
-    d.line((11, 15, 13, 15), fill=plum)  # la bouche pincee
-    dots(img, [(10, 14), (14, 14)], plum)
-    peeks = mood == "guette"
-    if peeks:  # un oeil entre les doigts
-        d.rectangle((14, 6, 16, 9), fill=INK)
-        dots(img, [(14, 6), (15, 6), (14, 7)], WHITE)
-        dots(img, [(16, 9)], rgb("8c5adc"))
-    # Ses deux mimines, les doigts en l'air, et l'ombre dessous.
-    paw = [".k.k.k.", "kwkwkwk", "kwwwwwk", "kwwwwsk", ".kwssk.", "..kkk.."]
-    ink = {"k": rgb("7d73be"), "w": rgb("e1dcff"), "s": rgb("beb6f0")}
-    for left, down in ((5, 0), (12, 4 if peeks else 0)):
-        for y, row in enumerate(paw):
-            for x, c in enumerate(row):
-                if c != ".":
-                    dots(img, [(left + shake + x, 6 + down + y)], ink[c])
+    img = outlined(img, NIGHT)
+    d = ImageDraw.Draw(img)
+    if mood == "calme":
+        for x in (11, 16):
+            if i == 6:
+                dots(img, [(x, 10), (x + 1, 11), (x + 2, 10)], INK)  # il cligne
+                continue
+            d.rectangle((x, 7, x + 2, 11), fill=INK)
+            dots(img, [(x, 7), (x + 1, 7), (x, 8)], WHITE)
+            dots(img, [(x + 2, 11), (x + 1, 11)], rgb("7f63e0"))
+        dots(img, [(8, 12), (9, 12), (19, 12)], pink)
+        dots(img, [(13, 13), (14, 14), (15, 14), (16, 13)], plum)
+        dots(img, [(15, 13)], WHITE)  # une petite dent
+        up = round(wave(i, 0.2))
+        paw(img, 5, 12 + up, [".kk.", "kwwk", "kwsk", ".kk."])
+        return img
+    x = i % 2 if mood == "cache" else 0  # il tremble
+    for left in (7, 17):  # tout rouge
+        d.rectangle((left + x, 11, left + x + 2, 12), fill=pink)
+    dots(img, [(10 + x, 7), (11 + x, 8), (12 + x, 9), (11 + x, 10), (10 + x, 11)], INK)  # > <
+    if mood == "guette":
+        d.rectangle((16, 7, 18, 11), fill=INK)
+        dots(img, [(17, 7), (18, 7), (18, 8)], WHITE)  # il regarde de cote
+        dots(img, [(16, 11), (17, 11)], rgb("7f63e0"))
+    else:
+        dots(img, [(18 + x, 7), (17 + x, 8), (16 + x, 9), (17 + x, 10), (18 + x, 11)], INK)
+    dots(img, [(13 + x, 13), (14 + x, 12), (15 + x, 13)], plum)  # la bouche pincee
+    paw(img, 6 + x, 13, HAND)
+    paw(img, 16 + x, 13, HAND)
     return img
 
 # --- La meduse : elle pousse, puis se laisse porter ---

@@ -1,4 +1,4 @@
-//! Les fantomes. Tant que le heros en regarde un, il se cache les yeux et ne
+//! Les fantomes. Tant que le heros en regarde un, il ferme fort les yeux et ne
 //! fait plus rien ; des qu'on lui tourne le dos, il fonce.
 
 use bevy::prelude::*;
