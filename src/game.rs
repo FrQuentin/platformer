@@ -378,6 +378,10 @@ pub fn interactions(
         }
     }
 
+    let ghosts = &level.ghosts;
+    let mut areas = ghosts.iter().filter_map(|ghost| ghost.area());
+    hurt |= areas.any(|(center, size)| overlaps(position, PLAYER_SIZE, center, size));
+
     let mut areas = level.icicles.iter().filter_map(|icicle| icicle.area());
     hurt |= areas.any(|(center, size)| overlaps(position, PLAYER_SIZE, center, size));
 

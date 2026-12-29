@@ -23,6 +23,7 @@ use crate::{
 };
 use crate::{
     enemy::{Contact, Enemy},
+    ghost::{Gaze, Ghost},
     icicle::Icicle,
     item::Item,
     level::{BOTTOM, DEPTH, Level, LevelFile},
@@ -83,6 +84,7 @@ struct State {
     enemies: Vec<Enemy>,
     icicles: Vec<Icicle>,
     plants: Vec<Plant>,
+    ghosts: Vec<Ghost>,
     mines: Vec<Mine>,
     /// Les flammes deja prises.
     flames: Vec<usize>,
@@ -183,6 +185,12 @@ impl State {
             let mut areas = plant.area().into_iter().chain(plant.fire_area());
             dead |= areas.any(|(center, size)| overlaps(hero, hero_size, center, size));
         }
+        let gaze = Gaze::of(&self.player, hero);
+        for ghost in &mut self.ghosts {
+            ghost.act(gaze, level, DT);
+            let area = ghost.area();
+            dead |= area.is_some_and(|(center, size)| overlaps(hero, hero_size, center, size));
+        }
         mine::act_all(&mut self.mines, hero, DT);
         dead |= self.mines.iter().any(|mine| mine.hurts(hero, 4.0));
         for icicle in &mut self.icicles {
@@ -272,6 +280,7 @@ fn start(level: &Level, position: Vec2, strong: bool) -> State {
         enemies: level.enemies.clone(),
         icicles: level.icicles.clone(),
         plants: level.plants.clone(),
+        ghosts: level.ghosts.clone(),
         mines: level.mines.clone(),
         flames: Vec::new(),
         frame: 0,

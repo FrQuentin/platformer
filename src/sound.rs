@@ -97,6 +97,8 @@ pub enum Sfx {
     Boulder,
     /// Des cailloux tombent du bord (voir hero.rs).
     Pebbles,
+    /// Un fantome ouvre les yeux (voir ghost.rs).
+    Boo,
     /// L'oeuf eclot ; il monte sur le tanuki, qui gonfle son ventre, ou qui
     /// s'enfuit (voir tanuki.rs).
     Hatch,
@@ -131,7 +133,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 67] = [
+    const ALL: [(Self, &str); 68] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -179,6 +181,7 @@ impl Sfx {
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
         (Self::Pebbles, "pebbles"),
+        (Self::Boo, "boo"),
         (Self::Hatch, "hatch"),
         (Self::Tanuki, "tanuki"),
         (Self::Inflate, "inflate"),

@@ -337,7 +337,9 @@ def moon(i):
     return glow
 
 # --- Le fantome ---
-def ghost(i):
+def ghost(i, mood="calme"):
+    """`mood` : calme, cache (les pattes sur les yeux), guette (il en baisse une)
+    ou fonce (la gueule ouverte). Il regarde a droite, sauf calme."""
     body, _ = new()
     lean = [1.2 * wave(i, -0.05 * y / 3) * (y / 20) for y in range(N)]  # le bas traine derriere
     for y in range(2, 22):
@@ -360,12 +362,16 @@ def ghost(i):
             alpha = 255 if y < 15 else 255 - (y - 14) * 16  # il s'efface vers le bas
             body.putpixel((x, y), color[:3] + (alpha,))
     arm = round(1.4 * wave(i, 0.3))
-    for side, x in ((-1, 3), (1, 18)):  # deux petits bras leves
+    if mood == "fonce":
+        arm = 0
+    for side, x in () if mood in ("cache", "guette") else ((-1, 3), (1, 18)):  # deux petits bras leves
         for a, b in ((x, 12 - arm * side), (x + 1, 12 - arm * side), (x + 2, 12 - arm * side), (x, 11 - arm * side), (x + 1, 11 - arm * side),
                      (x + (0 if side < 0 else 2), 11 - arm * side), (x + 1, 13 - arm * side), (x + 2, 13 - arm * side)):
             dots(body, [(a, b)], rgb("ffffff" if side < 0 else "d2d2f5"))
     img = outlined(body, rgb("50468c"))
     x = round(wave(i) * 0.6)
+    if mood != "calme":
+        return ghost_face(img, i, mood)
     if i == 6:
         for side in (7 + x, 14 + x):
             dots(img, [(side, 9), (side + 1, 9), (side + 2, 9)], INK)
@@ -381,6 +387,42 @@ def ghost(i):
     d.rectangle((10 + x, 12, 13 + x, 14 + big), fill=rgb("5a3296"))
     d.rectangle((11 + x, 14 + big, 12 + x, 14 + big), fill=rgb("ff82b4"))
     dots(img, [(10 + x, 12), (13 + x, 12)], WHITE)
+    return img
+
+def ghost_face(img, i, mood):
+    d = ImageDraw.Draw(img)
+    pink, plum = rgb("ff9cc8"), rgb("5a3296")
+    if mood == "fonce":
+        for side, brow in ((8, 1), (15, -1)):  # les sourcils fronces
+            d.rectangle((side, 6, side + 2, 9), fill=INK)
+            dots(img, [(side + 1, 7), (side + 2, 7)], rgb("ff5078"))
+            dots(img, [(side - 1, 4), (side, 5), (side + 1, 5), (side + 2, 6)] if brow > 0 else
+                 [(side + 3, 4), (side + 2, 5), (side + 1, 5), (side, 6)], INK)
+        wide = i % 4 in (1, 2)  # sa gueule claque
+        low = 17 if wide else 15
+        d.rectangle((8, 11, 17, low), fill=plum)
+        dots(img, [(8, 11), (17, 11), (8, low), (17, low)], rgb("e6e1fc"))
+        d.rectangle((11, low - 2, 15, low), fill=rgb("ff5a8c"))
+        d.line((12, low - 2, 14, low - 2), fill=rgb("ff96b4"))
+        dots(img, [(9, 11), (10, 11), (10, 12), (9, 12), (15, 11), (16, 11), (15, 12), (16, 12), (12, 11), (13, 11)], WHITE)
+        return img
+    shake = (0, 1)[i % 2] if mood == "cache" else 0
+    dots(img, [(6, 13), (7, 13), (8, 13), (16, 13), (17, 13), (18, 13), (7, 14), (17, 14)], pink)
+    d.line((11, 15, 13, 15), fill=plum)  # la bouche pincee
+    dots(img, [(10, 14), (14, 14)], plum)
+    peeks = mood == "guette"
+    if peeks:  # un oeil entre les doigts
+        d.rectangle((14, 6, 16, 9), fill=INK)
+        dots(img, [(14, 6), (15, 6), (14, 7)], WHITE)
+        dots(img, [(16, 9)], rgb("8c5adc"))
+    # Ses deux mimines, les doigts en l'air, et l'ombre dessous.
+    paw = [".k.k.k.", "kwkwkwk", "kwwwwwk", "kwwwwsk", ".kwssk.", "..kkk.."]
+    ink = {"k": rgb("7d73be"), "w": rgb("e1dcff"), "s": rgb("beb6f0")}
+    for left, down in ((5, 0), (12, 4 if peeks else 0)):
+        for y, row in enumerate(paw):
+            for x, c in enumerate(row):
+                if c != ".":
+                    dots(img, [(left + shake + x, 6 + down + y)], ink[c])
     return img
 
 # --- La meduse : elle pousse, puis se laisse porter ---
@@ -594,7 +636,8 @@ if __name__ == "__main__":
     sheet("bonus", [every(draw) for draw in (
         heart, star, lambda i: wing_pair(i, True), shield, gem, blue_flame, fox, ring, thunder,
         lambda i: sphere(i, 11.4, 0.5), lambda i: wing_pair(i, False), moon)])
-    sheet("drifters", [every(ghost), every(jelly), every(urchin), every(piranha)])
+    sheet("drifters", [every(ghost), every(jelly), every(urchin), every(piranha)]
+          + [every(lambda i: ghost(i, mood)) for mood in ("cache", "guette", "fonce")])
     # Sans marge : voir `grid` dans src/art.rs.
     strip = Image.new("RGBA", (16 * FRAMES, 16))
     for i in range(FRAMES):

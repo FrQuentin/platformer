@@ -26,6 +26,7 @@ use crate::{
     finish::{FLAG_TOP, Flag, POLE, POLE_SIZE},
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
+    ghost::{Ghost, spawn_ghosts},
     hazard::{
         CLOUD, CLOUD_FACE, CloudPuff, FISH_REACH, GUN, Gun, Hazard, INTACT, Kind, LaserPart,
         PRESS_FRAMES, Platform, PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part,
@@ -771,6 +772,7 @@ pub struct Level {
     pub veils: Vec<HashSet<IVec2>>,
     pub icicles: Vec<Icicle>,
     pub plants: Vec<Plant>,
+    pub ghosts: Vec<Ghost>,
     pub mines: Vec<Mine>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus ; ou l'etat de sa
     /// poulie (voir pulley.rs) ou d'une caisse (voir boxes.rs).
@@ -884,6 +886,7 @@ impl Level {
             veils: veil::find(file),
             icicles: Vec::new(),
             plants: Vec::new(),
+            ghosts: Vec::new(),
             mines: Vec::new(),
             touched: Vec::new(),
             shattered: Vec::new(),
@@ -1029,7 +1032,7 @@ impl Level {
                 self.plants
                     .extend(species.map(|species| Plant::new(species, top)));
             }
-            'G' => trap(Trap::Ghost),
+            'G' => self.ghosts.push(Ghost::new(home)),
             'J' => trap(Trap::Jelly),
             '@' => trap(Trap::Urchin),
             ',' => {
@@ -1521,6 +1524,7 @@ pub fn spawn_level(
     spawn_veils(&mut commands, &art, file, &level);
     spawn_icicles(&mut commands, &art, &level);
     spawn_plants(&mut commands, &art, &level);
+    spawn_ghosts(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
     for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
         spawn_scenery(&mut commands, &art, &level, cell);
@@ -2115,10 +2119,6 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Meteor { .. } => trap(trap::METEOR, 14.0),
         Trap::Cannon { ice: true, .. } => trap(trap::ICE_SHOT, 10.0),
         Trap::Cannon { .. } => trap(trap::CANNONBALL, 12.0),
-        Trap::Ghost => (
-            art.drifters.looped(drifter::GHOST),
-            Some(Animated::looped(drifter::GHOST, 9.0)),
-        ),
         Trap::Jelly => (
             art.drifters.looped(drifter::JELLY),
             Some(Animated::looped(drifter::JELLY, 8.0)),

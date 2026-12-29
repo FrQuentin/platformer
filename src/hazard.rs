@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Art, LOOP, gadget, platform},
+    ghost,
     level::{SEA_LEVEL, Theme},
     physics::TILE,
     switch::is_summoned,
@@ -34,8 +35,6 @@ pub enum Trap {
     Meteor {
         drop: f32,
     },
-    /// Flotte, et devient inoffensif quand il s'efface.
-    Ghost,
     /// Monte et descend.
     Jelly,
     /// Nage sous la surface, puis bondit hors de la mer, `reach` de chaque
@@ -268,12 +267,6 @@ impl Hazard {
                 pose.deadly = (MUZZLE..range).contains(&flown);
                 pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
             }
-            Trap::Ghost => {
-                pose.center.x += SWAY * (clock * 1.1).sin();
-                pose.center.y += 0.9 * TILE * (clock * 2.2).sin();
-                pose.deadly = clock % 4.0 < 2.5;
-                pose.alpha = if pose.deadly { 0.95 } else { 0.2 };
-            }
             Trap::Laser { length } => {
                 pose.center.y -= (TILE + length) / 2.0;
                 let t = clock % 2.8;
@@ -304,7 +297,6 @@ impl Hazard {
             Trap::Meteor { .. } => (-3.0, Vec2::splat(18.0)),
             Trap::Cannon { ice: true, .. } => (-3.0, Vec2::new(22.0, 24.0)),
             Trap::Cannon { .. } => (0.0, Vec2::splat(14.0)),
-            Trap::Ghost => (0.0, Vec2::new(18.0, 20.0)),
             Trap::Jelly => (0.0, Vec2::new(20.0, 22.0)),
             Trap::Piranha { .. } => (0.0, Vec2::new(24.0, 22.0)),
             Trap::Laser { length } => (0.0, Vec2::new(8.0, length)),
@@ -431,7 +423,7 @@ fn still_row(kind: Kind) -> usize {
 pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> {
     let hazards = level.hazards.iter().filter_map(|hazard| {
         let reach = match hazard.trap {
-            Trap::Saw | Trap::Ghost => Vec2::X * SWAY,
+            Trap::Saw => Vec2::X * SWAY,
             Trap::Jelly => Vec2::Y * SWAY,
             Trap::Piranha { reach } => Vec2::X * reach,
             // Du plafond jusqu'ou ses dents tapent.
@@ -457,7 +449,9 @@ pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> 
         };
         Some((platform.home - Vec2::Y * TILE / 2.0, reach))
     });
-    hazards.chain(platforms)
+    let ghosts = level.ghosts.iter();
+    let ghosts = ghosts.map(|ghost| (ghost.home, Vec2::X * ghost::SWAY.x));
+    hazards.chain(ghosts).chain(platforms)
 }
 
 /// Jusqu'ou va, de chaque cote, ce qui se balance ; et une plateforme qui monte.

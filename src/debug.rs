@@ -625,6 +625,9 @@ fn apply_order(
             for plant in &mut level.plants {
                 plant.defeat();
             }
+            for ghost in &mut level.ghosts {
+                ghost.defeat();
+            }
         }
         Row::BeatBoss => {
             if let Some(boss) = &mut level.boss {
@@ -1209,6 +1212,9 @@ fn draw_hitboxes(
         }
     }
     for area in level.icicles.iter().filter_map(|icicle| icicle.area()) {
+        draw(area, red);
+    }
+    for area in level.ghosts.iter().filter_map(|ghost| ghost.area()) {
         draw(area, red);
     }
     for plant in &level.plants {

@@ -62,6 +62,7 @@ LOUDNESS = {
     "chirp": -20, "mumble": -20,
     # Il revient cinq fois par seconde.
     "climb": -20,
+    "boo": -19,
     "stem": -20,
     "tick": -24,
     # Quelques graviers, a chaque atterrissage au bord du vide.
@@ -887,6 +888,20 @@ save("hatch", hatch())
 save("tanuki", yip([(430, 640, 0.09), (560, 880, 0.13)]))
 save("inflate", inflate())
 save("yelp", yip([(980, 620, 0.1), (900, 480, 0.12), (760, 360, 0.16)], wobble=0.12))
+
+def boo(duration=0.55):
+    """Un fantome ouvre les yeux : un petit "ouuuh" moqueur, qui tremble."""
+    n, phase, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        x = t / duration
+        pitch = (330 + 210 * math.sin(math.pi * min(1, x * 1.25)) ** 1.5) * (1 + 0.035 * math.sin(2 * math.pi * 9 * t))
+        phase += pitch / RATE
+        v = sum(force * math.sin(2 * math.pi * k * phase) for k, force in ((1, 1), (2, 0.22), (3, 0.1)))
+        out.append(0.4 * v * min(1.0, t / 0.05) * min(1.0, (n - i) / (RATE * 0.2)))
+    return out
+
+save("boo", boo())
 
 def pebbles():
     """Des graviers se detachent, et tintent de plus en plus bas et loin."""

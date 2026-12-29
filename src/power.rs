@@ -11,6 +11,7 @@ use crate::{
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
     gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
+    ghost,
     hazard::{Hazard, Trap},
     hero::Acting,
     hud::Hud,
@@ -122,23 +123,23 @@ pub struct Prey<'w, 's> {
     pub feats: MessageWriter<'w, Feat>,
 }
 
-/// Les meduses et les fantomes touches quittent le niveau. Donne la zone, la
-/// case de depart, l'endroit ou ils etaient, et si c'est une meduse.
+/// Les meduses touchees quittent le niveau. Donne la zone, la case de depart, et
+/// l'endroit ou elles etaient.
 fn catch_floaters(
     hazards: &mut Vec<Hazard>,
     zones: &[Zone],
     time: f32,
-) -> Vec<(usize, Vec2, Vec2, bool)> {
+) -> Vec<(usize, Vec2, Vec2)> {
     let mut caught = Vec::new();
     hazards.retain(|hazard| {
-        if !matches!(hazard.trap, Trap::Jelly | Trap::Ghost) {
+        if hazard.trap != Trap::Jelly {
             return true;
         }
         let hit = hazard
             .area(time)
             .and_then(|area| Some((touched(zones, area)?, area.0)));
         if let Some((zone, place)) = hit {
-            caught.push((zone, hazard.home, place, hazard.trap == Trap::Jelly));
+            caught.push((zone, hazard.home, place));
         }
         hit.is_none()
     });
@@ -193,9 +194,26 @@ impl Prey<'_, '_> {
             ));
             count += 1;
         }
+        for index in 0..self.level.ghosts.len() {
+            let ghost = self.level.ghosts[index];
+            let area = ghost
+                .body()
+                .filter(|area| touched(&[zone], *area).is_some());
+            let Some((center, _)) = area.filter(|(center, _)| sees(&self.level, *center)) else {
+                continue;
+            };
+            self.level.ghosts[index].defeat();
+            self.commands.spawn((
+                LevelEntity,
+                ghost.sprite(art),
+                Transform::from_translation(center.extend(3.1)),
+                Swallowed::new(center),
+            ));
+            count += 1;
+        }
         let now = self.time.seconds();
         for (entity, hazard) in &self.hazards {
-            if !matches!(hazard.trap, Trap::Jelly | Trap::Ghost) {
+            if hazard.trap != Trap::Jelly {
                 continue;
             }
             let area = hazard
@@ -248,15 +266,15 @@ impl Prey<'_, '_> {
             }
         }
         let now = self.time.seconds();
-        for (zone, home, place, jelly) in catch_floaters(&mut self.level.hazards, zones, now) {
-            if jelly {
-                jelly_bits(&mut self.commands, place);
-            } else {
-                violet_bits(&mut self.commands, place);
-            }
+        for hit in ghost::touched_by(&mut self.level.ghosts, |area| touched(zones, area)) {
+            violet_bits(&mut self.commands, hit.1);
+            hits.push(hit);
+        }
+        for (zone, home, place) in catch_floaters(&mut self.level.hazards, zones, now) {
+            jelly_bits(&mut self.commands, place);
             hits.push((zone, place));
             for (entity, hazard) in &self.hazards {
-                if hazard.home == home && matches!(hazard.trap, Trap::Jelly | Trap::Ghost) {
+                if hazard.home == home && hazard.trap == Trap::Jelly {
                     self.commands.entity(entity).despawn();
                 }
             }

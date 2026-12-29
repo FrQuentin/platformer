@@ -36,6 +36,7 @@ mod finish;
 mod game;
 mod gamepad;
 mod geyser;
+mod ghost;
 mod golem;
 mod graphics;
 #[cfg(target_os = "macos")]
@@ -123,6 +124,7 @@ use crate::{
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
     geyser::{geyser_eruptions, load_roar},
+    ghost::ghost_movement,
     golem::roll_boulders,
     graphics::GraphicsPlugin,
     hazard::{
@@ -309,6 +311,7 @@ fn main() {
                         geyser_eruptions,
                         icicle_movement,
                         plant_movement,
+                        ghost_movement.run_if(foes_move),
                         mine_movement,
                     ),
                     (

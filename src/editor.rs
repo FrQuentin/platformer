@@ -33,6 +33,7 @@ use crate::{
     finish::POLE,
     game::Game,
     gamepad::{Icon, Pad, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_entry},
+    ghost,
     hazard::{self, cloud_movement, gun_movement, whale_movement},
     item::{content, is_lucky, wrapped},
     keycap::{Cap, Device},
@@ -226,7 +227,11 @@ const TABS: [Tab; 12] = [
                 "Golem : ses pierres roulent",
                 "Golem: its boulders roll",
             ),
-            ('G', "Fantôme", "Ghost"),
+            (
+                'G',
+                "Fantôme : il fonce dès qu'on lui tourne le dos",
+                "Ghost: it rushes at you once you look away",
+            ),
         ],
     ),
     (
@@ -1553,6 +1558,7 @@ impl Plugin for EditorPlugin {
                         boxes::show_boxes,
                         veil::thin_veils,
                         plant::settle_plants,
+                        ghost::settle_ghosts,
                         mine::settle_mines,
                         gun_movement,
                         cloud_movement,
