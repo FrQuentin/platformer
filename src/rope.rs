@@ -19,6 +19,8 @@ const SNUG: f32 = 3.2 * TILE;
 const SLIP: f32 = 130.0;
 /// Il grimpe jusque sous la vergue, et descend jusqu'au noeud.
 const TOP: f32 = 1.4 * TILE;
+/// Sur une plante, rien ne le gene en haut.
+const HEAD: f32 = 0.5 * TILE;
 const CLIMB: f32 = 110.0;
 const DESCENT: f32 = 160.0;
 /// De quoi avancer une patte : il penche d'un cote, puis de l'autre.
@@ -26,6 +28,8 @@ const REACH: f32 = 22.0;
 const LOWEST: f32 = LENGTH - 10.0;
 /// A cette distance de la corde, il l'attrape.
 const GRIP: f32 = 13.0;
+/// Pareil pour une plante, depuis le sol, avec la touche pour monter.
+const ARM: f32 = 20.0;
 /// La pesanteur du balancier, et l'elan qu'il se donne en poussant.
 const PULL: f32 = 1300.0;
 const PUMP: f32 = 3.0;
@@ -36,9 +40,32 @@ const FASTEST: f32 = 3.2;
 /// Il ne reprend pas tout de suite la corde qu'il vient de lacher.
 const REST: f32 = 0.45;
 
-/// Une corde : l'endroit ou elle est attachee.
+/// Une corde, ou une plante ou grimper (voir climber.rs).
 #[derive(Clone, Copy)]
-pub struct Rope(pub Vec2);
+pub struct Rope {
+    /// L'endroit ou elle est attachee.
+    pub top: Vec2,
+    /// La hauteur de la plante. Elle ne se balance pas.
+    pub plant: Option<f32>,
+}
+
+impl Rope {
+    pub fn new(top: Vec2) -> Self {
+        Self { top, plant: None }
+    }
+
+    fn length(&self) -> f32 {
+        self.plant.unwrap_or(LENGTH)
+    }
+
+    /// Jusqu'ou il monte, et descend, depuis le haut.
+    fn ends(&self) -> (f32, f32) {
+        match self.plant {
+            Some(length) => (HEAD, length - 10.0),
+            None => (TOP, LOWEST),
+        }
+    }
+}
 
 /// La derniere corde prise par le heros. Elle fait partie de lui, pour que le
 /// solveur puisse essayer plusieurs suites.
@@ -75,45 +102,78 @@ fn along(angle: f32) -> Vec2 {
 impl Swing {
     /// La corde que touche ce heros en l'air. `last` : celle qu'il a lachee.
     pub fn grab(level: &Level, last: Option<Swing>, hero: Vec2, velocity: Vec2) -> Option<Self> {
-        level
-            .ropes
-            .iter()
-            .enumerate()
-            .find_map(|(rope, &Rope(top))| {
-                let last = last.filter(|last| last.rope == rope);
-                if last.is_some_and(|last| last.free < REST) {
-                    return None;
-                }
-                let down = along(last.map_or(0.0, |last| last.angle));
-                let place = hero - top;
-                let (depth, aside) = (place.dot(down), place.perp_dot(down).abs());
-                if !(HIGHEST..LENGTH + 6.0).contains(&depth) || aside > GRIP {
-                    return None;
-                }
-                let angle = place.x.atan2(-place.y);
-                let along = place.length().min(LOWEST);
-                let spin = (velocity.x * angle.cos() + velocity.y * angle.sin()) / along;
-                let swing = Self {
-                    rope,
-                    angle,
-                    spin: spin.clamp(-FASTEST, FASTEST),
-                    along,
-                    settled: false,
-                    held: true,
-                    free: 0.0,
-                };
-                (!is_stuck(swing.place(level), PLAYER_SIZE, level)).then_some(swing)
-            })
+        level.ropes.iter().enumerate().find_map(|(rope, one)| {
+            let top = one.top;
+            let last = last.filter(|last| last.rope == rope);
+            if last.is_some_and(|last| last.free < REST) {
+                return None;
+            }
+            let down = along(last.map_or(0.0, |last| last.angle));
+            let place = hero - top;
+            let (depth, aside) = (place.dot(down), place.perp_dot(down).abs());
+            if !(HIGHEST..one.length() + 6.0).contains(&depth) || aside > GRIP {
+                return None;
+            }
+            if one.plant.is_some() {
+                return Self::on_plant(level, rope, hero);
+            }
+            let angle = place.x.atan2(-place.y);
+            let along = place.length().min(LOWEST);
+            let spin = (velocity.x * angle.cos() + velocity.y * angle.sin()) / along;
+            let swing = Self {
+                rope,
+                angle,
+                spin: spin.clamp(-FASTEST, FASTEST),
+                along,
+                settled: false,
+                held: true,
+                free: 0.0,
+            };
+            (!is_stuck(swing.place(level), PLAYER_SIZE, level)).then_some(swing)
+        })
+    }
+
+    /// Accroche a cette plante, a la hauteur ou il est.
+    fn on_plant(level: &Level, rope: usize, hero: Vec2) -> Option<Self> {
+        let one = &level.ropes[rope];
+        let (highest, lowest) = one.ends();
+        let swing = Self {
+            rope,
+            angle: 0.0,
+            spin: 0.0,
+            along: (one.top.y - hero.y).max(highest).min(lowest),
+            settled: true,
+            held: true,
+            free: 0.0,
+        };
+        (!is_stuck(swing.place(level), PLAYER_SIZE, level)).then_some(swing)
+    }
+
+    /// La plante devant laquelle est le heros, debout sur le sol.
+    pub fn reach(level: &Level, hero: Vec2) -> Option<Self> {
+        level.ropes.iter().enumerate().find_map(|(rope, one)| {
+            let place = one.top - hero;
+            let near = place.x.abs() < ARM && (HEAD + 1.0..one.plant?).contains(&place.y);
+            near.then(|| Self::on_plant(level, rope, hero)).flatten()
+        })
+    }
+
+    /// Est-ce une plante ?
+    pub fn is_plant(&self, level: &Level) -> bool {
+        level.ropes[self.rope].plant.is_some()
     }
 
     /// Ou est le heros qui la tient.
     pub fn place(&self, level: &Level) -> Vec2 {
-        level.ropes[self.rope].0 + self.along * along(self.angle)
+        level.ropes[self.rope].top + self.along * along(self.angle)
     }
 
     /// Le bord droit de l'ecran l'arrete ici, sans qu'il lache.
     pub fn stop_at(&mut self, level: &Level, x: f32) {
-        let aside = (x - level.ropes[self.rope].0.x) / self.along;
+        if self.is_plant(level) {
+            return;
+        }
+        let aside = (x - level.ropes[self.rope].top.x) / self.along;
         self.angle = aside.clamp(-1.0, 1.0).asin().clamp(-WIDEST, WIDEST);
         self.spin = self.spin.min(0.0);
     }
@@ -135,14 +195,19 @@ impl Swing {
     /// Monte (`climb` positif) ou descend ; un plafond ou le sol l'arrete.
     fn climb(&mut self, level: &Level, climb: f32, dt: f32) {
         let before = self.along;
+        let (highest, lowest) = level.ropes[self.rope].ends();
         self.settled = true;
         self.along = if climb > 0.0 {
-            before.min((before - climb * CLIMB * dt).max(TOP))
+            before.min((before - climb * CLIMB * dt).max(highest))
         } else {
-            (before - climb * DESCENT * dt).min(LOWEST)
+            (before - climb * DESCENT * dt).min(lowest)
         };
         if is_stuck(self.place(level), PLAYER_SIZE, level) {
             self.along = before;
+            // Au pied d'une plante, il se remet debout.
+            if climb < 0.0 && self.is_plant(level) {
+                (self.held, self.free) = (false, 0.0);
+            }
         }
     }
 
@@ -152,6 +217,9 @@ impl Swing {
         if self.held {
             if climb != 0.0 {
                 self.climb(level, climb, dt);
+            }
+            if self.is_plant(level) {
+                return;
             }
             let height = self.along;
             if !self.settled {
@@ -286,7 +354,9 @@ pub fn extent(level: &Level, tip: IVec2) -> [(IVec2, IVec2); 2] {
 }
 
 pub fn spawn_ropes(commands: &mut Commands, art: &Art, level: &Level) {
-    for (rope, &Rope(top)) in level.ropes.iter().enumerate() {
+    let ropes = level.ropes.iter().enumerate();
+    for (rope, one) in ropes.filter(|(_, one)| one.plant.is_none()) {
+        let top = one.top;
         let tip = (top / TILE).floor().as_ivec2();
         let pieces = rigging(art, level.theme, mast(level, tip), tip);
         let last = pieces.len() - 1;
@@ -354,7 +424,7 @@ pub fn rope_movement(
         }
     }
     for (strand, mut transform) in &mut strands {
-        let (Some(sway), Some(&Rope(top))) = (
+        let (Some(sway), Some(one)) = (
             sways.iter().find(|sway| sway.rope == strand.rope),
             level.ropes.get(strand.rope),
         ) else {
@@ -363,7 +433,7 @@ pub fn rope_movement(
         let start = point(sway, strand.part as f32 * PART, now);
         let end = point(sway, (strand.part + 1) as f32 * PART, now);
         let z = transform.translation.z;
-        transform.translation = (top + (start + end) / 2.0).extend(z);
+        transform.translation = (one.top + (start + end) / 2.0).extend(z);
         let way = end - start;
         transform.rotation = Quat::from_rotation_z(way.x.atan2(-way.y));
     }

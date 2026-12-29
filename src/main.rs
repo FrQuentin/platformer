@@ -16,6 +16,7 @@ mod boxes;
 mod camera;
 mod chatter;
 mod checkpoint;
+mod climber;
 mod clip;
 mod cups;
 mod dark;
@@ -106,6 +107,7 @@ use crate::{
     boss::{BossPlugin, boss_fight},
     boxes::{drop_box, show_boxes},
     camera::{Shake, camera_follow, spawn_camera},
+    climber::climber_movement,
     cups::CupsPlugin,
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
@@ -310,6 +312,7 @@ fn main() {
                         cloud_movement,
                         whale_movement,
                         rope_movement,
+                        climber_movement,
                         pulley_movement,
                         (drop_box, show_boxes).chain(),
                     ),

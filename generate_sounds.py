@@ -60,6 +60,7 @@ LOUDNESS = {
     "chirp": -20, "mumble": -20,
     # Il revient cinq fois par seconde.
     "climb": -20,
+    "stem": -20,
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
     # Forts : les grands chocs, et les grands moments.
@@ -611,6 +612,53 @@ def climb(duration=0.13):
     return out
 
 save("climb", climb())
+
+# Une plante ou grimper (voir climber.rs). Des feuilles qui se froissent : une
+# pluie de petits grains de bruit clair, chacun a sa hauteur, sur un souffle.
+def foliage(duration, grains, swell, seed):
+    dice = random.Random(seed)
+    n = int(RATE * duration)
+    out, low, air = [0.0] * n, 0.0, 0.0
+    for i in range(n):
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * 0.5
+        air += (low - air) * 0.2
+        out[i] = 0.16 * (low - air) * swell(i / n)
+    for _ in range(grains):
+        start = dice.random()
+        loud = swell(start) * dice.uniform(0.3, 1.0)
+        pitch, fall = dice.uniform(1800, 5200), dice.uniform(160, 420)
+        first = int(start * n)
+        for i in range(first, min(n, first + int(RATE * 0.03))):
+            t = (i - first) / RATE
+            grit = 0.5 * math.sin(2 * math.pi * pitch * t) + 0.5 * dice.uniform(-1, 1)
+            out[i] += 0.3 * loud * grit * min(1, t * 2500) * math.exp(-t * fall)
+    return out
+
+# Il l'attrape : tout le feuillage fremit, et la tige plie puis se redresse.
+def leaves(duration=0.55):
+    out = foliage(duration, 70, lambda x: min(1, x * 14) * (1 - x) ** 2.2, 31)
+    bend = 0.0
+    for i in range(len(out)):
+        t = i / RATE
+        bend += (170 + 60 * math.sin(2 * math.pi * 7 * t) * math.exp(-t * 6)) / RATE
+        out[i] += 0.07 * math.sin(2 * math.pi * bend) * min(1, t * 200) * math.exp(-t * 11)
+        out[i] *= min(1.0, i / 40, (len(out) - i) / (RATE * 0.1))
+    return out
+
+save("leaves", leaves())
+
+# Il y grimpe : une patte ecarte quelques feuilles. Le jeu le joue un peu plus
+# aigu pour l'autre patte.
+def stem(duration=0.15):
+    out = foliage(duration, 16, lambda x: math.sin(math.pi * x ** 0.6) ** 2, 47)
+    for i in range(len(out)):
+        t = i / RATE
+        out[i] += 0.16 * math.sin(2 * math.pi * (310 - 500 * t) * t) * min(1, t * 400) * math.exp(-t * 45)
+        out[i] *= min(1.0, i / 40, (len(out) - i) / (RATE * 0.03))
+    return out
+
+save("stem", stem())
 
 # Une carapace part, ou cogne un mur (voir shell.rs) : un choc sec et creux,
 # comme deux noix de coco.

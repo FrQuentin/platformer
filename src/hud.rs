@@ -16,6 +16,7 @@ use crate::{
     physics::step,
     pipe,
     player::{MAX_DASHES, Player},
+    rope::Swing,
     settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
     tanuki::{Tanuki, waits_near},
@@ -606,6 +607,8 @@ pub fn update_help_tag(
     let hero = place.translation.truncate();
     let near = level.box_near(&level.touched, player, hero).is_some();
     let lifts = player.lifts.is_some();
+    let full = lifts || player.carries;
+    let plant = player.grounded && !player.mount && !full && Swing::reach(&level, hero).is_some();
     let crates = !shell && player.death.is_none() && (near || lifts);
     rode.2 |= rode.0 > 0.0 && !player.mount && player.death.is_none();
     rode.1 |= player.floating;
@@ -633,6 +636,7 @@ pub fn update_help_tag(
         || hungry
         || shell
         || crates
+        || plant
         || (*left > 0.0 && !*learned);
     // Les menus ont leur propre rappel, au meme endroit.
     let display = if useful && *state.get() == AppState::Playing {
@@ -668,6 +672,9 @@ pub fn update_help_tag(
             tr("Ramasser la carapace", "Pick up the shell")
         };
         (GameKey::Pound, settings.pad.pound, help)
+    } else if plant {
+        let help = tr("Grimper à la plante", "Climb the plant");
+        (GameKey::Enter, settings.pad.enter, help)
     } else if crates {
         let help = if lifts {
             tr(

@@ -15,6 +15,7 @@ use crate::{
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     boxes::{self, BOX, Crate, spawn_boxes},
     checkpoint,
+    climber::{self, CLIMBER, spawn_climbers},
     dark::{door_sprite, glint, spawn_door, spawn_light},
     den::spawn_den,
     difficulty::Difficulty,
@@ -131,8 +132,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str =
-    "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -152,6 +152,8 @@ const OTHERS: &str =
 ///
 /// ; corde ou se balancer, longue de cinq cases : le bout de la vergue d'ou
 /// elle pend. Son mat se pose tout seul sur le sol le plus proche (voir rope.rs)
+///
+/// ¥ plante ou grimper : une colonne de cases en fait une seule (voir climber.rs)
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover,
@@ -953,7 +955,8 @@ impl Level {
             'v' => trap(Trap::CeilingSpikes),
             'X' => trap(Trap::Saw),
             'Y' => self.geysers.push(Geyser(home)),
-            ';' => self.ropes.push(Rope(home)),
+            ';' => self.ropes.push(Rope::new(home)),
+            CLIMBER => self.ropes.extend(climber::grow(file, cell)),
             'O' => {
                 self.add_platform(Kind::Whale, home - Vec2::Y * 0.7 * TILE, 3.0);
                 // add_platform compte a partir de la premiere case.
@@ -1459,6 +1462,7 @@ pub fn spawn_level(
     }
     spawn_geysers(&mut commands, &art, &level);
     spawn_ropes(&mut commands, &art, &level);
+    spawn_climbers(&mut commands, &art, &level);
     spawn_pulleys(&mut commands, &art, &level);
     spawn_boxes(&mut commands, &art, &level);
     spawn_icicles(&mut commands, &art, &level);
@@ -1835,6 +1839,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'w' => platform_sprite(art, platform::LIFT),
         PULLEY => pulley::sprite(art, theme),
         BOX => boxes::sprite(art),
+        CLIMBER => climber::sprite(art, theme),
         ';' => art.ropes.sprite(rigging::first(theme) + rigging::TIP),
         'O' => Sprite {
             custom_size: Some(WHALE),

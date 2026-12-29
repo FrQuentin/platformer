@@ -52,6 +52,9 @@ enum Extra {
     Enter,
     /// Ramasser une caisse, la poser ou la lancer.
     Grab,
+    /// Monter ou descendre, sur une plante.
+    Up,
+    Down,
 }
 
 /// Ce qu'il cherche a faire.
@@ -96,7 +99,11 @@ impl State {
             dash_pressed: extra == Extra::Dash,
             enter_pressed: extra == Extra::Enter,
             down: extra == Extra::Enter,
-            climb: 0.0,
+            climb: match extra {
+                Extra::Up => 1.0,
+                Extra::Down => -1.0,
+                _ => 0.0,
+            },
         };
         self.jump_held = jump;
         advance(
@@ -518,6 +525,10 @@ fn search(
             let sides = [1, 0, -1].into_iter();
             sides.flat_map(move |side| [false, true].map(|jump| (side, jump, extra)))
         });
+        let swing = parent.player.swing.filter(|swing| swing.held);
+        let climbs = swing.is_some_and(|swing| swing.is_plant(level));
+        let climbs = climbs.then_some([(0, false, Extra::Up), (0, false, Extra::Down)]);
+        let moves = moves.chain(climbs.into_iter().flatten());
         for (direction, jump, extra) in moves {
             let mut state = parent.clone();
             let mut alive = true;
@@ -526,7 +537,12 @@ fn search(
                 if frame >= HOLD && state.player.trip.is_none() {
                     break;
                 }
-                let extra = if frame == 0 { extra } else { Extra::Nothing };
+                let climbs = matches!(extra, Extra::Up | Extra::Down);
+                let extra = if frame == 0 || climbs {
+                    extra
+                } else {
+                    Extra::Nothing
+                };
                 alive = state.step(level, (direction, jump, extra));
                 // Meme si l'objet est de ceux que le solveur evite.
                 let won = match task {
@@ -1114,4 +1130,42 @@ fn a_player_puzzle_with_a_crate_is_judged() {
     };
     assert!(matches!(verdict(true), Verdict::Done(Skill::Basic, ..)));
     assert!(!matches!(verdict(false), Verdict::Done(Skill::Basic, ..)));
+}
+
+/// La cachette en haut de chaque plante est trop haute pour un simple saut.
+#[test]
+fn climbing_plants_lead_to_a_treasure() {
+    let levels = Levels::load();
+    let count = std::thread::scope(|scope| {
+        let jobs: Vec<_> = levels
+            .all()
+            .filter_map(|(number, _)| levels.get(number).map(|file| (number, file)))
+            .filter(|(_, file)| file.count(&[crate::climber::CLIMBER]) > 0)
+            .map(|(number, file)| {
+                scope.spawn(move || {
+                    let level = Level::new(file);
+                    let mut bare = Level::new(file);
+                    bare.ropes.retain(|rope| rope.plant.is_none());
+                    let plants = level.ropes.iter();
+                    for (top, long) in plants.filter_map(|rope| Some((rope.top, rope.plant?))) {
+                        let gems = level.items.iter().filter(|(item, place)| {
+                            *item == Item::Gem && place.distance(top) < 6.0 * TILE
+                        });
+                        let gem =
+                            gems.min_by(|a, b| a.1.distance(top).total_cmp(&b.1.distance(top)));
+                        let gem = gem.unwrap_or_else(|| panic!("niveau {number} : rien en haut"));
+                        let foot = top - Vec2::Y * (long - PLAYER_SIZE.y / 2.0);
+                        let from = start(&level, foot, false);
+                        if let Err(cell) = reach(&level, &from, Some(*gem)) {
+                            panic!("niveau {number} : bloque en {cell}");
+                        }
+                        let without = reach(&bare, &start(&bare, foot, false), Some(*gem));
+                        assert!(without.is_err(), "niveau {number} : sans la plante");
+                    }
+                })
+            })
+            .collect();
+        jobs.into_iter().map(|job| job.join().unwrap()).count()
+    });
+    assert!(count >= 8);
 }

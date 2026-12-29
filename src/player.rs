@@ -943,13 +943,22 @@ fn go(
     player.floating &= !player.grounded;
     player.flung &= !player.grounded && !hits.wall && !water;
 
-    // Une corde a portee : il s'y accroche tout seul.
-    if !player.grounded
-        && !water
+    // Une corde ou une plante a portee : il s'y accroche tout seul. Du sol, il
+    // faut appuyer pour monter a une plante.
+    let full = player.carries || player.lifts.is_some();
+    let caught = if player.grounded {
+        let climbs = input.climb > 0.0 && !player.mount && level.door_at(*position).is_none();
+        Swing::reach(level, *position).filter(|_| climbs && !full)
+    } else {
+        Swing::grab(level, player.swing, *position, *velocity)
+            .filter(|swing| !full || !swing.is_plant(level))
+    };
+    if !water
         && !pounding
         && !moved.dashed
-        && let Some(swing) = Swing::grab(level, player.swing, *position, *velocity)
+        && let Some(swing) = caught
     {
+        (player.grounded, player.riding, player.stands) = (false, None, None);
         *position = swing.place(level);
         *velocity = swing.velocity();
         player.swing = Some(swing);
@@ -1234,8 +1243,10 @@ pub fn player_movement(
             scroll.restart(position, level_time.seconds());
         }
     }
+    // Des feuilles, ou du chanvre.
+    let leafy = player.swing.is_some_and(|swing| swing.is_plant(&level));
     if moved.grabbed {
-        sfx.write(Sfx::Rope);
+        sfx.write(if leafy { Sfx::Leaves } else { Sfx::Rope });
     }
     if moved.pulled {
         sfx.write(Sfx::Pulley);
@@ -1257,7 +1268,11 @@ pub fn player_movement(
         puff(&mut commands, place, Theme::Ice, true);
         sfx.write(Sfx::Bubble);
     }
-    sfx.write_batch(moved.climbed.map(Sfx::Climb));
+    sfx.write_batch(
+        moved
+            .climbed
+            .map(if leafy { Sfx::Stem } else { Sfx::Climb }),
+    );
     if moved.dashed {
         feats.write(Feat::Dash);
         sfx.write(Sfx::Dash);
@@ -1338,7 +1353,7 @@ mod tests {
         let level = Level::new(&file);
         let settings = Settings::default();
         let mut hanging = Player::default();
-        let place = level.ropes[0].0 - Vec2::Y * 2.5 * TILE;
+        let place = level.ropes[0].top - Vec2::Y * 2.5 * TILE;
         hanging.swing = Swing::grab(&level, None, place, Vec2::ZERO);
         assert!(hanging.is_hanging());
         let read = |key, pad: &Pad, player: &Player| {

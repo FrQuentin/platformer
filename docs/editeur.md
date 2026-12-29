@@ -59,7 +59,7 @@ la liste des touches.
 |---|---|
 | **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note |
 | **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
-| **Plateformes** | Mobiles, à poulie, caisses à porter, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer |
+| **Plateformes** | Mobiles, à poulie, caisses à porter, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer, plantes à grimper |
 | **Ennemis** | Marcheurs, volants, tortues, golems, fantômes… |
 | **Mer** | Requins, piranhas, méduses, oursins, mines, baleines |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, geysers… |
@@ -128,6 +128,10 @@ Une **caisse** se ramasse et se pose avec la touche de l'attaque vers le bas ; e
 la lance. Elle pèse deux fois plus que lui : posée sur une poulie, elle fait descendre son côté et
 tient l'autre en l'air, sans jamais user la corde. De quoi cacher un trésor trop haut pour un
 simple saut ! Perdue dans un trou, elle revient à sa place. **Faisable ?** sait s'en servir.
+
+Une **plante à grimper** se dessine case par case, aussi haute que tu veux : une colonne fait une
+seule plante. Kitsu s'y accroche en sautant, ou depuis le sol avec la touche pour monter. Elle se
+grimpe comme une corde, mais ne se balance pas. Sous un plafond, elle pend.
 
 Attention : si Kitsu reste plus d'une seconde tout en bas, la plateforme tremble, puis la corde
 casse, et les deux tombent dans le vide. Elles reviennent après 3 secondes et demie.

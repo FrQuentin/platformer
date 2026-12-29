@@ -84,6 +84,9 @@ pub enum Sfx {
     Crate,
     /// Il y grimpe : une patte, ou l'autre.
     Climb(bool),
+    /// Il attrape une plante (voir climber.rs), puis y grimpe.
+    Leaves,
+    Stem(bool),
     /// Une carapace part, ou cogne un mur (voir shell.rs).
     Shell,
     /// Le golem arrache sa pierre, puis elle tombe ou se brise.
@@ -123,7 +126,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 62] = [
+    const ALL: [(Self, &str); 64] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -163,6 +166,8 @@ impl Sfx {
         (Self::Snap, "snap"),
         (Self::Crate, "crate"),
         (Self::Climb(false), "climb"),
+        (Self::Leaves, "leaves"),
+        (Self::Stem(false), "stem"),
         (Self::Shell, "shell"),
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
@@ -197,6 +202,9 @@ impl Sfx {
         }
         if let Self::Climb(other) = self {
             return (Self::Climb(false), if other { 1.12 } else { 1.0 });
+        }
+        if let Self::Stem(other) = self {
+            return (Self::Stem(false), if other { 1.12 } else { 1.0 });
         }
         let Self::Combo(rank) = self else {
             return (self, 1.0);

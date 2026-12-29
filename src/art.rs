@@ -115,6 +115,7 @@ pub struct Art {
     pub mast: Sheet,
     /// Voir `rigging`.
     pub ropes: Sheet,
+    pub climbers: Sheet,
     pub pulleys: Sheet,
     /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
     pub whale: Sheet,
@@ -231,6 +232,23 @@ pub mod pulley {
     /// Ou la corde s'attache a la planche.
     pub const RING: usize = 5;
     pub const COLUMNS: usize = 6;
+    pub const ROWS: usize = Theme::DIMENSIONS.len() + 2;
+
+    /// La premiere image de ce monde.
+    pub fn first(theme: Theme) -> usize {
+        COLUMNS * theme.row()
+    }
+}
+
+/// climbers.png : une ligne par monde (voir generate_climbers.py et climber.rs).
+pub mod climber {
+    use crate::level::Theme;
+
+    pub const FOOT: usize = 0;
+    /// Deux morceaux, un sur deux.
+    pub const STEM: usize = 1;
+    pub const TIP: usize = 3;
+    pub const COLUMNS: usize = 4;
     pub const ROWS: usize = Theme::DIMENSIONS.len() + 2;
 
     /// La premiere image de ce monde.
@@ -672,6 +690,7 @@ pub fn load_art(
     let platforms = lines("platforms.png", LOOP, platform::ROWS);
     let gadgets = lines("gadgets.png", LOOP, gadget::ROWS);
     let liquids = lines("liquids.png", LOOP, liquid::ROWS);
+    let climbers = lines("climbers.png", climber::COLUMNS, climber::ROWS);
     let ropes = lines("ropes.png", LOOP, rigging::ROWS);
     let pulleys = lines("pulleys.png", pulley::COLUMNS, pulley::ROWS);
     let spikes = lines("spikes.png", LOOP, spike::ROWS);
@@ -753,6 +772,7 @@ pub fn load_art(
         liquids,
         spikes,
         ropes,
+        climbers,
         pulleys,
         blocks,
         platforms,
@@ -904,6 +924,7 @@ mod tests {
             ("crusher", 34 * 2 * hazard::PRESS_LOOK, 34),
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
+            ("climbers", 18 * climber::COLUMNS, 18 * climber::ROWS),
             ("ropes", 18 * LOOP, 18 * rigging::ROWS),
             ("crate", 28, 28),
             ("pulleys", 18 * pulley::COLUMNS, 18 * pulley::ROWS),
