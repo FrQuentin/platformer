@@ -66,7 +66,7 @@ la liste des touches.
 | **Trésors** | Pièces, gemmes, grosses pièces (trois au maximum), blocs `?`. Le violet donne un bonus au hasard à chaque partie |
 | **Pouvoirs** | Cœurs, flammes, pouvoirs, et l'œuf du tanuki |
 | **Surprises** | Les mêmes, cachés dans un bloc `?` |
-| **Passages** | Portails et portes |
+| **Passages** | Portails et portes, dalles et leurs plateformes magiques, faux murs |
 | **Boss** | Les six boss, avec leur arène |
 | **Parcours** | Départ, points de passage, drapeau d'arrivée, décor, tours à grimper |
 
@@ -128,6 +128,16 @@ Une **caisse** se ramasse et se pose avec la touche de l'attaque vers le bas ; e
 la lance. Elle pèse deux fois plus que lui : posée sur une poulie, elle fait descendre son côté et
 tient l'autre en l'air, sans jamais user la corde. De quoi cacher un trésor trop haut pour un
 simple saut ! Perdue dans un trou, elle revient à sa place. **Faisable ?** sait s'en servir.
+
+Une **dalle** s'enfonce quand Kitsu marche dessus : ses **plateformes magiques** apparaissent, et
+restent 7 secondes après qu'il l'a quittée. Elles clignotent avant de partir, avec un petit
+tic-tac. Chacune obéit à la dalle la plus proche ; éteinte, on voit ses pointillés. Une caisse
+posée sur la dalle les garde allumées. Avec plusieurs dalles, tu peux faire une énigme où chacune
+donne accès à la suivante. **Faisable ?** sait s'en servir.
+
+Un **faux mur** ressemble au sol à côté duquel tu le poses, mais on passe à travers. Tout le
+passage s'efface quand Kitsu y entre, avec les trésors entourés de faux murs. Une étincelle en
+sort de temps en temps : laisse aussi un indice, comme une pièce qui mène droit dans le mur.
 
 Une **plante à grimper** se dessine case par case, aussi haute que tu veux : une colonne fait une
 seule plante. Kitsu s'y accroche en sautant, ou depuis le sol avec la touche pour monter. Elle se

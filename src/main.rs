@@ -85,6 +85,7 @@ mod sound;
 mod splash;
 mod stats;
 mod story;
+mod switch;
 mod tanuki;
 mod times;
 mod title;
@@ -92,6 +93,7 @@ mod tnt;
 mod tops;
 mod transition;
 mod ui;
+mod veil;
 mod victory;
 mod wolf;
 mod workshop;
@@ -165,6 +167,7 @@ use crate::{
     splash::SplashPlugin,
     stats::StatsPlugin,
     story::StoryPlugin,
+    switch::show_plates,
     tanuki::{mount, tanuki_look, tanuki_movement},
     times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
@@ -172,6 +175,7 @@ use crate::{
     tops::TopsPlugin,
     transition::TransitionPlugin,
     ui::FontPlugin,
+    veil::lift_veils,
     wolf::{bite, is_morphing, play_morph, swallow},
     workshop::WorkshopPlugin,
 };
@@ -313,6 +317,8 @@ fn main() {
                         whale_movement,
                         rope_movement,
                         climber_movement,
+                        show_plates,
+                        lift_veils,
                         pulley_movement,
                         (drop_box, show_boxes).chain(),
                     ),

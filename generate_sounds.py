@@ -61,6 +61,7 @@ LOUDNESS = {
     # Il revient cinq fois par seconde.
     "climb": -20,
     "stem": -20,
+    "tick": -24,
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
     # Forts : les grands chocs, et les grands moments.
@@ -659,6 +660,31 @@ def stem(duration=0.15):
     return out
 
 save("stem", stem())
+
+# Une dalle a rune (voir switch.rs) : la pierre s'enfonce, et trois notes montent.
+def plate(duration=0.6):
+    dice = random.Random(5)
+    n, out, low = int(RATE * duration), [], 0.0
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.12
+        v = 1.2 * low * math.exp(-t * 30) + 0.5 * math.sin(2 * math.pi * 110 * t) * math.exp(-t * 26)
+        for rank, pitch in enumerate((523.25, 659.26, 987.77)):
+            late = t - 0.06 - 0.08 * rank
+            if late > 0:
+                v += 0.3 * math.sin(2 * math.pi * pitch * late) * min(1, late * 300) * math.exp(-late * 9)
+        out.append(v * min(1.0, i / 30, (n - i) / (RATE * 0.1)))
+    return out
+
+save("plate", plate())
+
+# Le temps qui reste : une petite goutte de bois.
+def tick(duration=0.06):
+    n = int(RATE * duration)
+    return [math.sin(2 * math.pi * 1240 * i / RATE) * math.exp(-i / RATE * 90) * min(1, i / 20, (n - i) / 200)
+            for i in range(n)]
+
+save("tick", tick())
 
 # Une carapace part, ou cogne un mur (voir shell.rs) : un choc sec et creux,
 # comme deux noix de coco.

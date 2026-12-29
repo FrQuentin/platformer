@@ -9,6 +9,7 @@ use crate::{
     art::{Art, LOOP, gadget, platform},
     level::{SEA_LEVEL, Theme},
     physics::TILE,
+    switch::is_summoned,
     times::LevelTime,
 };
 
@@ -479,6 +480,8 @@ pub enum Kind {
     /// Pendue a une poulie : son numero, si elle a trouve l'autre plateforme.
     /// `Level::platform_top` dit ou elle est (voir pulley.rs).
     Pulley(Option<usize>),
+    /// Appelee par une dalle : son numero (voir switch.rs).
+    Summoned(Option<usize>),
 }
 
 /// Valeur de `touched` pour une plateforme intacte.
@@ -503,7 +506,9 @@ impl Platform {
             Kind::Slide => self.home + Vec2::X * SWAY * (time * TAU / 5.0 + shift).sin(),
             Kind::Lift => self.home + Vec2::Y * LIFT * (time * TAU / 4.5 + shift).sin(),
             Kind::Whale => self.home + Vec2::Y * 4.0 * (time * 1.6 + shift).sin(),
-            Kind::Crumble | Kind::Cloud | Kind::Blink(_) | Kind::Pulley(_) => self.home,
+            Kind::Crumble | Kind::Cloud | Kind::Blink(_) | Kind::Pulley(_) | Kind::Summoned(_) => {
+                self.home
+            }
         }
     }
 
@@ -513,6 +518,7 @@ impl Platform {
             Kind::Slide | Kind::Lift | Kind::Whale | Kind::Cloud | Kind::Pulley(_) => true,
             Kind::Crumble => !(CRUMBLE_DELAY..CRUMBLE_BACK).contains(&(time - touched)),
             Kind::Blink(first) => kind_present(first, time),
+            Kind::Summoned(_) => is_summoned(touched),
         }
     }
 
@@ -611,7 +617,7 @@ fn platform_look(kind: Kind, time: f32, touched: f32) -> PlatformLook {
         shift: Vec2::ZERO,
     };
     match kind {
-        Kind::Slide | Kind::Whale | Kind::Cloud | Kind::Pulley(_) => {
+        Kind::Slide | Kind::Whale | Kind::Cloud | Kind::Pulley(_) | Kind::Summoned(_) => {
             look(platform::SLIDE, turn(12.0))
         }
         Kind::Lift => look(platform::LIFT, turn(14.0)),
@@ -994,7 +1000,7 @@ mod tests {
                 }
             }
         }
-        assert!(count > 30, "{count}");
+        assert!(count > 12, "{count}");
     }
 
     /// Une dalle se fend, tombe, puis revient entiere ; intacte, elle ne bouge

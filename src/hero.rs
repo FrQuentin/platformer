@@ -387,6 +387,7 @@ pub fn respawn(
     let spawn = level.spawn;
     level.revive = true;
     level.return_boxes();
+    level.rest_plates();
     if let Some(scroll) = &mut level.scroll {
         scroll.restart(spawn, time);
     }

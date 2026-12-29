@@ -82,6 +82,9 @@ pub enum Sfx {
     Snap,
     /// Une caisse se pose (voir boxes.rs).
     Crate,
+    /// Une dalle s'enfonce ; puis le temps qui reste (voir switch.rs).
+    Plate,
+    Tick,
     /// Il y grimpe : une patte, ou l'autre.
     Climb(bool),
     /// Il attrape une plante (voir climber.rs), puis y grimpe.
@@ -126,7 +129,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 64] = [
+    const ALL: [(Self, &str); 66] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -165,6 +168,8 @@ impl Sfx {
         (Self::Pulley, "pulley"),
         (Self::Snap, "snap"),
         (Self::Crate, "crate"),
+        (Self::Plate, "plate"),
+        (Self::Tick, "tick"),
         (Self::Climb(false), "climb"),
         (Self::Leaves, "leaves"),
         (Self::Stem(false), "stem"),
@@ -582,11 +587,11 @@ mod tests {
         let level = |number| Level::new(levels.get(number).unwrap());
         let at = |x: f32, y: f32| Vec2::new(x, y) * TILE;
         let island = level(14);
-        assert!(is_under(&island, at(34.0, -1.0), false));
-        assert!(!is_under(&island, at(34.0, 3.0), true));
-        assert!(!is_under(&island, at(50.0, -1.0), false));
+        assert!(is_under(&island, at(120.0, -1.0), false));
+        assert!(!is_under(&island, at(120.0, 3.0), true));
+        assert!(!is_under(&island, at(105.0, -1.0), false));
         // A la surface, il garde le son qu'il avait.
-        let surface = at(34.0, 1.6);
+        let surface = at(120.0, 1.6);
         assert!(!is_under(&island, surface, false) && is_under(&island, surface, true));
         let abyss = level(11);
         assert!(abyss.swims(abyss.spawn) && !is_under(&abyss, abyss.spawn, true));

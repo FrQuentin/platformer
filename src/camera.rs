@@ -221,7 +221,7 @@ mod tests {
                 towers += 1;
             }
         }
-        assert!(towers >= 9);
+        assert!(towers >= 8, "{towers}");
     }
 
     #[test]

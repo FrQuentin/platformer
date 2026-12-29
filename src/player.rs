@@ -478,6 +478,8 @@ pub struct Moved {
     pub strained: Option<Strain>,
     /// Il vient de ramasser une caisse, ou de la lacher.
     pub lifted: bool,
+    /// Une dalle vient de s'enfoncer (voir switch.rs).
+    pub clicked: bool,
     pub dropped: bool,
     /// Ou des caisses tombent de haut, et ou elles reviennent.
     pub thuds: Vec<Vec2>,
@@ -537,6 +539,8 @@ pub fn advance(
         let strained = pulley.advance(touched, weights, ridden, dt);
         moved.strained = strained.or(moved.strained);
     }
+    let hero = player.grounded.then_some(*position);
+    moved.clicked = level.press_plates(touched, hero, dt);
     let moved = go(
         player, position, velocity, input, level, touched, time, dt, &shifts, moved,
     );
@@ -1258,6 +1262,9 @@ pub fn player_movement(
     if moved.lifted {
         sfx.write(Sfx::Rope);
     }
+    if moved.clicked {
+        sfx.write(Sfx::Plate);
+    }
     if moved.dropped || !moved.thuds.is_empty() {
         sfx.write(Sfx::Crate);
     }
@@ -1523,8 +1530,15 @@ mod tests {
     /// en revient en marchant, meme enfonce.
     #[test]
     fn clouds_beside_the_ground_need_no_jump() {
-        for (number, rate) in [(4, 60), (4, 144), (7, 30), (7, 60), (7, 144)] {
-            let level = Level::new(Levels::load().get(number).unwrap());
+        let mut file = LevelFile::blank("Essai".into());
+        for x in 20..24 {
+            for y in 0..2 {
+                file.paint(IVec2::new(x, y), '.').unwrap();
+            }
+            file.paint(IVec2::new(x, 1), '%').unwrap();
+        }
+        let level = Level::new(&file);
+        for rate in [30, 60, 144] {
             let beside = |p: &&crate::hazard::Platform| {
                 let left = p.home - Vec2::new(p.width / 2.0 + 16.0, 16.0);
                 p.kind == Kind::Cloud && level.is_solid((left / TILE).floor().as_ivec2())
@@ -1556,14 +1570,11 @@ mod tests {
                 (position.x - edge, player.sunk)
             };
             let (x, _) = walk(1.0, 0.6);
-            assert!(x > 40.0, "niveau {number}, {rate} Hz : bloque a {x}");
+            assert!(x > 40.0, "{rate} Hz : bloque a {x}");
             let (_, sunk) = walk(0.0, 0.5);
-            assert!(sunk > 5.0, "niveau {number}, {rate} Hz : {sunk}");
+            assert!(sunk > 5.0, "{rate} Hz : {sunk}");
             let (x, sunk) = walk(-1.0, 0.8);
-            assert!(
-                x < -20.0 && sunk == 0.0,
-                "niveau {number}, {rate} Hz : retour a {x}"
-            );
+            assert!(x < -20.0 && sunk == 0.0, "{rate} Hz : retour a {x}");
         }
     }
 
@@ -1641,8 +1652,10 @@ mod tests {
         let mut position = level.geysers[0].0;
         let mut velocity = Vec2::ZERO;
         let mut flights = 0;
-        // Trois cycles de 3,6 secondes, a partir d'un moment calme.
-        for frame in 30..678 {
+        // Trois cycles de 3,6 secondes, a partir d'un moment calme : chaque
+        // geyser est decale selon sa colonne.
+        let calm = (0.5 - position.x / TILE * 0.37).rem_euclid(3.6);
+        for frame in 0..648 {
             let moved = advance(
                 &mut player,
                 &mut position,
@@ -1650,7 +1663,7 @@ mod tests {
                 Input::default(),
                 &level,
                 &mut level.touched.clone(),
-                frame as f32 / 60.0,
+                calm + frame as f32 / 60.0,
                 1.0 / 60.0,
             );
             flights += u32::from(moved.blown);
@@ -1775,9 +1788,9 @@ mod tests {
     /// On monte et on descend les collines sans a-coups ni petits sauts.
     #[test]
     fn hills_are_smooth() {
-        let level = Level::new(Levels::load().get(1).unwrap());
+        let level = Level::new(Levels::load().get(2).unwrap());
         for dt in [1.0 / 30.0, 1.0 / 60.0, 1.0 / 144.0] {
-            for (start, direction) in [(84.0, 1.0), (102.0, -1.0), (349.0, 1.0), (370.0, -1.0)] {
+            for (start, direction) in [(27.0, 1.0), (41.0, -1.0), (354.0, 1.0), (390.0, -1.0)] {
                 let path = cross(&level, start, direction, false, dt);
                 let mut high = 0.0_f32;
                 for pair in path[2..].windows(2) {
@@ -1788,7 +1801,7 @@ mod tests {
                     assert!(step.x * direction >= 0.0);
                     high = high.max(now.y);
                 }
-                let wanted = if start > 200.0 { 8.0 } else { 7.0 } * TILE;
+                let wanted = if start > 200.0 { 10.0 } else { 5.0 } * TILE;
                 assert!(high > wanted + PLAYER_SIZE.y / 2.0 - 10.0, "{high}");
                 let end = path.last().unwrap().0;
                 assert!((end.x / TILE - start).abs() > 9.0, "{end}");
@@ -1865,8 +1878,8 @@ mod tests {
 
     #[test]
     fn he_slides_down_then_gets_up() {
-        let level = Level::new(Levels::load().get(1).unwrap());
-        for (start, side) in [(95.6, 1.0), (92.3, -1.0)] {
+        let level = Level::new(Levels::load().get(2).unwrap());
+        for (start, side) in [(384.6, 1.0), (361.3, -1.0)] {
             for dt in [1.0 / 30.0, 1.0 / 144.0] {
                 let path = cross(&level, start, 0.0, true, dt);
                 assert!(path.iter().all(|(_, player)| player.grounded));
@@ -1886,7 +1899,7 @@ mod tests {
             }
         }
         // Sur du plat, rien ne se passe.
-        let path = cross(&level, 82.0, 0.0, true, 1.0 / 60.0);
+        let path = cross(&level, 42.0, 0.0, true, 1.0 / 60.0);
         assert!(path.iter().all(|(_, player)| !player.gliding));
     }
 

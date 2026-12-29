@@ -22,6 +22,10 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **45 grosses pièces** bien cachées. Trouve-les toutes, et un portail s'éveille…
 - **Des tuyaux secrets** dans 12 niveaux : un petit éclat les trahit. La plupart mènent à
   une salle au trésor sous le sol…
+- **Des dalles anciennes** qui font apparaître des plateformes pour quelques secondes. Parfois,
+  l'une mène à la suivante, et l'ordre compte.
+- **Des murs qui n'en sont pas** : une étincelle, une pièce qui mène droit dans la pierre… Aucun
+  n'est noté sur la carte.
 - **5 niveaux cachés** au bout de certains tuyaux, dans le même monde que leur niveau, avec
   leurs propres pièges et un trésor à la fin.
 - **Des coupes de bronze, d'argent et d'or** à gagner dans chaque niveau caché, et un podium
@@ -38,7 +42,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   depuis **Nouvelle partie**, avec **Apprendre à jouer**.
 
 **Kitsu**
-- **Des mouvements qui s'enchaînent** : dash, saut contre les murs, glissade dans les pentes, attaque vers le bas, cordes où se balancer, plateformes à poulie.
+- **Des mouvements qui s'enchaînent** : dash, saut contre les murs, glissade dans les pentes, attaque vers le bas, cordes où se balancer, plantes à grimper, plateformes à poulie, caisses à porter.
 - **Des pouvoirs** : feu de renard, ronde de flammes, éclair, ailes, bulle, étoile.
 - **La pleine lune** le change en loup géant, qui renverse et gobe les monstres.
 - **Le tanuki** sort d'un œuf, parfois caché dans un bloc `?` ou un bloc mystère : saute sur
@@ -140,7 +144,8 @@ cargo run --release
 - **Tout est généré par du code** : images, musiques et bruitages sortent de scripts
   Python. Pour les refaire : `pip install pillow numpy`, et `ffmpeg` pour les sons.
 - **Un robot joue aux niveaux** : `cargo test` vérifie que chacun peut être fini, et que
-  toutes ses pièces peuvent être ramassées. Il traverse aussi les niveaux cachés.
+  toutes ses pièces peuvent être ramassées, et qu'on ne reste coincé dans aucune cachette. Il
+  traverse aussi les niveaux cachés.
 - **Les symboles des niveaux** sont expliqués au-dessus de `LevelFile`, dans
   [`src/level.rs`](src/level.rs).
 

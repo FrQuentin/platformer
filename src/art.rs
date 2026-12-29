@@ -115,6 +115,7 @@ pub struct Art {
     pub mast: Sheet,
     /// Voir `rigging`.
     pub ropes: Sheet,
+    pub switches: Sheet,
     pub climbers: Sheet,
     pub pulleys: Sheet,
     /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
@@ -238,6 +239,16 @@ pub mod pulley {
     pub fn first(theme: Theme) -> usize {
         COLUMNS * theme.row()
     }
+}
+
+/// switches.png (voir generate_switches.py et switch.rs).
+pub mod switches {
+    /// Levee, puis enfoncee.
+    pub const PLATE: usize = 0;
+    /// Bout gauche, milieu, bout droit, seule ; allumee, puis eteinte.
+    pub const LIT: usize = 2;
+    pub const GHOST: usize = 6;
+    pub const COLUMNS: usize = 10;
 }
 
 /// climbers.png : une ligne par monde (voir generate_climbers.py et climber.rs).
@@ -691,6 +702,7 @@ pub fn load_art(
     let gadgets = lines("gadgets.png", LOOP, gadget::ROWS);
     let liquids = lines("liquids.png", LOOP, liquid::ROWS);
     let climbers = lines("climbers.png", climber::COLUMNS, climber::ROWS);
+    let switches = lines("switches.png", switches::COLUMNS, 1);
     let ropes = lines("ropes.png", LOOP, rigging::ROWS);
     let pulleys = lines("pulleys.png", pulley::COLUMNS, pulley::ROWS);
     let spikes = lines("spikes.png", LOOP, spike::ROWS);
@@ -772,6 +784,7 @@ pub fn load_art(
         liquids,
         spikes,
         ropes,
+        switches,
         climbers,
         pulleys,
         blocks,
@@ -924,6 +937,7 @@ mod tests {
             ("crusher", 34 * 2 * hazard::PRESS_LOOK, 34),
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
+            ("switches", 18 * switches::COLUMNS, 18),
             ("climbers", 18 * climber::COLUMNS, 18 * climber::ROWS),
             ("ropes", 18 * LOOP, 18 * rigging::ROWS),
             ("crate", 28, 28),

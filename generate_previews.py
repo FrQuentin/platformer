@@ -5,9 +5,9 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 144, 2: 124, 3: 444, 4: 156, 5: 452, 6: 196, 7: 209, 8: 421, 9: 237, 10: 384, 11: 180, 12: 222, 13: 399, 14: 248, 15: 321, 101: 27, 102: 92, 103: 87, 104: 14}
+PLACES = {1: 176, 2: 401, 3: 328, 4: 62, 5: 47, 6: 223, 7: 246, 8: 266, 9: 438, 10: 379, 11: 150, 12: 138, 13: 332, 14: 142, 15: 375, 101: 41, 102: 50, 103: 88, 104: 178}
 # Les lignes a sauter en bas, quand le sol y est haut.
-LIFTS = {3: 1, 4: 5, 5: 6, 6: 7, 7: 4, 8: 10, 9: 6, 10: 10, 12: 5, 13: 10, 101: 5, 102: 0, 103: 3, 104: 4}
+LIFTS = {}
 COLUMNS, ROWS, FIRST = 19, 10, 5
 SOLID = "#B?TIS<>()Qq34567890&:=_'♪Œœ"
 W, H = COLUMNS * 16, ROWS * 16
@@ -81,6 +81,7 @@ def preview(number):
     with open(f"assets/levels/{number}.json") as file:
         level = json.load(file)
     theme, tiles = level.get("theme", "meadow"), level["tiles"]
+    tiles = [row.replace("¦", "#") for row in tiles]  # les faux murs restent secrets
     lift = LIFTS.get(number, 0)
     if lift:  # les tours au-dessus, puis quinze lignes plus haut
         towers = level.get("towers", [])
@@ -118,6 +119,7 @@ def preview(number):
             row = FOE_ROWS.index(theme)
             return cell("blocks", row % 8, 4 + row // 8)
         if c in "_'":
+            row = FOE_ROWS.index(theme)
             image = 14 if c == "'" else row
             return cell("blocks", image % 8, 6 + image // 8)
         if c == "♪":

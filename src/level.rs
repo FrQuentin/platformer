@@ -3,7 +3,10 @@
 use std::{fs, path::PathBuf};
 
 use bevy::{
-    asset::io::file::FileAssetReader, platform::collections::HashMap, prelude::*, sprite::Anchor,
+    asset::io::file::FileAssetReader,
+    platform::collections::{HashMap, HashSet},
+    prelude::*,
+    sprite::Anchor,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,9 +46,11 @@ use crate::{
     pulley::{self, PULLEY, Pulley, spawn_pulleys},
     rope::{Rope, spawn_ropes},
     scroll::Scroll,
+    switch::{self, PLATE, SUMMONED, spawn_plates},
     times::LevelTime,
     tnt::Fuse,
     tops::{crown, liquid_top, platform_top, top_of},
+    veil::{self, VEIL, spawn_veils},
 };
 
 /// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
@@ -132,7 +137,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -154,6 +159,10 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// elle pend. Son mat se pose tout seul sur le sol le plus proche (voir rope.rs)
 ///
 /// ¥ plante ou grimper : une colonne de cases en fait une seule (voir climber.rs)
+///
+/// µ dalle : elle fait apparaitre les plateformes ¬ les plus proches (voir switch.rs)
+///
+/// ¦ faux mur : on dirait du sol, mais on passe a travers (voir veil.rs)
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover,
@@ -734,6 +743,10 @@ pub struct Level {
     pub ropes: Vec<Rope>,
     pub pulleys: Vec<Pulley>,
     pub crates: Vec<Crate>,
+    /// Le milieu de la case de chaque dalle.
+    pub plates: Vec<Vec2>,
+    /// Les cases de chaque faux mur.
+    pub veils: Vec<HashSet<IVec2>>,
     pub icicles: Vec<Icicle>,
     pub plants: Vec<Plant>,
     pub mines: Vec<Mine>,
@@ -844,6 +857,8 @@ impl Level {
             ropes: Vec::new(),
             pulleys: Vec::new(),
             crates: Vec::new(),
+            plates: Vec::new(),
+            veils: veil::find(file),
             icicles: Vec::new(),
             plants: Vec::new(),
             mines: Vec::new(),
@@ -891,6 +906,7 @@ impl Level {
             *item = Item::Medal(index);
         }
         level.touched = vec![INTACT; level.platforms.len()];
+        level.link_plates();
         level.tie_pulleys();
         level.ready_boxes();
         let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
@@ -1028,7 +1044,8 @@ impl Level {
                 self.hazards.push(Hazard { trap, home });
             }
             '~' => self.add_platform(Kind::Crumble, home, 1.0),
-            'm' | 'w' | '%' | PULLEY => {
+            PLATE => self.plates.push(home),
+            'm' | 'w' | '%' | PULLEY | SUMMONED => {
                 // Des cases voisines forment une seule plateforme.
                 if file.at(cell - IVec2::X) != symbol {
                     let count = (0..)
@@ -1038,6 +1055,7 @@ impl Level {
                         'm' => Kind::Slide,
                         'w' => Kind::Lift,
                         PULLEY => Kind::Pulley(None),
+                        SUMMONED => Kind::Summoned(None),
                         _ => Kind::Cloud,
                     };
                     self.add_platform(kind, home, count as f32);
@@ -1465,6 +1483,8 @@ pub fn spawn_level(
     spawn_climbers(&mut commands, &art, &level);
     spawn_pulleys(&mut commands, &art, &level);
     spawn_boxes(&mut commands, &art, &level);
+    spawn_plates(&mut commands, &art, &level);
+    spawn_veils(&mut commands, &art, file, &level);
     spawn_icicles(&mut commands, &art, &level);
     spawn_plants(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
@@ -1485,7 +1505,7 @@ pub fn spawn_level(
             ));
             continue;
         }
-        if matches!(platform.kind, Kind::Pulley(_)) {
+        if matches!(platform.kind, Kind::Pulley(_) | Kind::Summoned(_)) {
             continue; // voir spawn_pulleys
         }
         let count = (platform.width / TILE) as usize;
@@ -1717,9 +1737,11 @@ fn ground_edges(file: &LevelFile, cell: IVec2) -> usize {
             || next.y >= file.ceiling(next.x)
             || SOLID.contains(symbol)
             || SLOPES.contains(symbol)
+            || veil::covers(file, next)
     };
     // L'herbe pousse aussi sous une brique, mais pas sous la lave ni au plafond.
-    let buried = matches!(file.at(cell + IVec2::Y), '#' | 'L' | 'f' | NOTE);
+    let above = cell + IVec2::Y;
+    let buried = matches!(file.at(above), '#' | 'L' | 'f' | NOTE) || veil::covers(file, above);
     let mut edges = 0;
     if !buried && cell.y + 1 < file.ceiling(cell.x) {
         edges |= ground::TOP;
@@ -1791,6 +1813,17 @@ fn ground_kind(file: &LevelFile, cell: IVec2, symbol: char) -> Option<usize> {
     }
 }
 
+/// Un faux mur : exactement le sol qu'il y aurait la, et son dessus.
+pub fn veil_sprite(
+    art: &Art,
+    file: &LevelFile,
+    cell: IVec2,
+) -> (Sprite, Option<(Sprite, Transform)>) {
+    let kind = ground_edges(file, cell);
+    let top = top_of(art, file, cell, '#', 0, Some(kind));
+    (ground_sprite(art, file.theme, cell, kind), top)
+}
+
 /// L'image d'un symbole tout seul, pour la palette de l'editeur.
 pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
     if let Some(kind) = enemy::Kind::from_symbol(symbol) {
@@ -1839,6 +1872,11 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'w' => platform_sprite(art, platform::LIFT),
         PULLEY => pulley::sprite(art, theme),
         BOX => boxes::sprite(art),
+        PLATE | SUMMONED => switch::sprite(art, symbol),
+        VEIL => Sprite {
+            color: Color::srgba(1.0, 1.0, 1.0, 0.55),
+            ..ground_sprite(art, theme, IVec2::ZERO, ground::TOP)
+        },
         CLIMBER => climber::sprite(art, theme),
         ';' => art.ropes.sprite(rigging::first(theme) + rigging::TIP),
         'O' => Sprite {
@@ -2232,8 +2270,8 @@ mod tests {
             let rooms = (0..level.cellars.len()).filter(starts).count();
             let wanted = match number {
                 15.. => 0,
-                6 => 1,
-                1 | 13 => 3,
+                6 | 7 => 1,
+                2 => 3,
                 _ => 2,
             };
             // Et celle ou mene un tuyau secret.
@@ -2243,10 +2281,38 @@ mod tests {
         let level = Level::new(levels.get(1).unwrap());
         let at = |x: f32, y: f32| Vec2::new(x, y) * TILE;
         // Dans la salle ; au-dessus ; dans un trou ; au bord de la sortie.
-        assert!(level.in_cellar(at(50.0, -3.0), false));
-        assert!(!level.in_cellar(at(50.0, 2.5), true));
-        assert!(!level.in_cellar(at(29.0, -3.0), false));
-        assert!(!level.in_cellar(at(50.0, 1.0), false) && level.in_cellar(at(50.0, 1.0), true));
+        assert!(level.in_cellar(at(158.0, -3.0), false));
+        assert!(!level.in_cellar(at(158.0, 2.5), true));
+        assert!(!level.in_cellar(at(39.0, -3.0), false));
+        assert!(!level.in_cellar(at(158.0, 1.0), false) && level.in_cellar(at(158.0, 1.0), true));
+    }
+
+    /// Une salle secrete est fermee : un trou creuse juste a cote mangerait son
+    /// mur, et l'on tomberait dans le vide.
+    #[test]
+    fn secret_rooms_have_walls() {
+        let levels = Levels::load();
+        let mut count = 0;
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            let gems = level.items.iter().filter(|(item, _)| *item == Item::Gem);
+            let mut inside: Vec<_> = gems.map(|(_, place)| *place).collect();
+            inside.extend(level.pipes.iter().map(|(_, place)| *place));
+            inside.retain(|place| place.y < 0.0 && !level.is_bathing(place.x));
+            for place in inside {
+                let mut next = vec![(place / TILE).floor().as_ivec2()];
+                let mut room = HashSet::new();
+                while let Some(cell) = next.pop() {
+                    if cell.y >= 0 || level.is_solid(cell) || !room.insert(cell) {
+                        continue;
+                    }
+                    assert!(cell.y > -DEPTH, "niveau {number} : ouverte en {cell}");
+                    next.extend([IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y].map(|to| cell + to));
+                }
+                count += 1;
+            }
+        }
+        assert!(count > 20, "{count}");
     }
 
     /// Un nouveau monde : lui dessiner un embleme dans generate_sprites.py.

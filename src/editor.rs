@@ -52,8 +52,10 @@ use crate::{
     settings::Settings,
     solver::{Search, Skill, Verdict},
     sound::Sfx,
+    switch::{PLATE, SUMMONED},
     tanuki,
     ui::{BAR_PADDING, BIG, MEDIUM, SMALL, UiArt, framed, label, pad_bar},
+    veil::{self, VEIL},
     workshop::{Workshop, save_error},
 };
 
@@ -393,6 +395,21 @@ const TABS: [Tab; 12] = [
                 "Door 2: opens with a key press",
             ),
             ('}', "Porte 2, l'autre bout", "Door 2, other end"),
+            (
+                PLATE,
+                "Dalle : elle fait apparaître les plateformes magiques",
+                "Plate: it makes the magic platforms appear",
+            ),
+            (
+                SUMMONED,
+                "Plateforme magique : elle obéit à la dalle la plus proche",
+                "Magic platform: it obeys the nearest plate",
+            ),
+            (
+                VEIL,
+                "Faux mur : on dirait du sol, mais on passe à travers",
+                "Fake wall: it looks like ground, but you walk through",
+            ),
         ],
     ),
     (
@@ -1534,6 +1551,7 @@ impl Plugin for EditorPlugin {
                         hazard::settle_platforms,
                         pulley::pulley_movement,
                         boxes::show_boxes,
+                        veil::thin_veils,
                         plant::settle_plants,
                         mine::settle_mines,
                         gun_movement,

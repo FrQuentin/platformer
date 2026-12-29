@@ -1467,13 +1467,16 @@ mod tests {
             for side in [-1.0, 1.0] {
                 let mut enemy = start.clone();
                 let mut heard = Vec::new();
+                let mut aimed = None;
                 for _ in 0..100 {
                     let before = enemy.clone();
                     enemy.act(start.home + Vec2::X * side * 6.0 * TILE, &level, DT);
+                    // Un mur proche arrete vite le tir : on retient son sens.
+                    aimed = enemy.seed.map(|seed| seed.direction).or(aimed);
                     heard.extend(enemy.noise(&before));
                 }
                 assert_eq!(heard, [Sfx::Beep, Sfx::Laser]);
-                assert_eq!(enemy.seed.map(|seed| seed.direction), Some(side));
+                assert_eq!(aimed, Some(side));
 
                 enemy.seed = None;
                 let above = enemy.position + Vec2::Y * 20.0;

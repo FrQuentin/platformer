@@ -15,6 +15,8 @@ use crate::{
     pulley::PULLEY,
     smash::{Debris, spawn},
     sound::Sfx,
+    switch::{PLATE, SUMMONED},
+    veil::VEIL,
 };
 
 /// Son symbole en memoire. Dans les fichiers, c'est `WRITTEN` : une case y est
@@ -24,7 +26,7 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 8] = [
+const WRITTEN: [(char, char); 11] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
@@ -33,6 +35,9 @@ const WRITTEN: [(char, char); 8] = [
     (PULLEY, '±'),
     (BOX, '¤'),
     (CLIMBER, '¥'),
+    (PLATE, 'µ'),
+    (SUMMONED, '¬'),
+    (VEIL, '¦'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

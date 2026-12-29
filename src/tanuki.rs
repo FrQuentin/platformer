@@ -600,7 +600,7 @@ mod tests {
             let gifts = level.gifts.iter().filter(|(_, item)| **item == Item::Egg);
             coats.extend(gifts.map(|(cell, _)| coat(center(*cell))));
         }
-        assert_eq!(coats, [0, 5, 1, 3, 0, 2, 4, 5, 0]);
+        assert_eq!(coats, [0, 3, 1, 4, 5, 3, 3, 2, 5]);
     }
 
     /// D'un bloc mystere, il ne sort que s'il y a la place de monter dessus.
