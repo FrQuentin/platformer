@@ -483,7 +483,7 @@ pub struct Moved {
     pub smashed: Vec<IVec2>,
 }
 
-fn on_cloud(player: &Player, level: &Level) -> bool {
+pub fn on_cloud(player: &Player, level: &Level) -> bool {
     let riding = player.riding;
     riding.is_some_and(|index| level.platforms[index].kind == Kind::Cloud)
 }

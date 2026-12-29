@@ -221,6 +221,14 @@ def shake_run(i):
     p.ears, p.eyes = ("back", "front")[i % 2], "shut"
     return p
 
+# Au bord du vide, il fait des moulinets pour ne pas tomber.
+def teeter(i):
+    turn = math.pi * i / 2
+    way = (1, 0, -1, 0)[i]
+    return pose(head=(way, 0), ears="back" if i % 2 else "half", eyes="scared", body=(0.4 * way, 0),
+                near=(-3.8 + 0.8 * math.cos(turn), -0.6 - 3 * math.sin(turn)), far=(4.4 + 0.8 * math.cos(turn), -0.6 + 3 * math.sin(turn)),
+                foot=(-0.6, 0), other=(2.4, 1.6 + 1.2 * way), tail=(165 + 22 * way, -20), flap=(165 - 20 * way, 20))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -275,6 +283,7 @@ ANIMATIONS = [
     # Il sort de l'eau et s'ebroue, a l'arret ou en courant.
     ("ebroue", [shake(i) for i in range(4)]),
     ("ebroue en courant", [shake_run(i) for i in range(8)]),
+    ("equilibre", [teeter(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}

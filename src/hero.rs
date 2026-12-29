@@ -10,10 +10,10 @@ use crate::{
     game::{Game, Status},
     level::{Level, LevelEntity, SEA_LEVEL},
     note::Dip,
-    particles::shake_off,
+    particles::{crumble, shake_off},
     physics::{GRAVITY, TILE, Velocity, step},
     pipe,
-    player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES},
+    player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES, on_cloud},
     shop::Wardrobe,
     tanuki,
     times::LevelTime,
@@ -23,7 +23,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 74;
+    pub const COUNT: usize = 78;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -49,6 +49,7 @@ pub mod pose {
     pub const SCRATCH: usize = 58; // 4 images
     pub const SHAKE: usize = 62; // 4 images
     pub const SHAKE_RUN: usize = 66; // RUN_FRAMES images, les memes pas que RUN
+    pub const TEETER: usize = 74; // 4 images
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -81,6 +82,14 @@ const SIT_AFTER: f32 = 4.5;
 const YAWN_AFTER: f32 = 7.0;
 const SLEEP_AFTER: f32 = 8.0;
 const LAND_TIME: f32 = 0.14;
+/// Arrete au bord du vide si peu de temps apres avoir atterri, il se rattrape.
+const CATCH_TIME: f32 = 0.35;
+const TEETER_TIME: f32 = 0.7;
+/// Il est au bord si le vide commence a cette distance de son milieu, et s'il
+/// est au moins aussi large et profond que ca.
+const EDGE: f32 = 4.0;
+const GAP: f32 = 16.0;
+const DROP: f32 = 2.0 * TILE;
 /// Sorti de l'eau, il secoue ses oreilles ; et entre deux gerbes de gouttes.
 const SHAKE_TIME: f32 = 0.65;
 const SPRAY_EVERY: f32 = 0.2;
@@ -94,6 +103,8 @@ const STRETCH: f32 = 0.2;
 const REBOUND: f32 = 12.0;
 /// En dessous de cette vitesse de chute, il atterrit sans plier les pattes.
 const HARD_LANDING: f32 = 300.0;
+/// Et en dessous de celle-la, il n'a fait que descendre d'une bosse.
+const SOFT_LANDING: f32 = 100.0;
 
 /// Le renard touche saute en l'air, puis reapparait au bout de ce temps.
 const DEATH_TIME: f32 = 0.9;
@@ -121,6 +132,13 @@ pub struct Acting {
     idle: f32,
     /// Temps restant de l'atterrissage.
     landing: f32,
+    /// Le temps qu'il a, apres un atterrissage, pour s'arreter au bord.
+    catch: f32,
+    /// Temps restant a battre des bras au bord, et le cote du vide.
+    teeter: f32,
+    brink: f32,
+    /// Des cailloux sont deja tombes pour cet atterrissage.
+    crumbled: bool,
     /// Il est tombe dans l'eau, et n'a pas encore retouche la terre ferme.
     wet: bool,
     /// Temps restant a secouer ses oreilles.
@@ -179,6 +197,25 @@ impl Acting {
         }
     }
 
+    /// `edge` : le cote du vide, s'il est au bord. Il ne se rattrape qu'une fois
+    /// par atterrissage, et des qu'il repart, c'est fini.
+    fn balance(&mut self, landed: bool, still: bool, edge: impl FnOnce() -> Option<f32>, dt: f32) {
+        self.catch = if landed { CATCH_TIME } else { self.catch - dt };
+        self.teeter = if still { self.teeter - dt } else { 0.0 };
+        if still && self.catch > 0.0 {
+            self.catch = 0.0;
+            if let Some(side) = edge() {
+                (self.teeter, self.brink) = (TEETER_TIME, side);
+            }
+        }
+    }
+
+    /// Il penche vers le vide, se redresse, et de moins en moins.
+    fn sway(&self) -> f32 {
+        let left = (self.teeter / TEETER_TIME).clamp(0.0, 1.0);
+        -self.brink * left * (0.1 + 0.14 * ((1.0 - left) * 2.0 * TAU).sin())
+    }
+
     /// Mouille, il s'ebroue des qu'il est au sec. Vrai quand des gouttes giclent.
     fn dry(&mut self, soaked: bool, grounded: bool, dt: f32) -> bool {
         if soaked {
@@ -234,6 +271,33 @@ fn resting(idle: f32) -> (usize, usize, f32) {
         ..YAWN_AFTER => (pose::SIT, 4, 4.0),
         ..SLEEP_AFTER => (pose::YAWN, 2, 4.0),
         _ => (pose::SLEEP, 4, 1.6),
+    }
+}
+
+/// Le cote du vide (-1 ou 1) si ses pieds depassent du bord. Une marche, ou un
+/// trou trop etroit pour y tomber, n'en est pas un.
+fn brink(level: &Level, position: Vec2, time: f32) -> Option<f32> {
+    let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
+    let held = |x: f32| {
+        level.platforms.iter().any(|platform| {
+            let top = platform.top(time);
+            (x - top.x).abs() < platform.width / 2.0 && (-DROP..TILE).contains(&(top.y - feet.y))
+        })
+    };
+    let empty = |x: f32| {
+        let steps = (DROP / GAP) as i32;
+        // Ni mur a cote de lui, ni sol plus bas.
+        let ground = (-1..steps).any(|down| {
+            let y = feet.y - 2.0 - down as f32 * GAP;
+            level.is_ground(Vec2::new(x, y))
+        });
+        !ground && !held(x)
+    };
+    let void = |side: f32| empty(feet.x + side * EDGE) && empty(feet.x + side * GAP);
+    match (void(-1.0), void(1.0)) {
+        (true, false) => Some(-1.0),
+        (false, true) => Some(1.0),
+        _ => None,
     }
 }
 
@@ -329,10 +393,11 @@ pub fn respawn(
 }
 
 /// Choisit l'image, l'inclinaison, la couleur et l'effet du renard.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn animate_hero(
     mut commands: Commands,
     time: Res<Time>,
+    level_time: Res<LevelTime>,
     level: Res<Level>,
     art: Res<Art>,
     wardrobe: Res<Wardrobe>,
@@ -371,6 +436,39 @@ pub fn animate_hero(
     }
     acting.deform(player, velocity, dt);
     let still = player.grounded && velocity.x.abs() < 10.0;
+    let landed = player.grounded && !acting.grounded && acting.velocity.y < -SOFT_LANDING;
+    let firm = !player.mount && player.downhill == 0.0 && !level.water;
+    let steady = still && firm;
+    let edge = || {
+        brink(
+            &level,
+            transform.translation.truncate(),
+            level_time.seconds(),
+        )
+    };
+    let teetering = acting.teeter > 0.0;
+    acting.balance(landed, steady, edge, dt);
+    // Des cailloux tombent du bord, meme s'il ne fait qu'y passer en courant.
+    if landed {
+        acting.crumbled = false;
+    }
+    let caught = !teetering && acting.teeter > 0.0;
+    if (landed || caught)
+        && firm
+        && !acting.crumbled
+        && let Some(side) = edge()
+    {
+        acting.crumbled = true;
+        let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
+        let cloud = on_cloud(player, &level);
+        crumble(
+            &mut commands,
+            feet + Vec2::X * side * EDGE,
+            side,
+            level.theme,
+            cloud,
+        );
+    }
     // Un pouvoir le reveille.
     acting.idle = if still && player.boost.is_none() {
         acting.idle + dt
@@ -447,6 +545,8 @@ pub fn animate_hero(
     } else if !still {
         // Ses pattes suivent sa vitesse.
         (pose::RUN, pose::RUN_FRAMES, 8.0 + velocity.x.abs() / 18.0)
+    } else if acting.teeter > 0.0 {
+        (pose::TEETER, 4, 16.0)
     } else if acting.shake > 0.0 {
         (pose::SHAKE, 4, 20.0)
     } else {
@@ -602,6 +702,7 @@ pub fn animate_hero(
         None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
             -side * (0.45 - velocity.y / 900.0)
         }
+        None if first == pose::TEETER => acting.sway(),
         None if player.is_dashing() => -side * if is_wolf { 0.08 } else { 0.3 },
         // Un tour complet avant de foncer vers le bas.
         None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
@@ -731,6 +832,53 @@ mod tests {
             acting.deform(&player, Vec2::ZERO, DT);
         }
         assert!((acting.shape() - Vec2::ONE).length() < 0.01);
+    }
+
+    /// Le vide est du bon cote, au bord seulement, et une marche n'effraie pas.
+    #[test]
+    fn it_knows_when_it_stands_on_the_brink() {
+        // Une colonne de quatre blocs, avec une marche a sa gauche.
+        let mut tiles = vec![".".repeat(12); 9];
+        let rows = [
+            "....##......",
+            "...###......",
+            "...###......",
+            "P..###......",
+        ];
+        tiles.extend(rows.map(String::from));
+        tiles.extend(vec!["#".repeat(12); 2]);
+        let json = serde_json::json!({ "name": "test", "tiles": tiles }).to_string();
+        let level = Level::new(&serde_json::from_str(&json).unwrap());
+        let at = |x: f32| brink(&level, Vec2::new(x, 6.0 * TILE + PLAYER_SIZE.y / 2.0), 0.0);
+        assert_eq!(at(6.0 * TILE), Some(1.0));
+        assert_eq!(at(6.0 * TILE + 9.0), Some(1.0));
+        assert_eq!(at(6.0 * TILE - 8.0), None);
+        assert_eq!(at(5.0 * TILE), None);
+        assert_eq!(at(4.0 * TILE), None); // la marche
+    }
+
+    /// Une seule fois par atterrissage, et plus rien des qu'il repart.
+    #[test]
+    fn it_catches_its_balance_once() {
+        const DT: f32 = 1.0 / 60.0;
+        let edge = || Some(1.0);
+        let mut acting = Acting::default();
+        acting.balance(false, true, edge, DT); // il marche jusqu'au bord
+        assert!(acting.teeter <= 0.0);
+        acting.balance(true, false, edge, DT); // il atterrit en courant
+        assert!(acting.teeter <= 0.0);
+        acting.balance(false, true, edge, DT); // puis s'arrete
+        assert!(acting.teeter > 0.0 && acting.sway() < 0.0);
+        let frames = (0..120).filter(|_| {
+            acting.balance(false, true, edge, DT);
+            acting.teeter > 0.0
+        });
+        assert!((40..45).contains(&frames.count()));
+        acting.balance(true, true, edge, DT);
+        acting.balance(false, false, edge, DT);
+        assert!(acting.teeter == 0.0);
+        acting.balance(true, true, || None, DT); // loin du bord
+        assert!(acting.teeter <= 0.0);
     }
 
     /// Il ne s'ebroue qu'une fois, et seulement de retour sur la terre ferme.

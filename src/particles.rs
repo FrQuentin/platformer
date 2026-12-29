@@ -83,6 +83,10 @@ pub fn ice_shards(commands: &mut Commands, place: Vec2) {
 /// Les morceaux d'une stalactite, aux couleurs de son monde (voir HANGING dans
 /// generate_traps.py).
 pub fn icicle_shards(commands: &mut Commands, place: Vec2, theme: Theme) {
+    shards(commands, place, Bit::Shard, rock_colors(theme));
+}
+
+fn rock_colors(theme: Theme) -> [Color; 3] {
     let colors = match theme {
         Theme::Meadow => [0xb47c4c, 0x7cd048, 0x684028],
         Theme::Cave => [0x7c6c90, 0xff8a2c, 0x42365a],
@@ -99,8 +103,27 @@ pub fn icicle_shards(commands: &mut Commands, place: Vec2, theme: Theme) {
         Theme::Island => [0xb8b888, 0x68c858, 0x68684c],
         Theme::Pirate => [0xdce4f0, 0xffd84c, 0x78849c],
     };
-    let colors = colors.map(|hex| Srgba::from_u8_array_no_alpha(rgb(hex)).into());
-    shards(commands, place, Bit::Shard, colors);
+    colors.map(|hex| Srgba::from_u8_array_no_alpha(rgb(hex)).into())
+}
+
+/// Le bord s'effrite sous ses pieds : quelques cailloux tombent dans le vide,
+/// du cote `side`. D'un nuage, il ne se detache que des flocons.
+pub fn crumble(commands: &mut Commands, edge: Vec2, side: f32, theme: Theme, cloud: bool) {
+    let (bit, colors) = if cloud || theme == Theme::Clouds {
+        (Bit::Dust, [Color::WHITE; 3])
+    } else {
+        (Bit::Shard, rock_colors(theme))
+    };
+    for i in 0..4 {
+        let n = i as f32;
+        let toss = Toss {
+            velocity: Vec2::new(side * (14.0 + 16.0 * n), 50.0 - 28.0 * (n % 2.0)),
+            gravity: if bit == Bit::Dust { 160.0 } else { 700.0 },
+            life: 0.6 + 0.08 * n,
+        };
+        let place = edge + Vec2::new(side * 2.5 * n, -4.0 - 3.0 * (n % 2.0));
+        throw(commands, place, bit, colors[i % 3], toss);
+    }
 }
 
 fn rgb(hex: u32) -> [u8; 3] {

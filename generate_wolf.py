@@ -385,6 +385,9 @@ ANIMATIONS = {
     "ebroue": [pose(STAND, look=(0.8 * way, -0.8), nod=-0.08 * way, eyes="ferme", ears=ears, wag=(0.3 + 0.2 * way, 0.7), scarf=k / 4, flow=0.2)
                for k, (way, ears) in enumerate([(-1, 1.0), (0, 0.3), (1, -0.45), (0, 0.3)])],
     "ebroue en courant": [{**gallop(k), "eyes": "ferme", "ears": (1.0, -0.4)[k % 2]} for k in range(8)],
+    # Au bord du vide, une patte en l'air.
+    "equilibre": [pose([(4 + 2 * way, 5 + 3 * way), (3.0, 0), (-1.0, 0), (2.4, 0)], 0.6, 0.12 * way, (-1, 0.6 * way), 0.1, "peur", 0.3, 0.7,
+                       (0.7 + 0.5 * way, 0.4), k / 4, 0.4) for k, way in enumerate((1, 0, -1, 0))],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.
