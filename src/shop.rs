@@ -919,8 +919,10 @@ mod tests {
     fn icons_follow_the_wardrobe() {
         // Apres elles, il y a celle de la hauteur.
         assert_eq!(GIFT + 1, editor::TALL);
-        let mut wardrobe = Wardrobe::default();
-        wardrobe.earn(1000);
+        let mut wardrobe = Wardrobe {
+            coins: 1000,
+            ..default()
+        };
         assert_eq!(price_icon(&wardrobe, None, 0), COIN);
         assert!(wardrobe.choose(0));
         assert_eq!(price_icon(&wardrobe, None, 0), editor::CHECK);

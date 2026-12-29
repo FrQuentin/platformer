@@ -44,7 +44,9 @@ use crate::{
     note::{EGG, EGG_BLOCK, NOTE},
     physics::TILE,
     pipe::{self, WAYS, is_way},
-    plant, rope,
+    plant,
+    pulley::{self, PULLEY},
+    rope,
     settings::Settings,
     solver::{Search, Skill, Verdict},
     sound::Sfx,
@@ -156,6 +158,11 @@ const TABS: [Tab; 12] = [
                 '2',
                 "Clignotante 2 : elle vient quand la 1 s'en va",
                 "Blinker 2: it comes when 1 goes",
+            ),
+            (
+                PULLEY,
+                "Poulie : poses-en deux, l'une descend et l'autre monte",
+                "Pulley: place two, one sinks and the other rises",
             ),
             ('~', "Sable fragile", "Crumbling sand"),
             (
@@ -1493,6 +1500,7 @@ impl Plugin for EditorPlugin {
                     (
                         hazard::settle_hazards,
                         hazard::settle_platforms,
+                        pulley::pulley_movement,
                         plant::settle_plants,
                         mine::settle_mines,
                         gun_movement,
@@ -2180,8 +2188,8 @@ fn pair_number(symbol: char) -> Option<&'static str> {
 
 /// Les images de tool_icons.png, dans l'ordre (generate_tool_icons.py).
 const TOOL_ICONS: [char; crate::ui::TOOL_ICONS as usize] = [
-    'm', 'w', '1', '2', '~', '%', ';', '<', '>', 'Q', 'q', 'l', 'Y', 'f', 'F', '"', '\\', 'A', 'a',
-    TOWER, RAZE, WAYS.0, WAYS.1,
+    'm', 'w', '1', '2', '~', '%', ';', PULLEY, '<', '>', 'Q', 'q', 'l', 'Y', 'f', 'F', '"', '\\',
+    'A', 'a', TOWER, RAZE, WAYS.0, WAYS.1,
 ];
 
 /// L'image d'un outil dans son bouton.
@@ -3520,6 +3528,18 @@ fn show_grid(
         gizmos.line_2d(middle - reach, middle + reach, color);
         for end in [middle - reach, middle + reach] {
             gizmos.circle_2d(end, 4.0, color);
+        }
+    }
+
+    // Il lui manque l'autre plateforme.
+    for platform in &built.platforms {
+        if platform.kind == hazard::Kind::Pulley(None) && shown(platform.home) {
+            let size = Vec2::new(platform.width, TILE);
+            let middle = platform.home - Vec2::Y * TILE / 2.0;
+            // Assez epais pour se voir dans tous les mondes.
+            for wider in 4..8 {
+                gizmos.rect_2d(middle, size + wider as f32, Color::srgb(0.9, 0.1, 0.15));
+            }
         }
     }
 

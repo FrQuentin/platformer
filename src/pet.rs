@@ -179,8 +179,7 @@ impl Pet {
         let before = std::mem::replace(&mut self.before, time);
         for place in self.trail.iter_mut().chain([&mut self.place]) {
             if let Some(index) = place.riding {
-                let platform = &level.platforms[index];
-                place.at += platform.top(time) - platform.top(before);
+                place.at += level.platform_shift(&level.touched, index, time, time - before);
             }
         }
 

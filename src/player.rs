@@ -464,6 +464,8 @@ pub struct Moved {
     pub blown: bool,
     /// Il vient d'attraper une corde.
     pub grabbed: bool,
+    /// Il vient de se poser sur une plateforme a poulie.
+    pub pulled: bool,
     /// Il y grimpe, et une patte vient d'avancer : laquelle.
     pub climbed: Option<bool>,
     pub dashed: bool,
@@ -503,6 +505,9 @@ pub fn advance(
 ) -> Moved {
     let mut moved = Moved::default();
     let feet = PLAYER_SIZE.y / 2.0;
+    for pulley in &level.pulleys {
+        pulley.advance(touched, player.riding, dt);
+    }
     if input.down
         && player.trip.is_none()
         && player.grounded
@@ -770,8 +775,7 @@ pub fn advance(
         _ => 0.0,
     };
     if let Some(index) = player.riding {
-        let platform = &level.platforms[index];
-        let shift = platform.top(time) - platform.top(time - dt);
+        let shift = level.platform_shift(touched, index, time, dt);
         carry += shift.x / dt;
         position.y += shift.y;
     }
@@ -829,7 +833,9 @@ pub fn advance(
     let mut sunk = 0.0;
     if falling {
         for (index, platform) in level.platforms.iter().enumerate() {
-            let mut top = platform.top(time);
+            let mut top = level.platform_top(touched, index, time);
+            let shift = level.platform_shift(touched, index, time, dt);
+            let old_top = top.y - shift.y;
             // Un nuage cede peu a peu sous ses pieds.
             let mut depth = 0.0;
             let mut grip = 0.0;
@@ -844,13 +850,19 @@ pub fn advance(
                 // Sur un ecran rapide, il cede plus vite que le heros ne tombe.
                 grip = 1.0;
             }
-            let old_top = platform.top(time - dt).y.min(top.y);
+            let old_top = old_top.min(top.y);
             let reach = (platform.width + PLAYER_SIZE.x) / 2.0;
             if (position.x - top.x).abs() < reach
                 && old_feet >= old_top - 1.0
                 && position.y - feet <= top.y + grip
                 && platform.present(time, touched[index])
             {
+                if before != Some(index)
+                    && let Some(pulley) = level.pulley(index)
+                {
+                    pulley.land(touched, index, -velocity.y);
+                    moved.pulled = true;
+                }
                 position.y = top.y + feet;
                 velocity.y = 0.0;
                 player.grounded = true;
@@ -1157,6 +1169,9 @@ pub fn player_movement(
     }
     if moved.grabbed {
         sfx.write(Sfx::Rope);
+    }
+    if moved.pulled {
+        sfx.write(Sfx::Pulley);
     }
     sfx.write_batch(moved.climbed.map(Sfx::Climb));
     if moved.dashed {

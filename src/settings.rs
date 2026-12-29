@@ -608,7 +608,12 @@ const SLOWEST: u8 = 50;
 /// Sur macOS : ~/Library/Application Support/Platformer/
 /// Sur Windows : %APPDATA%\Kitsu\
 /// Sur Linux : ~/.local/share/kitsu/
+/// Pendant les tests : un dossier a part, jamais celui du joueur.
 pub fn data_path(file: &str) -> PathBuf {
+    if cfg!(test) {
+        let folder = format!("kitsu_tests_{}", std::process::id());
+        return env::temp_dir().join(folder).join(file);
+    }
     data_folder(|name| env::var_os(name).map(PathBuf::from))
         .unwrap_or_default()
         .join(file)
@@ -816,6 +821,14 @@ mod tests {
     use bevy::{ecs::system::RunSystemOnce, input::ButtonState};
 
     use super::*;
+
+    /// Un test qui enregistre ne doit pas toucher a la vraie sauvegarde.
+    #[test]
+    fn tests_never_touch_the_real_save() {
+        let real = data_folder(|name| env::var_os(name).map(PathBuf::from));
+        assert!(data_path("").starts_with(env::temp_dir()));
+        assert!(real.is_none_or(|real| !data_path("shop.json").starts_with(real)));
+    }
 
     /// Le dossier de Linux suit XDG_DATA_HOME, s'il est bien rempli.
     /// L'ecran de bienvenue : au premier lancement, et apres un reset. Pas pour

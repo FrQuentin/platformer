@@ -1190,7 +1190,8 @@ fn draw_hitboxes(
     for (index, platform) in level.platforms.iter().enumerate() {
         let touched = level.touched.get(index).copied();
         if platform.present(now, touched.unwrap_or(f32::NEG_INFINITY)) {
-            draw(ledge(platform, now), Color::srgb(0.3, 0.75, 1.0));
+            let top = level.platform_top(&level.touched, index, now);
+            draw(ledge(platform, top), Color::srgb(0.3, 0.75, 1.0));
         }
     }
     for hazard in &level.hazards {
@@ -1226,9 +1227,9 @@ fn draw_hitboxes(
 }
 
 /// Seul le dessus d'une plateforme compte.
-fn ledge(platform: &Platform, time: f32) -> (Vec2, Vec2) {
+fn ledge(platform: &Platform, top: Vec2) -> (Vec2, Vec2) {
     let size = Vec2::new(platform.width, 4.0);
-    (platform.top(time) - Vec2::Y * size.y / 2.0, size)
+    (top - Vec2::Y * size.y / 2.0, size)
 }
 
 #[cfg(test)]

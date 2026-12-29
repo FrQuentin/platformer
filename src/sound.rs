@@ -76,6 +76,8 @@ pub enum Sfx {
     Slide,
     /// Il attrape une corde (voir rope.rs).
     Rope,
+    /// Il se pose sur une plateforme a poulie, qui grince (voir pulley.rs).
+    Pulley,
     /// Il y grimpe : une patte, ou l'autre.
     Climb(bool),
     /// Une carapace part, ou cogne un mur (voir shell.rs).
@@ -117,7 +119,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 59] = [
+    const ALL: [(Self, &str); 60] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -153,6 +155,7 @@ impl Sfx {
         (Self::Achievement, "achievement"),
         (Self::Slide, "slide"),
         (Self::Rope, "rope"),
+        (Self::Pulley, "pulley"),
         (Self::Climb(false), "climb"),
         (Self::Shell, "shell"),
         (Self::Golem, "golem"),

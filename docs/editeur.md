@@ -59,7 +59,7 @@ la liste des touches.
 |---|---|
 | **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note |
 | **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
-| **Plateformes** | Mobiles, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer |
+| **Plateformes** | Mobiles, à poulie, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer |
 | **Ennemis** | Marcheurs, volants, tortues, golems, fantômes… |
 | **Mer** | Requins, piranhas, méduses, oursins, mines, baleines |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, geysers… |
@@ -116,6 +116,12 @@ Les **blocs de note** jouent « Au clair de la lune » de gauche à droite, dans
 la chanson entière en demande 44, et sa première phrase 11. En sautant juste au moment où il
 retombe dessus, Kitsu monte à plus de 7 cases, au lieu de 4 et demie : de quoi cacher des
 pièces très haut.
+
+Les **plateformes à poulie** vont par deux : quand Kitsu se pose sur l'une, elle descend, et
+l'autre monte. Poses-en deux à 12 cases l'une de l'autre au plus : chacune s'attache toute seule
+à la plus proche, et la corde, les roues et le mât apparaissent. Un trait montre jusqu'où elles
+vont : 3 cases, ou moins si le sol ou un plafond les arrête. Encadrée en rouge, une plateforme
+n'a pas trouvé l'autre, et ne bouge pas.
 
 L'**œuf du tanuki** se pose sur le sol, avec un peu de place au-dessus. Le niveau doit rester
 faisable sans lui. Pour changer la couleur du tanuki, décale l'œuf d'une case : ses taches

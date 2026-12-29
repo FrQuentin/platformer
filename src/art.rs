@@ -114,6 +114,7 @@ pub struct Art {
     pub mast: Sheet,
     /// Voir `rigging`.
     pub ropes: Sheet,
+    pub pulleys: Sheet,
     /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
     pub whale: Sheet,
     pub crusher: Sheet,
@@ -216,6 +217,24 @@ pub mod rigging {
     /// La premiere image de ce monde.
     pub fn first(theme: Theme) -> usize {
         2 * super::LOOP * theme.row()
+    }
+}
+
+/// pulleys.png : une ligne par monde (voir generate_pulleys.py et pulley.rs).
+/// D'abord la planche : son bout gauche, son milieu, son bout droit, et seule.
+pub mod pulley {
+    use crate::level::Theme;
+
+    pub const ALONE: usize = super::platform::ALONE;
+    pub const WHEEL: usize = 4;
+    /// Ou la corde s'attache a la planche.
+    pub const RING: usize = 5;
+    pub const COLUMNS: usize = 6;
+    pub const ROWS: usize = Theme::DIMENSIONS.len() + 2;
+
+    /// La premiere image de ce monde.
+    pub fn first(theme: Theme) -> usize {
+        COLUMNS * theme.row()
     }
 }
 
@@ -653,6 +672,7 @@ pub fn load_art(
     let gadgets = lines("gadgets.png", LOOP, gadget::ROWS);
     let liquids = lines("liquids.png", LOOP, liquid::ROWS);
     let ropes = lines("ropes.png", LOOP, rigging::ROWS);
+    let pulleys = lines("pulleys.png", pulley::COLUMNS, pulley::ROWS);
     let spikes = lines("spikes.png", LOOP, spike::ROWS);
     let grounds = lines("grounds.png", ground::COLUMNS, ground::ROWS);
     let worlds = Theme::DIMENSIONS.len() + 2;
@@ -731,6 +751,7 @@ pub fn load_art(
         liquids,
         spikes,
         ropes,
+        pulleys,
         blocks,
         platforms,
         flag: sheet("flag.png", 2),
@@ -882,6 +903,7 @@ mod tests {
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
             ("ropes", 18 * LOOP, 18 * rigging::ROWS),
+            ("pulleys", 18 * pulley::COLUMNS, 18 * pulley::ROWS),
             ("cactus", 26 * LOOP, 34),
             ("fireball", 16 * LOOP, 16),
             ("grounds", 18 * ground::COLUMNS, 18 * ground::ROWS),

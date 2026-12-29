@@ -103,6 +103,22 @@ def rope():
     return outlined(img)
 
 
+def pulley():
+    """Une roue, sa corde, et ses deux plateformes : une basse, une haute."""
+    img = new()
+    pen = ImageDraw.Draw(img)
+    hemp, wood, light = (240, 210, 140, 255), (160, 100, 60, 255), (210, 145, 85, 255)
+    pen.rectangle((4, 4, 4, 17), fill=hemp)
+    pen.rectangle((19, 4, 19, 9), fill=hemp)
+    pen.rectangle((4, 3, 19, 3), fill=hemp)
+    for x, y in ((1, 18), (16, 10)):
+        pen.rectangle((x, y, x + 6, y + 2), fill=wood)
+        pen.rectangle((x, y, x + 6, y), fill=light)
+    pen.ellipse((8, 2, 15, 9), fill=(143, 155, 176, 255))
+    pen.rectangle((11, 5, 12, 6), fill=K)
+    return outlined(img)
+
+
 def belt(left):
     img = new()
     img.alpha_composite(tile("blocks", 0, 3), (4, 8))
@@ -237,7 +253,7 @@ def tower(raze):
 
 
 # Dans l'ordre de TOOL_ICONS (src/editor.rs).
-ICONS = [slide(False), slide(True), blink(False), blink(True), crumble(), cloud(), rope(), belt(True), belt(False),
+ICONS = [slide(False), slide(True), blink(False), blink(True), crumble(), cloud(), rope(), pulley(), belt(True), belt(False),
          cannon(True), cannon(False), laser(), geyser(), fire_lava(), finish(), pipe(False), pipe(True),
          portal(False), portal(True), tower(False), tower(True), way(False), way(True)]
 

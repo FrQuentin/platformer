@@ -519,6 +519,34 @@ def rope(duration=0.62):
 
 save("rope", rope())
 
+# Il se pose sur une plateforme a poulie (voir pulley.rs) : la planche cogne,
+# puis la roue grince et cliquette en prenant de la vitesse.
+def pulley(duration=0.6):
+    dice = random.Random(21)
+    n, out = int(RATE * duration), []
+    thump = squeak = beat = low = click = 0.0
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.35
+        thump += (150 - 260 * min(t, 0.2)) / RATE
+        v = 0.8 * math.sin(2 * math.pi * thump) * math.exp(-t * 24) + 0.5 * low * math.exp(-t * 45)
+        way = (t - 0.07) / (duration - 0.07)
+        if way > 0:
+            # Le grincement tremble : le fer n'est pas bien graisse.
+            squeak += (620 + 170 * math.sin(math.pi * way) + 45 * math.sin(2 * math.pi * 19 * t)) / RATE
+            tone_ = math.sin(2 * math.pi * squeak) + 0.4 * math.sin(4 * math.pi * squeak)
+            v += 0.13 * tone_ * math.sin(math.pi * way) ** 1.5 * (0.6 + 0.4 * math.sin(2 * math.pi * 27 * t))
+            beat += (9 + 14 * way) / RATE
+            if beat >= 1:
+                beat -= 1
+                click = 1.0
+        click *= 1 - 260 / RATE
+        v += 0.4 * low * click * (1 - max(way, 0)) ** 0.5
+        out.append(v * min(1.0, i / 60, (n - i) / (RATE * 0.08)))
+    return out
+
+save("pulley", pulley())
+
 # Il y grimpe : une patte serre la corde, et le chanvre frotte tout bas. Le jeu
 # le joue un peu plus aigu pour l'autre patte.
 def climb(duration=0.13):

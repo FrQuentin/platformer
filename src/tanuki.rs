@@ -186,8 +186,7 @@ impl Tanuki {
             }
         }
         if let Some(index) = self.riding {
-            let platform = &level.platforms[index];
-            self.position += platform.top(time) - platform.top(time - dt);
+            self.position += level.platform_shift(&level.touched, index, time, dt);
         }
         let water = level.swims(self.position);
         let (gravity, max_fall) = if water {
@@ -213,14 +212,15 @@ impl Tanuki {
             .iter()
             .enumerate()
             .find_map(|(i, platform)| {
-                let top = platform.top(time);
+                let top = level.platform_top(&level.touched, i, time);
                 let over = (self.position.x - top.x).abs() < (platform.width + PLAYER_SIZE.x) / 2.0;
                 let lands = feet >= top.y - 2.0 && self.position.y - PLAYER_SIZE.y / 2.0 <= top.y;
                 let there = platform.present(time, level.touched[i]);
                 (falling && over && lands && there).then_some(i)
             });
         if let Some(index) = self.riding {
-            self.position.y = level.platforms[index].top(time).y + PLAYER_SIZE.y / 2.0;
+            self.position.y =
+                level.platform_top(&level.touched, index, time).y + PLAYER_SIZE.y / 2.0;
             self.velocity.y = 0.0;
         }
         self.grounded = hits.ground || self.riding.is_some();

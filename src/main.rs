@@ -64,6 +64,7 @@ mod plant;
 mod player;
 mod players;
 mod power;
+mod pulley;
 mod results;
 mod rope;
 mod save;
@@ -146,6 +147,7 @@ use crate::{
     player::player_movement,
     players::PlayersPlugin,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
+    pulley::pulley_movement,
     rope::rope_movement,
     scene::ScenePlugin,
     scroll::measure_view,
@@ -306,6 +308,7 @@ fn main() {
                         cloud_movement,
                         whale_movement,
                         rope_movement,
+                        pulley_movement,
                     ),
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
                     (blow_tnt, show_blasts, play_notes).chain(),

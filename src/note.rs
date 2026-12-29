@@ -10,6 +10,7 @@ use crate::{
     physics::{TILE, step},
     pipe::WAYS,
     player::{PLAYER_SIZE, Player},
+    pulley::PULLEY,
     smash::{Debris, spawn},
     sound::Sfx,
 };
@@ -21,12 +22,13 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 5] = [
+const WRITTEN: [(char, char); 6] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
     (WAYS.0, '»'),
     (WAYS.1, '«'),
+    (PULLEY, '±'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

@@ -280,8 +280,8 @@ fn resting(idle: f32) -> (usize, usize, f32) {
 fn brink(level: &Level, position: Vec2, time: f32) -> Option<f32> {
     let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
     let held = |x: f32| {
-        level.platforms.iter().any(|platform| {
-            let top = platform.top(time);
+        level.platforms.iter().enumerate().any(|(index, platform)| {
+            let top = level.platform_top(&level.touched, index, time);
             (x - top.x).abs() < platform.width / 2.0 && (-DROP..TILE).contains(&(top.y - feet.y))
         })
     };

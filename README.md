@@ -38,7 +38,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   depuis **Nouvelle partie**, avec **Apprendre à jouer**.
 
 **Kitsu**
-- **Des mouvements qui s'enchaînent** : dash, saut contre les murs, glissade dans les pentes, attaque vers le bas, cordes où se balancer.
+- **Des mouvements qui s'enchaînent** : dash, saut contre les murs, glissade dans les pentes, attaque vers le bas, cordes où se balancer, plateformes à poulie.
 - **Des pouvoirs** : feu de renard, ronde de flammes, éclair, ailes, bulle, étoile.
 - **La pleine lune** le change en loup géant, qui renverse et gobe les monstres.
 - **Le tanuki** sort d'un œuf, parfois caché dans un bloc `?` ou un bloc mystère : saute sur

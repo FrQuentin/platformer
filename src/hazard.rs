@@ -442,8 +442,14 @@ pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> 
         };
         Some((hazard.home, reach))
     });
-    let platforms = level.platforms.iter().filter_map(|platform| {
+    let platforms = level.platforms.iter().enumerate();
+    let platforms = platforms.filter_map(|(index, platform)| {
         let reach = match platform.kind {
+            Kind::Pulley(_) => {
+                let (low, high) = crate::pulley::reach(level, index)?;
+                let middle = platform.home + Vec2::Y * (low + high - TILE) / 2.0;
+                return Some((middle, Vec2::Y * (high - low) / 2.0));
+            }
             Kind::Slide => Vec2::X * SWAY,
             Kind::Lift => Vec2::Y * LIFT,
             _ => return None,
@@ -470,6 +476,9 @@ pub enum Kind {
     Cloud,
     /// Presente une fois sur deux ; `true` et `false` alternent.
     Blink(bool),
+    /// Pendue a une poulie : son numero, si elle a trouve l'autre plateforme.
+    /// `Level::platform_top` dit ou elle est (voir pulley.rs).
+    Pulley(Option<usize>),
 }
 
 /// Valeur de `touched` pour une plateforme intacte.
@@ -494,14 +503,14 @@ impl Platform {
             Kind::Slide => self.home + Vec2::X * SWAY * (time * TAU / 5.0 + shift).sin(),
             Kind::Lift => self.home + Vec2::Y * LIFT * (time * TAU / 4.5 + shift).sin(),
             Kind::Whale => self.home + Vec2::Y * 4.0 * (time * 1.6 + shift).sin(),
-            Kind::Crumble | Kind::Cloud | Kind::Blink(_) => self.home,
+            Kind::Crumble | Kind::Cloud | Kind::Blink(_) | Kind::Pulley(_) => self.home,
         }
     }
 
     /// `touched` : quand on a marche dessus pour la derniere fois.
     pub fn present(&self, time: f32, touched: f32) -> bool {
         match self.kind {
-            Kind::Slide | Kind::Lift | Kind::Whale | Kind::Cloud => true,
+            Kind::Slide | Kind::Lift | Kind::Whale | Kind::Cloud | Kind::Pulley(_) => true,
             Kind::Crumble => !(CRUMBLE_DELAY..CRUMBLE_BACK).contains(&(time - touched)),
             Kind::Blink(first) => kind_present(first, time),
         }
@@ -602,7 +611,9 @@ fn platform_look(kind: Kind, time: f32, touched: f32) -> PlatformLook {
         shift: Vec2::ZERO,
     };
     match kind {
-        Kind::Slide | Kind::Whale | Kind::Cloud => look(platform::SLIDE, turn(12.0)),
+        Kind::Slide | Kind::Whale | Kind::Cloud | Kind::Pulley(_) => {
+            look(platform::SLIDE, turn(12.0))
+        }
         Kind::Lift => look(platform::LIFT, turn(14.0)),
         Kind::Crumble => {
             let since = time - touched;

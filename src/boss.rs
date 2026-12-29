@@ -1678,7 +1678,7 @@ mod tests {
                 &mut self.velocity,
                 input,
                 level,
-                &mut [],
+                &mut level.touched.clone(),
                 self.time,
                 DT,
             );

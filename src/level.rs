@@ -38,6 +38,7 @@ use crate::{
     pipe,
     plant::{self, Plant, Species, spawn_plants},
     player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
+    pulley::{self, PULLEY, Pulley, spawn_pulleys},
     rope::{Rope, spawn_ropes},
     scroll::Scroll,
     times::LevelTime,
@@ -130,7 +131,7 @@ const HIGHEST: usize = 100;
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
 const OTHERS: &str =
-    "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}";
+    "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -144,7 +145,8 @@ const OTHERS: &str =
 ///
 /// Plateformes : m horizontale, w verticale, ~ sable fragile,
 /// % nuage ou l'on s'enfonce,
-/// 1 et 2 clignotent en alternance
+/// 1 et 2 clignotent en alternance,
+/// ± plateforme a poulie : elles vont par deux (voir pulley.rs)
 ///
 /// ; corde ou se balancer, longue de cinq cases : le bout de la vergue d'ou
 /// elle pend. Son mat se pose tout seul sur le sol le plus proche (voir rope.rs)
@@ -694,7 +696,7 @@ pub struct Level {
     /// Tours comprises.
     pub height: i32,
     /// Pour chaque colonne, la premiere ligne fermee en haut.
-    ceilings: Vec<i32>,
+    pub ceilings: Vec<i32>,
     /// Symbole de chaque case solide (sinon '.'), ligne du bas d'abord.
     grid: Vec<char>,
     /// Pour chaque colonne : la derniere ligne n'est pas un trou. Un piranha y
@@ -726,10 +728,12 @@ pub struct Level {
     slopes: HashMap<IVec2, bool>,
     pub geysers: Vec<Geyser>,
     pub ropes: Vec<Rope>,
+    pub pulleys: Vec<Pulley>,
     pub icicles: Vec<Icicle>,
     pub plants: Vec<Plant>,
     pub mines: Vec<Mine>,
-    /// Pour chaque plateforme, l'instant du dernier pas dessus.
+    /// Pour chaque plateforme, l'instant du dernier pas dessus ; ou l'etat de sa
+    /// poulie (voir pulley.rs).
     pub touched: Vec<f32>,
     /// Les blocs de glace casses : la case du canon, et quand.
     pub shattered: Vec<(Vec2, f32)>,
@@ -833,6 +837,7 @@ impl Level {
             slopes: HashMap::default(),
             geysers: Vec::new(),
             ropes: Vec::new(),
+            pulleys: Vec::new(),
             icicles: Vec::new(),
             plants: Vec::new(),
             mines: Vec::new(),
@@ -880,6 +885,7 @@ impl Level {
             *item = Item::Medal(index);
         }
         level.touched = vec![INTACT; level.platforms.len()];
+        level.tie_pulleys();
         let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
         level.scroll = file.scroll.map(scroll);
         level
@@ -1014,7 +1020,7 @@ impl Level {
                 self.hazards.push(Hazard { trap, home });
             }
             '~' => self.add_platform(Kind::Crumble, home, 1.0),
-            'm' | 'w' | '%' => {
+            'm' | 'w' | '%' | PULLEY => {
                 // Des cases voisines forment une seule plateforme.
                 if file.at(cell - IVec2::X) != symbol {
                     let count = (0..)
@@ -1023,6 +1029,7 @@ impl Level {
                     let kind = match symbol {
                         'm' => Kind::Slide,
                         'w' => Kind::Lift,
+                        PULLEY => Kind::Pulley(None),
                         _ => Kind::Cloud,
                     };
                     self.add_platform(kind, home, count as f32);
@@ -1446,6 +1453,7 @@ pub fn spawn_level(
     }
     spawn_geysers(&mut commands, &art, &level);
     spawn_ropes(&mut commands, &art, &level);
+    spawn_pulleys(&mut commands, &art, &level);
     spawn_icicles(&mut commands, &art, &level);
     spawn_plants(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
@@ -1465,6 +1473,9 @@ pub fn spawn_level(
                 Transform::from_xyz(-WHALE.x, 0.0, 2.2),
             ));
             continue;
+        }
+        if matches!(platform.kind, Kind::Pulley(_)) {
+            continue; // voir spawn_pulleys
         }
         let count = (platform.width / TILE) as usize;
         if platform.kind == Kind::Cloud {
@@ -1815,6 +1826,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         },
         'm' => platform_sprite(art, platform::SLIDE),
         'w' => platform_sprite(art, platform::LIFT),
+        PULLEY => pulley::sprite(art, theme),
         ';' => art.ropes.sprite(rigging::first(theme) + rigging::TIP),
         'O' => Sprite {
             custom_size: Some(WHALE),

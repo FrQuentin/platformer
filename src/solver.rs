@@ -169,7 +169,7 @@ impl State {
     }
 
     /// Deux etats aussi proches sont consideres comme identiques.
-    fn key(&self) -> [i32; 8] {
+    fn key(&self, level: &Level) -> [i32; 9] {
         let round = |value: f32, step: f32| (value / step).round() as i32;
         [
             round(self.position.x, 10.0),
@@ -182,6 +182,7 @@ impl State {
             self.frame as i32 / 20,
             self.enemies.len() as i32,
             self.player.dashes as i32 * 2 + i32::from(self.player.is_dashing()),
+            level.pulley_key(&self.touched),
         ]
     }
 }
@@ -403,7 +404,7 @@ fn search(
                     break;
                 }
             }
-            if alive && seen.insert(state.key()) {
+            if alive && seen.insert(state.key(level)) {
                 let (cost, distance) = cost(&state);
                 if distance < best.0 {
                     best = (distance, states.len());
