@@ -17,7 +17,7 @@ use crate::{
     level::{DEPTH, HEIGHT, LevelFile},
     medal::PER_LEVEL,
     pipe,
-    save::write_json,
+    save::write_to,
     settings::data_path,
 };
 
@@ -553,7 +553,7 @@ pub fn stored(level: &LevelFile) -> LevelFile {
 }
 
 pub fn store(file: &str, level: &LevelFile) -> io::Result<()> {
-    write_json(&format!("{FOLDER}/{file}"), &stored(level))
+    write_to(&data_path(FOLDER).join(file), &stored(level))
 }
 
 pub fn delete(file: &str) -> io::Result<()> {

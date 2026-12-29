@@ -18,8 +18,8 @@ use crate::{
     menu::AppState,
     physics::TILE,
     player::Player,
+    players::player_path,
     save::write_json,
-    settings::data_path,
     shop::Wardrobe,
     sound::Sfx,
     tanuki::COATS,
@@ -126,14 +126,14 @@ pub struct Progress {
 }
 
 impl Progress {
-    fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+    pub fn load() -> Self {
+        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Succes illisibles : {error}");
             // Mis de cote, pour ne pas les ecraser.
-            let _ = fs::rename(data_path(FILE), data_path("achievements.bad.json"));
+            let _ = fs::rename(player_path(FILE), player_path("achievements.bad.json"));
             Self::default()
         })
     }

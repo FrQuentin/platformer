@@ -23,6 +23,7 @@ use crate::{
     keycap::Cap,
     lang::Language,
     options::Field,
+    players,
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -169,6 +170,11 @@ pub struct Settings {
     /// L'ecran de bienvenue a deja ete montre (voir lesson.rs).
     pub welcomed: bool,
     pub difficulty: Difficulty,
+    /// Celui qui joue (voir players.rs), et la difficulte laissee par les autres.
+    pub player: usize,
+    difficulties: [Difficulty; players::COUNT],
+    /// Leurs prenoms ; vide : "Joueur 1".
+    pub names: [String; players::COUNT],
     pub language: Language,
     pub fullscreen: bool,
     /// Taille de la fenetre (sans effet en plein ecran).
@@ -236,6 +242,9 @@ impl Default for Settings {
         Self {
             welcomed: true,
             difficulty: Difficulty::default(),
+            player: 0,
+            difficulties: default(),
+            names: default(),
             language: Language::default(),
             fullscreen: true,
             resolution: [1280, 720],
@@ -491,6 +500,10 @@ impl Settings {
         ] {
             *percent = (*percent).min(100);
         }
+        self.player = self.player.min(players::COUNT - 1);
+        for name in &mut self.names {
+            *name = players::tidy(name);
+        }
         self.game_speed = self.game_speed.clamp(SLOWEST, 100);
         if self.fps_limit > 0 {
             self.fps_limit = self.fps_limit.max(FPS_LIMITS[1]);
@@ -556,8 +569,18 @@ impl Settings {
     pub fn reset(&mut self) {
         *self = Self {
             language: self.language,
+            player: self.player,
+            difficulties: self.difficulties,
+            names: std::mem::take(&mut self.names),
             ..Self::default()
         };
+    }
+
+    /// Un autre joueur : chacun retrouve sa difficulte.
+    pub fn hand_over(&mut self, player: usize) {
+        self.difficulties[self.player] = self.difficulty;
+        self.player = player;
+        self.difficulty = self.difficulties[player];
     }
 
     pub fn window_mode(&self) -> WindowMode {
@@ -632,6 +655,7 @@ impl Settings {
         };
         settings.repair();
         settings.language.activate();
+        players::choose(settings.player);
         settings
     }
 
@@ -809,6 +833,25 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
         let welcomed = |text: &str| serde_json::from_str::<Settings>(text).unwrap().welcomed;
         assert!(welcomed("{}") && !welcomed(r#"{"welcomed": false}"#));
+    }
+
+    #[test]
+    fn each_player_keeps_his_difficulty() {
+        let mut settings = Settings {
+            difficulty: Difficulty::Hard,
+            ..default()
+        };
+        settings.hand_over(1);
+        assert_eq!(settings.difficulty, Difficulty::Medium);
+        settings.difficulty = Difficulty::Easy;
+        settings.hand_over(0);
+        assert_eq!(settings.difficulty, Difficulty::Hard);
+        settings.hand_over(1);
+        settings.names[1] = "Léo".into();
+        settings.reset();
+        assert_eq!((settings.player, &*settings.names[1]), (1, "Léo"));
+        settings.hand_over(0);
+        assert_eq!(settings.difficulty, Difficulty::Hard);
     }
 
     #[test]

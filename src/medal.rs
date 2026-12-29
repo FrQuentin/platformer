@@ -14,8 +14,8 @@ use crate::{
     level::{CUSTOM, LevelEntity, SECRET},
     particles::sparkle,
     physics::{TILE, step},
+    players::{self, path_of},
     save::write_json,
-    settings::data_path,
     ui::UiArt,
 };
 
@@ -43,7 +43,11 @@ pub struct Medals(
 
 impl Medals {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+        Self::load_of(players::current())
+    }
+
+    pub fn load_of(player: usize) -> Self {
+        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {

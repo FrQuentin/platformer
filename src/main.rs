@@ -61,6 +61,7 @@ mod physics;
 mod pipe;
 mod plant;
 mod player;
+mod players;
 mod power;
 mod results;
 mod rope;
@@ -141,6 +142,7 @@ use crate::{
     pipe::{draw_veil, draw_welcome, glint_pipes, spawn_veil, spawn_welcome},
     plant::{load_growls, plant_movement},
     player::player_movement,
+    players::PlayersPlugin,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
     rope::rope_movement,
     scene::ScenePlugin,
@@ -236,6 +238,7 @@ fn main() {
                     DefeatPlugin,
                     HomePlugin,
                     PausePlugin,
+                    PlayersPlugin,
                     ScenePlugin,
                     TopsPlugin,
                 ),

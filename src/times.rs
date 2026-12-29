@@ -11,8 +11,9 @@ use crate::{
     game::{Game, Status},
     menu::AppState,
     physics::step,
+    players::{self, path_of},
     save::write_json,
-    settings::{Settings, data_path},
+    settings::Settings,
 };
 
 const FILE: &str = "records.json";
@@ -129,8 +130,14 @@ pub struct BestTimes(BTreeMap<usize, u32>);
 
 impl BestTimes {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
-            return Self::from_old(&fs::read_to_string(data_path(OLD_FILE)).unwrap_or_default());
+        Self::load_of(players::current())
+    }
+
+    pub fn load_of(player: usize) -> Self {
+        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
+            return Self::from_old(
+                &fs::read_to_string(path_of(player, OLD_FILE)).unwrap_or_default(),
+            );
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Meilleurs temps illisibles : {error}");

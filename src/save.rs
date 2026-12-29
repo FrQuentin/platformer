@@ -1,6 +1,6 @@
 //! Sauvegarde de la partie : le niveau atteint et les pieces.
 
-use std::{fs, io};
+use std::{fs, io, path::Path};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -12,8 +12,9 @@ use crate::{
     level::Levels,
     medal::{Medals, PER_LEVEL},
     memoir::Memoir,
+    players::{self, player_path},
     select::Journey,
-    settings::{Settings, data_path},
+    settings::Settings,
     shop::Wardrobe,
     stats::Stats,
     times::BestTimes,
@@ -22,9 +23,12 @@ use crate::{
 
 const FILE: &str = "save.json";
 
-/// Enregistre un fichier du joueur.
+/// Enregistre un fichier de celui qui joue.
 pub fn write_json(file: &str, value: &impl Serialize) -> io::Result<()> {
-    let path = data_path(file);
+    write_to(&player_path(file), value)
+}
+
+pub fn write_to(path: &Path, value: &impl Serialize) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -45,7 +49,11 @@ pub struct Save {
 impl Save {
     /// Rien s'il n'y a pas de sauvegarde, ou si elle est inutilisable.
     pub fn load(levels: &Levels) -> Option<Self> {
-        let text = fs::read_to_string(data_path(FILE)).ok()?;
+        Self::load_of(players::current(), levels)
+    }
+
+    pub fn load_of(player: usize, levels: &Levels) -> Option<Self> {
+        let text = fs::read_to_string(players::path_of(player, FILE)).ok()?;
         let save: Self = serde_json::from_str(&text)
             .inspect_err(|error| warn!("Sauvegarde illisible : {error}"))
             .ok()?;
@@ -63,7 +71,7 @@ impl Save {
     }
 
     pub fn delete() {
-        if let Err(error) = fs::remove_file(data_path(FILE))
+        if let Err(error) = fs::remove_file(player_path(FILE))
             && error.kind() != io::ErrorKind::NotFound
         {
             warn!("Impossible d'effacer la sauvegarde : {error}");

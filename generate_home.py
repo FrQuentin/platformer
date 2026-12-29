@@ -1,7 +1,8 @@
 """Dessine l'accueil (pip install pillow), dans assets/ui/ (voir src/home.rs) :
 - logo.png : les cinq lettres de KITSU, le U avec des oreilles de renard ;
 - logo_tail.png : la queue qui remue derriere le logo, en six images ;
-- home_icons.png : niveaux, editeur, boutique, succes, statistiques, reglages."""
+- home_icons.png : niveaux, editeur, boutique, succes, statistiques, reglages,
+  joueurs, quitter."""
 import math
 from PIL import Image, ImageDraw
 from generate_bosses import outlined, relief
@@ -150,6 +151,29 @@ def icons():
     d = ImageDraw.Draw(img)
     d.ellipse((8, 8, 15, 15), (0, 0, 0, 0))
     out.append(outlined(img))
+    # Deux renards, l'un derriere l'autre.
+    img, _ = new()
+    for x, y, fur in ((9, 1, TEAL), (0, 7, ORANGE)):
+        head = Image.new("RGBA", (24, 24))
+        d = ImageDraw.Draw(head)
+        d.polygon([(x + 1, y + 1), (x + 4, y + 4), (x + 9, y + 4), (x + 12, y + 1), (x + 12, y + 8), (x + 7, y + 14), (x + 6, y + 14), (x + 1, y + 8)], fur)
+        head = relief(head)
+        d = ImageDraw.Draw(head)
+        d.polygon([(x + 3, y + 10), (x + 10, y + 10), (x + 7, y + 14), (x + 6, y + 14)], CREAM)
+        d.point([(x + 4, y + 8), (x + 9, y + 8), (x + 6, y + 13), (x + 7, y + 13)], INK)
+        d.point([(x + 4, y + 7), (x + 9, y + 7)], INK)
+        img.alpha_composite(outlined(head))
+    out.append(img)
+    # Une porte ouverte, et la fleche qui sort.
+    img, d = new()
+    d.rectangle((2, 2, 13, 21), (150, 98, 62, 255))
+    img = outlined(relief(img))
+    d = ImageDraw.Draw(img)
+    d.rectangle((5, 5, 13, 21), (52, 40, 70, 255))
+    arrow = Image.new("RGBA", (24, 24))
+    ImageDraw.Draw(arrow).polygon([(8, 10), (14, 10), (14, 6), (21, 12), (14, 18), (14, 14), (8, 14)], RED)
+    img.alpha_composite(outlined(relief(arrow)))
+    out.append(img)
     return out
 
 if __name__ == "__main__":

@@ -1997,7 +1997,6 @@ pub const IMPORT: usize = 37;
 pub const SHARE: usize = 38;
 pub const BACK: usize = 39;
 pub const BAG: usize = 40;
-pub const EXIT: usize = 43;
 pub const RESTART: usize = 44;
 pub const HOUSE: usize = 45;
 // La suite est dans settings.rs, difficulty.rs et shop.rs, puis celle-ci.
@@ -2550,7 +2549,7 @@ const DIGITS: [KeyCode; RECENT] = [
     KeyCode::Digit8,
 ];
 
-const COMMAND: [KeyCode; 4] = [
+pub const COMMAND: [KeyCode; 4] = [
     KeyCode::ControlLeft,
     KeyCode::ControlRight,
     KeyCode::SuperLeft,
@@ -2560,33 +2559,35 @@ const COMMAND: [KeyCode; 4] = [
 /// Les noms tiennent dans la barre du haut.
 const NAME_LENGTH: usize = 30;
 
-/// Ecrit cette lettre a la fin du nom, s'il reste de la place.
-fn add_letter(name: &mut String, letter: char) {
+/// Ecrit cette lettre a la fin du nom, s'il a moins de `most` lettres.
+fn add_letter(name: &mut String, letter: char, most: usize) {
     // Les lettres que la police sait dessiner.
     let known = !letter.is_control() && letter < '\u{180}';
-    if known && name.chars().count() < NAME_LENGTH {
+    if known && name.chars().count() < most {
         name.push(letter);
     }
 }
 
 /// Les touches du clavier a l'ecran sont en majuscules : seules celles qui
 /// commencent un mot le restent.
-fn add_key(name: &mut String, letter: char) {
+pub fn add_key(name: &mut String, letter: char, most: usize) {
     if name.is_empty() || name.ends_with(' ') {
-        add_letter(name, letter);
+        add_letter(name, letter, most);
     } else {
-        letter.to_lowercase().for_each(|c| add_letter(name, c));
+        letter
+            .to_lowercase()
+            .for_each(|c| add_letter(name, c, most));
     }
 }
 
 /// Ecrit cette touche a la fin du nom.
-fn type_name(name: &mut String, event: &KeyboardInput) {
+pub fn type_name(name: &mut String, event: &KeyboardInput, most: usize) {
     if event.logical_key == Key::Backspace {
         name.pop();
         return;
     }
     for letter in event.text.as_deref().unwrap_or("").chars() {
-        add_letter(name, letter);
+        add_letter(name, letter, most);
     }
 }
 
@@ -2609,7 +2610,7 @@ fn shortcuts(
                     // Une seule fois, meme si deux touches arrivent ensemble.
                     return;
                 }
-                _ if !command => type_name(name, event),
+                _ if !command => type_name(name, event, NAME_LENGTH),
                 _ => {}
             }
             continue;
@@ -2731,7 +2732,7 @@ fn apply_orders(
             }
             Order::Letter(letter) => {
                 if let Some(name) = &mut desk.name {
-                    add_key(name, letter);
+                    add_key(name, letter, NAME_LENGTH);
                 }
                 continue;
             }
@@ -3751,11 +3752,11 @@ fn show_whole(
 }
 
 /// Le clavier a l'ecran.
-const KEYS: [&str; 4] = [
+pub const KEYS: [&str; 4] = [
     "ABCDEFGHIJKLM",
     "NOPQRSTUVWXYZ",
     "ÉÈÊÀÂÇÎÔÙ'-!?",
-    "0123456789",
+    "0123456789ËÏÜ",
 ];
 
 /// Un bouton - ou + maintenu : l'attente, puis la repetition.
@@ -4421,13 +4422,21 @@ mod tests {
         };
         let name = desk.name.as_mut().unwrap();
         for text in ["é", "\u{8}", "🦊", " "] {
-            type_name(name, &press(Key::Character(text.into()), Some(text)));
+            type_name(
+                name,
+                &press(Key::Character(text.into()), Some(text)),
+                NAME_LENGTH,
+            );
         }
         assert_eq!(name, "Été ");
-        type_name(name, &press(Key::Backspace, Some("\u{8}")));
+        type_name(name, &press(Key::Backspace, Some("\u{8}")), NAME_LENGTH);
         assert_eq!(name, "Été");
         for _ in 0..90 {
-            type_name(name, &press(Key::Character("x".into()), Some("x")));
+            type_name(
+                name,
+                &press(Key::Character("x".into()), Some("x")),
+                NAME_LENGTH,
+            );
         }
         assert_eq!(name.chars().count(), NAME_LENGTH);
         desk.close_sheet(&mut level);
@@ -4445,14 +4454,14 @@ mod tests {
     fn screen_keys_write_words() {
         let mut name = String::new();
         for letter in "MA ÉTOILE".chars() {
-            add_key(&mut name, letter);
+            add_key(&mut name, letter, NAME_LENGTH);
         }
         assert_eq!(name, "Ma Étoile");
         let keys: Vec<char> = KEYS.iter().flat_map(|row| row.chars()).collect();
         for (i, letter) in keys.iter().enumerate() {
             assert!(!keys[..i].contains(letter), "{letter}");
             let mut name = String::new();
-            add_key(&mut name, *letter);
+            add_key(&mut name, *letter, NAME_LENGTH);
             assert_eq!(name, letter.to_string());
         }
     }
@@ -4904,9 +4913,9 @@ mod tests {
         let mut icons: Vec<_> = all.chain(speeds).chain(darks).filter_map(icon).collect();
         // Le globe (25) ne sert plus : les mondes ont leur paysage.
         icons.extend([PENCIL, 25, RULER, SCREEN, MOON, CHECK]);
-        icons.extend([NEW, IMPORT, SHARE, BACK, BAG, EXIT, RESTART, HOUSE]);
-        // La coupe et les barres : l'accueil a maintenant ses propres images.
-        icons.extend([41, 42]);
+        icons.extend([NEW, IMPORT, SHARE, BACK, BAG, RESTART, HOUSE]);
+        // La coupe, les barres et la sortie : l'accueil a maintenant ses propres images.
+        icons.extend([41, 42, 43]);
         // Celles des familles, plus loin dans la planche.
         icons.retain(|&icon| icon < crate::options::KEYBOARD);
         assert!(

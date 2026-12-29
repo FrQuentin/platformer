@@ -496,6 +496,7 @@ fn update_music(
             AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
             | AppState::Welcome
+            | AppState::Players
             | AppState::Difficulty
             | AppState::LevelSelect
             | AppState::Story

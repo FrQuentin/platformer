@@ -180,6 +180,11 @@ impl Workshop {
         unlock::is_open(&self.entries, &self.found, i)
     }
 
+    /// Un autre joueur : ce qu'il a pris, lui.
+    pub fn reload(&mut self) {
+        self.found = Found::load();
+    }
+
     /// Menu de debug : oublie tout ce qu'on a pris dans ces niveaux.
     pub fn close_all(&mut self) {
         self.found = Found::default();
@@ -771,6 +776,7 @@ fn apply_shelf(
                         workshop.news = Some(format!("{text} {error}"));
                     } else {
                         workshop.forget(&entry.file);
+                        Found::forget_for_others(&entry.file);
                     }
                     page = Shelf::List(i / PAGE);
                 }

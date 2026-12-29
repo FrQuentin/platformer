@@ -14,9 +14,11 @@ use crate::{
     medal::{Medals, PER_LEVEL},
     menu::{Action, AppState, Hovered, Selection},
     physics::step as tick,
+    players::{self, Choice},
     results::{CREAM, Clock, GOLD, How, SCREEN, at, enter, play, sized},
     save::Save,
     select::preview,
+    settings::Settings,
     shop::OutfitArt,
     splash::Splash,
     times::BestTimes,
@@ -46,18 +48,22 @@ const GAP: f32 = 8.0;
 const CARD: Vec2 = Vec2::new(WIDTH, 112.0);
 const LINE: Vec2 = Vec2::new(WIDTH, 48.0);
 const TILE: Vec2 = Vec2::new((WIDTH - GAP) / COLUMNS as f32, 60.0);
-const QUIT: Vec2 = Vec2::new(240.0, 46.0);
 const COLUMNS: usize = 2;
+/// La place d'un mot sur une tuile, apres l'icone.
+const ROOM: f32 = 150.0;
 const POST: Vec2 = Vec2::new(28.0, 680.0);
 
 /// Francais, anglais, et ou elle mene. Dans l'ordre de home_icons.png.
-const TILES: [(&str, &str, Action); 6] = [
+const TILES: [(&str, &str, Action); 8] = [
     ("Niveaux", "Levels", Action::OpenLevels),
     ("Éditeur", "Editor", Action::OpenEditor),
     ("Boutique", "Shop", Action::OpenShop),
     ("Succès", "Achievements", Action::OpenAchievements),
     ("Statistiques", "Statistics", Action::OpenStats),
     ("Réglages", "Settings", Action::OpenSettings),
+    // Le nom de celui qui joue remplace celui-ci.
+    ("Joueurs", "Players", Action::Players(Choice::Open)),
+    ("Quitter", "Quit", Action::Quit),
 ];
 
 /// L'image d'un bouton : elle sautille quand il est choisi.
@@ -101,14 +107,13 @@ impl Plugin for HomePlugin {
     }
 }
 
-/// Le bouton d'a cote : des lignes seules, les tuiles, puis Quitter.
+/// Le bouton d'a cote : des lignes seules, puis les tuiles.
 pub fn step(index: usize, count: usize, right: i32, down: i32) -> usize {
-    let Some(lines) = count.checked_sub(TILES.len() + 1) else {
+    let Some(lines) = count.checked_sub(TILES.len()) else {
         return index;
     };
     let mut rows: Vec<(usize, usize)> = (0..lines).map(|line| (line, 1)).collect();
-    rows.extend((lines..count - 1).step_by(COLUMNS).map(|at| (at, COLUMNS)));
-    rows.push((count - 1, 1));
+    rows.extend((lines..count).step_by(COLUMNS).map(|at| (at, COLUMNS)));
     let row = rows
         .iter()
         .rposition(|&(first, _)| first <= index)
@@ -130,7 +135,7 @@ fn spawn_home(
     ui: Res<UiArt>,
     art: Res<Art>,
     outfits: Res<OutfitArt>,
-    levels: Res<Levels>,
+    (levels, settings): (Res<Levels>, Res<Settings>),
     best: Res<BestTimes>,
     medals: Res<Medals>,
     progress: Res<Progress>,
@@ -205,9 +210,7 @@ fn spawn_home(
                             add_line(column, &ui, &assets, "line", LINE, line, editor::NEW);
                             index += 1;
                         }
-                        add_tiles(column, &assets, icons, index);
-                        let line = (index + TILES.len(), tr("Quitter", "Quit"), Action::Quit);
-                        add_line(column, &ui, &assets, "quit", QUIT, line, editor::EXIT);
+                        add_tiles(column, &assets, icons, index, &settings);
                     });
                 add_score(screen, &ui, (done, finished.len()), &medals, &progress);
                 spawn_menu_bar(screen, &ui, false);
@@ -428,6 +431,7 @@ fn add_tiles(
     assets: &AssetServer,
     icons: ImageNode,
     first: usize,
+    settings: &Settings,
 ) {
     column
         .spawn(Node {
@@ -458,7 +462,16 @@ fn add_tiles(
                         icon,
                         sized(x, 6.0, ICON.as_vec2() * 2.0),
                     ));
-                    tile.spawn((label(tr(french, english), MEDIUM, INK), at(x + 56.0, 15.0)));
+                    let text = match action {
+                        Action::Players(_) => players::name(settings, players::current()),
+                        _ => tr(french, english).into(),
+                    };
+                    // Un prenom tres large est ecrit plus petit.
+                    let (size, top) = match action {
+                        Action::Players(_) if players::width(&text) > ROOM => (SMALL, 20.0),
+                        _ => (MEDIUM, 15.0),
+                    };
+                    tile.spawn((label(&text, size, INK), at(x + 56.0, top)));
                 });
             }
         });
@@ -566,25 +579,25 @@ fn liven(
 mod tests {
     use super::*;
 
-    /// Avec une sauvegarde : 0 et 1 seuls, les fleches 2 a 7, puis Quitter.
+    /// Avec une sauvegarde : 0 et 1 seuls, puis les fleches 2 a 9.
     #[test]
     fn arrows_follow_the_planks() {
-        let down = |index| step(index, 9, 0, 1);
-        let up = |index| step(index, 9, 0, -1);
+        let down = |index| step(index, 10, 0, 1);
+        let up = |index| step(index, 10, 0, -1);
         assert_eq!(
             [down(0), down(1), down(3), down(5), down(7), down(8)],
-            [1, 2, 5, 7, 8, 0]
+            [1, 2, 5, 7, 9, 0]
         );
         assert_eq!([up(0), up(8), up(6), up(3), up(1)], [8, 6, 4, 1, 0]);
-        let right = |index| step(index, 9, 1, 0);
+        let right = |index| step(index, 10, 1, 0);
         assert_eq!([right(0), right(2), right(3)], [0, 3, 2]);
-        assert_eq!(step(2, 9, -1, 0), 3);
+        assert_eq!(step(2, 10, -1, 0), 3);
     }
 
     /// Meme sans sauvegarde, tous les boutons s'atteignent.
     #[test]
     fn every_button_is_reachable() {
-        for count in [8, 9] {
+        for count in [8, 9, 10] {
             let mut seen = vec![false; count];
             let mut todo = vec![0];
             while let Some(index) = todo.pop() {
@@ -617,7 +630,6 @@ mod tests {
             ("line", LINE),
             ("left", TILE),
             ("right", TILE),
-            ("quit", QUIT),
         ] {
             for end in ["", "_on"] {
                 let drawn = size(&format!("../home/{wood}{end}"));

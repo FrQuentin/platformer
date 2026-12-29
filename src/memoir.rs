@@ -18,8 +18,8 @@ use crate::{
     level::Levels,
     medal::{Medals, PER_LEVEL},
     menu::AppState,
+    players::player_path,
     save::write_json,
-    settings::data_path,
     shop::Wardrobe,
     stats::Stats,
     times::BestTimes,
@@ -65,14 +65,14 @@ pub struct Memoir {
 }
 
 impl Memoir {
-    fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+    pub fn load() -> Self {
+        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Carnet illisible : {error}");
             // Mis de cote, pour ne pas l'ecraser.
-            let _ = fs::rename(data_path(FILE), data_path("memoir.bad.json"));
+            let _ = fs::rename(player_path(FILE), player_path("memoir.bad.json"));
             Self::default()
         })
     }

@@ -30,9 +30,10 @@ use crate::{
     menu::AppState,
     physics::{TILE, step},
     player::Player,
+    players::player_path,
     results::overshoot,
     save::write_json,
-    settings::{Settings, data_path},
+    settings::Settings,
     sound::Sfx,
     tanuki::Tanuki,
     times::LevelTime,
@@ -153,7 +154,7 @@ struct Memory {
 
 impl Memory {
     fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
@@ -202,6 +203,14 @@ pub struct Chatter {
 }
 
 impl Chatter {
+    /// Un autre joueur : ce qu'il a deja entendu.
+    pub fn reload(&mut self) {
+        *self = Self {
+            memory: Memory::load(),
+            ..default()
+        };
+    }
+
     /// Comme au premier lancement.
     pub fn erase(&mut self) {
         self.memory = Memory::default();

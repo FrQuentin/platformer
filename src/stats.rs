@@ -15,8 +15,8 @@ use crate::{
     menu::AppState,
     physics::{TILE, step},
     player::Player,
+    players::{self, path_of},
     save::write_json,
-    settings::data_path,
     times::BestTimes,
 };
 
@@ -48,14 +48,18 @@ pub struct Stats {
 }
 
 impl Stats {
-    fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+    pub fn load() -> Self {
+        Self::load_of(players::current())
+    }
+
+    pub fn load_of(player: usize) -> Self {
+        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Statistiques illisibles : {error}");
             // Mises de cote, pour ne pas les ecraser.
-            let _ = fs::rename(data_path(FILE), data_path("stats.bad.json"));
+            let _ = fs::rename(path_of(player, FILE), path_of(player, "stats.bad.json"));
             Self::default()
         })
     }
@@ -82,6 +86,10 @@ impl Stats {
             }
             _ => {}
         }
+    }
+
+    pub fn total_seconds(&self) -> f64 {
+        self.seconds.values().sum()
     }
 
     pub fn deaths_in(&self, level: usize) -> u32 {
@@ -170,7 +178,7 @@ fn number(value: u32) -> String {
 }
 
 /// "45 s", "12 min 05 s", puis "3 h 07 min".
-fn duration(seconds: f64) -> String {
+pub fn duration(seconds: f64) -> String {
     let seconds = seconds as u64;
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
     if hours > 0 {

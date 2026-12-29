@@ -12,8 +12,8 @@ use crate::{
     lang::tr,
     level::LevelFile,
     medal::{PER_LEVEL, Taken, count},
-    save::write_json,
-    settings::data_path,
+    players::{self, path_of},
+    save::{write_json, write_to},
 };
 
 const FILE: &str = "my_medals.json";
@@ -25,7 +25,11 @@ pub struct Found(BTreeMap<String, Taken>);
 
 impl Found {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+        Self::load_of(players::current())
+    }
+
+    pub fn load_of(player: usize) -> Self {
+        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
@@ -54,6 +58,18 @@ impl Found {
 
     pub fn forget(&mut self, file: &str) {
         self.0.remove(file);
+    }
+
+    /// Ce niveau est supprime : les autres joueurs l'oublient aussi.
+    pub fn forget_for_others(file: &str) {
+        for player in (0..players::COUNT).filter(|&player| player != players::current()) {
+            let mut found = Self::load_of(player);
+            if found.0.remove(file).is_some()
+                && let Err(error) = write_to(&path_of(player, FILE), &found)
+            {
+                warn!("Impossible d'enregistrer les pieces des niveaux du joueur : {error}");
+            }
+        }
     }
 
     /// Fini, avec toutes ses grosses pieces ?

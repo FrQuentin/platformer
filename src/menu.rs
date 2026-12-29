@@ -18,6 +18,7 @@ use crate::{
     medal::{self, Medals},
     memoir,
     options::{Field, Page},
+    players,
     save::Save,
     select::Journey,
     settings::{Rebinding, Settings, Target, capture_key},
@@ -38,6 +39,8 @@ pub enum AppState {
     MainMenu,
     /// Le premier ecran du jeu, et la fin de la lecon (voir lesson.rs).
     Welcome,
+    /// Qui joue ? (voir players.rs)
+    Players,
     /// Le choix avant une nouvelle partie (voir difficulty.rs).
     Difficulty,
     LevelSelect,
@@ -81,6 +84,8 @@ pub enum Action {
     Begin(Difficulty),
     /// Ouvre la carte, devant le niveau sauvegarde.
     Continue,
+    /// Un bouton de "Qui joue ?" (voir players/village.rs).
+    Players(players::Choice),
     OpenLevels,
     StartLevel(usize),
     OpenShop,
@@ -393,7 +398,7 @@ fn menu_navigation(
     rebinding: Res<Rebinding>,
     pad: Res<Pad>,
     buttons: Query<&MenuButton>,
-    tab: Res<shop::Tab>,
+    (tab, table): (Res<shop::Tab>, Res<players::Table>),
     page: Res<Page>,
     workshop: Res<Workshop>,
     (mut leaf, mut memoir): (ResMut<stats::Leaf>, ResMut<memoir::Open>),
@@ -420,7 +425,9 @@ fn menu_navigation(
         return;
     }
     // KeyW = Z et KeyA = Q en AZERTY.
-    let pressed = |pair: [KeyCode; 2]| i32::from(keys.any_just_pressed(pair));
+    // Le joueur ecrit son prenom : le clavier fait des lettres, pas des pas.
+    let typing = *state.get() == AppState::Players && table.is_typing();
+    let pressed = |pair: [KeyCode; 2]| i32::from(!typing && keys.any_just_pressed(pair));
     let down =
         pressed([KeyCode::ArrowDown, KeyCode::KeyS]) - pressed([KeyCode::ArrowUp, KeyCode::KeyW]);
     let right = pressed([KeyCode::ArrowRight, KeyCode::KeyD])
@@ -472,6 +479,8 @@ fn menu_navigation(
         selection.index = workshop.step(selection.index, right, down);
     } else if *state.get() == AppState::Difficulty {
         selection.index = workshop::step(&difficulty::ROWS, selection.index, right, down);
+    } else if *state.get() == AppState::Players {
+        selection.index = table.step(selection.index, right, down);
     } else if *state.get() == AppState::Won {
         selection.index = workshop::step(&victory::ROWS, selection.index, right, down);
     } else if *state.get() == AppState::MainMenu {
@@ -503,6 +512,9 @@ fn menu_navigation(
             AppState::MyLevels => {
                 actions.write(Action::Shelf(Shelf::Back));
             }
+            AppState::Players => {
+                actions.write(Action::Players(players::Choice::Back));
+            }
             AppState::Shop
             | AppState::Achievements
             | AppState::Podium
@@ -514,7 +526,7 @@ fn menu_navigation(
             _ => {}
         }
     } else if selection.delay.is_finished()
-        && (keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad.confirm)
+        && (!typing && keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad.confirm)
     {
         if let Some(button) = selected {
             actions.write(button.action);
@@ -603,13 +615,15 @@ fn apply_action(
             next.set(AppState::LevelSelect);
         }
         Action::Resume => next.set(AppState::Playing),
-        // Voir shop.rs et workshop.rs.
+        Action::Players(players::Choice::Open) => next.set(AppState::Players),
+        // Voir shop.rs, workshop.rs et players/village.rs.
         Action::Article(_)
         | Action::Trophy
         | Action::NextLeaf
         | Action::Leaf(_)
         | Action::ShopTab(_)
-        | Action::Shelf(_) => {}
+        | Action::Shelf(_)
+        | Action::Players(_) => {}
         Action::OpenEditor => next.set(AppState::MyLevels),
         Action::OpenAchievements => next.set(AppState::Achievements),
         Action::OpenPodium => next.set(AppState::Podium),

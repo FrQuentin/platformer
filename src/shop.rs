@@ -20,8 +20,8 @@ use crate::{
     pet,
     physics::TILE,
     player::Player,
+    players::{self, path_of},
     save::{Save, write_json},
-    settings::data_path,
     sound::Sfx,
     times::BestTimes,
     ui::{MEDIUM, SMALL, UiArt, button, label},
@@ -182,17 +182,21 @@ pub struct Wardrobe {
 
 impl Wardrobe {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+        Self::load_of(players::current())
+    }
+
+    pub fn load_of(player: usize) -> Self {
+        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
             // Premiere visite : on compte les pieces de la partie en cours.
             return Self {
-                coins: Save::load(&Levels::load()).map_or(0, |save| save.coins),
+                coins: Save::load_of(player, &Levels::load()).map_or(0, |save| save.coins),
                 ..default()
             };
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Garde-robe illisible : {error}");
             // Mise de cote, pour ne pas ecraser les achats.
-            let _ = fs::rename(data_path(FILE), data_path("shop.bad.json"));
+            let _ = fs::rename(path_of(player, FILE), path_of(player, "shop.bad.json"));
             Self::default()
         })
     }
@@ -566,6 +570,10 @@ pub struct Doll {
     pub left: bool,
 }
 
+/// Il porte cette garde-robe, au lieu de celle du joueur.
+#[derive(Component)]
+pub struct Outfit(pub Wardrobe);
+
 /// Une de ses couches : lui, ou ce qu'il porte a cet emplacement.
 #[derive(Component)]
 struct DollLayer(Option<usize>);
@@ -597,16 +605,16 @@ pub fn spawn_doll(parent: &mut ChildSpawnerCommands, art: &OutfitArt, zoom: f32)
 
 fn update_dolls(
     wardrobe: Res<Wardrobe>,
-    dolls: Query<&Doll>,
+    dolls: Query<(&Doll, Option<&Outfit>)>,
     mut layers: Query<(&DollLayer, &ChildOf, &mut ImageNode, &mut Visibility)>,
 ) {
     for (&DollLayer(slot), parent, mut image, mut visibility) in &mut layers {
-        let Ok(doll) = dolls.get(parent.parent()) else {
+        let Ok((doll, outfit)) = dolls.get(parent.parent()) else {
             continue;
         };
         let row = match slot {
             None => Some(0),
-            Some(slot) => wardrobe.row(slot),
+            Some(slot) => outfit.map_or(&*wardrobe, |outfit| &outfit.0).row(slot),
         };
         visibility.set_if_neq(if row.is_some() {
             Visibility::Inherited

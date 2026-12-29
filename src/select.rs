@@ -24,8 +24,8 @@ use crate::{
     medal::{self, Medals, PER_LEVEL, Slot, fill_slot, spawn_slots},
     menu::{Action, AppState, Hovered, Selection, add_back},
     pet,
+    players::player_path,
     save::{Save, write_json},
-    settings::data_path,
     shop::{Doll, OutfitArt, Wardrobe, spawn_doll},
     sound::Sfx,
     times::{BestTimes, format_time},
@@ -257,7 +257,7 @@ impl Journey {
     /// Oublie tout, comme avant la premiere visite.
     pub fn erase(&mut self) {
         *self = Self::default();
-        if let Err(error) = fs::remove_file(data_path(FILE))
+        if let Err(error) = fs::remove_file(player_path(FILE))
             && error.kind() != io::ErrorKind::NotFound
         {
             warn!("Impossible d'effacer la place sur la carte : {error}");
@@ -527,7 +527,7 @@ pub fn unlocked(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize
 
 /// Le niveau ou il attend a la premiere visite depuis le lancement.
 fn stored_level() -> Option<usize> {
-    let text = fs::read_to_string(data_path(FILE)).ok()?;
+    let text = fs::read_to_string(player_path(FILE)).ok()?;
     let level = serde_json::from_str(&text)
         .inspect_err(|error| warn!("Place sur la carte illisible : {error}"))
         .ok()?;

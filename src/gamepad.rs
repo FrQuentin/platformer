@@ -386,6 +386,23 @@ pub fn spawn_menu_bar(parent: &mut ChildSpawnerCommands, art: &UiArt, back: bool
     spawn_bars(parent, art, entries(pad), entries(keys));
 }
 
+/// Pareil, pour ecrire un nom avec le clavier a l'ecran.
+pub fn spawn_name_bar(parent: &mut ChildSpawnerCommands, art: &UiArt) {
+    let (confirm, back) = (tr("Valider", "Confirm"), tr("Annuler", "Cancel"));
+    let rub = tr("Effacer une lettre", "Erase a letter");
+    let pad = vec![
+        (vec![Icon::Pad(Some(STICK))], tr("Choisir", "Select")),
+        (vec![Icon::pad(GamepadButton::South)], confirm),
+        (vec![Icon::pad(GamepadButton::West)], rub),
+        (vec![Icon::pad(GamepadButton::East)], back),
+    ];
+    let keys = vec![
+        (vec![Icon::key(KeyCode::Enter)], confirm),
+        (vec![Icon::key(KeyCode::Escape)], back),
+    ];
+    spawn_bars(parent, art, pad, keys);
+}
+
 /// Pareil, dans un ecran a onglets.
 pub fn spawn_tab_bar(parent: &mut ChildSpawnerCommands, art: &UiArt) {
     let tab = tr("Autre onglet", "Other tab");

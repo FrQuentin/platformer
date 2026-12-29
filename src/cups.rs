@@ -14,8 +14,8 @@ use crate::{
     menu::AppState,
     physics::TILE,
     player::{Player, player_movement},
+    players::player_path,
     save::write_json,
-    settings::data_path,
     sound::Sfx,
 };
 
@@ -69,14 +69,14 @@ impl Cup {
 pub struct Cups(BTreeMap<usize, Cup>);
 
 impl Cups {
-    fn load() -> Self {
-        let Ok(text) = fs::read_to_string(data_path(FILE)) else {
+    pub fn load() -> Self {
+        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
             return Self::default();
         };
         serde_json::from_str(&text).unwrap_or_else(|error| {
             warn!("Coupes illisibles : {error}");
             // Mises de cote, pour ne pas les ecraser.
-            let _ = fs::rename(data_path(FILE), data_path("cups.bad.json"));
+            let _ = fs::rename(player_path(FILE), player_path("cups.bad.json"));
             Self::default()
         })
     }
