@@ -6,6 +6,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     art::{Animated, Art},
+    cuddle::Cuddle,
     dirt::Dirt,
     finish::Stage,
     game::{Game, Status},
@@ -26,7 +27,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 86;
+    pub const COUNT: usize = 90;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -55,6 +56,7 @@ pub mod pose {
     pub const TEETER: usize = 74; // 4 images
     pub const PANIC: usize = 78; // 4 images
     pub const CLIMB: usize = 82; // 4 images
+    pub const STROKE: usize = 86; // 4 images
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -460,6 +462,7 @@ pub fn animate_hero(
             &mut Anchor,
             &Watch,
             &mut Dirt,
+            &Cuddle,
         ),
         Without<Effect>,
     >,
@@ -475,6 +478,7 @@ pub fn animate_hero(
         mut anchor,
         watch,
         mut dirt,
+        cuddle,
     ) = hero.into_inner();
     let velocity = velocity.0;
     let dt = step(&time);
@@ -542,7 +546,7 @@ pub fn animate_hero(
             .ridden(&level.touched, player)
             .is_some_and(|index| level.creaks(&level.touched, index));
     // Un pouvoir le reveille, et la peur aussi.
-    acting.idle = if still && player.boost.is_none() && !panics {
+    acting.idle = if still && player.boost.is_none() && !panics && !cuddle.is_on() {
         acting.idle + dt
     } else {
         0.0
@@ -625,6 +629,8 @@ pub fn animate_hero(
     } else if panics {
         shown = Some(effect::SWEAT);
         (pose::PANIC, 4, 11.0)
+    } else if cuddle.is_on() {
+        (pose::STROKE, 4, 6.0)
     } else if acting.teeter > 0.0 {
         (pose::TEETER, 4, 16.0)
     } else if acting.shake > 0.0 {
@@ -732,7 +738,7 @@ pub fn animate_hero(
     let flipped = sprite.flip_x;
     if player.finale.is_some() {
         sprite.flip_x = false; // le mat est a sa droite
-    } else if player.sliding || player.is_hanging() {
+    } else if player.sliding || player.is_hanging() || cuddle.is_on() {
         sprite.flip_x = player.facing_left;
     } else if velocity.x.abs() > 1.0 {
         sprite.flip_x = velocity.x < 0.0;

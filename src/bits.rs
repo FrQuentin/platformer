@@ -34,9 +34,11 @@ pub enum Bit {
     /// La buee (voir breath.rs), et celle des petites betes.
     Breath,
     Wisp,
+    /// Une caresse (voir cuddle.rs).
+    Heart,
 }
 
-pub const ROWS: u32 = Bit::Wisp as u32 + 1;
+pub const ROWS: u32 = Bit::Heart as u32 + 1;
 pub const FRAMES: usize = 8;
 pub const SIDE: u32 = 32;
 /// Images par seconde de ce qui tournoie.
@@ -69,7 +71,7 @@ impl Film {
 
     /// Il en faut un, et un seul : les reglages n'y touchent pas.
     pub fn alone(self) -> bool {
-        matches!(self.0, Bit::Impact | Bit::Cloud)
+        matches!(self.0, Bit::Impact | Bit::Cloud | Bit::Heart)
     }
 
     /// Ses images sont surtout grises (MID, dans generate_bits.py) : on les

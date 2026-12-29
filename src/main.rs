@@ -20,6 +20,7 @@ mod chatter;
 mod checkpoint;
 mod climber;
 mod clip;
+mod cuddle;
 mod cups;
 mod dark;
 mod debug;
@@ -119,6 +120,7 @@ use crate::{
     butterfly::ButterflyPlugin,
     camera::{Shake, camera_follow, spawn_camera},
     climber::climber_movement,
+    cuddle::cuddle,
     cups::CupsPlugin,
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
@@ -357,6 +359,8 @@ fn main() {
                     .run_if(not(is_boosted)),
                 // Il fete sa victoire pendant le fondu.
                 (
+                    // La touche du bas sert d'abord aux tuyaux et aux caisses.
+                    cuddle.after(player_movement),
                     (
                         play_morph,
                         play_boost,

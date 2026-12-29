@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use crate::{
     art::Art,
     breath::Lungs,
+    cuddle::Cuddle,
     dirt::Dirt,
     finish::Stage,
     game::{Game, Status},
@@ -79,6 +80,8 @@ const TOO_HIGH: f32 = 5.0 * TILE;
 /// Vitesse, et ce qui s'y ajoute par unite de retard.
 const SPEED: f32 = 200.0;
 const HURRY: f32 = 4.0;
+/// Celle a laquelle il vient se faire caresser.
+const NESTLE: f32 = 80.0;
 /// Le heros ne va jamais aussi loin en une image : c'est un portail ou une
 /// reapparition.
 const JUMP_CUT: f32 = 2.0 * TILE;
@@ -213,6 +216,29 @@ impl Pet {
             .into_iter()
             .find(|place| place.is_free(level, time))
             .unwrap_or(here);
+    }
+
+    /// Le heros peut-il le toucher, a peu pres sans bouger ?
+    pub fn is_beside(&self, hero: Vec2) -> bool {
+        let gap = (self.place.at - hero).abs();
+        gap.x < self.gap + 14.0 && gap.y < 12.0
+    }
+
+    /// Il vient se mettre a cette distance du heros, tourne vers lui, s'il y a la
+    /// place. Vrai quand il y est.
+    fn nestle(&mut self, hero: Vec2, gap: f32, level: &Level, time: f32, dt: f32) -> bool {
+        // Ca le reveille.
+        self.still = self.still.min(0.5);
+        let away = self.place.at.x - hero.x;
+        self.left = away > 0.0;
+        let side = if away > 0.0 { 1.0 } else { -1.0 };
+        let way = hero.x + side * gap - self.place.at.x;
+        let reach = NESTLE * dt;
+        let next = self.place.beside(way.clamp(-reach, reach));
+        if next.is_free(level, time) {
+            self.place = next;
+        }
+        way.abs() <= reach
     }
 
     /// Avance d'une image. Repond vrai s'il a du reapparaitre pres du heros.
@@ -364,6 +390,8 @@ enum Mood {
     Landing,
     /// Au sol, sans bouger depuis ce temps.
     Resting(f32),
+    /// On le caresse : il ferme les yeux.
+    Cuddled,
 }
 
 /// Ou en est son tour (de 0 a 3), s'il en fait un apres ce temps sans bouger.
@@ -381,6 +409,7 @@ fn frame(kind: usize, clock: f32, mood: Mood, low: bool) -> usize {
     let flies = FLYING.contains(&kind);
     let blinks = clock % 2.9 < 0.15;
     let image = match mood {
+        Mood::Cuddled => image::BLINK,
         Mood::Resting(still) if still > SLEEP_AFTER && low => cycle(image::SLEEP, 4, 2.0),
         Mood::Resting(still) if let Some(step) = trick(kind, still) => image::TRICK + step,
         Mood::Resting(_) if flies && blinks => image::BLINK,
@@ -415,10 +444,10 @@ pub fn pet_movement(
     level: Res<Level>,
     game: Res<Game>,
     wardrobe: Res<Wardrobe>,
-    hero: Single<(&Transform, &Player), Without<Pet>>,
+    hero: Single<(&Transform, &Player, &Cuddle), Without<Pet>>,
     mut pets: Query<(&mut Pet, &mut Transform, &mut Sprite)>,
 ) {
-    let (hero, player) = hero.into_inner();
+    let (hero, player, cuddle) = hero.into_inner();
     let place = hero.translation.truncate();
     let now = time.seconds();
     let gap = if player.wolf || player.mount {
@@ -440,7 +469,8 @@ pub fn pet_movement(
         }
         return;
     };
-    pet.gap = gap;
+    let cuddled = cuddle.gap(player);
+    pet.gap = cuddled.unwrap_or(gap);
     // Il attend pendant que le heros est assomme, ou qu'il remonte d'un tuyau :
     // il reapparait ensuite pres de lui.
     let rises = player.trip.is_some_and(|trip| trip.is_rising());
@@ -453,6 +483,7 @@ pub fn pet_movement(
         }
     }
     let dt = step(&clock);
+    let nestled = cuddled.is_some_and(|gap| pet.nestle(place, gap, &level, now, dt));
     let clock = clock.elapsed_secs();
     let at = pet.place.at;
     let holds = pet.place.holds(&level, now);
@@ -477,11 +508,22 @@ pub fn pet_movement(
     } else {
         Mood::Jumping(pet.rising)
     };
+    if nestled {
+        mood = Mood::Cuddled;
+    }
+    // Pour dormir ou se faire caresser, ceux qui volent se posent.
     let asleep = matches!(mood, Mood::Resting(still) if still > SLEEP_AFTER);
-    let goal = if asleep { 0.0 } else { 1.0 };
+    let goal = if asleep || cuddled.is_some() {
+        0.0
+    } else {
+        1.0
+    };
     let reach = LIFT_SPEED / 12.0 * dt;
     pet.lift += (goal - pet.lift).clamp(-reach, reach);
     let mut up = height(pet.kind, clock) * pet.lift;
+    if nestled && (clock * 3.0) % 1.0 < 0.5 {
+        up += 2.0; // il se frotte a sa main
+    }
     // Il saute de joie avec le heros.
     let cheers = player
         .finale
@@ -577,6 +619,27 @@ mod tests {
             let gap = hero.x - pet.place.at.x;
             assert!((wanted - 8.0..wanted + 12.0).contains(&gap), "{gap}");
             assert!(!pet.left && pet.place.at.y == hero.y);
+        }
+    }
+
+    #[test]
+    fn it_comes_close_for_a_cuddle() {
+        for (from, wanted) in [(GAP, 28.0), (WOLF_GAP, 78.0)] {
+            let (level, mut pet, mut hero) = scene_with(from);
+            for _ in 0..60 {
+                hero.x += 260.0 * DT;
+                pet.follow(hero, None, &level, 0.0, DT);
+            }
+            assert!(pet.is_beside(hero));
+            assert!(!pet.is_beside(hero + Vec2::Y * TILE));
+            pet.gap = wanted;
+            let there = (0..60).any(|_| {
+                pet.follow(hero, None, &level, 0.0, DT);
+                pet.nestle(hero, wanted, &level, 0.0, DT)
+            });
+            let gap = hero.x - pet.place.at.x;
+            assert!(there && (gap - wanted).abs() < 2.0, "{gap}");
+            assert!(!pet.left);
         }
     }
 

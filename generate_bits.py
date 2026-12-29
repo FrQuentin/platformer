@@ -169,6 +169,24 @@ def breath(size=1.0):
         frames.append(img)
     return frames
 
+HEART = [".kk.kk.", "krrkrrk", "krwrrrk", "krrrrrk", ".krrrk.", "..krk..", "...k..."]
+SMALL_HEART = [".k.k.", "krkrk", "krrrk", ".krk.", "..k.."]
+BIG_HEART = [".kkk.kkk.", "krrrkrrrk", "krwwrrrrk", "krwrrrrrk", "krrrrrrDk", ".krrrrDk.", "..krrDk..", "...kDk...", "....k...."]
+
+def heart():
+    """Il eclot, bat une fois, puis rapetisse."""
+    colors = {"k": INK, "r": (255, 92, 122, 255), "w": (255, 214, 222, 255), "D": (214, 52, 96, 255)}
+    frames = []
+    for rows in (SMALL_HEART, BIG_HEART, BIG_HEART, HEART, BIG_HEART, BIG_HEART, HEART, SMALL_HEART):
+        img = Image.new("RGBA", (N, N))
+        left, top = (N - len(rows[0])) // 2, (N - len(rows)) // 2
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != ".":
+                    img.putpixel((left + x, top + y), colors[c])
+        frames.append(img)
+    return frames
+
 ovale = lambda w, h: [(w * math.cos(math.tau * i / 20) * (1 - 0.35 * math.sin(math.tau * i / 20)), h * math.sin(math.tau * i / 20)) for i in range(20)]
 bar = lambda w, h: [(-w, -h), (w, -h), (w, h), (-w, h)]
 gear = [p for k in range(8) for p in ((r * math.cos(math.tau * (k + s) / 8), r * math.sin(math.tau * (k + s) / 8))
@@ -193,6 +211,7 @@ ROWS = [
     twinkle(),
     breath(),
     breath(0.65),
+    heart(),
 ]
 
 if __name__ == "__main__":

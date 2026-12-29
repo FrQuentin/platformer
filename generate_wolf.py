@@ -401,6 +401,9 @@ ANIMATIONS = {
                      (1.0, 0.2)[up], 0.7, (0.9 - 0.5 * up, 0.5), k / 4, 0.5) for k, (way, up) in enumerate([(-1, 0), (0, 1), (1, 0), (0, 1)])],
     # Il grimpe, dresse, les griffes l'une apres l'autre.
     "grimpe": [haul(k) for k in range(4)],
+    # Trop grand pour une main : il baisse la tete et se frotte du museau.
+    "caresse": [pose([(6, 0), (8.5, 0), (-1.0, 0), (2.4, 0)], -3.4, -0.16, (2.5 + 1.2 * way, -8.5 - 0.6 * abs(way)), -0.12 + 0.07 * way, "joie",
+                     ears=0.45 + 0.2 * way, wag=(0.55 + 0.4 * (-1) ** k, 0.5), scarf=k / 4, flow=0.15) for k, way in enumerate((-1, 0, 1, 0))],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.

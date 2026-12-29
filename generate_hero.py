@@ -249,6 +249,13 @@ def climb(i):
                 foot=(7.6, 1 + 3.4 * high - pull), other=(4.4, 4.8 - 3.6 * high - pull),
                 tail=(218 + (14, 4, -14, -4)[i], -22), flap=(212 + (12, 0, -12, 0)[i], 16))
 
+# Il se penche et caresse son compagnon, devant lui : sa main va et vient.
+def stroke(i):
+    way = (0, 1, 2, 1)[i]
+    return pose(head=(-2.8, 0.2), ears=("half", "up", "twitch", "up")[i], eyes="happy", body=(0.8, 0.8), fat=(1.04, 0.97),
+                near=(8.4 + 1.1 * way, 0.4 - 0.9 * way), far=(2.6, 3), foot=(-1.4, 0), other=(1.4, 0),
+                tail=(176 + (0, 14, 0, -14)[i], -30), flap=(200 + 8 * way, 22))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -306,6 +313,7 @@ ANIMATIONS = [
     ("equilibre", [teeter(i) for i in range(4)]),
     ("panique", [panic(i) for i in range(4)]),
     ("grimpe", [climb(i) for i in range(4)]),
+    ("caresse", [stroke(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}

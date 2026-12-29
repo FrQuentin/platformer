@@ -8,6 +8,7 @@ use crate::{
     boost::{Boost, spawn_shows},
     breath::Lungs,
     camera::{SHAKE_TIME, Shake},
+    cuddle::Cuddle,
     dirt::Dirt,
     finish::Finale,
     game::{Game, Status},
@@ -139,7 +140,7 @@ fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
 }
 
 #[derive(Component, Clone)]
-#[require(Walk, Lungs, Watch, Dirt)]
+#[require(Walk, Lungs, Watch, Dirt, Cuddle)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,

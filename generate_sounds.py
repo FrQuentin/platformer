@@ -67,6 +67,7 @@ LOUDNESS = {
     "tick": -24,
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
+    "cuddle": -20,
     # Forts : les grands chocs, et les grands moments.
     **dict.fromkeys(["tnt", "explosion", "cannon", "crusher", "thunder", "hurt", "bellow", "howl", "win", "lose", "medal",
                      "achievement"], -11.5),
@@ -918,3 +919,14 @@ def pebbles():
     return out
 
 save("pebbles", pebbles())
+
+def cuddle(duration=0.75):
+    """Une caresse : un petit ronron, et deux notes toutes douces."""
+    out = [0.0] * int(RATE * duration)
+    for i in range(len(out)):
+        t = i / RATE
+        purr = (0.5 + 0.5 * math.sin(2 * math.pi * 24 * t)) ** 2 * math.sin(math.pi * t / duration)
+        out[i] = 0.3 * purr * (math.sin(2 * math.pi * 170 * t) + 0.5 * math.sin(2 * math.pi * 340 * t))
+    return mix(out, bells([76, 83], 0.13, 0.6, 0.22))
+
+save("cuddle", cuddle())
