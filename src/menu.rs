@@ -1,6 +1,6 @@
 //! Les ecrans : accueil, pause, victoire et defaite.
 
-use bevy::{prelude::*, window::Monitor};
+use bevy::{input::mouse::AccumulatedMouseMotion, prelude::*, window::Monitor};
 
 use crate::{
     achievements::{self, Feat},
@@ -23,6 +23,7 @@ use crate::{
     select::Journey,
     settings::{Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
+    sound::Sfx,
     stats,
     story::{self, Chapter, Story},
     times::{BestTimes, LevelTime, format_time},
@@ -402,21 +403,31 @@ fn menu_navigation(
     page: Res<Page>,
     workshop: Res<Workshop>,
     (mut leaf, mut memoir): (ResMut<stats::Leaf>, ResMut<memoir::Open>),
-    mut hovered: MessageReader<Hovered>,
+    (mut hovered, motion): (MessageReader<Hovered>, Res<AccumulatedMouseMotion>),
     mut selection: ResMut<Selection>,
     mut actions: MessageWriter<Action>,
+    mut sfx: MessageWriter<Sfx>,
 ) {
     selection.delay.tick(time.delta());
+    let mut before = selection.index;
     if let Some(Hovered(index)) = hovered.read().last() {
         selection.index = *index;
+        // Un bouton arrive tout seul sous la souris : pas de bruit.
+        if motion.delta == Vec2::ZERO {
+            before = *index;
+        }
     }
     // En attente d'une nouvelle touche : le clavier ne pilote plus le menu.
     if rebinding.target.is_some() || rebinding.just_finished {
         return;
     }
 
-    // La carte des niveaux a ses propres touches (voir select.rs).
+    // La carte des niveaux a ses propres touches (voir select.rs). La souris n'y
+    // survole qu'un bouton : Retour.
     if *state.get() == AppState::LevelSelect {
+        if selection.index != before && selection.index == 0 {
+            sfx.write(Sfx::Select);
+        }
         return;
     }
 
@@ -461,11 +472,14 @@ fn menu_navigation(
         actions.write(other);
         return;
     }
+    let pages = (leaf.0, *memoir);
     if *state.get() == AppState::Shop {
         let (index, open) = shop::navigate(selection.index, tab.0, right, down, turn);
         selection.index = index;
         if open != tab.0 {
             actions.write(Action::ShopTab(open));
+            // Il a deja son clic.
+            before = index;
         }
     } else if *state.get() == AppState::Stats {
         selection.index = stats::turn_pages(selection.index, &mut leaf, right, down, turn);
@@ -487,6 +501,10 @@ fn menu_navigation(
         selection.index = home::step(selection.index, count, right, down);
     } else if down != 0 {
         selection.index = (selection.index + count).saturating_add_signed(down as isize) % count;
+    }
+    // Une page qui tourne a deja son bruit.
+    if selection.index != before && (leaf.0, *memoir) == pages {
+        sfx.write(Sfx::Select);
     }
     let selected = buttons.iter().find(|b| b.index == selection.index);
 
@@ -659,5 +677,63 @@ fn apply_action(
             settings.reset();
             rebinding.target = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+
+    /// Quatre boutons, en pause. Combien de bruits, et le bouton choisi.
+    fn moves(prepare: impl Fn(&mut World)) -> (usize, usize) {
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        world.init_resource::<ButtonInput<KeyCode>>();
+        world.init_resource::<AccumulatedMouseMotion>();
+        world.init_resource::<Rebinding>();
+        world.init_resource::<Pad>();
+        world.init_resource::<shop::Tab>();
+        world.init_resource::<players::Table>();
+        world.init_resource::<Page>();
+        world.init_resource::<Workshop>();
+        world.init_resource::<stats::Leaf>();
+        world.init_resource::<memoir::Open>();
+        world.init_resource::<Messages<Hovered>>();
+        world.init_resource::<Messages<Action>>();
+        world.init_resource::<Messages<Sfx>>();
+        world.insert_resource(State::new(AppState::Paused));
+        world.insert_resource(Selection::at(0));
+        for index in 0..4 {
+            let action = Action::Resume;
+            world.spawn(MenuButton { index, action });
+        }
+        prepare(&mut world);
+        world.run_system_once(menu_navigation).unwrap();
+        let sounds = world.resource::<Messages<Sfx>>().len();
+        (sounds, world.resource::<Selection>().index)
+    }
+
+    #[test]
+    fn changing_buttons_makes_one_sound() {
+        let hover = |world: &mut World, index: usize| {
+            world.write_message(Hovered(index));
+        };
+        let push = |world: &mut World| {
+            world.resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X;
+        };
+        assert_eq!(moves(|_| {}), (0, 0));
+        let down = |world: &mut World| {
+            let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+            keys.press(KeyCode::ArrowDown);
+        };
+        assert_eq!(moves(down), (1, 1));
+        let stick = |world: &mut World| world.resource_mut::<Pad>().step = IVec2::Y;
+        assert_eq!(moves(stick), (1, 1));
+        assert_eq!(moves(|world| (push(world), hover(world, 2)).1), (1, 2));
+        // Deja choisi.
+        assert_eq!(moves(|world| (push(world), hover(world, 0)).1), (0, 0));
+        // La souris n'a pas bouge : c'est le bouton qui est venu.
+        assert_eq!(moves(|world| hover(world, 2)), (0, 2));
     }
 }

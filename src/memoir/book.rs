@@ -77,7 +77,7 @@ const CORNER_GAP: f32 = 10.0;
 const LETTER: f32 = 9.9;
 
 /// La page ouverte.
-#[derive(Resource, Default)]
+#[derive(Resource, Default, Clone, Copy, PartialEq)]
 pub struct Open(usize);
 
 impl Open {

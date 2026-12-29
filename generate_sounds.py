@@ -54,6 +54,8 @@ NORMAL = -14
 LOUDNESS = {
     # Discrets : les menus et l'editeur.
     **dict.fromkeys(["click", "place", "erase", "undo", "redo", "page"], -17),
+    # Encore plus discret : il revient a chaque bouton survole.
+    "select": -22,
     # Une petite phrase, par-dessus le jeu.
     "chirp": -20, "mumble": -20,
     # Il revient cinq fois par seconde.
@@ -119,6 +121,7 @@ save("coin", notes([83], 0.07) + notes([88], 0.22))
 save("stomp", mix(tone(320, 70, 0.16), tone(1, 1, 0.08, "noise", 0.25)))
 save("hurt", tone(440, 90, 0.45))
 save("click", notes([72, 79], 0.05))
+save("select", tone(freq(76), freq(79), 0.045, "triangle"))
 save("win", notes([72, 76, 79, 84], 0.12) + notes([79], 0.12) + notes([84], 0.5))
 save("lose", notes([67, 63, 60], 0.22) + notes([55], 0.6))
 save("dash", mix(tone(1, 1, 0.2, "noise", 0.22), tone(900, 240, 0.2, "triangle", 0.3)))

@@ -12,7 +12,7 @@ use bevy::{
     camera::ScalingMode,
     input::{
         keyboard::{Key, KeyboardInput},
-        mouse::{MouseMotion, MouseScrollUnit, MouseWheel},
+        mouse::{AccumulatedMouseMotion, MouseMotion, MouseScrollUnit, MouseWheel},
     },
     picking::hover::Hovered,
     prelude::*,
@@ -30,7 +30,7 @@ use crate::{
     draft,
     finish::POLE,
     game::Game,
-    gamepad::{Icon, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_entry},
+    gamepad::{Icon, Pad, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_entry},
     hazard::{self, cloud_movement, gun_movement, whale_movement},
     item::{content, is_lucky, wrapped},
     keycap::{Cap, Device},
@@ -1911,12 +1911,28 @@ fn show_help(
     }
 }
 
-/// Le bouton dont on montre le nom.
-fn find_hint(hand: Res<Hand>, buttons: Query<(&Trigger, &Hovered)>, mut hinted: ResMut<Hinted>) {
+/// Le bouton dont on montre le nom. En changer fait un petit bruit, si c'est la
+/// souris ou la croix qui a bouge.
+fn find_hint(
+    hand: Res<Hand>,
+    pad: Res<Pad>,
+    motion: Res<AccumulatedMouseMotion>,
+    buttons: Query<(&Trigger, &Hovered)>,
+    mut hinted: ResMut<Hinted>,
+    mut sfx: MessageWriter<Sfx>,
+) {
     let hovered = buttons.iter().find(|(_, hovered)| hovered.0);
     let hovered = hovered.map(|(trigger, _)| trigger.0);
     let wanted = if hand.active { hand.focus } else { hovered };
     if hinted.0 != wanted {
+        let moved = if hand.active {
+            pad.step != IVec2::ZERO
+        } else {
+            motion.delta != Vec2::ZERO
+        };
+        if moved && wanted.is_some() {
+            sfx.write(Sfx::Select);
+        }
         hinted.0 = wanted;
     }
 }

@@ -104,6 +104,8 @@ pub enum Sfx {
     Erase,
     Undo,
     Redo,
+    /// On passe d'un bouton a un autre, dans tous les menus.
+    Select,
     /// Une page du carnet de souvenirs (voir memoir.rs).
     Page,
     /// Une petite phrase de Kitsu, et d'un ennemi (voir chatter.rs).
@@ -115,7 +117,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 58] = [
+    const ALL: [(Self, &str); 59] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -170,6 +172,7 @@ impl Sfx {
         (Self::Erase, "erase"),
         (Self::Undo, "undo"),
         (Self::Redo, "redo"),
+        (Self::Select, "select"),
         (Self::Page, "page"),
         (Self::Chirp, "chirp"),
         (Self::Mumble, "mumble"),

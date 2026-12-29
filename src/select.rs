@@ -838,8 +838,9 @@ fn add_stop(
                 if journey.stop == Some(stop) && !journey.moving() {
                     let level = journey.enter();
                     actions.write_batch(level.map(Action::StartLevel));
-                } else if !journey.go(stop) {
-                    sfx.write(Sfx::Pop);
+                } else {
+                    let left = journey.go(stop);
+                    sfx.write(if left { Sfx::Select } else { Sfx::Pop });
                 }
             },
         );
@@ -895,8 +896,9 @@ fn add_gate(
         move |_: On<PointerClick>, mut journey: ResMut<Journey>, mut sfx: MessageWriter<Sfx>| {
             if journey.stop == Some(stop) && !journey.moving() {
                 journey.enter();
-            } else if !journey.go(stop) {
-                sfx.write(Sfx::Pop);
+            } else {
+                let left = journey.go(stop);
+                sfx.write(if left { Sfx::Select } else { Sfx::Pop });
             }
         },
     );
@@ -1185,8 +1187,9 @@ fn travel(
     if direction != IVec2::ZERO {
         if let Some(next) = trail.neighbor(stop, direction.signum()) {
             // Sans insister contre un niveau ferme en gardant la touche.
-            if (next < journey.open || !arrived) && !journey.go(next) {
-                sfx.write(Sfx::Pop);
+            if next < journey.open || !arrived {
+                let left = journey.go(next);
+                sfx.write(if left { Sfx::Select } else { Sfx::Pop });
             }
         }
     } else if keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || pad.confirm {
