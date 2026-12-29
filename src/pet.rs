@@ -7,6 +7,8 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
+    breath::Lungs,
+    dirt::Dirt,
     finish::Stage,
     game::{Game, Status},
     level::{Level, LevelEntity},
@@ -14,6 +16,7 @@ use crate::{
     physics::{TILE, step},
     pipe,
     player::{PLAYER_SIZE, Player},
+    prints::Walk,
     shop::Wardrobe,
     times::LevelTime,
 };
@@ -48,7 +51,20 @@ const REAL_JUMP: f32 = 0.15;
 /// Vitesse a laquelle ceux qui volent se posent et redecollent.
 const LIFT_SPEED: f32 = 40.0;
 /// Ceux qui volent : la chouette, le fantome et le dragon.
-const FLYING: [usize; 3] = [5, 6, 7];
+const FLYING: [usize; 3] = [5, GHOST, 7];
+const GHOST: usize = 6;
+
+/// Leur bouche (voir `Pet::mouth`), dans l'ordre de la boutique.
+const MOUTHS: [Option<Vec2>; 8] = [
+    Some(Vec2::new(18.0, -1.0)),
+    Some(Vec2::new(17.0, -4.0)),
+    Some(Vec2::new(17.0, -3.0)),
+    Some(Vec2::new(18.0, -2.0)),
+    Some(Vec2::new(8.0, -2.0)),
+    Some(Vec2::new(4.0, -5.0)),
+    None,
+    Some(Vec2::new(18.0, -3.0)),
+];
 
 /// Juste derriere le heros.
 const DEPTH: f32 = 2.9;
@@ -105,6 +121,7 @@ impl Place {
 }
 
 #[derive(Component)]
+#[require(Walk, Lungs, Dirt)]
 pub struct Pet {
     /// Le numero du compagnon : sa ligne dans pets.png.
     kind: usize,
@@ -130,6 +147,38 @@ pub struct Pet {
 }
 
 impl Pet {
+    /// Le bas de ses pattes, et son numero, s'il marche.
+    pub fn feet(&self) -> Option<(Vec2, usize)> {
+        let feet = self.place.at - Vec2::Y * PLAYER_SIZE.y / 2.0;
+        (!FLYING.contains(&self.kind)).then_some((feet, self.kind))
+    }
+
+    /// Ou est sa bouche, depuis le milieu de son image et devant lui. Le petit
+    /// fantome ne respire pas.
+    pub fn mouth(&self) -> Option<Vec2> {
+        MOUTHS[self.kind]
+    }
+
+    /// Rien n'accroche au petit fantome : tout passe au travers.
+    pub fn stays_clean(&self) -> bool {
+        self.kind == GHOST
+    }
+
+    /// Le milieu de son corps, et depuis quand il n'a pas bouge.
+    pub fn rest(&self) -> (Vec2, f32) {
+        (self.place.at, self.still)
+    }
+
+    #[cfg(test)]
+    pub fn resting(kind: usize, hero: Vec2, level: &Level) -> Self {
+        Self::new(kind, GAP, hero, level, 0.0)
+    }
+
+    #[cfg(test)]
+    pub fn wait(&mut self, seconds: f32) {
+        self.still += seconds;
+    }
+
     fn new(kind: usize, gap: f32, hero: Vec2, level: &Level, time: f32) -> Self {
         let mut pet = Self {
             kind,

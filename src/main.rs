@@ -13,6 +13,8 @@ mod bits;
 mod boost;
 mod boss;
 mod boxes;
+mod breath;
+mod butterfly;
 mod camera;
 mod chatter;
 mod checkpoint;
@@ -24,6 +26,7 @@ mod debug;
 mod defeat;
 mod den;
 mod difficulty;
+mod dirt;
 mod disk;
 mod display;
 mod draft;
@@ -35,10 +38,12 @@ mod fade;
 mod finish;
 mod game;
 mod gamepad;
+mod gaze;
 mod geyser;
 mod ghost;
 mod golem;
 mod graphics;
+mod grass;
 #[cfg(target_os = "macos")]
 mod haptics;
 mod hazard;
@@ -67,6 +72,7 @@ mod plant;
 mod player;
 mod players;
 mod power;
+mod prints;
 mod pulley;
 mod results;
 mod rope;
@@ -109,6 +115,8 @@ use crate::{
     boost::{is_boosted, play_boost},
     boss::{BossPlugin, boss_fight},
     boxes::{drop_box, show_boxes},
+    breath::BreathPlugin,
+    butterfly::ButterflyPlugin,
     camera::{Shake, camera_follow, spawn_camera},
     climber::climber_movement,
     cups::CupsPlugin,
@@ -116,6 +124,7 @@ use crate::{
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     defeat::DefeatPlugin,
     difficulty::GatesPlugin,
+    dirt::DirtPlugin,
     display::DisplayPlugin,
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
@@ -123,10 +132,12 @@ use crate::{
     finish::play_finale,
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
+    gaze::GazePlugin,
     geyser::{geyser_eruptions, load_roar},
     ghost::ghost_movement,
     golem::roll_boulders,
     graphics::GraphicsPlugin,
+    grass::GrassPlugin,
     hazard::{
         animate_springs, cloud_movement, gun_movement, hazard_movement, laser_movement,
         platform_movement, press_movement, whale_movement,
@@ -155,6 +166,7 @@ use crate::{
     player::player_movement,
     players::PlayersPlugin,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
+    prints::PrintsPlugin,
     pulley::pulley_movement,
     rope::rope_movement,
     scene::ScenePlugin,
@@ -259,6 +271,12 @@ fn main() {
                     PausePlugin,
                     PlayersPlugin,
                     ScenePlugin,
+                    GrassPlugin,
+                    ButterflyPlugin,
+                    BreathPlugin,
+                    GazePlugin,
+                    DirtPlugin,
+                    PrintsPlugin,
                     TopsPlugin,
                 ),
                 StoryPlugin,

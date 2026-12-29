@@ -10,7 +10,9 @@ Voir src/tops.rs :
 - assets/platform_tops.png : le dessus des plateformes, a la meme place que dans
   platforms.png ;
 - assets/liquid_tops.png : la surface de la lave et des deux mers ;
-- assets/shade.png : l'ombre au sol de ceux qui marchent.
+- assets/shade.png : l'ombre au sol de ceux qui marchent ;
+- assets/prints.png : leurs traces dans le sable et la neige (src/prints.rs) ;
+- assets/butterflies.png : les papillons des fleurs (src/butterfly.rs).
 Pour ne refaire que certains paysages : python3 generate_depth.py cave ice
 
 A lancer apres generate_background.py, generate_grounds.py, generate_dangers.py
@@ -203,6 +205,62 @@ def sheet(name, rows, size, bleed=True):
 # La prairie a garde ses anciens noms.
 MEADOW = ["mountains", "hills", "forest"]
 
+# ---------------------------------------------------------------- Les traces
+# Vues de biais, vers la droite. # : le creux, o : son fond, - : le bord eclaire.
+PRINTS = [
+    ["", "", "..##.#", ".#oo#", ".####.#", "..---"],  # le renard
+    ["..##..#", ".#oo#..#", "#oooo#", ".#oo#..#", "..##..#", "...--.-"],  # le loup
+    ["", "..###.#", ".#ooo#", ".#ooo#.#", "..###.#", "...---"],  # le tanuki
+    ["", "", "", "..#.#", "..##", "..--"],  # les petites pattes
+    ["", "", ".#..#..#", "", "..#..#", ".-..-"],  # les pinces et les pattes d'insecte
+    ["", "", ".#o#.#", "", ".#o#.#", "..--.-"],  # un saut, a deux pattes
+    ["", "", "...##", ".#####", "...##", "...--"],  # le pingouin
+    ["", "", "#########", "ooooooooo", "#########", "---------"],  # il glisse sur le ventre
+    ["#...#..#", ".#..#.#", "..#o##", ".#..#.#", "#...#..#", "..-..-"],  # le Roi Scarabee
+]
+# Le desert, la neige, le fond de la mer, l'ile, et du givre sur la glace : dans
+# l'ordre de `soil`.
+SOILS = [("c8904a", "dca95e", "fff0c0"), ("9cc3e4", "bcdaf0", "ffffff"), ("b89c5c", "cdb474", "fbf4d0"), ("d2ae6c", "e4c688", "fffdf0"), ("ffffff", "e4f4ff", "8cc4ea")]
+
+def footprint(rows, soil):
+    img = Image.new("RGBA", (10, 6))
+    inks = dict(zip("#o-", (rgb(color) + (255,) for color in soil)))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != ".":
+                img.putpixel((x + 1, y), inks[c])
+    if len(rows[2]) == 9:  # une trainee se suit d'une image a l'autre
+        img.paste(img.crop((1, 0, 2, 6)), (0, 0))
+    return img
+
+def prints():
+    sheet("prints", [[footprint(rows, soil) for soil in SOILS] for rows in PRINTS], (10, 6), bleed=False)
+
+# ---------------------------------------------------------------- Les papillons
+# Vers la droite. k : le corps, e : le bord des ailes, w : l'aile, d : sa tache.
+BUTTERFLY = [
+    [".eee.....", "ewwwe....", "ewdwwe..k", ".ewwwe.k.", "..ewwek..", ".ewdek...", ".eeek....", "...k....."],  # pose
+    ["", "..k.k....", "ee.k.ee..", "ewekewe..", "ewdkdwe..", ".ewkwe...", ".edkde...", "..eke...."],  # il ouvre les ailes
+    ["ee..ee...", "ewe.ewe..", "ewdewwe.k", ".ewwwe.k.", "..ekkkk.."],  # les ailes en haut
+    ["", "", "eee.eee.k", "ewdewwek.", ".ekkkkk.."],  # au milieu
+    ["", "", "........k", "..kkkkkk.", ".ewdwwe..", ".ewewwe..", "..e.ee..."],  # en bas
+]
+# L'orange, le bleu, le citron, le rose, et deux papillons de nuit.
+WINGS = [("a83c14", "ff9a2e", "fff0b4"), ("2450b4", "5cb4ff", "e6f8ff"), ("c89614", "fff078", "ffffff"),
+         ("b43278", "ff8cc8", "fff0fa"), ("6e46b4", "b490ff", "f0dcff"), ("8c7896", "e6dcf0", "ffd278")]
+
+def butterfly(rows, wing):
+    img = Image.new("RGBA", (10, 8))
+    inks = dict(zip("kewd", [INK + (255,)] + [rgb(color) + (255,) for color in wing]))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != ".":
+                img.putpixel((x + 1, y), inks[c])
+    return img
+
+def butterflies():
+    sheet("butterflies", [[butterfly(rows, wing) for rows in BUTTERFLY] for wing in WINGS], (10, 8), bleed=False)
+
 def landscape(job):
     world, k = job
     img = landscapes.WORLDS[world][k]()
@@ -232,4 +290,6 @@ if __name__ == "__main__":
     for y, side in enumerate((4, 1, 0, 1, 4)):
         d.line([side, y, 17 - side, y], fill=INK + (255,))
     shadow.save("assets/shade.png", optimize=True)
+    prints()
+    butterflies()
     print("Relief des mondes dans assets/")

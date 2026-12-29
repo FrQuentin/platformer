@@ -17,6 +17,7 @@ use crate::{
     },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     boxes::{self, BOX, Crate, spawn_boxes},
+    butterfly::spawn_butterflies,
     checkpoint,
     climber::{self, CLIMBER, spawn_climbers},
     dark::{door_sprite, glint, spawn_door, spawn_light},
@@ -27,6 +28,7 @@ use crate::{
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
     ghost::{Ghost, spawn_ghosts},
+    grass::Supple,
     hazard::{
         CLOUD, CLOUD_FACE, CloudPuff, FISH_REACH, GUN, Gun, Hazard, INTACT, Kind, LaserPart,
         PRESS_FRAMES, Platform, PlatformTile, Rod, SHOT_REACH, Trap, WHALE, Whale, blink_part,
@@ -551,7 +553,7 @@ impl LevelFile {
     }
 
     /// La premiere ligne fermee, en haut de cette colonne.
-    fn ceiling(&self, x: i32) -> i32 {
+    pub fn ceiling(&self, x: i32) -> i32 {
         (HEIGHT + self.tower(x).map_or(0, |tower| tower.tiles.len())) as i32
     }
 
@@ -1511,6 +1513,7 @@ pub fn spawn_level(
     spawn_peaks(&mut commands, &art, file, &level);
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
+    spawn_butterflies(&mut commands, &art, file);
     spawn_den(&mut commands, &art, &assets, file);
     for hazard in &level.hazards {
         spawn_hazard(&mut commands, &art, file, hazard);
@@ -1820,14 +1823,21 @@ fn ground_edges(file: &LevelFile, cell: IVec2) -> usize {
 }
 
 /// La touffe posee sur cette case de sol, s'il y en a une : toujours la meme.
-fn tuft_at(file: &LevelFile, cell: IVec2) -> Option<usize> {
+pub fn tuft_at(file: &LevelFile, cell: IVec2) -> Option<usize> {
     let free = file.at(cell) == '#' && file.at(cell + IVec2::Y) == '.';
     let dice = (cell.x as u32)
         .wrapping_mul(2_654_435_761)
         .wrapping_add((cell.y as u32).wrapping_mul(40_503));
     let dice = (dice ^ (dice >> 15)) as usize % 100;
     let inside = cell.y + 1 < file.ceiling(cell.x);
-    (free && inside && dice < 24).then_some(dice % tuft::KINDS)
+    // De hautes herbes, la ou le sol est vert.
+    let lush = matches!(file.theme, Theme::Meadow | Theme::Haunted);
+    match dice {
+        _ if !free || !inside => None,
+        ..24 => Some(dice % tuft::KINDS),
+        24..56 if lush => Some(tuft::TALL),
+        _ => None,
+    }
 }
 
 fn spawn_tufts(commands: &mut Commands, art: &Art, file: &LevelFile) {
@@ -1835,10 +1845,11 @@ fn spawn_tufts(commands: &mut Commands, art: &Art, file: &LevelFile) {
         let Some(kind) = tuft_at(file, cell) else {
             continue;
         };
-        let first = file.theme.row() * tuft::COLUMNS + kind * LOOP;
+        let first = file.theme.row() * tuft::COLUMNS + kind * tuft::FRAMES;
         commands.spawn((
             LevelEntity,
             Swaying { first, fps: 7.0 },
+            Supple::default(),
             art.tufts.sprite(first),
             // Derriere tout ce qui bouge.
             Transform::from_translation(center(cell + IVec2::Y).extend(-0.2)),

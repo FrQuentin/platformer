@@ -158,6 +158,17 @@ def twinkle():
         frames.append(lit(cells, edge=None, colors=(WHITE, WHITE, MID)))
     return frames
 
+def breath(size=1.0):
+    """De la buee : elle s'etale, se dechire et disparait."""
+    frames = []
+    for i, r in enumerate((1.4, 2.2, 2.9, 3.3, 3.4, 3.1, 2.5, 1.7)):
+        r, far = r * size, 0.75 * i * size  # ses trois volutes s'ecartent
+        cells = shape(disc(0.6 * far, -0.3 * far, r), disc(-0.8 * far, 0.25 * far, 0.75 * r), disc(1.6 * far, 0.35 * far, 0.55 * r))
+        img = lit(cells, edge=None, colors=(WHITE, (244, 250, 255, 255), (206, 228, 246, 255)))
+        img.putalpha(img.getchannel("A").point(lambda a: round(a * (0.9, 0.9, 0.85, 0.75, 0.62, 0.48, 0.34, 0.2)[i])))
+        frames.append(img)
+    return frames
+
 ovale = lambda w, h: [(w * math.cos(math.tau * i / 20) * (1 - 0.35 * math.sin(math.tau * i / 20)), h * math.sin(math.tau * i / 20)) for i in range(20)]
 bar = lambda w, h: [(-w, -h), (w, -h), (w, h), (-w, h)]
 gear = [p for k in range(8) for p in ((r * math.cos(math.tau * (k + s) / 8), r * math.sin(math.tau * (k + s) / 8))
@@ -180,6 +191,8 @@ ROWS = [
     bubble(),
     flame(),
     twinkle(),
+    breath(),
+    breath(0.65),
 ]
 
 if __name__ == "__main__":

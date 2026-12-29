@@ -6,13 +6,16 @@ use crate::{
     achievements::Feat,
     art::{Animated, Art, foe, golem, night, rover, turtle},
     bits::{Remains, cloud},
+    breath::Lungs,
     dark::eyes,
+    dirt::Dirt,
     game::{Game, Status},
     golem::{Boulder, End},
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
+    prints::Walk,
     smash::{Debris, Knocked},
     sound::Sfx,
     tanuki::Tanuki,
@@ -289,6 +292,7 @@ pub struct Seed {
 }
 
 #[derive(Component, Clone)]
+#[require(Walk, Lungs, Dirt)]
 pub struct Enemy {
     pub kind: Kind,
     home: Vec2,
@@ -412,6 +416,33 @@ impl Enemy {
     }
 
     /// Une carapace a ramasser.
+    /// Ou est sa bouche, depuis ses pattes et devant lui, s'il respire : ni les
+    /// plantes, ni la pierre, ni les machines, ni une tortue dans sa carapace.
+    /// Ceux de foes.png sont mesures dans le monde de glace.
+    pub fn mouth(&self) -> Option<Vec2> {
+        let (x, y) = match self.kind {
+            Kind::Turtle if self.shell != Shell::Out => return None,
+            Kind::Spitter | Kind::Rover | Kind::Golem | Kind::Shark => return None,
+            // La chauve-souris dort.
+            Kind::Bat if self.is_dozing() => return None,
+            Kind::Walker | Kind::Turtle => (26.0, 16.0),
+            Kind::Spiky => (28.0, 11.0),
+            Kind::Hopper => (25.0, 18.0),
+            // Le pingouin, puis sa glissade sur le ventre.
+            Kind::Charger if self.is_charging() => (28.0, 12.0),
+            Kind::Charger => (27.0, 27.0),
+            Kind::Flyer => (4.0, 18.0),
+            Kind::Bat => (0.0, -6.0),
+            Kind::Snake => (35.0, 12.0),
+            Kind::Stag => (32.0, 38.0),
+        };
+        Some(Vec2::new(x, y))
+    }
+
+    pub fn faces_left(&self) -> bool {
+        self.direction <= 0.0
+    }
+
     pub fn is_still(&self) -> bool {
         self.shell == Shell::Still
     }
@@ -1022,7 +1053,7 @@ impl Enemy {
         (first + image, frames, fps)
     }
 
-    fn is_charging(&self) -> bool {
+    pub fn is_charging(&self) -> bool {
         let rush = self.rush();
         (rush.start..rush.end).contains(&self.clock)
     }
@@ -1133,6 +1164,7 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
             remains: Remains::of(enemy.kind, theme),
         },
         body,
+        Dirt::settled(enemy, theme),
         Anchor(Vec2::new(0.0, anchor)),
         Animated {
             first,

@@ -6,11 +6,13 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     art::{Animated, Art},
+    dirt::Dirt,
     finish::Stage,
     game::{Game, Status},
+    gaze::Watch,
     level::{Level, LevelEntity, SEA_LEVEL},
     note::Dip,
-    particles::{crumble, shake_off},
+    particles::{crumble, dust_off, shake_off},
     physics::{GRAVITY, TILE, Velocity, step},
     pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES, on_cloud},
@@ -95,7 +97,7 @@ const EDGE: f32 = 4.0;
 const GAP: f32 = 16.0;
 const DROP: f32 = 2.0 * TILE;
 /// Sorti de l'eau, il secoue ses oreilles ; et entre deux gerbes de gouttes.
-const SHAKE_TIME: f32 = 0.65;
+pub const SHAKE_TIME: f32 = 0.65;
 const SPRAY_EVERY: f32 = 0.2;
 /// Du milieu de son corps a ses oreilles : le renard, puis le loup.
 const EARS: Vec2 = Vec2::new(3.0, 22.0);
@@ -303,6 +305,16 @@ fn resting(idle: f32) -> (usize, usize, f32) {
     }
 }
 
+/// Tant qu'il n'a pas sommeil, il tourne la tete vers ce qui l'intrigue derriere
+/// lui, et ne la tourne pas si c'est devant (voir gaze.rs).
+fn curious(rest: (usize, usize, f32), idle: f32, behind: Option<bool>) -> (usize, usize, f32) {
+    match behind {
+        Some(true) if idle < YAWN_AFTER => (pose::LOOK, 2, 1.5),
+        Some(false) if rest.0 == pose::LOOK => (pose::IDLE, pose::IDLE_FRAMES, 4.5),
+        _ => rest,
+    }
+}
+
 /// Le cote du vide (-1 ou 1) si ses pieds depassent du bord. Une marche, ou un
 /// trou trop etroit pour y tomber, n'en est pas un.
 fn brink(level: &Level, position: Vec2, time: f32) -> Option<f32> {
@@ -446,13 +458,24 @@ pub fn animate_hero(
             &mut Sprite,
             &mut Transform,
             &mut Anchor,
+            &Watch,
+            &mut Dirt,
         ),
         Without<Effect>,
     >,
     effect: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Effect>>,
 ) {
-    let (player, velocity, mut acting, mut animation, mut sprite, mut transform, mut anchor) =
-        hero.into_inner();
+    let (
+        player,
+        velocity,
+        mut acting,
+        mut animation,
+        mut sprite,
+        mut transform,
+        mut anchor,
+        watch,
+        mut dirt,
+    ) = hero.into_inner();
     let velocity = velocity.0;
     let dt = step(&time);
 
@@ -465,10 +488,19 @@ pub fn animate_hero(
     let place = transform.translation.truncate();
     let soaked = !level.water && place.y < SEA_LEVEL && level.is_sea(place.x);
     let dry_land = player.grounded && player.death.is_none();
-    if acting.dry(soaked, dry_land, dt) {
+    // Trop sale, il s'ebroue aussi.
+    let itches = dry_land && acting.shake <= 0.0 && dirt.itches(acting.idle);
+    if itches {
+        acting.shake = SHAKE_TIME;
+        dirt.shake();
+    }
+    if acting.dry(soaked, dry_land, dt) || itches {
         let mut ears = if player.looks_wolf() { WOLF_EARS } else { EARS };
         ears.x *= if sprite.flip_x { -1.0 } else { 1.0 };
-        shake_off(&mut commands, place + ears);
+        match dirt.flies(level.theme) {
+            Some(color) => dust_off(&mut commands, place + ears, color),
+            None => shake_off(&mut commands, place + ears),
+        }
     }
     acting.deform(player, velocity, dt);
     let still = player.grounded && velocity.x.abs() < 10.0;
@@ -601,7 +633,8 @@ pub fn animate_hero(
         if acting.idle > SLEEP_AFTER {
             shown = Some(effect::SNORE);
         }
-        resting(acting.idle)
+        let back = watch.behind(sprite.flip_x);
+        curious(resting(acting.idle), acting.idle, back)
     };
     let free = if is_wolf && player.death.is_none() && player.finale.is_none() {
         wolf::headroom(&level, position, wolf::SIDES)

@@ -31,9 +31,12 @@ pub enum Bit {
     Bubble,
     Flame,
     Twinkle,
+    /// La buee (voir breath.rs), et celle des petites betes.
+    Breath,
+    Wisp,
 }
 
-pub const ROWS: u32 = Bit::Twinkle as u32 + 1;
+pub const ROWS: u32 = Bit::Wisp as u32 + 1;
 pub const FRAMES: usize = 8;
 pub const SIDE: u32 = 32;
 /// Images par seconde de ce qui tournoie.

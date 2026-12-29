@@ -2,8 +2,8 @@
 - assets/grounds.png : par monde, une grande texture de 4 x 4 cases, qui se
   raccorde avec elle-meme. Une colonne par place dans la texture et par bords
   visibles (dessus, gauche, droite, dessous), puis les pentes ;
-- assets/tufts.png : les petites touffes posees dessus, trois par monde, en
-  huit images.
+- assets/tufts.png : les petites touffes posees dessus, quatre par monde, en
+  huit images dans le vent, puis pliees a gauche et a droite.
 Voir `ground` et `tuft` dans src/art.rs. A lancer avant generate_story.py,
 generate_previews.py et generate_achievements.py."""
 import math, random
@@ -533,6 +533,36 @@ TUFTS = {
                ["", ".s..s.", "s....s", "bbbbbb", "bBbBbB", ".bBbB."]),
 }
 
+# De hautes herbes, la ou le sol est vert (voir `tuft_at`, level.rs).
+TALL = {
+    "meadow": ["~", "..l...l.", ".ll.l.l.", ".lg.gll.", "l.g.g.gl", "gl.ggGg.", ".gGgGg.g", "gGgGGgGg"],
+    "haunted": ["~", ".d...d..", ".d.d.d..", "..dd.dd.", "d.d.dD.d", "dD.dDd.d", ".DdDdDdD", "DdDDDdDD"],
+}
+# Les touffes pliees : de quel angle, et jusqu'ou leur tete s'ecarte.
+BENDS = [32, 56, 76]
+ASIDE = 4
+
+def bent(rows, angle):
+    """Une touffe couchee a droite, ou a gauche si `angle` est negatif."""
+    if rows[0] != "~":
+        return tuft(rows, 0)
+    img = Image.new("RGBA", (N, N))
+    rows = rows[1:]
+    left = (N - max(map(len, rows))) // 2
+    lean, side = math.radians(abs(angle)), 1 if angle > 0 else -1
+    for j in reversed(range(len(rows))):  # la tete par-dessus
+        height = len(rows) - 1 - j
+        shift = side * min(round(height * math.sin(lean)), ASIDE)
+        for k, c in enumerate(rows[j]):
+            x = left + k + shift
+            if c != "." and 0 <= x < N:
+                img.putpixel((x, N - 1 - round(height * math.cos(lean))), rgb(COLORS[c]) + (255,))
+    return img
+
+def plant(rows):
+    """Dans le vent, puis pliee a gauche et a droite."""
+    return [tuft(rows, i) for i in range(FRAMES)] + [bent(rows, side * angle) for side in (-1, 1) for angle in BENDS]
+
 def tuft(rows, i):
     img = Image.new("RGBA", (N, N))
     sways, rows = rows[0] == "~", rows[1:]
@@ -569,5 +599,5 @@ if __name__ == "__main__":
                      for falls in (False, True) for below in (False, True) for column in range(4)]
             rows.append(line)
     sheet("grounds", rows, True)
-    sheet("tufts", [[tuft(kind, i) for kind in TUFTS[world] for i in range(FRAMES)] for world in WORLDS], False)
+    sheet("tufts", [[image for kind in (*TUFTS[world], TALL.get(world, ["", "."])) for image in plant(kind)] for world in WORLDS], False)
     print("Sols generes dans assets/")

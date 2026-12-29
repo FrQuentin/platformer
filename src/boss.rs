@@ -11,6 +11,7 @@ use crate::{
     bits::{Remains, blow_up},
     camera::{SHAKE_TIME, Shake},
     difficulty::Difficulty,
+    dirt::{DEGREES, tint},
     game::{Game, Status},
     item::{Item, spawn_item},
     lang::tr,
@@ -41,6 +42,9 @@ pub enum Kind {
     /// (generate_kraken.py).
     Kraken,
 }
+
+/// Il est sale apres sa premiere attaque, puis de plus en plus.
+const DIRTY: [u32; DEGREES] = [1, 3, 6];
 
 /// Une facon d'attaquer, et donc un point faible quand il est sonne.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -202,6 +206,8 @@ pub struct Boss {
     aim: Vec2,
     /// Nombre d'attaques deja faites.
     attacks: u32,
+    /// Toutes ses attaques et tous les coups recus : il se salit.
+    mess: u32,
     shots: Vec<Shot>,
     /// Ses tentacules dehors, et celui qui restera coince.
     arms: Vec<Arm>,
@@ -213,6 +219,16 @@ pub struct Boss {
 }
 
 impl Boss {
+    /// A quel point il est sale : de plus en plus, a chaque attaque.
+    fn dirt(&self) -> Option<usize> {
+        DIRTY.iter().rposition(|&mess| self.mess >= mess)
+    }
+
+    /// Le bas de ses pattes.
+    pub fn feet(&self) -> Vec2 {
+        self.position - Vec2::Y * size(self.kind).y / 2.0
+    }
+
     pub fn new(kind: Kind, left: f32, right: f32, floor: f32, x: f32) -> Self {
         let home = Vec2::new(x, floor + size(kind).y / 2.0);
         Self {
@@ -232,6 +248,7 @@ impl Boss {
             clock: 0.0,
             aim: home,
             attacks: 0,
+            mess: 0,
             shots: Vec::new(),
             arms: Vec::new(),
             stuck: 0,
@@ -353,7 +370,8 @@ impl Boss {
         self.clock = 0.0;
     }
 
-    /// Le heros est mort ou reparti : il se rendort, mais garde ses blessures.
+    /// Le heros est mort ou reparti : il se rendort, mais garde ses blessures,
+    /// et sa salete.
     fn reset(&mut self) {
         self.position = self.home;
         self.velocity = Vec2::ZERO;
@@ -482,6 +500,7 @@ impl Boss {
                 if self.clock > length {
                     self.velocity = velocity;
                     self.attacks += 1;
+                    self.mess += 1;
                     self.enter(Mood::Attack);
                 }
             }
@@ -610,6 +629,7 @@ impl Boss {
             }
             Mood::Warn if self.clock > 0.8 => {
                 self.attacks += 1;
+                self.mess += 1;
                 self.enter(Mood::Attack);
                 if rams {
                     let way = (hero - self.position).normalize_or(Vec2::NEG_Y);
@@ -842,6 +862,7 @@ impl Boss {
         self.hp -= 1;
         self.shots.clear();
         self.attacks = 0;
+        self.mess += 1;
         self.enter(if self.hp == 0 {
             Mood::Dying
         } else {
@@ -994,6 +1015,8 @@ const HANG: f32 = 74.0;
 pub struct BossArt {
     bosses: Handle<Image>,
     boss_layout: Handle<TextureAtlasLayout>,
+    dirt: Handle<Image>,
+    dirt_layout: Handle<TextureAtlasLayout>,
     shots: Handle<Image>,
     shot_layout: Handle<TextureAtlasLayout>,
     kraken: Handle<Image>,
@@ -1015,6 +1038,8 @@ impl FromWorld for BossArt {
             ))
         };
         let boss_layout = grid(UVec2::splat(IMAGE), POSES as u32, Kind::Captain as u32 + 1);
+        let dirt_rows = (Kind::Captain as usize + 1) * DEGREES;
+        let dirt_layout = grid(UVec2::splat(IMAGE), POSES as u32, dirt_rows as u32);
         let shot_layout = grid(UVec2::splat(16), INK as u32 + 1, 1);
         let kraken_layout = grid(UVec2::splat(KRAKEN), KRAKEN_POSES as u32, 1);
         let arm_layout = grid(TENTACLE, (WHIPS + STUCKS) as u32, 1);
@@ -1022,6 +1047,8 @@ impl FromWorld for BossArt {
         Self {
             bosses: assets.load("bosses.png"),
             boss_layout,
+            dirt: assets.load("bosses_dirt.png"),
+            dirt_layout,
             shots: assets.load("boss_shots.png"),
             shot_layout,
             kraken: assets.load("kraken.png"),
@@ -1077,6 +1104,24 @@ fn image_size(kind: Kind) -> f32 {
 #[derive(Component)]
 struct BossSprite;
 
+/// Ce qui le salit, par-dessus lui.
+#[derive(Component)]
+struct BossDirt;
+
+/// Ce qui salit chaque boss, chez lui. Rien ne tient sur le calmar : il vit dans
+/// l'eau.
+fn soil(kind: Kind) -> Option<Color> {
+    let [red, green, blue] = match kind {
+        Kind::Scarab => [246, 212, 146], // le sable
+        Kind::Queen => [255, 150, 40],   // le pollen
+        Kind::Jelly => [128, 74, 56],    // le chocolat
+        Kind::Kuro => [184, 176, 188],   // la cendre
+        Kind::Captain => [70, 62, 74],   // la poudre de son canon
+        Kind::Kraken => return None,
+    };
+    Some(Color::srgb_u8(red, green, blue))
+}
+
 #[derive(Component)]
 struct ArmSprite(usize);
 
@@ -1117,7 +1162,12 @@ impl Plugin for BossPlugin {
                 PostUpdate,
                 (
                     // A l'accueil, tout le niveau reste cache (voir title.rs).
-                    (show_boss, show_arms, show_shots, show_gates)
+                    (
+                        (show_boss, show_dirt).chain(),
+                        show_arms,
+                        show_shots,
+                        show_gates,
+                    )
                         .run_if(resource_equals(OnTitle(false))),
                     show_bar,
                 ),
@@ -1154,6 +1204,15 @@ pub fn spawn_boss(commands: &mut Commands, art: &BossArt, kind: Kind, gates: &[(
             ..art.portrait(kind)
         },
         Transform::from_xyz(0.0, 0.0, 2.5),
+        children![(
+            BossDirt,
+            Sprite {
+                custom_size: Some(Vec2::splat(image_size(kind))),
+                ..Sprite::from_atlas_image(art.dirt.clone(), art.dirt_layout.clone().into())
+            },
+            Transform::from_xyz(0.0, 0.0, 0.05),
+            Visibility::Hidden,
+        )],
     ));
     for i in 0..=SHOTS + STARS {
         commands.spawn((
@@ -1371,6 +1430,30 @@ impl Boss {
         }
         shape
     }
+}
+
+/// Sa salete suit son image, son sens et sa couleur. Il penche et s'ecrase avec
+/// elle : c'est son enfant.
+fn show_dirt(
+    level: Res<Level>,
+    boss: Option<Single<&Sprite, (With<BossSprite>, Without<BossDirt>)>>,
+    dirt: Option<Single<(&mut Sprite, &mut Visibility), With<BossDirt>>>,
+) {
+    let (Some(boss), Some(body), Some(dirt)) = (&level.boss, boss, dirt) else {
+        return;
+    };
+    let (mut sprite, mut visibility) = dirt.into_inner();
+    let (Some(degree), Some(color)) = (boss.dirt(), soil(boss.kind)) else {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    visibility.set_if_neq(Visibility::Inherited);
+    let image = body.texture_atlas.as_ref().map_or(0, |atlas| atlas.index) % POSES;
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = (boss.kind as usize * DEGREES + degree) * POSES + image;
+    }
+    sprite.flip_x = body.flip_x;
+    sprite.color = tint(color, body.color);
 }
 
 fn show_boss(
@@ -1811,6 +1894,31 @@ mod tests {
         let arena = now.boss.left..now.boss.right;
         assert!(arena.contains(&now.position.x), "sorti de l'arene");
         Ok(now.time)
+    }
+
+    /// Un combat le salit sans jamais le nettoyer. Chacun a ses images, sauf le
+    /// calmar.
+    #[test]
+    fn a_long_fight_makes_him_dirty() {
+        let png = std::fs::read("assets/bosses_dirt.png").unwrap();
+        let size = [16, 20].map(|at| u32::from_be_bytes(png[at..at + 4].try_into().unwrap()));
+        let rows = (Kind::Captain as usize + 1) * DEGREES;
+        let side = IMAGE + 2;
+        assert_eq!(size, [side * POSES as u32, side * rows as u32]);
+        assert!(soil(Kind::Scarab).is_some() && soil(Kind::Kraken).is_none());
+
+        let mut boss = Boss::new(Kind::Scarab, 0.0, 600.0, 0.0, 400.0);
+        assert_eq!(boss.dirt(), None);
+        boss.mess = DIRTY[1] - 1;
+        assert_eq!(boss.dirt(), Some(0));
+        boss.attacks = 2;
+        boss.wound();
+        assert_eq!((boss.attacks, boss.dirt()), (0, Some(1)));
+        boss.mess = 50;
+        assert_eq!(boss.dirt(), Some(DEGREES - 1));
+        // Il se rendort : ses blessures restent, sa salete aussi.
+        boss.reset();
+        assert_eq!(boss.dirt(), Some(DEGREES - 1));
     }
 
     #[test]

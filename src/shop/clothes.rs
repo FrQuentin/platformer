@@ -8,7 +8,11 @@ use std::{collections::HashMap, fs};
 use bevy::{asset::io::file::FileAssetReader, sprite::Anchor};
 
 use super::*;
-use crate::wolf;
+use crate::{
+    dirt::{Dirt, tint},
+    level::Level,
+    wolf,
+};
 
 /// La case d'un vetement du renard : lui, plus la place d'un chapeau au-dessus
 /// et de neuf queues derriere. Celle du loup est aussi grande que lui.
@@ -101,11 +105,39 @@ impl Plan {
     }
 }
 
+/// stains.json : les taches des bottes et du bas des manteaux, du moins au plus
+/// sale (voir generate_stains.py).
+#[derive(Deserialize)]
+struct Stains {
+    fox: HashMap<String, Vec<Option<Piece>>>,
+    wolf: HashMap<String, Vec<Option<Piece>>>,
+}
+
+impl Stains {
+    fn load() -> Vec<Self> {
+        let path = FileAssetReader::get_base_path().join("assets/stains.json");
+        fs::read_to_string(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
+            .unwrap_or_else(|error| panic!("Taches invalides {} : {error}", path.display()))
+    }
+
+    fn piece(&self, body: Body, article: usize, pose: usize) -> Option<&Piece> {
+        let clothes = match body {
+            Body::Fox => &self.fox,
+            Body::Wolf => &self.wolf,
+        };
+        clothes.get(ARTICLES.get(article)?.id)?.get(pose)?.as_ref()
+    }
+}
+
 /// Le heros et tout ce qu'il peut porter.
 #[derive(Resource)]
 pub struct OutfitArt {
     pub(super) clothes: Handle<Image>,
     plan: Plan,
+    stain: Handle<Image>,
+    stains: Vec<Stains>,
     pub(super) hero: Handle<Image>,
     pub(super) hero_layout: Handle<TextureAtlasLayout>,
 }
@@ -124,6 +156,8 @@ impl FromWorld for OutfitArt {
         Self {
             clothes: assets.load("outfits.png"),
             plan: Plan::load(),
+            stain: assets.load("stains.png"),
+            stains: Stains::load(),
             hero: assets.load("hero.png"),
             hero_layout,
         }
@@ -174,6 +208,10 @@ pub struct Dressed;
 #[derive(Component)]
 pub(super) struct Cloth(usize);
 
+/// Ce calque est la salete du vetement, juste par-dessus lui.
+#[derive(Component)]
+pub(super) struct Stain;
+
 /// Ordre d'affichage : le pelage sur le renard, le chapeau par-dessus tout.
 fn depth(slot: usize) -> f32 {
     [0.4, 0.1, 0.2, 0.3, 0.05][slot]
@@ -186,6 +224,16 @@ pub(super) fn add_clothes(hero: On<Add<Dressed>>, mut commands: Commands, art: R
                 Cloth(slot),
                 Sprite::from_image(art.clothes.clone()),
                 Transform::from_xyz(0.0, 0.0, depth(slot)),
+                Visibility::Hidden,
+            ));
+        }
+        // Les bottes, le manteau, et la tenue d'un seul tenant.
+        for slot in [HATS, COATS, BOOTS] {
+            hero.spawn((
+                Cloth(slot),
+                Stain,
+                Sprite::from_image(art.stain.clone()),
+                Transform::from_xyz(0.0, 0.0, depth(slot) + 0.01),
                 Visibility::Hidden,
             ));
         }
@@ -212,29 +260,43 @@ fn frame(body: Body, hero: Vec2, anchor: Vec2, shape: Vec2) -> (Vec2, Vec2) {
 pub(super) fn update_clothes(
     wardrobe: Res<Wardrobe>,
     art: Res<OutfitArt>,
+    level: Option<Res<Level>>,
     heroes: Query<
-        (&Sprite, &Anchor, Option<&Acting>, Option<&Player>),
+        (
+            &Sprite,
+            &Anchor,
+            Option<&Acting>,
+            Option<&Player>,
+            Option<&Dirt>,
+        ),
         (With<Dressed>, Without<Cloth>),
     >,
     mut clothes: Query<(
         &Cloth,
+        Has<Stain>,
         &ChildOf,
         &mut Sprite,
         &mut Transform,
         &mut Visibility,
     )>,
 ) {
-    for (&Cloth(slot), parent, mut sprite, mut transform, mut visibility) in &mut clothes {
+    for (&Cloth(slot), stain, parent, mut sprite, mut transform, mut visibility) in &mut clothes {
         let shown = heroes.get(parent.parent()).ok().and_then(|hero| {
             let body = match hero.3 {
                 Some(player) if player.looks_wolf() => Body::Wolf,
                 _ => Body::Fox,
             };
             let pose = hero.0.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
-            let piece = art.plan.piece(body, wardrobe.shown(slot)?, pose)?;
-            Some((hero, body, piece))
+            let article = wardrobe.shown(slot)?;
+            if !stain {
+                let piece = art.plan.piece(body, article, pose)?;
+                return Some((hero, body, piece, hero.0.color));
+            }
+            let (degree, color) = hero.4?.stain(level.as_ref()?.theme)?;
+            let piece = art.stains.get(degree)?.piece(body, article, pose)?;
+            Some((hero, body, piece, tint(color, hero.0.color)))
         });
-        let Some(((hero, anchor, acting, _), body, piece)) = shown else {
+        let Some(((hero, anchor, acting, ..), body, piece, color)) = shown else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
@@ -251,7 +313,7 @@ pub(super) fn update_clothes(
         sprite.rect = Some(piece.rect);
         sprite.custom_size = Some(piece.rect.size() * zoom);
         sprite.flip_x = hero.flip_x;
-        sprite.color = hero.color;
+        sprite.color = color;
     }
 }
 
@@ -433,6 +495,41 @@ pub(super) fn update_dolls(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dirt::DEGREES;
+
+    /// Les taches restent sur l'habit, et il est de plus en plus sale.
+    #[test]
+    fn stains_stay_on_boots_coats_and_costumes() {
+        let png = fs::read("assets/stains.png").unwrap();
+        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as f32;
+        let sheet = Rect::new(0.0, 0.0, side(16), side(20));
+        assert!(sheet.max.max_element() <= 8192.0);
+        let (plan, stains) = (Plan::load(), Stains::load());
+        assert_eq!(stains.len(), DEGREES);
+        let whole =
+            |piece: &Piece| Rect::from_corners(piece.corner, piece.corner + piece.rect.size());
+        for (body, poses) in [(Body::Fox, pose::COUNT), (Body::Wolf, wolf::POSES)] {
+            for article in 0..ARTICLES.len() {
+                let dirty = [COATS, BOOTS, COSTUMES].contains(&(article / COLUMNS));
+                let id = ARTICLES[article].id;
+                let mut last = 0.0;
+                for degree in &stains {
+                    let mut seen = 0.0;
+                    for pose in 0..poses {
+                        let Some(spot) = degree.piece(body, article, pose) else {
+                            continue;
+                        };
+                        let cloth = whole(plan.piece(body, article, pose).unwrap());
+                        assert_eq!(cloth.union(whole(spot)), cloth, "{body:?} {id} {pose}");
+                        assert_eq!(sheet.union(spot.rect), sheet, "{body:?} {id} {pose}");
+                        seen += spot.rect.size().element_product();
+                    }
+                    assert_eq!(seen > last, dirty, "{body:?} {id}");
+                    last = seen;
+                }
+            }
+        }
+    }
 
     /// Chaque vetement est dessine sur chaque pose des deux heros, a sa place
     /// dans la planche et dans sa case ; et chacun a son icone.

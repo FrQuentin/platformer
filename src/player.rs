@@ -6,10 +6,13 @@ use crate::{
     achievements::Feat,
     art::{Animated, Art, LOOP, block},
     boost::{Boost, spawn_shows},
+    breath::Lungs,
     camera::{SHAKE_TIME, Shake},
+    dirt::Dirt,
     finish::Finale,
     game::{Game, Status},
     gamepad::Pad,
+    gaze::Watch,
     geyser::{FLIGHT, LIFT},
     hazard::{Kind, Spring},
     hero::{self, Acting, Death, spawn_effect},
@@ -24,6 +27,7 @@ use crate::{
     },
     pipe::{self, Trip},
     power::spawn_glows,
+    prints::Walk,
     pulley::Strain,
     rope::Swing,
     settings::{GameKey, Settings},
@@ -135,6 +139,7 @@ fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
 }
 
 #[derive(Component, Clone)]
+#[require(Walk, Lungs, Watch, Dirt)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,

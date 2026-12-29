@@ -73,9 +73,10 @@ const SLOTS: [(&str, &str); 7] = [
 const TAB_ICONS: usize = FACES + Difficulty::ALL.len();
 const COIN: usize = TAB_ICONS + SLOTS.len();
 const GIFT: usize = COIN + 1;
-/// Le chapeau, le manteau et le pelage, dans SLOTS.
+/// Le chapeau, le manteau, les bottes et le pelage, dans SLOTS.
 const HATS: usize = 0;
 const COATS: usize = 1;
+const BOOTS: usize = 2;
 const FURS: usize = 4;
 /// Les emplacements d'avant sont des vetements.
 const PETS: usize = 5;

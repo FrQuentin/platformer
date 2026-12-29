@@ -3,15 +3,16 @@
 use bevy::prelude::*;
 
 use crate::{
-    bits, boost, geyser,
+    bits, boost, butterfly, geyser,
     golem::TURNS,
+    grass::Supple,
     hazard,
     hero::{self, effect_layout, pose},
     icicle,
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, shop, tanuki, tops, wolf,
+    plant, prints, shop, tanuki, tops, wolf,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -91,6 +92,10 @@ pub struct Art {
     pub liquid_tops: Sheet,
     pub pipe_tops: Sheet,
     pub shade: Handle<Image>,
+    /// Les traces de pas (voir prints.rs).
+    pub prints: Sheet,
+    /// Voir butterfly.rs.
+    pub butterflies: Sheet,
     /// Voir `trap` et `gadget`.
     pub traps: Sheet,
     pub gadgets: Sheet,
@@ -308,10 +313,14 @@ pub mod ground {
     }
 }
 
-/// tufts.png : par monde, trois touffes de `LOOP` images.
+/// tufts.png : par monde, trois touffes et de hautes herbes. Chacune a `LOOP`
+/// images dans le vent, puis les pliees : a gauche, de plus en plus, et a droite.
 pub mod tuft {
     pub const KINDS: usize = 3;
-    pub const COLUMNS: usize = KINDS * super::LOOP;
+    pub const TALL: usize = KINDS;
+    pub const BENDS: usize = 3;
+    pub const FRAMES: usize = super::LOOP + 2 * BENDS;
+    pub const COLUMNS: usize = (KINDS + 1) * FRAMES;
 }
 
 /// blocks.png : des lignes de `LOOP` images (voir generate_blocks.py).
@@ -817,6 +826,26 @@ pub fn load_art(
         liquid_tops,
         pipe_tops,
         shade: assets.load("shade.png"),
+        prints: Sheet {
+            image: assets.load("prints.png"),
+            layout: layouts.add(TextureAtlasLayout::from_grid(
+                prints::SIZE,
+                prints::SOILS as u32,
+                prints::BEASTS as u32,
+                Some(UVec2::splat(2)),
+                Some(UVec2::ONE),
+            )),
+        },
+        butterflies: Sheet {
+            image: assets.load("butterflies.png"),
+            layout: layouts.add(TextureAtlasLayout::from_grid(
+                butterfly::SIZE,
+                butterfly::FRAMES as u32,
+                butterfly::COLORS as u32,
+                Some(UVec2::splat(2)),
+                Some(UVec2::ONE),
+            )),
+        },
         traps,
         gadgets,
         saw,
@@ -870,13 +899,19 @@ const WIND_FRAMES: usize = 8;
 const GUST: f32 = 1.3;
 
 /// Ils se balancent l'un apres l'autre, quand la rafale les atteint.
-pub fn sway(time: Res<Time>, mut scenery: Query<(&Swaying, &Transform, &mut Sprite)>) {
-    for (&Swaying { first, fps }, transform, mut sprite) in &mut scenery {
+#[allow(clippy::type_complexity)]
+pub fn sway(
+    time: Res<Time>,
+    mut scenery: Query<(&Swaying, &Transform, &mut Sprite, Option<&Supple>)>,
+) {
+    for (&Swaying { first, fps }, transform, mut sprite, supple) in &mut scenery {
         let gust = time.elapsed_secs() * fps - transform.translation.x / TILE / GUST;
         let frame = gust.rem_euclid(WIND_FRAMES as f32) as usize % WIND_FRAMES;
         // Un palmier retourne plie quand meme dans le sens du vent.
         let image = first
-            + if sprite.flip_x {
+            + if let Some(bent) = supple.and_then(Supple::image) {
+                LOOP + bent
+            } else if sprite.flip_x {
                 (frame + WIND_FRAMES / 2) % WIND_FRAMES
             } else {
                 frame

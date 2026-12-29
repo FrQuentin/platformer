@@ -300,6 +300,22 @@ pub fn splash(commands: &mut Commands, place: Vec2) {
     }
 }
 
+/// Le sable ou la neige qui s'envole de son pelage quand il s'ebroue.
+pub fn dust_off(commands: &mut Commands, ears: Vec2, color: Color) {
+    for i in 0..8 {
+        let luck = (i as f32 * 0.618_034 + 0.2).fract();
+        // De chaque cote, pour qu'on le voie s'ebrouer.
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let toss = Toss {
+            velocity: Vec2::new(side * (70.0 + 80.0 * luck), 20.0 + 90.0 * luck),
+            gravity: 260.0,
+            life: 0.35 + 0.25 * luck,
+        };
+        let place = ears + Vec2::new(side * (16.0 + 6.0 * luck), -4.0 * i as f32);
+        throw_small(commands, place, Bit::Dust, color, toss);
+    }
+}
+
 /// Les gouttes qui giclent de ses oreilles quand il s'ebroue.
 pub fn shake_off(commands: &mut Commands, ears: Vec2) {
     for i in 0..9 {
