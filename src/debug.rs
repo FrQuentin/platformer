@@ -15,12 +15,13 @@ use bevy::{
 use crate::{
     camera::{GameCamera, camera_follow},
     enemy::{Enemy, Look, squash},
+    fade,
     game::{Game, Status},
     gamepad::{Pad, read_pads},
     hazard::Platform,
     item::{Item, STAR_TIME},
     lang::tr,
-    level::{BOTTOM, CUSTOM, Level, Levels, spawn_level},
+    level::{BOTTOM, CUSTOM, Level, Levels},
     menu::AppState,
     physics::{TILE, Velocity, is_stuck, step},
     player::{PLAYER_SIZE, Player, player_movement},
@@ -704,8 +705,7 @@ fn apply_order(
 
 /// Le niveau commence, et le panneau se ferme pour le montrer.
 fn start(commands: &mut Commands, next: &mut NextState<AppState>, debug: &mut Debug) {
-    commands.run_system_cached(spawn_level);
-    next.set(AppState::Playing);
+    fade::start_level(commands, next);
     (debug.open, debug.place) = (false, 0);
 }
 

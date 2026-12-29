@@ -504,6 +504,12 @@ pub fn spawn_entry(
 }
 
 impl Pad {
+    /// Oublie ce qui vient d'etre appuye dans un menu (voir fade.rs).
+    pub fn release(&mut self) {
+        (self.pressed, self.step, self.turn) = (None, IVec2::ZERO, 0);
+        (self.confirm, self.back, self.pause) = (false, false, false);
+    }
+
     /// Oublie tout ce qui vient d'etre demande : un autre menu s'en est servi.
     pub fn silence(&mut self) {
         *self = Self {

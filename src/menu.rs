@@ -7,13 +7,14 @@ use crate::{
     difficulty::{self, Difficulty},
     display::screen_size,
     editor::{self, icon_image},
+    fade,
     game::{Game, Status},
     gamepad::Pad,
     graphics::Choice as _,
     home,
     lang::tr,
     lesson::Lesson,
-    level::{CUSTOM, LESSON, LevelFile, Levels, SECRET, SECRETS, spawn_level},
+    level::{CUSTOM, LESSON, LevelFile, Levels, SECRET, SECRETS},
     medal::{self, Medals},
     memoir,
     options::{Field, Page},
@@ -155,7 +156,10 @@ impl Plugin for MenuPlugin {
                 Update,
                 (
                     open_pause.run_if(in_state(AppState::Playing)),
-                    check_end.run_if(in_state(AppState::Playing)),
+                    // Une seule fois : l'ecran met un instant a changer.
+                    check_end
+                        .run_if(in_state(AppState::Playing))
+                        .run_if(not(fade::is_leaving)),
                     (capture_key, menu_navigation, highlight, apply_action)
                         .chain()
                         .run_if(not(in_state(AppState::Playing))),
@@ -576,8 +580,7 @@ fn apply_action(
         _ => false,
     };
     if starts_level {
-        commands.run_system_cached(spawn_level);
-        next.set(AppState::Playing);
+        fade::start_level(&mut commands, &mut next);
     }
     match action {
         // Deja faites ci-dessus.

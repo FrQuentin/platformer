@@ -28,6 +28,7 @@ mod draft;
 mod dualsense;
 mod editor;
 mod enemy;
+mod fade;
 mod finish;
 mod game;
 mod gamepad;
@@ -107,6 +108,7 @@ use crate::{
     display::DisplayPlugin,
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
+    fade::FadePlugin,
     finish::play_finale,
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
@@ -215,7 +217,7 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins(SystemPlugins)
+        .add_plugins((SystemPlugins, FadePlugin))
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,

@@ -15,9 +15,10 @@ use bevy::{prelude::*, window::FileDragAndDrop};
 use crate::{
     draft::{self, Entry},
     editor::{self, Desk},
+    fade,
     game::Game,
     lang::tr,
-    level::{CUSTOM, LevelFile, Levels, spawn_level},
+    level::{CUSTOM, LevelFile, Levels},
     medal::{Medals, PER_LEVEL, Taken},
     menu::{Action, AppState, Selection},
     save::Save,
@@ -135,8 +136,7 @@ impl Workshop {
         commands.queue(move |world: &mut World| world.resource_mut::<Medals>().lend(owned));
         self.from = from;
         *game = Game::at_level(CUSTOM, 0).on(settings.difficulty);
-        commands.run_system_cached(spawn_level);
-        next.set(AppState::Playing);
+        fade::start_level(commands, next);
     }
 
     /// L'ecran ou revenir apres le niveau.
