@@ -76,7 +76,7 @@ const BUTTON: Vec2 = Vec2::new(320.0, 44.0);
 /// Les boutons sont en place : avant, on ne peut rien choisir.
 const READY: f32 = 1.4;
 /// Cote a cote (voir `workshop::step`).
-pub const ROWS: [usize; 1] = [2];
+pub const ROWS: [usize; 1] = [3];
 
 #[derive(Component)]
 struct Feast;
@@ -331,8 +331,15 @@ fn add_buttons(screen: &mut ChildSpawnerCommands, ui: &UiArt) {
         column_gap: Val::Px(24.0),
         ..sized(0.0, BUTTONS, Vec2::new(SCREEN.x, BUTTON.y))
     };
+    // La carte, devant le niveau qu'il vient de finir : la meme aventure, sans
+    // rechoisir la difficulte.
+    let on = tr("Continuer", "Continue");
     let again = tr("Rejouer", "Play again");
-    let choices = [(again, Action::NewGame, editor::RESTART), home_button()];
+    let choices: [_; ROWS[0]] = [
+        (on, Action::OpenLevels, editor::PLAY),
+        (again, Action::NewGame, editor::RESTART),
+        home_button(),
+    ];
     screen
         .spawn((line, enter(READY - 0.5, How::Slide(Vec2::Y * 160.0))))
         .with_children(|line| {
@@ -445,6 +452,8 @@ mod tests {
     fn everything_has_its_place() {
         assert!(GROUND <= STAR_TOP && STAR_TOP + STAR <= SCORES.min.y);
         assert!(SCORES.max.y <= BUTTONS);
+        let count = ROWS[0] as f32;
+        assert!(count * BUTTON.x + (count - 1.0) * 24.0 < SCREEN.x);
         // Les boutons sont poses quand on peut choisir.
         assert!(STARS_AT + STAR_GAP * (STARS - 1) as f32 <= READY + 0.2);
         let size = |name: &str| {

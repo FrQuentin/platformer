@@ -12,6 +12,7 @@ use crate::{
     results::{self, Celebration, Clock, LEAVE, READY},
     save::Save,
     story::Story,
+    times::BestTimes,
 };
 
 /// Duree du fondu, dans chaque sens.
@@ -82,7 +83,7 @@ fn move_curtain(
     pad: Res<Pad>,
     curtain: Single<(Entity, &mut Curtain, &mut Clock, &mut BackgroundColor)>,
     game: Res<Game>,
-    levels: Res<Levels>,
+    (levels, best): (Res<Levels>, Res<BestTimes>),
     story: Res<Story>,
     state: Res<State<AppState>>,
     mut next: ResMut<NextState<AppState>>,
@@ -111,7 +112,11 @@ fn move_curtain(
     if !curtain.saved {
         curtain.saved = true;
         let level = game.level + 1;
-        let further = Save::load(&levels).is_none_or(|save| level > save.level);
+        // Sans partie, rejouer un niveau n'en commence pas une nouvelle.
+        let further = match Save::load(&levels) {
+            Some(save) => level > save.level,
+            None => !best.is_finished(level),
+        };
         // Apres le dernier niveau, il n'y a plus rien a continuer ; et les
         // niveaux secrets ne font pas partie de l'aventure.
         let goes_on = level < SECRET && levels.get(level).is_some();

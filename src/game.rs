@@ -101,11 +101,12 @@ impl Game {
     }
 
     /// Un niveau choisi sur la carte. Celui ou la partie en est la continue ;
-    /// les autres sont rejoues a part.
-    pub fn from_map(level: usize, save: Option<&Save>) -> Self {
+    /// les autres sont rejoues a part. `started` : le premier niveau a deja ete
+    /// fini, on ne recommence pas l'aventure sans le vouloir.
+    pub fn from_map(level: usize, save: Option<&Save>, started: bool) -> Self {
         match save {
             Some(save) if save.level == level => Self::at_level(level, save.coins),
-            None if level == 1 => Self::default(),
+            None if level == 1 && !started => Self::default(),
             _ => Self::from_selection(level),
         }
     }
@@ -566,12 +567,13 @@ mod tests {
             level: 5,
             coins: 80,
         };
-        let game = Game::from_map(5, Some(&save));
+        let game = Game::from_map(5, Some(&save), true);
         assert!(!game.free && game.coins == 80 && game.level_coins() == 0);
-        let game = Game::from_map(2, Some(&save));
+        let game = Game::from_map(2, Some(&save), true);
         assert!(game.free && game.coins == 0);
         // Tout premier niveau, puis une partie deja finie.
-        assert!(!Game::from_map(1, None).free);
-        assert!(Game::from_map(4, None).free);
+        assert!(!Game::from_map(1, None, false).free);
+        assert!(Game::from_map(1, None, true).free);
+        assert!(Game::from_map(4, None, true).free);
     }
 }

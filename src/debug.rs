@@ -658,7 +658,7 @@ fn apply_order(
             );
             if !busy {
                 let save = Save::load(&levels);
-                *game = Game::from_map(debug.level, save.as_ref()).on(settings.difficulty);
+                *game = Game::from_map(debug.level, save.as_ref(), false).on(settings.difficulty);
                 game.debugged = true;
                 start(&mut commands, &mut next, &mut debug);
             }

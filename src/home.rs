@@ -17,7 +17,7 @@ use crate::{
     players::{self, Choice},
     results::{CREAM, Clock, GOLD, How, SCREEN, at, enter, play, sized},
     save::Save,
-    select::preview,
+    select::{current_level, preview},
     settings::Settings,
     shop::OutfitArt,
     splash::Splash,
@@ -201,7 +201,7 @@ fn spawn_home(
                         ..at(LEFT, TOP)
                     })
                     .with_children(|column| {
-                        let level = save.as_ref().map(|save| save.level);
+                        let level = current_level(&levels, &best, save.as_ref());
                         add_card(column, &ui, &assets, &levels, level);
                         let mut index = 1;
                         if level.is_some() {

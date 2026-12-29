@@ -20,7 +20,7 @@ use crate::{
     options::{Field, Page},
     players,
     save::Save,
-    select::Journey,
+    select::{Journey, current_level},
     settings::{Rebinding, Settings, Target, capture_key},
     shop::{self, Wardrobe},
     sound::Sfx,
@@ -578,7 +578,7 @@ fn apply_action(
     mut game: ResMut<Game>,
     (mut journey, mut story): (ResMut<Journey>, ResMut<Story>),
     mut exit: MessageWriter<AppExit>,
-    levels: Res<Levels>,
+    (levels, best): (Res<Levels>, Res<BestTimes>),
     mut page: ResMut<Page>,
     monitors: Query<&Monitor>,
 ) {
@@ -592,7 +592,7 @@ fn apply_action(
                 journey.fresh = false;
                 Game::default()
             } else {
-                Game::from_map(number, Save::load(&levels).as_ref())
+                Game::from_map(number, Save::load(&levels).as_ref(), best.is_finished(1))
             };
             *game = new.on(settings.difficulty);
             true
@@ -626,8 +626,9 @@ fn apply_action(
         }
         // Sur la carte, devant le niveau ou la partie en est.
         Action::Continue => {
-            if let Some(save) = Save::load(&levels) {
-                journey.wait_at(save.level);
+            let save = Save::load(&levels);
+            if let Some(level) = current_level(&levels, &best, save.as_ref()) {
+                journey.wait_at(level);
             }
             journey.fresh = false;
             next.set(AppState::LevelSelect);

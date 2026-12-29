@@ -20,10 +20,12 @@ use crate::{
     results::{CREAM, Clock, GOLD, How, add_ribbon, at, enter, play, sized},
     save::Save,
     scene,
+    select::current_level,
     settings::{GameKey, PadKey, Settings},
     shop::{Doll, OutfitArt, spawn_doll},
     smash::Knocked,
     sound::Sfx,
+    times::BestTimes,
     ui::{BIG, MEDIUM, SMALL, UiArt, framed, label},
 };
 
@@ -334,6 +336,7 @@ fn spawn_welcome(
     mut commands: Commands,
     mut lesson: ResMut<Lesson>,
     levels: Res<Levels>,
+    best: Res<BestTimes>,
     assets: Res<AssetServer>,
     (ui, outfits): (Res<UiArt>, Res<OutfitArt>),
 ) {
@@ -361,7 +364,7 @@ fn spawn_welcome(
         )
     };
     let choices: [Choice; 2] = if finished {
-        let start = if Save::load(&levels).is_some() {
+        let start = if current_level(&levels, &best, Save::load(&levels).as_ref()).is_some() {
             (
                 tr("Continuer l'aventure", "Continue"),
                 Action::Continue,

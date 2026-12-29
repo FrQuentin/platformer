@@ -527,6 +527,15 @@ fn stored_level() -> Option<usize> {
     disk::read(&player_path(FILE)).filter(|&level: &usize| level > 0)
 }
 
+/// Le niveau ou en est l'aventure, rien si elle n'a jamais commence. La partie
+/// est effacee quand le jeu est fini, mais pas ce qu'on y a fait : on reprend
+/// alors au dernier niveau, sans rechoisir la difficulte.
+pub fn current_level(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> Option<usize> {
+    let started = levels.names().any(|(level, _)| best.is_finished(level));
+    save.map(|save| save.level)
+        .or_else(|| started.then(|| unlocked(levels, best, None)))
+}
+
 /// Sans place retenue : le niveau de la partie en cours, ou le premier qui
 /// n'est pas fini. Tout est fini : le debut.
 fn first_level(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize {
@@ -1654,6 +1663,24 @@ mod tests {
         assert_eq!(first_level(&levels, &best, None), 1);
         let save = Save { level: 4, coins: 0 };
         assert_eq!(first_level(&levels, &best, Some(&save)), 4);
+    }
+
+    /// Le jeu fini, la partie est effacee : le menu propose quand meme de
+    /// continuer, sans redemander la difficulte.
+    #[test]
+    fn a_finished_game_still_goes_on() {
+        let levels = Levels::load();
+        let count = levels.names().count();
+        let mut best = BestTimes::default();
+        assert_eq!(current_level(&levels, &best, None), None);
+        let save = Save { level: 4, coins: 0 };
+        assert_eq!(current_level(&levels, &best, Some(&save)), Some(4));
+        best.finish(1);
+        assert_eq!(current_level(&levels, &best, None), Some(2));
+        (1..=count).for_each(|level| best.finish(level));
+        assert_eq!(current_level(&levels, &best, None), Some(count));
+        // Une nouvelle partie passe avant.
+        assert_eq!(current_level(&levels, &best, Some(&save)), Some(4));
     }
 
     #[test]
