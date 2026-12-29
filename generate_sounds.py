@@ -58,6 +58,8 @@ LOUDNESS = {
     "chirp": -20, "mumble": -20,
     # Il revient cinq fois par seconde.
     "climb": -20,
+    # Quelques graviers, a chaque atterrissage au bord du vide.
+    "pebbles": -21,
     # Forts : les grands chocs, et les grands moments.
     **dict.fromkeys(["tnt", "explosion", "cannon", "crusher", "thunder", "hurt", "bellow", "howl", "win", "lose", "medal",
                      "achievement"], -11.5),
@@ -700,3 +702,19 @@ save("hatch", hatch())
 save("tanuki", yip([(430, 640, 0.09), (560, 880, 0.13)]))
 save("inflate", inflate())
 save("yelp", yip([(980, 620, 0.1), (900, 480, 0.12), (760, 360, 0.16)], wobble=0.12))
+
+def pebbles():
+    """Des graviers se detachent, et tintent de plus en plus bas et loin."""
+    dice = random.Random(5)
+    out = [0.0] * int(RATE * 0.5)
+    for start, force in ((0.0, 0.8), (0.035, 0.5), (0.085, 1.0), (0.13, 0.55), (0.2, 0.7), (0.265, 0.35), (0.35, 0.3)):
+        pitch = dice.uniform(1500, 2500) * (1 - 0.9 * start)
+        for i in range(int(RATE * 0.06)):
+            t = i / RATE
+            # Un petit choc sec, puis la pierre qui sonne a peine.
+            stone = math.sin(2 * math.pi * pitch * t) + 0.5 * math.sin(2 * math.pi * pitch * 1.63 * t)
+            v = 0.5 * stone * math.exp(-t * 130) + 0.35 * dice.uniform(-1, 1) * math.exp(-t * 260)
+            out[int(RATE * start) + i] += v * force * min(1.0, i / 20)
+    return out
+
+save("pebbles", pebbles())

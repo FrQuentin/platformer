@@ -128,7 +128,7 @@ use crate::{
     keycap::KeycapPlugin,
     lesson::LessonPlugin,
     level::{Levels, spawn_level},
-    medal::{Medals, update_medals},
+    medal::{Medals, show_rescued, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
     note::{Dip, dip_hero, lift_hero, play_notes},
@@ -320,7 +320,11 @@ fn main() {
                         .chain(),
                     pet_movement,
                     dash_trail,
-                    ((adjust_debris, move_debris).chain(), particles::move_gains),
+                    (
+                        (adjust_debris, move_debris).chain(),
+                        particles::move_gains,
+                        show_rescued,
+                    ),
                     (animate_springs, bump_blocks),
                     (animate, sway, checkpoint::wave, glint_pipes),
                 )

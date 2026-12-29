@@ -15,7 +15,7 @@ use crate::{
     item::{Emerging, GEM_VALUE, Item, STAR_TIME},
     lesson::Lesson,
     level::{BOTTOM, CUSTOM, Level, spawn_level},
-    medal::Taken,
+    medal::{self, Fresh, Taken},
     particles::{egg_shell, float_gain, ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
@@ -53,6 +53,8 @@ pub struct Game {
     pub difficulty: Difficulty,
     /// Grosses pieces prises : gardees seulement si on finit le niveau.
     pub medals: Taken,
+    /// La derniere prise, et quand.
+    pub fresh: Option<Fresh>,
     /// Aucune vie perdue dans ce niveau.
     pub unhurt: bool,
     /// Niveau rejoue depuis la carte : il ne doit pas faire reculer la
@@ -81,6 +83,7 @@ impl Game {
             lives: Difficulty::default().lives(),
             difficulty: Difficulty::default(),
             medals: Taken::default(),
+            fresh: None,
             unhurt: true,
             free: false,
             debugged: false,
@@ -195,6 +198,9 @@ fn reward(
     sfx.write(Sfx::Combo(rank));
 }
 
+/// La grosse piece sauvee, a cote de lui : au-dessus, sa bulle la cacherait.
+const BESIDE: Vec2 = Vec2::new(3.2 * TILE, 0.5 * TILE);
+
 #[allow(clippy::too_many_arguments)]
 pub fn interactions(
     mut commands: Commands,
@@ -252,7 +258,10 @@ pub fn interactions(
         match item {
             Item::Coin => game.coins += 1,
             Item::Gem => game.coins += GEM_VALUE,
-            Item::Medal(index) => game.medals[*index] = true,
+            Item::Medal(index) => {
+                game.medals[*index] = true;
+                game.fresh = Some(Fresh::new(*index, place, time.seconds()));
+            }
             Item::Heart if game.lives < game.difficulty.lives() => game.lives += 1,
             Item::Heart => game.coins += GEM_VALUE,
             Item::Star => player.star = STAR_TIME,
@@ -484,6 +493,17 @@ pub fn interactions(
             let now = time.seconds();
             respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
             player.bubble = game.difficulty.gives_bubble();
+        }
+        // Il a encore des vies : sa grosse piece n'est pas perdue. Apres une
+        // chute, on la voit a cote de l'endroit ou il reapparait.
+        let fresh = game.fresh.take().filter(|_| game.lives > 0);
+        if let Some(fresh) = fresh.filter(|fresh| fresh.is_recent(time.seconds())) {
+            let place = if fell {
+                level.spawn + BESIDE
+            } else {
+                fresh.place
+            };
+            medal::rescue(&mut commands, &art, fresh.index, place);
         }
     } else if !debug.is_flying() && level.is_won(position) {
         game.status = Status::Finale;

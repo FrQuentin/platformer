@@ -103,7 +103,16 @@ pub fn throw(commands: &mut Commands, place: Vec2, bit: Bit, color: Color, toss:
     commands.queue(move |world: &mut World| add(world, place, bit, color, toss));
 }
 
+/// Pareil, mais deux fois plus petit : une goutte, un gravier.
+pub fn throw_small(commands: &mut Commands, place: Vec2, bit: Bit, color: Color, toss: Toss) {
+    commands.queue(move |world: &mut World| add_sized(world, place, bit, color, toss, 1.0));
+}
+
 fn add(world: &mut World, place: Vec2, bit: Bit, color: Color, toss: Toss) {
+    add_sized(world, place, bit, color, toss, 2.0);
+}
+
+fn add_sized(world: &mut World, place: Vec2, bit: Bit, color: Color, toss: Toss, scale: f32) {
     let Some(art) = world.get_resource::<Art>() else {
         return;
     };
@@ -112,7 +121,7 @@ fn add(world: &mut World, place: Vec2, bit: Bit, color: Color, toss: Toss) {
         (toss.velocity.x.abs() + toss.velocity.y.abs()) as usize,
     );
     let sprite = Sprite {
-        custom_size: Some(Vec2::splat(2.0 * SIDE as f32)),
+        custom_size: Some(Vec2::splat(scale * SIDE as f32)),
         color: film.tint(color),
         ..art.bits.sprite(film.image(0.0, toss.life))
     };

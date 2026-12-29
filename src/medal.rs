@@ -7,9 +7,13 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    art::{Animated, Art, MEDAL_FRAMES},
     game::Game,
+    item::Item,
     lang::tr,
-    level::{CUSTOM, SECRET},
+    level::{CUSTOM, LevelEntity, SECRET},
+    particles::sparkle,
+    physics::{TILE, step},
     save::write_json,
     settings::data_path,
     ui::UiArt,
@@ -148,6 +152,118 @@ pub fn update_medals(
     }
 }
 
+/// Celle qu'il vient de prendre : s'il meurt aussitot, on montre qu'elle est
+/// sauvee.
+#[derive(Clone, Copy)]
+pub struct Fresh {
+    pub index: usize,
+    pub place: Vec2,
+    at: f32,
+}
+
+/// "Aussitot", en secondes.
+const RECENT: f32 = 2.5;
+
+impl Fresh {
+    pub fn new(index: usize, place: Vec2, at: f32) -> Self {
+        Self { index, place, at }
+    }
+
+    pub fn is_recent(&self, now: f32) -> bool {
+        now - self.at < RECENT
+    }
+}
+
+/// Elle reapparait, brille et s'envole ; puis sa case bondit dans le compteur.
+#[derive(Component)]
+pub struct Rescued {
+    index: usize,
+    from: Vec2,
+    age: f32,
+}
+
+const SHINE: f32 = 1.0;
+const HOP: f32 = 0.45;
+const RISE: f32 = 40.0;
+
+impl Rescued {
+    /// Sa taille : elle surgit, un peu trop grande, et se referme a la fin.
+    fn size(&self) -> f32 {
+        let t = (self.age / SHINE).min(1.0);
+        match t {
+            ..0.15 => 1.3 * t / 0.15,
+            ..0.3 => 1.3 - 0.3 * (t - 0.15) / 0.15,
+            ..0.75 => 1.0,
+            _ => 1.0 - (t - 0.75) / 0.25,
+        }
+    }
+
+    /// La taille de sa case.
+    fn slot_size(&self) -> f32 {
+        let t = ((self.age - SHINE) / HOP).clamp(0.0, 1.0);
+        1.0 + 0.6 * (t * std::f32::consts::PI).sin()
+    }
+}
+
+pub fn rescue(commands: &mut Commands, art: &Art, index: usize, place: Vec2) {
+    sparkle(commands, place, Item::Medal(index));
+    commands.spawn((
+        LevelEntity,
+        Rescued {
+            index,
+            from: place,
+            age: 0.0,
+        },
+        Sprite {
+            custom_size: Some(Vec2::splat(1.5 * TILE)),
+            ..art.medal.sprite(0)
+        },
+        // Elle tourne bien plus vite que d'habitude.
+        Animated {
+            first: 0,
+            frames: MEDAL_FRAMES,
+            fps: 26.0,
+        },
+        Transform::from_translation(place.extend(4.0)).with_scale(Vec3::ZERO),
+    ));
+}
+
+pub fn show_rescued(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut rescued: Query<(Entity, &mut Rescued, &mut Transform, &mut Sprite)>,
+    rows: Query<&Children, With<InGame>>,
+    mut slots: Query<(&Slot, &mut UiTransform)>,
+) {
+    for (entity, mut medal, mut transform, mut sprite) in &mut rescued {
+        let before = medal.age;
+        medal.age += step(&time);
+        let t = (medal.age / SHINE).min(1.0);
+        let place = medal.from + Vec2::Y * RISE * (1.0 - (1.0 - t).powi(2));
+        transform.translation = place.extend(4.0);
+        transform.scale = Vec3::splat(medal.size());
+        // Eblouissante, puis de sa vraie couleur.
+        let light = 1.0 + 1.5 * (1.0 - t);
+        sprite.color = Color::linear_rgb(light, light, light);
+        if before < SHINE && medal.age >= SHINE {
+            sparkle(&mut commands, place, Item::Medal(medal.index));
+        }
+        if medal.age >= SHINE + HOP {
+            commands.entity(entity).despawn();
+        }
+    }
+    for &child in rows.iter().flatten() {
+        if let Ok((slot, mut transform)) = slots.get_mut(child) {
+            let mut medals = rescued.iter().map(|(_, medal, ..)| medal);
+            let medal = medals.find(|medal| medal.index == slot.0);
+            let scale = Vec2::splat(medal.map_or(1.0, Rescued::slot_size));
+            if transform.scale != scale {
+                transform.scale = scale;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +292,53 @@ mod tests {
         assert!(text.starts_with('{') && !text.contains("1000000"));
         let read: Medals = serde_json::from_str(&text).unwrap();
         assert_eq!(read.get(2), [true, false, true]);
+    }
+
+    /// Seulement juste apres l'avoir prise ; et tout finit a sa taille.
+    #[test]
+    fn a_fresh_medal_shines_then_hops() {
+        let fresh = Fresh::new(1, Vec2::ZERO, 10.0);
+        assert!(fresh.is_recent(10.5) && !fresh.is_recent(10.0 + RECENT));
+        let at = |age| Rescued {
+            index: 1,
+            from: Vec2::ZERO,
+            age,
+        };
+        assert_eq!((at(0.0).size(), at(0.0).slot_size()), (0.0, 1.0));
+        assert!(at(0.5).size() == 1.0 && at(SHINE).size() == 0.0);
+        assert!(at(SHINE + HOP / 2.0).slot_size() > 1.5);
+        assert!((at(SHINE + HOP).slot_size() - 1.0).abs() < 0.001);
+    }
+
+    /// Un vrai systeme : la piece disparait, et sa case reprend sa taille.
+    #[test]
+    fn the_right_slot_hops_and_settles() {
+        let mut world = World::new();
+        world.init_resource::<Time>();
+        let slots = [0, 1, 2].map(|i| world.spawn((Slot(i), UiTransform::default())).id());
+        world.spawn(InGame).add_children(&slots);
+        let medal = Rescued {
+            index: 1,
+            from: Vec2::ZERO,
+            age: 0.0,
+        };
+        let medal = world
+            .spawn((medal, Transform::default(), Sprite::default()))
+            .id();
+        let mut highest = [1.0_f32; PER_LEVEL];
+        for _ in 0..120 {
+            let mut time = world.resource_mut::<Time>();
+            time.advance_by(std::time::Duration::from_millis(16));
+            world.run_system_cached(show_rescued).unwrap();
+            for (high, &slot) in highest.iter_mut().zip(&slots) {
+                *high = high.max(world.get::<UiTransform>(slot).unwrap().scale.x);
+            }
+        }
+        assert!(world.get_entity(medal).is_err());
+        assert!(highest[1] > 1.5 && highest[0] == 1.0 && highest[2] == 1.0);
+        for slot in slots {
+            assert_eq!(world.get::<UiTransform>(slot).unwrap().scale, Vec2::ONE);
+        }
     }
 
     /// Trois par niveau, numerotees de gauche a droite.

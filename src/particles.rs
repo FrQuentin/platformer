@@ -5,12 +5,12 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
-    bits::{Bit, Toss, cloud, impact, throw},
+    bits::{Bit, Toss, cloud, impact, throw, throw_small},
     camera::GameCamera,
     graphics::Amount,
     item::Item,
     level::{LevelEntity, Theme},
-    physics::step,
+    physics::{TILE, step},
     settings::Settings,
     smash::{Debris, spawn},
     ui::LARGE,
@@ -83,10 +83,6 @@ pub fn ice_shards(commands: &mut Commands, place: Vec2) {
 /// Les morceaux d'une stalactite, aux couleurs de son monde (voir HANGING dans
 /// generate_traps.py).
 pub fn icicle_shards(commands: &mut Commands, place: Vec2, theme: Theme) {
-    shards(commands, place, Bit::Shard, rock_colors(theme));
-}
-
-fn rock_colors(theme: Theme) -> [Color; 3] {
     let colors = match theme {
         Theme::Meadow => [0xb47c4c, 0x7cd048, 0x684028],
         Theme::Cave => [0x7c6c90, 0xff8a2c, 0x42365a],
@@ -103,27 +99,70 @@ fn rock_colors(theme: Theme) -> [Color; 3] {
         Theme::Island => [0xb8b888, 0x68c858, 0x68684c],
         Theme::Pirate => [0xdce4f0, 0xffd84c, 0x78849c],
     };
-    colors.map(|hex| Srgba::from_u8_array_no_alpha(rgb(hex)).into())
+    let colors = colors.map(|hex| Srgba::from_u8_array_no_alpha(rgb(hex)).into());
+    shards(commands, place, Bit::Shard, colors);
 }
 
 /// Le bord s'effrite sous ses pieds : quelques cailloux tombent dans le vide,
-/// du cote `side`. D'un nuage, il ne se detache que des flocons.
-pub fn crumble(commands: &mut Commands, edge: Vec2, side: f32, theme: Theme, cloud: bool) {
-    let (bit, colors) = if cloud || theme == Theme::Clouds {
-        (Bit::Dust, [Color::WHITE; 3])
-    } else {
-        (Bit::Shard, rock_colors(theme))
-    };
-    for i in 0..4 {
-        let n = i as f32;
-        let toss = Toss {
-            velocity: Vec2::new(side * (14.0 + 16.0 * n), 50.0 - 28.0 * (n % 2.0)),
-            gravity: if bit == Bit::Dust { 160.0 } else { 700.0 },
-            life: 0.6 + 0.08 * n,
+/// du cote `side`, aux couleurs de la case `under` qui le porte. D'un nuage, il
+/// ne se detache que des flocons.
+pub fn crumble(
+    commands: &mut Commands,
+    (edge, under): (Vec2, Vec2),
+    side: f32,
+    theme: Theme,
+    cloud: bool,
+) {
+    commands.queue(move |world: &mut World| {
+        let (bit, colors) = if cloud {
+            (Bit::Dust, [Color::WHITE; 3])
+        } else {
+            let colors = tile_colors(world, under);
+            (Bit::Shard, colors.unwrap_or([dust_color(theme); 3]))
         };
-        let place = edge + Vec2::new(side * 2.5 * n, -4.0 - 3.0 * (n % 2.0));
-        throw(commands, place, bit, colors[i % 3], toss);
-    }
+        let mut commands = world.commands();
+        for i in 0..6 {
+            // Un peu au hasard, mais toujours pareil.
+            let luck = (i as f32 * 0.618_034 + 0.2).fract();
+            let toss = Toss {
+                velocity: Vec2::new(side * (8.0 + 62.0 * luck), 70.0 - 22.0 * (i % 4) as f32),
+                gravity: if bit == Bit::Dust { 160.0 } else { 700.0 },
+                life: 0.6 + 0.3 * luck,
+            };
+            let place = edge + Vec2::new(side * 8.0 * luck, -3.0 - 3.0 * (i % 3) as f32);
+            throw_small(&mut commands, place, bit, colors[i % 3], toss);
+        }
+        world.flush();
+    });
+}
+
+/// Les couleurs de la case dont voici le dessus, lues dans son image.
+fn tile_colors(world: &mut World, top: Vec2) -> Option<[Color; 3]> {
+    let center = top - Vec2::Y * TILE / 2.0;
+    let mut tiles = world.query_filtered::<(&Sprite, &Transform), With<LevelEntity>>();
+    let (sprite, _) = tiles
+        .iter(world)
+        .filter(|(sprite, _)| sprite.custom_size == Some(Vec2::splat(TILE)))
+        .map(|(sprite, place)| (sprite, (place.translation.truncate() - center).abs()))
+        .filter(|(_, away)| away.x <= TILE / 2.0 && away.y < TILE / 4.0)
+        .min_by(|a, b| a.1.length().total_cmp(&b.1.length()))?;
+    let atlas = sprite.texture_atlas.as_ref()?;
+    let layouts = world.get_resource::<Assets<TextureAtlasLayout>>()?;
+    let cell = layouts.get(&atlas.layout)?.textures.get(atlas.index)?;
+    shades(world.resource::<Assets<Image>>().get(&sprite.image)?, *cell)
+}
+
+/// Une couleur sombre, une moyenne et une claire de ce morceau d'image, sans
+/// son contour ni ses reflets.
+fn shades(image: &Image, cell: URect) -> Option<[Color; 3]> {
+    let mut colors: Vec<_> = (cell.min.y..cell.max.y)
+        .flat_map(|y| (cell.min.x..cell.max.x).map(move |x| (x, y)))
+        .filter_map(|(x, y)| image.get_color_at(x, y).ok())
+        .filter(|color| color.alpha() > 0.9)
+        .collect();
+    colors.sort_by(|a, b| a.luminance().total_cmp(&b.luminance()));
+    let at = |part: f32| colors.get((colors.len() as f32 * part) as usize).copied();
+    Some([at(0.35)?, at(0.6)?, at(0.85)?])
 }
 
 fn rgb(hex: u32) -> [u8; 3] {
@@ -263,25 +302,21 @@ pub fn splash(commands: &mut Commands, place: Vec2) {
 
 /// Les gouttes qui giclent de ses oreilles quand il s'ebroue.
 pub fn shake_off(commands: &mut Commands, ears: Vec2) {
-    for i in 0..6 {
-        let side = i as f32 / 2.5 - 1.0;
+    for i in 0..9 {
+        let luck = (i as f32 * 0.618_034 + 0.2).fract();
+        let side = i as f32 / 4.0 - 1.0;
         let toss = Toss {
-            velocity: Vec2::new(side * 150.0, 170.0 - 90.0 * side.abs()),
+            velocity: Vec2::new(side * (90.0 + 90.0 * luck), 90.0 + 130.0 * luck),
             gravity: 800.0,
-            life: 0.4,
+            life: 0.32 + 0.2 * luck,
         };
         let color = if i % 2 == 0 {
             Color::srgb_u8(196, 240, 255)
         } else {
             Color::srgb_u8(74, 159, 214)
         };
-        throw(
-            commands,
-            ears + Vec2::X * side * 10.0,
-            Bit::Goo,
-            color,
-            toss,
-        );
+        let place = ears + Vec2::new(side * 12.0, 6.0 * luck);
+        throw_small(commands, place, Bit::Goo, color, toss);
     }
 }
 
@@ -490,6 +525,11 @@ pub fn drift(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::art::ground;
+    use bevy::{
+        asset::RenderAssetUsages,
+        image::{CompressedImageFormats, ImageSampler, ImageType},
+    };
 
     const FLAKE: Drifting = Drifting {
         seed: Vec2::new(0.3, 0.9),
@@ -524,6 +564,32 @@ mod tests {
                 FLAKE.place(3.0, Vec2::new(14000.0, 240.0), view)
             };
             assert_eq!(place(480.0), place(wanted), "{aspect}");
+        }
+    }
+
+    /// Sur le sable, les cailloux sont couleur sable, et pas verts.
+    #[test]
+    fn pebbles_have_the_color_of_the_ground() {
+        let bytes = std::fs::read("assets/grounds.png").unwrap();
+        let image = Image::from_buffer(
+            &bytes,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            true,
+            ImageSampler::Default,
+            RenderAssetUsages::default(),
+        )
+        .unwrap();
+        let index = ground::image(Theme::Island, IVec2::ZERO, ground::TOP) as u32;
+        let columns = ground::COLUMNS as u32;
+        let corner = UVec2::new(index % columns, index / columns) * 18 + 1;
+        let cell = URect::from_corners(corner, corner + 16);
+        for color in shades(&image, cell).unwrap() {
+            let color = color.to_srgba();
+            assert!(
+                color.red > color.green && color.green > color.blue + 0.1,
+                "{color:?}"
+            );
         }
     }
 }

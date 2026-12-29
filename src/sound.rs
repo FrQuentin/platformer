@@ -83,6 +83,8 @@ pub enum Sfx {
     /// Le golem arrache sa pierre, puis elle tombe ou se brise.
     Golem,
     Boulder,
+    /// Des cailloux tombent du bord (voir hero.rs).
+    Pebbles,
     /// L'oeuf eclot ; il monte sur le tanuki, qui gonfle son ventre, ou qui
     /// s'enfuit (voir tanuki.rs).
     Hatch,
@@ -113,7 +115,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 57] = [
+    const ALL: [(Self, &str); 58] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -153,6 +155,7 @@ impl Sfx {
         (Self::Shell, "shell"),
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
+        (Self::Pebbles, "pebbles"),
         (Self::Hatch, "hatch"),
         (Self::Tanuki, "tanuki"),
         (Self::Inflate, "inflate"),

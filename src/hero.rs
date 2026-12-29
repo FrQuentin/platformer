@@ -15,6 +15,7 @@ use crate::{
     pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES, on_cloud},
     shop::Wardrobe,
+    sound::Sfx,
     tanuki,
     times::LevelTime,
     wolf,
@@ -396,6 +397,7 @@ pub fn respawn(
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn animate_hero(
     mut commands: Commands,
+    mut sfx: MessageWriter<Sfx>,
     time: Res<Time>,
     level_time: Res<LevelTime>,
     level: Res<Level>,
@@ -461,13 +463,12 @@ pub fn animate_hero(
         acting.crumbled = true;
         let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
         let cloud = on_cloud(player, &level);
-        crumble(
-            &mut commands,
-            feet + Vec2::X * side * EDGE,
-            side,
-            level.theme,
-            cloud,
-        );
+        let edge = feet + Vec2::X * side * EDGE;
+        // Sous le pied qui touche encore.
+        let under = feet - Vec2::X * side * (PLAYER_SIZE.x / 2.0 - 1.0);
+        crumble(&mut commands, (edge, under), side, level.theme, cloud);
+        // Des flocons ne font pas de bruit.
+        sfx.write_batch((!cloud).then_some(Sfx::Pebbles));
     }
     // Un pouvoir le reveille.
     acting.idle = if still && player.boost.is_none() {
