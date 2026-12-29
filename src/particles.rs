@@ -238,6 +238,30 @@ pub fn splash(commands: &mut Commands, place: Vec2) {
     }
 }
 
+/// Les gouttes qui giclent de ses oreilles quand il s'ebroue.
+pub fn shake_off(commands: &mut Commands, ears: Vec2) {
+    for i in 0..6 {
+        let side = i as f32 / 2.5 - 1.0;
+        let toss = Toss {
+            velocity: Vec2::new(side * 150.0, 170.0 - 90.0 * side.abs()),
+            gravity: 800.0,
+            life: 0.4,
+        };
+        let color = if i % 2 == 0 {
+            Color::srgb_u8(196, 240, 255)
+        } else {
+            Color::srgb_u8(74, 159, 214)
+        };
+        throw(
+            commands,
+            ears + Vec2::X * side * 10.0,
+            Bit::Goo,
+            color,
+            toss,
+        );
+    }
+}
+
 /// La couleur d'un objet ramasse.
 pub fn tone(item: Item) -> Color {
     match item {

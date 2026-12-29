@@ -210,6 +210,17 @@ def sleep(i):
 def scratch(i):
     return sit(i, "happy", "twitch" if i % 2 else "up", kind="gratte", head=(0.5, 3), foot=(5.6, 5.6 if i % 2 else 3.8))
 
+# Ses oreilles claquent d'un cote puis de l'autre, pour les secher.
+def shake(i):
+    way = (-1, 0, 1, 0)[i]
+    return pose(head=(way, 1), ears=("back", "wide", "front", "wide")[i], eyes="shut", body=(0, 0.4), fat=(1.04, 0.97),
+                near=(-0.4 - way, 2.8), far=(1.2 - way, 3.2), tail=(186 + 16 * way, -30 - 10 * way), flap=(195 - 22 * way, 22))
+
+def shake_run(i):
+    p = run(i)
+    p.ears, p.eyes = ("back", "front")[i % 2], "shut"
+    return p
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -261,6 +272,9 @@ ANIMATIONS = [
              flap=(92, -12))]),
     # Il se gratte sous le menton, tout content.
     ("gratte", [scratch(i) for i in range(4)]),
+    # Il sort de l'eau et s'ebroue, a l'arret ou en courant.
+    ("ebroue", [shake(i) for i in range(4)]),
+    ("ebroue en courant", [shake_run(i) for i in range(8)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -285,7 +299,10 @@ def face(c, x, y, p):
     far_back = ([(-2, -4), (-3.4, -8), (4, -4)], [(-0.8, -4.6), (-2.2, -6.6), (1.4, -4.6)])
     swept = ([(-3, 0), (-11, -2.8), (-2, -4.8)], [(-4.4, -1.6), (-8.6, -2.8), (-3.4, -3.6)])
     far_swept = ([(-2, -3.4), (-7.6, -6.4), (2, -4.8)], [(-2.4, -4.4), (-5.4, -5.6), (-0.6, -4.8)])
-    near, far = {"up": (up, far_up), "half": (half, far_half), "back": (back, far_back), "swept": (swept, far_swept),
+    front = ([(-5.6, -1.6), (0.6, -9), (0.4, -4)], [(-3.6, -3.6), (-0.4, -7), (-0.8, -4.2)])
+    far_front = ([(1.4, -4), (9.6, -5.4), (5.6, 0)], [(3, -3.8), (7.8, -4.6), (5, -1.6)])
+    wide = ([(-5.8, 0.6), (-10.4, -4), (-2.4, -4.6)], [(-5.8, -1.2), (-8.6, -3.4), (-3.6, -3.8)])
+    near, far = {"front": (front, far_front), "wide": (wide, far_front), "up": (up, far_up), "half": (half, far_half), "back": (back, far_back), "swept": (swept, far_swept),
                  "twitch": (half, far_up)}[p.ears]
     for shape, dim in ((far, 1), (near, 0)):
         c.plate(at(*shape[0]), "o", dim=dim)

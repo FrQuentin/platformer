@@ -8,8 +8,9 @@ use crate::{
     art::{Animated, Art},
     finish::Stage,
     game::{Game, Status},
-    level::{Level, LevelEntity},
+    level::{Level, LevelEntity, SEA_LEVEL},
     note::Dip,
+    particles::shake_off,
     physics::{GRAVITY, TILE, Velocity, step},
     pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES},
@@ -22,7 +23,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 62;
+    pub const COUNT: usize = 74;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -46,6 +47,8 @@ pub mod pose {
     pub const CURL: usize = 55;
     pub const DIVE: usize = 56; // 2 images
     pub const SCRATCH: usize = 58; // 4 images
+    pub const SHAKE: usize = 62; // 4 images
+    pub const SHAKE_RUN: usize = 66; // RUN_FRAMES images, les memes pas que RUN
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -78,6 +81,12 @@ const SIT_AFTER: f32 = 4.5;
 const YAWN_AFTER: f32 = 7.0;
 const SLEEP_AFTER: f32 = 8.0;
 const LAND_TIME: f32 = 0.14;
+/// Sorti de l'eau, il secoue ses oreilles ; et entre deux gerbes de gouttes.
+const SHAKE_TIME: f32 = 0.65;
+const SPRAY_EVERY: f32 = 0.2;
+/// Du milieu de son corps a ses oreilles : le renard, puis le loup.
+const EARS: Vec2 = Vec2::new(3.0, 22.0);
+const WOLF_EARS: Vec2 = Vec2::new(40.0, 58.0);
 /// En l'air sous cette vitesse, il est au sommet de son saut.
 const APEX_SPEED: f32 = 90.0;
 /// Il s'etire d'autant en sautant, puis reprend sa forme a cette vitesse.
@@ -112,6 +121,10 @@ pub struct Acting {
     idle: f32,
     /// Temps restant de l'atterrissage.
     landing: f32,
+    /// Il est tombe dans l'eau, et n'a pas encore retouche la terre ferme.
+    wet: bool,
+    /// Temps restant a secouer ses oreilles.
+    shake: f32,
     grounded: bool,
     velocity: Vec2,
     /// L'animation en cours, et depuis combien d'images.
@@ -164,6 +177,20 @@ impl Acting {
         } else if velocity.y > 100.0 && velocity.y - self.velocity.y > 150.0 {
             self.stretch = STRETCH;
         }
+    }
+
+    /// Mouille, il s'ebroue des qu'il est au sec. Vrai quand des gouttes giclent.
+    fn dry(&mut self, soaked: bool, grounded: bool, dt: f32) -> bool {
+        if soaked {
+            (self.wet, self.shake) = (true, 0.0);
+        } else if self.wet && grounded {
+            (self.wet, self.shake) = (false, SHAKE_TIME);
+            return true;
+        }
+        let sprays = |left: f32| (left / SPRAY_EVERY).ceil();
+        let before = self.shake;
+        self.shake = (before - dt).max(0.0);
+        self.shake > 0.0 && sprays(self.shake) < sprays(before)
     }
 
     /// Son image recule d'un coup devant un mur, et revient en douceur, meme
@@ -304,6 +331,7 @@ pub fn respawn(
 /// Choisit l'image, l'inclinaison, la couleur et l'effet du renard.
 #[allow(clippy::type_complexity)]
 pub fn animate_hero(
+    mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
     art: Res<Art>,
@@ -331,6 +359,16 @@ pub fn animate_hero(
         acting.landing = LAND_TIME;
     }
     acting.landing -= dt;
+    // Dans la mer, meme celle ou il a perdu une vie. Un niveau tout sous l'eau
+    // n'a pas de terre ferme.
+    let place = transform.translation.truncate();
+    let soaked = !level.water && place.y < SEA_LEVEL && level.is_sea(place.x);
+    let dry_land = player.grounded && player.death.is_none();
+    if acting.dry(soaked, dry_land, dt) {
+        let mut ears = if player.looks_wolf() { WOLF_EARS } else { EARS };
+        ears.x *= if sprite.flip_x { -1.0 } else { 1.0 };
+        shake_off(&mut commands, place + ears);
+    }
     acting.deform(player, velocity, dt);
     let still = player.grounded && velocity.x.abs() < 10.0;
     // Un pouvoir le reveille.
@@ -409,6 +447,8 @@ pub fn animate_hero(
     } else if !still {
         // Ses pattes suivent sa vitesse.
         (pose::RUN, pose::RUN_FRAMES, 8.0 + velocity.x.abs() / 18.0)
+    } else if acting.shake > 0.0 {
+        (pose::SHAKE, 4, 20.0)
     } else {
         if acting.idle > SLEEP_AFTER {
             shown = Some(effect::SNORE);
@@ -441,7 +481,11 @@ pub fn animate_hero(
             };
             bite.image(body)
         }
-        _ => acting.play(first, frames, fps, dt),
+        _ => match acting.play(first, frames, fps, dt) {
+            // En courant aussi, sans perdre le pas.
+            step if first == pose::RUN && acting.shake > 0.0 => step - pose::RUN + pose::SHAKE_RUN,
+            image => image,
+        },
     };
     (animation.first, animation.frames, animation.fps) = (image, 1, 1.0);
     // Il s'etire et s'ecrase, les pieds toujours au meme endroit.
@@ -687,6 +731,21 @@ mod tests {
             acting.deform(&player, Vec2::ZERO, DT);
         }
         assert!((acting.shape() - Vec2::ONE).length() < 0.01);
+    }
+
+    /// Il ne s'ebroue qu'une fois, et seulement de retour sur la terre ferme.
+    #[test]
+    fn it_shakes_its_ears_once_out_of_the_water() {
+        const DT: f32 = 1.0 / 60.0;
+        let mut acting = Acting::default();
+        assert!(!acting.dry(false, true, DT) && acting.shake == 0.0);
+        acting.dry(true, true, DT); // au fond de l'eau
+        assert!(acting.shake == 0.0);
+        acting.dry(false, false, DT); // il saute hors de l'eau
+        assert!(acting.wet && acting.shake == 0.0);
+        let sprays = (0..120).filter(|_| acting.dry(false, true, DT)).count();
+        assert_eq!(sprays, 4);
+        assert!(!acting.wet && acting.shake == 0.0);
     }
 
     /// Devant un mur, il recule d'un coup ; s'il se retourne, son image part

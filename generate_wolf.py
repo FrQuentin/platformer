@@ -382,6 +382,9 @@ ANIMATIONS = {
     # Il plonge, griffes devant.
     "pique": [pose([(6, 0), (9, 2), (-3, 14), (0, 16)], 5, -0.62, (0.5, 0), -0.1, "vitesse", 0.35, 0.9, (1.3, 0.2), 0, 1.9),
               pose([(6, 0), (9, 2), (-4, 14), (-1, 16)], 5, -0.62, (0.5, 0), -0.1, "vitesse", 0.35, 1.0, (1.45, 0.0), 0.5, 2.0)],
+    "ebroue": [pose(STAND, look=(0.8 * way, -0.8), nod=-0.08 * way, eyes="ferme", ears=ears, wag=(0.3 + 0.2 * way, 0.7), scarf=k / 4, flow=0.2)
+               for k, (way, ears) in enumerate([(-1, 1.0), (0, 0.3), (1, -0.45), (0, 0.3)])],
+    "ebroue en courant": [{**gallop(k), "eyes": "ferme", "ears": (1.0, -0.4)[k % 2]} for k in range(8)],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.
