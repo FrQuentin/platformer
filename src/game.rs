@@ -16,6 +16,7 @@ use crate::{
     lesson::Lesson,
     level::{BOTTOM, CUSTOM, Level, spawn_level},
     medal::{self, Fresh, Taken},
+    memoir::Manner,
     particles::{egg_shell, float_gain, ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
@@ -57,6 +58,8 @@ pub struct Game {
     pub fresh: Option<Fresh>,
     /// Aucune vie perdue dans ce niveau.
     pub unhurt: bool,
+    /// Comment il s'y prend, pour le carnet (voir memoir.rs).
+    pub manner: Manner,
     /// Niveau rejoue depuis la carte : il ne doit pas faire reculer la
     /// sauvegarde.
     pub free: bool,
@@ -85,6 +88,7 @@ impl Game {
             medals: Taken::default(),
             fresh: None,
             unhurt: true,
+            manner: Manner::default(),
             free: false,
             debugged: false,
             status: Status::Playing,

@@ -3,7 +3,9 @@
 //!
 //! Tout tient sur une page : voir `every_text_fits`.
 
-use super::{Life, Words};
+use std::cmp::Ordering;
+
+use super::{Life, WORLDS, Way, Words};
 
 /// Une page du carnet.
 pub struct Page {
@@ -95,6 +97,13 @@ const fn say(words: Words, x: f32, y: f32, turn: f32) -> Scribble {
 pub enum About {
     World(usize),
     Secret(Words, fn(&Life) -> bool),
+    /// Une page secrete qui change toute seule : `face` choisit la premiere
+    /// phrase et la photo.
+    Living {
+        title: Words,
+        found: fn(&Life) -> bool,
+        face: fn(&Life) -> usize,
+    },
 }
 
 pub struct Note {
@@ -116,7 +125,7 @@ const fn hidden(text: Words) -> Note {
     note("explorer", |life| life.found_hidden(), text)
 }
 
-pub const PAGES: [Page; 20] = [
+pub const PAGES: [Page; 22] = [
     Page {
         id: "meadow",
         about: About::World(1),
@@ -136,8 +145,8 @@ pub const PAGES: [Page; 20] = [
             ),
         ],
         body: (
-            "Kuro a volé la Flamme, alors je vais la lui reprendre, et vite. Ce soir, je dors \
-             loin de l'autel pour la première fois. C'est juste pour quelques jours.",
+            "Kuro a volé la Flamme, alors je la lui reprends, et vite. Ce soir, je dors loin de \
+             l'autel. C'est juste pour quelques jours.",
             "Kuro stole the Flame, so I'm taking it back, and fast. Tonight I'm sleeping far \
              from the altar for the first time. It's only for a few days.",
         ),
@@ -275,7 +284,7 @@ pub const PAGES: [Page; 20] = [
         ],
         body: (
             "Le Roi Scarabée portait sa couronne même pour se battre. Il n'avait personne à qui \
-             la montrer. C'est long, le désert, quand on est tout seul. J'ai parlé à un cactus.",
+             la montrer. C'est long, le désert, tout seul. J'ai parlé à un cactus.",
             "The Scarab King wore his crown even in battle. He had nobody to show it to. The \
              desert is long when you're alone. I talked to a cactus.",
         ),
@@ -942,4 +951,287 @@ pub const PAGES: [Page; 20] = [
         ],
         corner: None,
     },
+    // Celles qui se reecrivent toutes seules.
+    Page {
+        id: "portrait",
+        about: About::Living {
+            title: ("Le renard que je suis", "The fox I am"),
+            found: |life| life.known_ways() >= 3,
+            // Plutot l'un, plutot l'autre, ou un peu des deux.
+            face: |life| match life.ways(Way::Gentle).cmp(&life.ways(Way::Fierce)) {
+                Ordering::Equal => 0,
+                Ordering::Greater => 1,
+                Ordering::Less => 2,
+            },
+        },
+        date: Date::Vague(("Aujourd'hui, en tout cas", "Today, at least")),
+        moods: &[
+            (
+                "Parfois je me bats, parfois je passe sans bruit. Ça dépend du jour, et de ce \
+                 que j'ai mangé le matin.",
+                "Sometimes I fight, sometimes I sneak by. It depends on the day, and on what I \
+                 had for breakfast.",
+            ),
+            (
+                "Je préfère faire le tour que faire mal. Les monstres ont une maison, eux aussi. \
+                 Il y en a même qui me saluent.",
+                "I'd rather go around than hurt anyone. Monsters have homes too. Some of them \
+                 even wave at me.",
+            ),
+            (
+                "Quand un monstre me barre la route, je lui fonce dessus. On m'entend arriver de loin. Même \
+                 les cactus se poussent.",
+                "When a monster blocks my way, I charge! You can hear me coming from afar. Even \
+                 the cacti move aside.",
+            ),
+        ],
+        body: (
+            "Kuro dit que ça se lit sur mon museau. Mais rien n'est gravé : si je change, je \
+             changerai cette page.",
+            "Kuro says it's written all over my face. But nothing is set in stone: if I change, \
+             I'll change this page.",
+        ),
+        notes: &[
+            note(
+                "tanuki",
+                |life| life.worlds(|life| life.deeds().mount) >= 3,
+                (
+                    "Je finis souvent mes voyages à dos de tanuki. Mes pattes disent merci.",
+                    "I often end my trips on a tanuki's back. My paws are grateful.",
+                ),
+            ),
+            note(
+                "pet",
+                |life| life.worlds(|life| life.deeds().pet.is_some()) >= 3,
+                (
+                    "Je ne pars plus jamais sans un compagnon. À deux, on a moins peur.",
+                    "I never leave without a companion now. Two is less scary than one.",
+                ),
+            ),
+        ],
+        scribbles: &[],
+        corner: Some((Art::Heart, ("C'est bien moi.", "That's me, all right."))),
+    },
+    Page {
+        id: "exploits",
+        about: About::Living {
+            title: ("Mes exploits", "My feats"),
+            found: |life| life.exploits() >= 3,
+            face: |life| match life.exploits() {
+                0..15 => 0,
+                15..EVERY_EXPLOIT => 1,
+                _ => 2,
+            },
+        },
+        date: Date::Vague(("Compté sur mes griffes", "Counted on my claws")),
+        moods: &[
+            (
+                "Je commence une liste, pour que personne n'oublie. Surtout moi.",
+                "I'm starting a list, so that nobody forgets. Especially me.",
+            ),
+            (
+                "Ma liste s'allonge ! J'ai dû emprunter les griffes de Kuro pour compter.",
+                "My list is growing! I had to borrow Kuro's claws to count.",
+            ),
+            (
+                "La liste est finie. Il n'y a plus rien à ajouter, et je n'en reviens pas.",
+                "The list is done. There is nothing left to add, and I can't believe it.",
+            ),
+        ],
+        body: (
+            "Mondes finis sans perdre une vie : {unhurt}. En difficile : {hard}. Avec toutes les \
+             pièces : {complete}. Il y a quinze mondes, je ne triche pas.",
+            "Worlds finished without losing a life: {unhurt}. On Hard: {hard}. With every coin: \
+             {complete}. There are fifteen worlds, and I don't cheat.",
+        ),
+        notes: &[
+            note(
+                "unhurt",
+                |life| life.unhurt_worlds() == WORLDS,
+                (
+                    "Quinze mondes sans une égratignure ! Même Kuro a sifflé.",
+                    "Fifteen worlds without a scratch! Even Kuro whistled.",
+                ),
+            ),
+            note(
+                "hard",
+                |life| life.hard_worlds() == WORLDS,
+                (
+                    "Tout en difficile. Mes moustaches en tremblent encore.",
+                    "All of it on Hard. My whiskers are still shaking.",
+                ),
+            ),
+            note(
+                "coins",
+                |life| life.complete_worlds() == WORLDS,
+                (
+                    "Plus une seule pièce par terre. Les tanukis cherchent encore.",
+                    "Not one coin left on the ground. The tanukis are still looking.",
+                ),
+            ),
+        ],
+        scribbles: &[],
+        corner: Some((
+            Art::Star,
+            ("Et ce n'est pas fini !", "And there's more to come!"),
+        )),
+    },
+];
+
+/// Trois par monde.
+const EVERY_EXPLOIT: usize = 3 * WORLDS;
+
+/// Ce qu'il ajoute dans chaque monde : sans avoir battu un ennemi, puis apres
+/// une grosse bagarre (voir echo.rs).
+pub const ECHOES: [[Words; 2]; WORLDS] = [
+    [
+        (
+            "Je n'ai tapé personne. Kuro serait vexé.",
+            "I hit nobody. Kuro would be annoyed.",
+        ),
+        (
+            "J'ai aplati toutes les gelées. Splotch !",
+            "I squashed the jellies. Splat, splat!",
+        ),
+    ],
+    [
+        (
+            "Aucun hérisson dérangé. Ils m'ont salué.",
+            "No hedgehog bothered. They thanked me.",
+        ),
+        (
+            "J'ai fait le ménage dans les collines !",
+            "I swept those hills clean!",
+        ),
+    ],
+    [
+        (
+            "J'ai contourné les golems sans un bruit. L'un d'eux m'a fait coucou.",
+            "I tiptoed around the golems. One of them waved at me.",
+        ),
+        (
+            "Les golems lancent des pierres ? Moi, je lance des renards.",
+            "Golems throw rocks? Well, I throw foxes.",
+        ),
+    ],
+    [
+        (
+            "J'ai laissé les scarabées tranquilles.",
+            "I left the beetles in peace.",
+        ),
+        (
+            "Les scarabées roulent bien, sur le dos.",
+            "Beetles roll nicely on their backs.",
+        ),
+    ],
+    [
+        (
+            "Les pingouins m'ont laissé passer. Amis !",
+            "The penguins let me by. Friends!",
+        ),
+        (
+            "Bagarre sur la glace. J'ai gagné !",
+            "Big brawl on the ice. I won!",
+        ),
+    ],
+    [
+        (
+            "J'ai dit pardon à chaque monstre que je croisais. Ça marche très bien.",
+            "I said sorry to every monster I met. It works really well.",
+        ),
+        (
+            "Finalement, c'est la forêt qui a eu peur de moi.",
+            "In the end, the forest was scared of me.",
+        ),
+    ],
+    [
+        (
+            "Je n'ai pas réveillé un seul mouton. Chut…",
+            "I didn't wake a single sheep. Shhh…",
+        ),
+        (
+            "Ça fait « pouf » quand on saute dessus. Alors j'ai continué.",
+            "They go \"poof\" when you jump on them. So I kept going.",
+        ),
+    ],
+    [
+        (
+            "Toutes les machines tournent encore. Je n'ai rien cassé, promis.",
+            "All the machines still work. I broke nothing, I promise.",
+        ),
+        (
+            "Il y avait des machines. Maintenant, il y a des pièces détachées.",
+            "There were machines. Now there are spare parts.",
+        ),
+    ],
+    [
+        (
+            "Je suis venu en paix. C'est ce qu'on dit, dans l'espace.",
+            "I came in peace. That's what you say in space.",
+        ),
+        (
+            "Sans gravité, ils volent très loin !",
+            "With low gravity, they fly really far!",
+        ),
+    ],
+    [
+        (
+            "Je n'ai croqué personne. Pourtant, ils sentaient bon.",
+            "I didn't bite anyone. They did smell good, though.",
+        ),
+        (
+            "J'ai tout écrasé, et maintenant j'ai les pattes qui collent.",
+            "I squashed them all, and now my paws are sticky.",
+        ),
+    ],
+    [
+        (
+            "J'ai nagé avec les requins. Ils sont plutôt timides.",
+            "I swam with the sharks. They're rather shy.",
+        ),
+        (
+            "Les requins font un détour quand ils me voient.",
+            "Sharks take a detour when they see me now.",
+        ),
+    ],
+    [
+        (
+            "J'ai traversé la ville comme une ombre. Même les chats n'ont rien vu.",
+            "I crossed the city like a shadow. Even the cats saw nothing.",
+        ),
+        (
+            "J'ai fait plus de bruit que la musique.",
+            "I was louder than the music.",
+        ),
+    ],
+    [
+        (
+            "Je n'ai combattu que lui. À regret.",
+            "I fought only him. And I regret it.",
+        ),
+        (
+            "J'ai cogné ses gardes. J'en ai honte.",
+            "I beat up his guards. I'm not proud.",
+        ),
+    ],
+    [
+        (
+            "Les crabes et moi, on a partagé la plage. Chacun sa serviette.",
+            "The crabs and I shared the beach. One towel each.",
+        ),
+        (
+            "Crabes : 0. Kitsu : beaucoup. J'ai arrêté de compter.",
+            "Crabs: 0. Kitsu: lots. I stopped counting.",
+        ),
+    ],
+    [
+        (
+            "Les pirates ne m'ont pas vu passer. Un vrai fantôme !",
+            "The pirates never saw me go by. Like a ghost!",
+        ),
+        (
+            "J'ai jeté tout l'équipage à l'eau. Ils savaient nager. Je crois.",
+            "I threw the whole crew overboard. They could swim. I think.",
+        ),
+    ],
 ];

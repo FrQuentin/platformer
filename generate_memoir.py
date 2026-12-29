@@ -2,10 +2,12 @@
 personnages et les decors du jeu : a relancer s'ils changent (voir
 src/memoir.rs).
 - assets/memoir/NOM.png : une photo collee par page, ses 6 images l'une sous
-  l'autre ; blank.png et sealed.png : les pages pas encore ecrites ;
+  l'autre ; blank.png et sealed.png : les pages pas encore ecrites. Les pages
+  qui changent (NOM_0, NOM_1...) ont une photo par version ;
 - assets/ui/memoir_*.png : la couverture, sur laquelle il est pose, le livre
-  ouvert, la page qui tourne, et les petites marques de chaque page."""
-import math, os, random
+  ouvert, la page qui tourne, et les petites marques de chaque page.
+Avec des noms (portrait_0 king...), seulement ces photos-la."""
+import math, os, random, sys
 from multiprocessing import Pool
 from PIL import Image, ImageDraw
 import generate_journal
@@ -358,6 +360,116 @@ def page_guardian(t):
     fireflies(img, t, (255, 214, 110), 20)
     return img
 
+# --- Les pages qui changent : une photo par version. ---
+
+def heart(img, x, y, zoom=1):
+    paste(img, load("ui/heart_full").resize((12, 12), Image.NEAREST), x, y, zoom)
+
+def page_portrait_0(t):
+    """Un peu des deux : une gelee l'aime bien, un herisson s'en mefie."""
+    img = day(30, (290, 104, 1))
+    soil(img, "meadow")
+    flowers(img, 5)
+    stand(img, flip(foe(0, 0, int(t * 6))), 152, 2)
+    heart(img, 152, 146 - pulse(t, 3))
+    stand(img, idle(t), 215, 3)
+    stand(img, foe(0, 1, int(t * 6)), 284, 2)
+    blades(img, GREEN, GREEN_LEAF, t)
+    return img
+
+def page_portrait_1(t):
+    """Il est assis au milieu des monstres, tous amis."""
+    img = day(60, (150, 104, 1))
+    soil(img, "meadow")
+    flowers(img, 9)
+    d = ImageDraw.Draw(img)
+    for k, (x, kind, left) in enumerate(((136, 1, True), (170, 0, True), (264, 0, False), (300, 2, False))):
+        one = foe(0, kind, int(t * 6 + k) % 6 if kind < 2 else 0)
+        stand(img, flip(one) if left else one, x, 2, G + 2 * (k % 2))
+        up = (t + k / 4) % 1
+        if up < 0.75:
+            heart(img, x + 4 * math.sin(6 * up), 158 - 34 * up)
+    stand(img, pose("assis", int(t * 2)), 215, 3)
+    blades(img, GREEN, GREEN_LEAF, t)
+    return img
+
+def page_portrait_2(t):
+    """Il fonce, et les monstres s'envolent."""
+    img = world("desert", 60, (290, 106, 1))
+    soil(img, "desert")
+    d = ImageDraw.Draw(img)
+    for k in range(9):  # le vent de sa course
+        x, y = 100 + (k * 53 - round(t * W)) % W % 150, 132 + 7 * k % 58
+        d.line((x, y, x + 16, y), (255, 246, 214, 255))
+    for k, (x, y, kind, spin) in enumerate(((246, 132, 0, 40), (276, 158, 1, 200), (296, 122, 0, 300))):
+        one = big(foe(1, kind, 0), 2).rotate(spin - 360 * t, Image.NEAREST)
+        put(img, one, x - 24, y - 24 + pulse(t + k / 3, 3))
+        for a in range(3):
+            at = 2 * math.pi * (t + a / 3)
+            sx, sy = x + 26 * math.cos(at), y + 10 * math.sin(at) - 14
+            d.rectangle((sx - 1, sy - 1, sx + 1, sy + 1), (255, 232, 110, 255), INK)
+    for k in range(6):  # la poussiere
+        up = (t + k / 6) % 1
+        r = 3 + 5 * up
+        x, y = 168 - 46 * up - 3 * k, G - 3 - 9 * up
+        d.ellipse((x - r, y - r, x + r, y + r), (246, 222, 168, 255), (206, 164, 104, 255))
+    stand(img, pose("dash", int(t * 6) % 2), 196 + pulse(t, 2), 3)
+    return img
+
+def treasure(img, count, t):
+    """Ses grosses pieces, en tas."""
+    medal = load("medal").crop((1, 1, 25, 25))
+    rng, spots = random.Random(5), []
+    row, wide = 0, max(3, round(math.sqrt(2 * count)) + 1)
+    while len(spots) < count:
+        spots += [(270 + 12 * (i - (wide - 1) / 2) + rng.randrange(-2, 3), G + 4 - 9 * row) for i in range(wide)]
+        row, wide = row + 1, max(1, wide - 1)
+    for x, y in spots[:count]:
+        paste(img, medal, x, y, 1)
+    d = ImageDraw.Draw(img)
+    for k in range(4):  # ca brille
+        x, y = spots[(k * 5) % count]
+        long = 4 * math.sin(math.pi * ((t + k / 4) % 1))
+        d.line((x - long, y - 14, x + long, y - 14), WHITE)
+        d.line((x, y - 14 - long, x, y - 14 + long), WHITE)
+
+def page_exploits_0(t):
+    """Son premier petit tas, devant l'autel."""
+    img = temple_night(t)
+    soil(img, "meadow")
+    shine(img, 278, 176, 30, t, (255, 214, 110), 22)
+    treasure(img, 3, t)
+    stand(img, idle(t), 190, 3)
+    fireflies(img, t, (255, 214, 110), 14)
+    return img
+
+def page_exploits_1(t):
+    img = temple_night(t)
+    soil(img, "meadow")
+    shine(img, 278, 164, 50, t, (255, 214, 110), 26)
+    treasure(img, 15, t)
+    stand(img, win(t), 180, 3)
+    fireflies(img, t, (255, 214, 110), 20)
+    return img
+
+def page_exploits_2(t):
+    """La coupe en haut du tas, et des etoiles partout."""
+    img = temple_night(t)
+    img = tint(img, (92, 58, 18), 0.26)
+    rays(img, 272, 122, t, (255, 214, 110), 44, 16)
+    soil(img, "meadow")
+    shine(img, 272, 132, 70, t, (255, 214, 110), 30)
+    treasure(img, 24, t)
+    cup = load("ui/trophy")
+    paste(img, cup.resize((48, 48), Image.NEAREST), 270, G - 36, 1)
+    stand(img, win(t), 172, 3)
+    d, rng = ImageDraw.Draw(img), random.Random(4)
+    for _ in range(46):  # des confettis
+        x, late, color = rng.randrange(LEFT, LEFT + WIDE), rng.random(), rng.choice((GOLD, RED, WHITE, (90, 190, 220, 255)))
+        y = TOP + 116 * ((t + late) % 1)
+        d.rectangle((x, y, x + 2, y + 1), color)
+    return img
+
 PAGES = {name[5:]: draw for name, draw in list(globals().items()) if name.startswith("page_")}
 
 def tape(d, x, y):
@@ -646,7 +758,9 @@ def icon():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     with Pool(4) as pool:
-        pool.map(draw_page, PAGES)
+        pool.map(draw_page, sys.argv[1:] or PAGES)
+    if sys.argv[1:]:
+        sys.exit()
     blank().save(f"{OUT}/blank.png")
     sealed().save(f"{OUT}/sealed.png")
     for img, name in ((cover(), "cover"), (book(), "book"), (strip(leaves()), "leaf"), (camp(), "camp"), (strip(marks()), "marks"), (strip(doodles()), "doodles"), (icon(), "icon")):

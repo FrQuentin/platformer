@@ -352,6 +352,12 @@ fn move_in_grid(index: usize, cells: usize, columns: usize, right: i32, down: i3
     }
 }
 
+/// Combien de compagnons se vendent.
+#[cfg(test)]
+pub fn pet_count() -> usize {
+    cells(PETS)
+}
+
 /// Au clavier ou a la manette : le bouton choisi, et l'onglet a ouvrir.
 /// `turn` : onglet precedent (-1) ou suivant (1), d'ou qu'on soit.
 pub fn navigate(index: usize, tab: usize, right: i32, down: i32, turn: i32) -> (usize, usize) {

@@ -48,6 +48,9 @@ const FADED: Color = Color::srgb_u8(134, 98, 80);
 const ORANGE: Color = Color::srgb_u8(188, 78, 24);
 const BLUE: Color = Color::srgb_u8(34, 84, 140);
 const SCRAP: Color = Color::srgb_u8(252, 244, 224);
+/// La ligne qui change avec ses choix, et l'image collee a cote.
+const GREEN: Color = Color::srgb_u8(44, 104, 50);
+const ECHO: &str = "first_level";
 const VIOLET: Color = Color::srgb_u8(104, 52, 160);
 /// L'herbe, au-dela de l'image sur les ecrans hauts.
 const GRASS: Color = Color::srgb_u8(24, 32, 56);
@@ -184,7 +187,8 @@ struct Shaky(usize);
 /// Les photos restent chargees tant que le carnet est ouvert.
 #[derive(Resource)]
 struct Album {
-    photos: Vec<Handle<Image>>,
+    /// Une par version de chaque page.
+    photos: Vec<Vec<Handle<Image>>>,
     blank: Handle<Image>,
     sealed: Handle<Image>,
     layout: Handle<TextureAtlasLayout>,
@@ -213,10 +217,10 @@ impl Plugin for BookPlugin {
 }
 
 /// La premiere page a lire, ou celle qu'on regardait.
-fn first_page(memoir: &Memoir, notes: impl Fn(&Page) -> usize) -> usize {
+fn first_page(memoir: &Memoir, edition: impl Fn(&Page) -> (usize, usize)) -> usize {
     let new = PAGES
         .iter()
-        .position(|page| memoir.is_new(page, notes(page)));
+        .position(|page| memoir.is_new(page, edition(page)));
     let last = || PAGES.iter().position(|page| page.id == memoir.last);
     new.or_else(last).unwrap_or(0)
 }
@@ -231,13 +235,16 @@ fn spawn_book(
 ) {
     commands.insert_resource(Selection::at(AFTER));
     open.0 = past.look(&memoir, |life| {
-        first_page(&memoir, |page| page.notes(life).len())
+        first_page(&memoir, |page| page.edition(life))
     });
     let photo = |name: &str| assets.load(format!("memoir/{name}.png"));
     let size = PHOTO.as_uvec2();
     let layout = TextureAtlasLayout::from_grid(size, 1, PHOTO_FRAMES as u32, None, None);
     commands.insert_resource(Album {
-        photos: PAGES.iter().map(|page| photo(page.id)).collect(),
+        photos: PAGES
+            .iter()
+            .map(|page| page.photos().iter().map(|name| photo(name)).collect())
+            .collect(),
         blank: photo("blank"),
         sealed: photo("sealed"),
         layout: layouts.add(layout),
@@ -470,16 +477,20 @@ fn fill_pages(
     }
     let page = &PAGES[book.page];
     let sheet = past.look(&memoir, |life| {
-        let notes = page.notes(life);
+        let edition = page.edition(life);
         Sheet {
             index: book.page,
             title: page.title(&past.levels),
             date: page.date(),
             written: memoir.has(page),
-            new: memoir.is_new(page, notes.len()),
+            face: page.face(life),
+            new: memoir.is_new(page, edition),
+            changed: !memoir.knows(page, edition.1),
+            edition,
             read: memoir.read.get(page.id).copied(),
             story: page.story(life),
-            notes,
+            notes: page.notes(life),
+            echo: page.echo(life),
         }
     });
     commands.entity(*whole).with_children(|whole| {
@@ -492,7 +503,7 @@ fn fill_pages(
     });
     memoir.last = page.id.into();
     if sheet.written {
-        memoir.read.insert(page.id.into(), sheet.notes.len());
+        memoir.keep_read(page, sheet.edition);
     }
 }
 
@@ -502,17 +513,31 @@ struct Sheet {
     title: String,
     date: String,
     written: bool,
+    /// Laquelle de ses photos.
+    face: usize,
     new: bool,
+    /// Sa ligne, ou toute la page, n'est plus la meme.
+    changed: bool,
+    edition: (usize, usize),
     /// Combien d'ajouts il y avait la derniere fois.
     read: Option<usize>,
     story: String,
     notes: Vec<(&'static str, &'static str)>,
+    /// La ligne qui change avec ses choix.
+    echo: Option<String>,
 }
 
 impl Sheet {
     /// Une page deja lue est ecrite d'avance.
     fn fresh(&self) -> bool {
-        self.read.is_none()
+        let living = matches!(PAGES[self.index].about, About::Living { .. });
+        self.read.is_none() || living && self.changed
+    }
+
+    /// Tout ce qui vient sous le recit.
+    fn below(&self) -> impl Iterator<Item = &str> {
+        let notes = self.notes.iter().map(|(_, text)| *text);
+        notes.chain(self.echo.as_deref())
     }
 
     /// Quand il a fini d'ecrire, avant ses dessins.
@@ -520,20 +545,18 @@ impl Sheet {
         if !self.fresh() {
             return 0.1;
         }
-        let notes = self.notes.iter().map(|(_, text)| *text);
         let texts = [self.date.as_str(), self.story.as_str()];
         FIRST_WORD
             + texts
                 .into_iter()
-                .chain(notes)
+                .chain(self.below())
                 .map(writing_time)
                 .sum::<f32>()
     }
 
     /// Ce qu'il reste de blanc en bas de la page de droite, en comptant large.
     fn room(&self) -> f32 {
-        let notes = self.notes.iter().map(|(_, text)| *text);
-        PAGE.y * PIXEL - 36.0 - text_height(&self.story, notes)
+        PAGE.y * PIXEL - 36.0 - text_height(&self.story, self.below())
     }
 }
 
@@ -621,7 +644,7 @@ fn add_photo(side: &mut ChildSpawnerCommands, sheet: &Sheet, album: &Album) {
     };
     if sheet.written {
         let atlas = TextureAtlas::from(album.layout.clone());
-        let photo = album.photos[sheet.index].clone();
+        let photo = album.photos[sheet.index][sheet.face].clone();
         side.spawn((
             Photo,
             Stuck(0.08),
@@ -709,9 +732,14 @@ fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServe
         start += writing_time(&sheet.story);
     }
     let known = sheet.read.unwrap_or(0);
-    for (rank, (icon, text)) in sheet.notes.iter().enumerate() {
+    let notes = sheet.notes.iter().enumerate().map(|(rank, &(icon, text))| {
         // Combien d'ajouts sont nouveaux ; les anciens sont peut-etre apres eux.
-        let new = sheet.new && rank >= known;
+        let color = if icon == "medals" { ORANGE } else { BLUE };
+        (icon, text, color, sheet.new && (fresh || rank >= known))
+    });
+    let echo = sheet.echo.as_deref();
+    let echo = echo.map(|text| (ECHO, text, GREEN, sheet.changed));
+    for (icon, text, color, new) in notes.chain(echo) {
         let pace = if new { WRITING } else { f32::MAX };
         side.spawn(Node {
             flex_shrink: 0.0,
@@ -734,7 +762,6 @@ fn add_story(side: &mut ChildSpawnerCommands, sheet: &Sheet, assets: &AssetServe
                     ..default()
                 },
             ));
-            let color = if *icon == "medals" { ORANGE } else { BLUE };
             row.spawn(handwriting(text, start, pace, color));
         });
         if new {
@@ -1054,7 +1081,7 @@ fn decorate(
     past.look(&memoir, |life| {
         for (&Mark(index), mut image, mut transform) in &mut marks {
             let page = &PAGES[index];
-            let new = memoir.is_new(page, page.notes(life).len());
+            let new = memoir.is_new(page, page.edition(life));
             let wanted = mark(page, memoir.has(page), new);
             if let Some(atlas) = &mut image.texture_atlas
                 && atlas.index != wanted
@@ -1130,18 +1157,22 @@ mod tests {
     #[test]
     fn it_opens_where_there_is_something_to_read() {
         let mut memoir = Memoir::default();
-        assert_eq!(first_page(&memoir, |_| 0), 0);
+        let same = |_: &Page| (0, 0);
+        assert_eq!(first_page(&memoir, same), 0);
         memoir.write(PAGES[..4].iter());
         for page in &PAGES[..3] {
             memoir.read.insert(page.id.into(), 0);
         }
         memoir.last = "hills".into();
-        assert_eq!(first_page(&memoir, |_| 0), 3);
+        assert_eq!(first_page(&memoir, same), 3);
         memoir.read.insert("desert".into(), 0);
-        assert_eq!(first_page(&memoir, |_| 0), 1);
+        assert_eq!(first_page(&memoir, same), 1);
         // Un ajout sur une page deja lue.
-        let notes = |page: &Page| usize::from(page.id == "cave");
-        assert_eq!(first_page(&memoir, notes), 2);
+        let note = |page: &Page| (usize::from(page.id == "cave"), 0);
+        assert_eq!(first_page(&memoir, note), 2);
+        // Ou une ligne qui a change.
+        let echo = |page: &Page| (0, usize::from(page.id == "meadow"));
+        assert_eq!(first_page(&memoir, echo), 0);
     }
 
     /// Meme avec tous les ajouts, en comptant large.
@@ -1152,11 +1183,27 @@ mod tests {
             for english in [false, true] {
                 let words = |words: Words| if english { words.1 } else { words.0 };
                 for &mood in page.moods {
-                    let mood = words(mood).replace("{n}", "128");
-                    let story = format!("{mood} {}", words(page.body));
-                    let notes = page.notes.iter().map(|note| words(note.text));
-                    let high = text_height(&story, notes);
-                    assert!(high <= room, "{} : {high} sur {room}", page.id);
+                    let mut story = format!("{} {}", words(mood), words(page.body));
+                    for (word, number) in [
+                        ("{n}", "128"),
+                        ("{unhurt}", "15"),
+                        ("{hard}", "15"),
+                        ("{complete}", "15"),
+                    ] {
+                        story = story.replace(word, number);
+                    }
+                    assert!(!story.contains('{'), "{story}");
+                    let echoes = match page.about {
+                        About::World(level) => echo::every_line(level, english),
+                        _ => vec![String::new()],
+                    };
+                    for echo in &echoes {
+                        let notes = page.notes.iter().map(|note| words(note.text));
+                        let echo = Some(echo.as_str()).filter(|echo| !echo.is_empty());
+                        let high = text_height(&story, notes.chain(echo));
+                        let id = page.id;
+                        assert!(high <= room, "{id} : {high} sur {room}, {echo:?}");
+                    }
                     // Sans ajout, son dessin a toujours sa place.
                     let bare = text_height(&story, std::iter::empty());
                     let corner = DOODLE.y * 2.0 + CORNER_GAP;
@@ -1183,7 +1230,9 @@ mod tests {
                 assert!(place.cmpgt(Vec2::ZERO).all() && place.cmplt(PHOTO).all());
             }
             let sheet = [photo.x, photo.y * PHOTO_FRAMES as u32];
-            assert_eq!(size(&format!("memoir/{}", page.id)), sheet, "{}", page.id);
+            for name in page.photos() {
+                assert_eq!(size(&format!("memoir/{name}")), sheet, "{name}");
+            }
         }
         for name in ["memoir/blank", "memoir/sealed"] {
             assert_eq!(size(name), [photo.x, photo.y]);
