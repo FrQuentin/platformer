@@ -24,6 +24,7 @@ use crate::{
     },
     pipe::{self, Trip},
     power::spawn_glows,
+    pulley::Strain,
     rope::Swing,
     settings::{GameKey, Settings},
     shop::Dressed,
@@ -466,6 +467,8 @@ pub struct Moved {
     pub grabbed: bool,
     /// Il vient de se poser sur une plateforme a poulie.
     pub pulled: bool,
+    /// Il reste trop longtemps en bas : sa corde grince, ou casse.
+    pub strained: Option<Strain>,
     /// Il y grimpe, et une patte vient d'avancer : laquelle.
     pub climbed: Option<bool>,
     pub dashed: bool,
@@ -506,7 +509,9 @@ pub fn advance(
     let mut moved = Moved::default();
     let feet = PLAYER_SIZE.y / 2.0;
     for pulley in &level.pulleys {
-        pulley.advance(touched, player.riding, dt);
+        moved.strained = pulley
+            .advance(touched, player.riding, dt)
+            .or(moved.strained);
     }
     if input.down
         && player.trip.is_none()
@@ -855,7 +860,7 @@ pub fn advance(
             if (position.x - top.x).abs() < reach
                 && old_feet >= old_top - 1.0
                 && position.y - feet <= top.y + grip
-                && platform.present(time, touched[index])
+                && level.platform_present(touched, index, time)
             {
                 if before != Some(index)
                     && let Some(pulley) = level.pulley(index)
@@ -1173,6 +1178,10 @@ pub fn player_movement(
     if moved.pulled {
         sfx.write(Sfx::Pulley);
     }
+    sfx.write_batch(moved.strained.map(|strain| match strain {
+        Strain::Creaks => Sfx::Pulley,
+        Strain::Snaps => Sfx::Snap,
+    }));
     sfx.write_batch(moved.climbed.map(Sfx::Climb));
     if moved.dashed {
         feats.write(Feat::Dash);

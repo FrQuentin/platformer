@@ -388,6 +388,9 @@ ANIMATIONS = {
     # Au bord du vide, une patte en l'air.
     "equilibre": [pose([(4 + 2 * way, 5 + 3 * way), (3.0, 0), (-1.0, 0), (2.4, 0)], 0.6, 0.12 * way, (-1, 0.6 * way), 0.1, "peur", 0.3, 0.7,
                        (0.7 + 0.5 * way, 0.4), k / 4, 0.4) for k, way in enumerate((1, 0, -1, 0))],
+    # Sa plateforme va tomber : il pietine en regardant partout.
+    "panique": [pose([(4, 5 * up), (3.0, 5 * (1 - up)), (-1.0, 4 * (1 - up)), (2.4, 4 * up)], 0.8 * up, -0.1 * way, (2.4 * way, -1.2 * up), 0.1, "peur",
+                     (1.0, 0.2)[up], 0.7, (0.9 - 0.5 * up, 0.5), k / 4, 0.5) for k, (way, up) in enumerate([(-1, 0), (0, 1), (1, 0), (0, 1)])],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.

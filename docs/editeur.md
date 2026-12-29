@@ -117,11 +117,15 @@ la chanson entière en demande 44, et sa première phrase 11. En sautant juste a
 retombe dessus, Kitsu monte à plus de 7 cases, au lieu de 4 et demie : de quoi cacher des
 pièces très haut.
 
-Les **plateformes à poulie** vont par deux : quand Kitsu se pose sur l'une, elle descend, et
-l'autre monte. Poses-en deux à 12 cases l'une de l'autre au plus : chacune s'attache toute seule
-à la plus proche, et la corde, les roues et le mât apparaissent. Un trait montre jusqu'où elles
-vont : 3 cases, ou moins si le sol ou un plafond les arrête. Encadrée en rouge, une plateforme
-n'a pas trouvé l'autre, et ne bouge pas.
+Une **poulie** se pose en entier, d'un seul clic : deux plateformes, la corde, les roues et le
+mât. Tu la vois sous la souris avant de cliquer. Quand Kitsu se pose sur une plateforme, elle
+descend, et l'autre monte. Garde le bouton enfoncé et glisse pour choisir où va la seconde : plus
+loin, plus haut ou plus bas. Le cadre montre jusqu'où elles vont : 3 cases, ou moins si le sol ou
+un plafond les arrête. En rouge, la poulie ne tient pas ici : il lui faut du vide au-dessus et en
+dessous. La gomme enlève la poulie entière.
+
+Attention : si Kitsu reste plus d'une seconde tout en bas, la plateforme tremble, puis la corde
+casse, et les deux tombent dans le vide. Elles reviennent après 3 secondes et demie.
 
 L'**œuf du tanuki** se pose sur le sol, avec un peu de place au-dessus. Le niveau doit rester
 faisable sans lui. Pour changer la couleur du tanuki, décale l'œuf d'une case : ses taches

@@ -155,7 +155,7 @@ TRIMS = [(rgb("285096"), GOLD), (rgb("e69614"), rgb("fff5c8")), (WHITE, INK), (G
 CAPE_LIFT = {FIRST[name] + i: lift for name, lifts in {
     "course": [2, 2, 3, 2, 2, 2, 3, 2], "saut": [0, 1], "sommet": [3, 3], "chute": [3.6, 3.3],
     "atterrissage": [3, 1], "derapage": [2, 1], "nage": [2, 3, 2, 1], "brule": [3, 4, 3, 4],
-    "touche": [4, 3], "victoire": [0, 1, 0, 1], "dash": [3, 4], "boule": [2], "pique": [3.7, 3.4], "assis": [1.4] * 4, "baille": [1.4] * 2, "gratte": [1.4] * 4, "ebroue": [1, 0, 1, 0], "equilibre": [1, 2, 1, 2], "ebroue en courant": [2, 2, 3, 2, 2, 2, 3, 2], "sieste": [2] * 4,
+    "touche": [4, 3], "victoire": [0, 1, 0, 1], "dash": [3, 4], "boule": [2], "pique": [3.7, 3.4], "assis": [1.4] * 4, "baille": [1.4] * 2, "gratte": [1.4] * 4, "ebroue": [1, 0, 1, 0], "equilibre": [1, 2, 1, 2], "panique": [2, 3, 2, 3], "ebroue en courant": [2, 2, 3, 2, 2, 2, 3, 2], "sieste": [2] * 4,
 }.items() for i, lift in enumerate(lifts)}
 
 def middle(pixels, parts):

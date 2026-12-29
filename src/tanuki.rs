@@ -215,7 +215,7 @@ impl Tanuki {
                 let top = level.platform_top(&level.touched, i, time);
                 let over = (self.position.x - top.x).abs() < (platform.width + PLAYER_SIZE.x) / 2.0;
                 let lands = feet >= top.y - 2.0 && self.position.y - PLAYER_SIZE.y / 2.0 <= top.y;
-                let there = platform.present(time, level.touched[i]);
+                let there = level.platform_present(&level.touched, i, time);
                 (falling && over && lands && there).then_some(i)
             });
         if let Some(index) = self.riding {

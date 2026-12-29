@@ -161,8 +161,8 @@ const TABS: [Tab; 12] = [
             ),
             (
                 PULLEY,
-                "Poulie : poses-en deux, l'une descend et l'autre monte",
-                "Pulley: place two, one sinks and the other rises",
+                "Poulie : clique pour la poser, glisse pour l'écarter",
+                "Pulley: click to place it, drag to spread it",
             ),
             ('~', "Sable fragile", "Crumbling sand"),
             (
@@ -1009,7 +1009,8 @@ impl Desk {
         };
         let (symbol, start) = (stroke.symbol, stroke.start);
         let from = std::mem::replace(&mut stroke.last, cell);
-        if stroke.mode != Mode::Brush {
+        // Une poulie se pose en entier, quand on relache.
+        if stroke.mode != Mode::Brush || symbol == PULLEY {
             return;
         }
         let steps: Vec<_> = if sits_on_pipe(symbol) {
@@ -1057,7 +1058,15 @@ impl Desk {
                 (cell, inside.unwrap_or(symbol))
             })
             .collect();
-        self.paint(level, cells);
+        // Une poulie s'efface en entier.
+        let pulleys: Vec<_> = cells
+            .iter()
+            .filter(|(cell, symbol)| *symbol == ERASER && level.at(*cell) == PULLEY)
+            .flat_map(|(cell, _)| pulley::whole(level, *cell))
+            .flat_map(|(first, last)| Area::new(first, last).cells().collect::<Vec<_>>())
+            .map(|cell| (cell, ERASER))
+            .collect();
+        self.paint(level, cells.into_iter().chain(pulleys));
     }
 
     /// Le bouton est relache.
@@ -1068,6 +1077,17 @@ impl Desk {
         let symbol = stroke.symbol;
         let area = Area::new(stroke.start, stroke.last);
         match stroke.mode {
+            Mode::Brush if symbol == PULLEY => {
+                let ends = pulley::ahead(level, stroke.start, stroke.last);
+                match pulley::check(level, &Level::new(level), ends) {
+                    Ok(()) => {
+                        let areas = ends.map(|(first, last)| Area::new(first, last));
+                        let cells = areas.iter().flat_map(|area| area.cells());
+                        self.paint(level, cells.map(|cell| (cell, symbol)));
+                    }
+                    Err(reason) => self.say(reason),
+                }
+            }
             Mode::Brush => {}
             Mode::Rectangle => {
                 let stamps = area.cells().flat_map(|cell| stamp(symbol, area.min, cell));
@@ -3248,7 +3268,7 @@ fn draw(
                     moves: grabbed && desk.mode == Mode::Select,
                     mode: match desk.mode {
                         Mode::Select => Mode::Select,
-                        _ if sits_on_pipe(symbol) => Mode::Brush,
+                        _ if sits_on_pipe(symbol) || symbol == PULLEY => Mode::Brush,
                         mode => mode,
                     },
                     symbol,
@@ -3660,6 +3680,26 @@ fn show_grid(
         }
         return;
     }
+    // La poulie entiere, et jusqu'ou elle va.
+    if symbol == PULLEY && drawing {
+        if stroke.is_none() && level.at(cell) == PULLEY {
+            for (first, last) in pulley::whole(level, cell) {
+                frame(Area::new(first, last), yellow);
+            }
+            return;
+        }
+        let ends = pulley::ahead(level, stroke.map_or(cell, |stroke| stroke.start), cell);
+        let fits = pulley::check(level, &built, ends).is_ok();
+        if fits {
+            for (low, high) in built.rig(ends).reach() {
+                frame(Area::new(low, high), yellow.with_alpha(0.6));
+            }
+        }
+        for (first, last) in ends {
+            frame(Area::new(first, last), if fits { yellow } else { red });
+        }
+        return;
+    }
     // Une marque ou une plante se colle au tuyau vise.
     let mut cell = cell;
     if sits_on_pipe(symbol) && drawing {
@@ -3729,7 +3769,7 @@ fn pipe_ahead(level: &LevelFile, desk: &Desk, cell: IVec2) -> Vec<IVec2> {
 }
 
 /// Ce que poserait le prochain clic, quand c'est plus grand que sa case : le
-/// tuyau, la corde et son mat, le drapeau et le sien.
+/// tuyau, la corde et son mat, la poulie, le drapeau et son mat.
 fn show_whole(
     mut commands: Commands,
     desk: Res<Desk>,
@@ -3746,7 +3786,8 @@ fn show_whole(
     let symbol = desk.symbol();
     // Ce qui est deja pose ici se voit deja.
     let cell = desk.hover.filter(|_| drawing);
-    let cell = cell.filter(|&cell| symbol == 'T' || level.at(cell) != symbol);
+    let pulling = symbol == PULLEY && desk.stroke.is_some();
+    let cell = cell.filter(|&cell| symbol == 'T' || pulling || level.at(cell) != symbol);
     let pieces: Vec<(Sprite, Vec3)> = match (symbol, cell) {
         ('T', Some(cell)) if desk.mode == Mode::Brush => {
             let cells = pipe_ahead(level, &desk, cell);
@@ -3766,10 +3807,26 @@ fn show_whole(
         ('F', Some(cell)) => flag_preview(&art, level.theme, center(cell)).into(),
         _ => Vec::new(),
     };
-    let mut images = pieces.into_iter().map(|(mut sprite, place)| {
+    let pieces = pieces.into_iter();
+    let mut pieces: Vec<_> = pieces
+        .map(|(sprite, place)| (sprite, Transform::from_translation(place)))
+        .collect();
+    if let Some(cell) = cell.filter(|_| symbol == PULLEY) {
+        let start = desk.stroke.as_ref().map_or(cell, |stroke| stroke.start);
+        let ends = pulley::ahead(level, start, cell);
+        pieces = pulley::preview(&art, &built, &built.rig(ends));
+        // Rouge : elle ne tient pas ici.
+        if pulley::check(level, &built, ends).is_err() {
+            for (sprite, _) in &mut pieces {
+                sprite.color = Color::srgb(1.0, 0.45, 0.45);
+            }
+        }
+    }
+    let mut images = pieces.into_iter().map(|(mut sprite, mut place)| {
         sprite.color.set_alpha(0.7);
         // Devant le niveau, sans changer leur ordre.
-        (sprite, Transform::from_translation(place + 6.0 * Vec3::Z))
+        place.translation.z += 6.0;
+        (sprite, place)
     });
     for (mut sprite, mut transform, mut visibility) in &mut parts {
         let wanted = match images.next() {
@@ -4618,6 +4675,30 @@ mod tests {
         assert!(!is_refused(&level, KRAKEN, IVec2::new(60, 5)));
         // Rien n'a ete pose.
         assert!(!level.has_boss());
+    }
+
+    /// Un clic la pose en entier, la gomme l'enleve en entier, et on annule le
+    /// tout d'un coup.
+    #[test]
+    fn a_pulley_is_placed_and_erased_whole() {
+        let mut level = LevelFile::blank("Essai".into());
+        let mut desk = Desk::default();
+        let at = IVec2::new;
+        stroke(&mut desk, &mut level, PULLEY, at(30, 6), at(30, 6));
+        assert_eq!(level.count(&[PULLEY]), 6);
+        assert_eq!((desk.undo.len(), desk.noise.take()), (1, Some(Sfx::Place)));
+        assert_eq!(Level::new(&level).pulleys.len(), 1);
+        // En glissant, l'autre est plus loin.
+        stroke(&mut desk, &mut level, PULLEY, at(50, 6), at(60, 8));
+        assert!(level.at(at(61, 8)) == PULLEY && level.at(at(56, 6)) == ERASER);
+        assert_eq!(Level::new(&level).pulleys.len(), 2);
+        // Pas la place : on dit pourquoi, et rien ne change.
+        stroke(&mut desk, &mut level, PULLEY, at(30, 2), at(30, 2));
+        assert!(desk.message.is_some() && level.count(&[PULLEY]) == 12);
+        stroke(&mut desk, &mut level, ERASER, at(35, 6), at(35, 6));
+        assert!(level.count(&[PULLEY]) == 6 && level.at(at(30, 6)) == ERASER);
+        desk.step_back(&mut level, false);
+        assert_eq!(level.count(&[PULLEY]), 12);
     }
 
     /// Un bruit pour chaque changement, et aucun quand rien ne change.

@@ -95,7 +95,7 @@ impl Place {
     /// Peut-on s'y tenir debout ?
     fn holds(&self, level: &Level, time: f32) -> bool {
         if let Some(index) = self.riding {
-            return level.platforms[index].present(time, level.touched[index]);
+            return level.platform_present(&level.touched, index, time);
         }
         let feet = self.at.y - PLAYER_SIZE.y / 2.0 - 1.2;
         [-10.0, 0.0, 10.0]

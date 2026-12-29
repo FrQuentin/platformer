@@ -229,6 +229,15 @@ def teeter(i):
                 near=(-3.8 + 0.8 * math.cos(turn), -0.6 - 3 * math.sin(turn)), far=(4.4 + 0.8 * math.cos(turn), -0.6 + 3 * math.sin(turn)),
                 foot=(-0.6, 0), other=(2.4, 1.6 + 1.2 * way), tail=(165 + 22 * way, -20), flap=(165 - 20 * way, 20))
 
+# La corde de sa poulie va casser : il trepigne, une patte sur la tete et l'autre
+# qui s'agite, puis l'inverse.
+def panic(i):
+    up = i % 2
+    way = (-1, 0, 1, 0)[i]
+    return pose(head=(1.4 * way, up), ears=("half", "back", "twitch", "back")[i], eyes="scared",
+                near=(-5.2, -4.6) if up else (4.4 + way, -7.6), far=(8.4, -3.2) if up else (8, -0.4),
+                foot=(-1.6, 2.4 * up), other=(1.8, 2.4 * (1 - up)), tail=(150 + 20 * way, -24), flap=(160 - 30 * up, 20))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -284,6 +293,7 @@ ANIMATIONS = [
     ("ebroue", [shake(i) for i in range(4)]),
     ("ebroue en courant", [shake_run(i) for i in range(8)]),
     ("equilibre", [teeter(i) for i in range(4)]),
+    ("panique", [panic(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -467,6 +477,13 @@ SMALL = [".c.", "cac", ".c."]
 Z, z = ["zzzz", "..z.", ".z..", "zzzz"], ["zzz", ".z.", "zzz"]
 WHITE = {"z": (255, 255, 255, 255)}
 
+# Des gouttes de sueur : elles partent de sa tete, de chaque cote.
+LEFT_DROP, RIGHT_DROP = ["cc.", "cwa", ".ac"], [".cc", "awc", "ca."]
+SWEAT = {"c": (120, 200, 250, 255), "w": (255, 255, 255, 255), "a": (175, 230, 255, 255)}
+
+def sweat(left, right):
+    return both(dots(left, LEFT_DROP, SWEAT), dots(right, RIGHT_DROP, SWEAT))
+
 def both(a, b):
     a.alpha_composite(b)
     return a
@@ -478,6 +495,7 @@ EFFECTS = [
     both(dots([(12, 6)], SMALL, WATER), dots([(12, 0)], BUBBLE, WATER)),
     dots([(12, 8)], z, WHITE),
     both(dots([(11, 7)], z, WHITE), dots([(12, 1)], Z, WHITE)),
+    sweat([(2, 3)], [(11, 3), (13, 8)]), sweat([(0, 1)], [(13, 1)]), sweat([(0, 5), (3, 0)], [(10, 0), (13, 5)]),
 ]
 
 if __name__ == "__main__":

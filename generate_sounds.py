@@ -547,6 +547,30 @@ def pulley(duration=0.6):
 
 save("pulley", pulley())
 
+# Il y reste trop longtemps : la corde claque, ses brins fouettent l'air, et les
+# planches s'en vont en sifflant vers le bas.
+def snap(duration=0.75):
+    dice = random.Random(8)
+    n, out = int(RATE * duration), []
+    low = high = body = whistle = 0.0
+    for i in range(n):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * 0.5
+        high += (low - high) * 0.12
+        body += (95 + 260 * math.exp(-t * 60)) / RATE
+        v = 1.1 * noise * math.exp(-t * 130) + 0.8 * math.sin(2 * math.pi * body) * math.exp(-t * 26)
+        # Un second claquement, plus petit : le bout qui revient.
+        late = t - 0.075
+        if late > 0:
+            v += 0.5 * (low - high) * math.exp(-late * 55)
+            whistle += (900 * math.exp(-late * 2.6)) / RATE
+            v += 0.16 * math.sin(2 * math.pi * whistle) * min(1, late * 12) * math.exp(-late * 4)
+        out.append(v * min(1.0, i / 20, (n - i) / (RATE * 0.12)))
+    return out
+
+save("snap", snap())
+
 # Il y grimpe : une patte serre la corde, et le chanvre frotte tout bas. Le jeu
 # le joue un peu plus aigu pour l'autre patte.
 def climb(duration=0.13):

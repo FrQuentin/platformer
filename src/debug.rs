@@ -1188,8 +1188,7 @@ fn draw_hitboxes(
         draw(area, Color::WHITE);
     }
     for (index, platform) in level.platforms.iter().enumerate() {
-        let touched = level.touched.get(index).copied();
-        if platform.present(now, touched.unwrap_or(f32::NEG_INFINITY)) {
+        if level.platform_present(&level.touched, index, now) {
             let top = level.platform_top(&level.touched, index, now);
             draw(ledge(platform, top), Color::srgb(0.3, 0.75, 1.0));
         }

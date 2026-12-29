@@ -24,7 +24,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 78;
+    pub const COUNT: usize = 82;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -51,6 +51,7 @@ pub mod pose {
     pub const SHAKE: usize = 62; // 4 images
     pub const SHAKE_RUN: usize = 66; // RUN_FRAMES images, les memes pas que RUN
     pub const TEETER: usize = 74; // 4 images
+    pub const PANIC: usize = 78; // 4 images
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -71,11 +72,12 @@ pub fn sprite(art: &Art, pose: usize) -> Sprite {
 
 /// Les images de effects.png : (premiere, nombre, images par seconde).
 mod effect {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 12;
     pub const FIRE: (usize, usize, f32) = (0, 3, 12.0);
     pub const STARS: (usize, usize, f32) = (3, 2, 8.0);
     pub const BUBBLES: (usize, usize, f32) = (5, 2, 2.0);
     pub const SNORE: (usize, usize, f32) = (7, 2, 1.2);
+    pub const SWEAT: (usize, usize, f32) = (9, 3, 11.0);
 }
 
 /// Si on ne touche a rien, il s'assoit, se gratte, baille, puis s'endort.
@@ -282,7 +284,9 @@ fn brink(level: &Level, position: Vec2, time: f32) -> Option<f32> {
     let held = |x: f32| {
         level.platforms.iter().enumerate().any(|(index, platform)| {
             let top = level.platform_top(&level.touched, index, time);
-            (x - top.x).abs() < platform.width / 2.0 && (-DROP..TILE).contains(&(top.y - feet.y))
+            (x - top.x).abs() < platform.width / 2.0
+                && (-DROP..TILE).contains(&(top.y - feet.y))
+                && level.platform_present(&level.touched, index, time)
         })
     };
     let empty = |x: f32| {
@@ -470,8 +474,13 @@ pub fn animate_hero(
         // Des flocons ne font pas de bruit.
         sfx.write_batch((!cloud).then_some(Sfx::Pebbles));
     }
-    // Un pouvoir le reveille.
-    acting.idle = if still && player.boost.is_none() {
+    // La corde de sa poulie va casser.
+    let panics = player.grounded
+        && player
+            .riding
+            .is_some_and(|index| level.creaks(&level.touched, index));
+    // Un pouvoir le reveille, et la peur aussi.
+    acting.idle = if still && player.boost.is_none() && !panics {
         acting.idle + dt
     } else {
         0.0
@@ -544,8 +553,12 @@ pub fn animate_hero(
     } else if braking {
         (pose::SKID, 2, 12.0)
     } else if !still {
+        shown = panics.then_some(effect::SWEAT);
         // Ses pattes suivent sa vitesse.
         (pose::RUN, pose::RUN_FRAMES, 8.0 + velocity.x.abs() / 18.0)
+    } else if panics {
+        shown = Some(effect::SWEAT);
+        (pose::PANIC, 4, 11.0)
     } else if acting.teeter > 0.0 {
         (pose::TEETER, 4, 16.0)
     } else if acting.shake > 0.0 {
