@@ -50,6 +50,20 @@ enum Extra {
     Dash,
     /// Prendre une porte, ou un tuyau secret.
     Enter,
+    /// Ramasser une caisse, la poser ou la lancer.
+    Grab,
+}
+
+/// Ce qu'il cherche a faire.
+#[derive(Clone, Copy)]
+enum Task {
+    /// Toucher un objet, ou le drapeau.
+    Reach(Option<(Item, Vec2)>),
+    /// Ramasser cette caisse.
+    Take(usize),
+    /// Poser celle qu'il porte sur cette plateforme ; en restant sur l'autre, s'il
+    /// y en a une, qui monte alors avec lui.
+    Put(usize, usize, Option<usize>),
 }
 
 #[derive(Clone)]
@@ -78,6 +92,7 @@ impl State {
             jump_held: jump,
             jump_pressed: jump && !self.jump_held,
             pound_pressed: false,
+            grab_pressed: extra == Extra::Grab,
             dash_pressed: extra == Extra::Dash,
             enter_pressed: extra == Extra::Enter,
             down: extra == Extra::Enter,
@@ -169,7 +184,7 @@ impl State {
     }
 
     /// Deux etats aussi proches sont consideres comme identiques.
-    fn key(&self, level: &Level) -> [i32; 9] {
+    fn key(&self, level: &Level) -> [i32; 10] {
         let round = |value: f32, step: f32| (value / step).round() as i32;
         [
             round(self.position.x, 10.0),
@@ -183,6 +198,7 @@ impl State {
             self.enemies.len() as i32,
             self.player.dashes as i32 * 2 + i32::from(self.player.is_dashing()),
             level.pulley_key(&self.touched),
+            level.box_key(&self.touched, self.player.lifts),
         ]
     }
 }
@@ -282,7 +298,7 @@ fn has_a_way_out(level: &Level, state: &State) -> bool {
 /// Cherche un chemin jusqu'a un objet, ou jusqu'au drapeau.
 #[cfg(test)]
 fn reach(level: &Level, from: &State, target: Option<(Item, Vec2)>) -> Result<State, IVec2> {
-    let search = search(
+    let search = travel(
         level,
         from,
         target,
@@ -298,15 +314,143 @@ fn cell(position: Vec2) -> IVec2 {
 }
 
 /// L'etat final, et les endroits par ou il est passe ; ou le chemin qui s'est le
-/// plus approche. `dash` : peut-il s'en servir ?
-fn search(
+/// plus approche.
+type Found = Result<(State, Vec<Vec2>), Vec<Vec2>>;
+
+/// Les caisses et les poulies plus loin que cela ne vont pas ensemble.
+const HAUL: f32 = 24.0 * TILE;
+/// Combien de caisses il deplace, au plus, pour une meme enigme.
+const HAULS: usize = 2;
+
+/// Cherche un chemin ; s'il n'y en a pas, il essaie de poser des caisses sur des
+/// poulies. `dash` : peut-il s'en servir ?
+fn travel(
     level: &Level,
     from: &State,
     target: Option<(Item, Vec2)>,
     dash: bool,
     stop: &AtomicBool,
-) -> Result<(State, Vec<Vec2>), Vec<Vec2>> {
+) -> Found {
+    let look = |most: usize| search(level, from, Task::Reach(target), dash, stop, most);
     let goal = target.map_or(level.flag, |(_, place)| place);
+    let (left, right) = (from.position.x.min(goal.x), from.position.x.max(goal.x));
+    let near = left - HAUL..right + HAUL;
+    if !level.crates.iter().any(|one| near.contains(&one.home.x)) {
+        return look(MAX_STATES);
+    }
+    let direct = look(MAX_STATES / 6);
+    if direct.is_ok() {
+        return direct;
+    }
+    haul(level, from, target, dash, stop, HAULS).map_or_else(|| look(MAX_STATES), Ok)
+}
+
+/// Une caisse sur une plateforme, puis le but ; ou encore une autre caisse.
+fn haul(
+    level: &Level,
+    from: &State,
+    target: Option<(Item, Vec2)>,
+    dash: bool,
+    stop: &AtomicBool,
+    left: usize,
+) -> Option<(State, Vec<Vec2>)> {
+    let goal = target.map_or(level.flag, |(_, place)| place);
+    let few = MAX_STATES / 12;
+    let find = |from: &State, task| search(level, from, task, dash, stop, few).ok();
+    let mut placed = Vec::new();
+    for index in 0..level.crates.len() {
+        let (place, rest) = level.box_place(&from.touched, index);
+        let ends = level.pulleys.iter().flat_map(|pulley| {
+            let [a, b] = pulley.ends();
+            // D'abord en ascenseur : c'est presque toujours la solution.
+            [(b, Some(a)), (a, Some(b)), (a, None), (b, None)]
+        });
+        let mut ends: Vec<_> = ends
+            .filter(|&(end, _)| {
+                let home = level.platforms[end].home;
+                let near = (home.x - goal.x).abs() < HAUL || goal == level.flag;
+                near && home.distance(place) < HAUL && rest != Some(end)
+            })
+            .collect();
+        ends.sort_by_key(|(_, lift)| lift.is_none());
+        if ends.is_empty() || stop.load(Relaxed) {
+            continue;
+        }
+        let Some((held, way)) = find(from, Task::Take(index)) else {
+            continue;
+        };
+        for (end, lift) in ends {
+            let Some((state, more)) = find(&held, Task::Put(index, end, lift)) else {
+                continue;
+            };
+            let way = [way.clone(), more].concat();
+            if let Some((state, last)) = find(&state, Task::Reach(target)) {
+                return Some((state, [way, last].concat()));
+            }
+            placed.push((state, way));
+        }
+    }
+    if left <= 1 || level.crates.len() < 2 {
+        return None;
+    }
+    placed.into_iter().find_map(|(state, way)| {
+        let (state, more) = haul(level, &state, target, dash, stop, left - 1)?;
+        Some((state, [way, more].concat()))
+    })
+}
+
+/// Il est assez pres pour prendre ou poser la caisse : l'etat juste apres.
+fn handle(level: &Level, state: &State, task: Task) -> Option<State> {
+    match task {
+        Task::Reach(_) => None,
+        Task::Take(index) => {
+            let (place, _) = level.box_place(&state.touched, index);
+            let gap = (place - state.position).abs();
+            if !state.player.grounded || gap.x > 2.0 * TILE || gap.y > 2.0 * TILE {
+                return None;
+            }
+            let mut next = state.clone();
+            let alive = next.step(level, (0, false, Extra::Grab));
+            (alive && next.player.lifts == Some(index)).then_some(next)
+        }
+        Task::Put(index, end, lift) => {
+            if lift.is_some() && state.player.riding != lift {
+                return None;
+            }
+            let top = level.platform_top(&state.touched, end, 0.0);
+            let gap = (top - state.position).abs();
+            if gap.x > 6.0 * TILE || gap.y > 4.0 * TILE {
+                return None;
+            }
+            [0, 1, -1].into_iter().find_map(|direction| {
+                let mut next = state.clone();
+                let alive = next.step(level, (direction, false, Extra::Grab))
+                    && (0..45).all(|_| next.step(level, (0, false, Extra::Nothing)));
+                let rest = level.box_place(&next.touched, index).1;
+                let there = rest == Some(end) && (lift.is_none() || next.player.riding == lift);
+                (alive && there && has_a_way_out(level, &next)).then_some(next)
+            })
+        }
+    }
+}
+
+/// Une seule etape, avec au plus autant d'essais.
+fn search(
+    level: &Level,
+    from: &State,
+    task: Task,
+    dash: bool,
+    stop: &AtomicBool,
+    most: usize,
+) -> Found {
+    let goal = match task {
+        Task::Reach(target) => target.map_or(level.flag, |(_, place)| place),
+        Task::Take(index) => level.box_place(&from.touched, index).0,
+        Task::Put(_, end, lift) => {
+            level.platform_top(&from.touched, lift.unwrap_or(end), 0.0)
+                + Vec2::Y * PLAYER_SIZE.y / 2.0
+        }
+    };
     let distances = distances(level, goal);
     let cost = |state: &State| {
         let cell = (state.position / TILE).floor().as_ivec2();
@@ -345,7 +489,11 @@ fn search(
     let mut queue = BinaryHeap::from([(Reverse(0), 0)]);
     let mut seen = HashSet::new();
     let closed = distances[index(level, cell(from.position))] == u32::MAX;
-    let most = if closed { MAX_STATES / 6 } else { MAX_STATES };
+    let most = if closed {
+        most.min(MAX_STATES / 6)
+    } else {
+        most
+    };
     let mut best = (u32::MAX, 0);
     let back = |trail: &[(usize, Vec2)], mut at: usize| {
         let mut path = vec![trail[at].1];
@@ -381,18 +529,27 @@ fn search(
                 let extra = if frame == 0 { extra } else { Extra::Nothing };
                 alive = state.step(level, (direction, jump, extra));
                 // Meme si l'objet est de ceux que le solveur evite.
-                let won = match target {
+                let won = match task {
                     // Une etape repart d'ici : il ne doit pas y etre coince
                     // contre un ennemi.
-                    Some((Item::Checkpoint, place)) => {
+                    Task::Reach(Some((Item::Checkpoint, place))) => {
                         alive
                             && overlaps(state.position, PLAYER_SIZE, place, Item::Checkpoint.size())
                             && has_a_way_out(level, &state)
                     }
-                    Some((item, place)) => {
+                    Task::Reach(Some((item, place))) => {
                         overlaps(state.position, PLAYER_SIZE, place, item.size())
                     }
-                    None => alive && level.is_won(state.position),
+                    Task::Reach(None) => alive && level.is_won(state.position),
+                    // Seulement a la fin : c'est long a essayer.
+                    _ if alive && frame == HOLD - 1 => match handle(level, &state, task) {
+                        Some(next) => {
+                            state = next;
+                            true
+                        }
+                        None => false,
+                    },
+                    _ => false,
                 };
                 if won {
                     let mut path = back(&trail, current);
@@ -470,7 +627,7 @@ fn judge(file: &LevelFile, inside: bool, stop: &AtomicBool) -> Option<Verdict> {
         }
         let strong = skill != Skill::Basic;
         let first = start(&level, level.spawn, strong);
-        let found = search(&level, &first, target, strong, stop);
+        let found = travel(&level, &first, target, strong, stop);
         if stop.load(Relaxed) {
             return None;
         }
@@ -892,4 +1049,69 @@ fn hidden_levels_can_be_crossed() {
         jobs.into_iter().map(|job| job.join().unwrap()).count()
     });
     assert!(count > 0);
+}
+
+/// Chaque cachette au-dessus d'une poulie demande une caisse : sans elle, on ne
+/// peut pas y monter ; avec elle, si. Le reste du niveau s'en passe.
+#[test]
+fn crate_puzzles_need_their_crate() {
+    let levels = Levels::load();
+    let numbers: Vec<_> = levels.all().map(|(number, _)| number).collect();
+    let count = std::thread::scope(|scope| {
+        let jobs: Vec<_> = numbers
+            .iter()
+            .filter_map(|&number| levels.get(number).map(|file| (number, file)))
+            .filter(|(_, file)| file.count(&[crate::boxes::BOX]) > 0)
+            .map(|(number, file)| {
+                scope.spawn(move || {
+                    let level = Level::new(file);
+                    let mut without = Level::new(file);
+                    without.crates.clear();
+                    let home = level.crates[0].home;
+                    // Le tresor le plus haut, pres de la caisse.
+                    let gems = level.items.iter().filter(|(item, place)| {
+                        *item == Item::Gem && place.y > 9.0 * TILE && place.distance(home) < HAUL
+                    });
+                    let gem = gems.max_by(|a, b| a.1.y.total_cmp(&b.1.y)).copied();
+                    let gem = gem.unwrap_or_else(|| panic!("niveau {number} : pas de tresor"));
+                    // Du sol, a cote de la caisse.
+                    let place = home + Vec2::Y * 2.0;
+                    let from = start(&level, place, false);
+                    if let Err(cell) = reach(&level, &from, Some(gem)) {
+                        panic!("niveau {number} : bloque en {cell}");
+                    }
+                    let cheat = reach(&without, &start(&without, place, false), Some(gem));
+                    assert!(cheat.is_err(), "niveau {number} : sans caisse");
+                })
+            })
+            .collect();
+        jobs.into_iter().map(|job| job.join().unwrap()).count()
+    });
+    assert!(count >= 5);
+}
+
+/// "Faisable ?" dans un niveau de joueur ou il faut une caisse pour finir.
+#[test]
+fn a_player_puzzle_with_a_crate_is_judged() {
+    let verdict = |with: bool| {
+        let mut file = LevelFile::blank("Essai".into());
+        let mut paint = |x: i32, y: i32, symbol| file.paint(IVec2::new(x, y), symbol).unwrap();
+        for x in 40..51 {
+            (paint(x, 0, '.'), paint(x, 1, '.'));
+        }
+        for x in [41, 42, 43, 47, 48, 49] {
+            paint(x, 2, crate::pulley::PULLEY);
+        }
+        // Un mur que seule la plateforme en haut permet de passer.
+        for y in 2..10 {
+            paint(52, y, '#');
+        }
+        if with {
+            paint(36, 2, crate::boxes::BOX);
+        }
+        assert_eq!(file.problem(), None);
+        judge(&file, false, &AtomicBool::new(false)).unwrap()
+    };
+    assert!(matches!(verdict(true), Verdict::Done(Skill::Basic, ..)));
+    assert!(!matches!(verdict(false), Verdict::Done(Skill::Basic, ..)));
 }

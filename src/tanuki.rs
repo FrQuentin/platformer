@@ -281,7 +281,7 @@ pub fn mount(
         return;
     }
     let fights = level.boss.as_ref().is_some_and(|boss| boss.is_fighting());
-    if player.carries || fights {
+    if player.carries || player.lifts.is_some() || fights {
         return;
     }
     let mut free = tanukis.iter_mut();

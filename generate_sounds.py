@@ -571,6 +571,27 @@ def snap(duration=0.75):
 
 save("snap", snap())
 
+# Une caisse se pose : un coup de bois creux, et les planches qui tremblent.
+def crate(duration=0.3):
+    dice = random.Random(21)
+    n, out = int(RATE * duration), []
+    low = body = plank = 0.0
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.22
+        body += (88 + 70 * math.exp(-t * 45)) / RATE
+        plank += 236 / RATE
+        v = 0.9 * math.sin(2 * math.pi * body) * math.exp(-t * 20)
+        v += 0.4 * math.sin(2 * math.pi * plank) * math.exp(-t * 34)
+        v += 0.9 * low * math.exp(-t * 60)
+        late = t - 0.06
+        if late > 0:
+            v += 0.25 * math.sin(2 * math.pi * plank * 1.3) * math.exp(-late * 48)
+        out.append(v * min(1.0, i / 30, (n - i) / (RATE * 0.08)))
+    return out
+
+save("crate", crate())
+
 # Il y grimpe : une patte serre la corde, et le chanvre frotte tout bas. Le jeu
 # le joue un peu plus aigu pour l'autre patte.
 def climb(duration=0.13):

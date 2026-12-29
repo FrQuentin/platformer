@@ -221,6 +221,9 @@ pub struct Player {
     pub carries: bool,
     pub near_shell: bool,
     pub busy: bool,
+    /// La caisse qu'il porte, et celle sur laquelle il est (voir boxes.rs).
+    pub lifts: Option<usize>,
+    pub stands: Option<usize>,
     /// Il est sur le dos du tanuki, qui gonfle son ventre (voir tanuki.rs).
     pub mount: bool,
     pub floating: bool,
@@ -282,6 +285,8 @@ impl Default for Player {
             carries: false,
             near_shell: false,
             busy: false,
+            lifts: None,
+            stands: None,
             mount: false,
             floating: false,
             trip: None,
@@ -443,6 +448,8 @@ pub struct Input {
     pub jump_pressed: bool,
     pub dash_pressed: bool,
     pub pound_pressed: bool,
+    /// Ramasser, poser ou lancer une caisse : la meme touche.
+    pub grab_pressed: bool,
     /// Prendre la porte devant laquelle il est.
     pub enter_pressed: bool,
     /// Se glisser dans le tuyau sous ses pieds.
@@ -469,6 +476,12 @@ pub struct Moved {
     pub pulled: bool,
     /// Il reste trop longtemps en bas : sa corde grince, ou casse.
     pub strained: Option<Strain>,
+    /// Il vient de ramasser une caisse, ou de la lacher.
+    pub lifted: bool,
+    pub dropped: bool,
+    /// Ou des caisses tombent de haut, et ou elles reviennent.
+    pub thuds: Vec<Vec2>,
+    pub returned: Vec<Vec2>,
     /// Il y grimpe, et une patte vient d'avancer : laquelle.
     pub climbed: Option<bool>,
     pub dashed: bool,
@@ -500,23 +513,58 @@ pub fn advance(
     player: &mut Player,
     position: &mut Vec2,
     velocity: &mut Vec2,
-    input: Input,
+    mut input: Input,
     level: &Level,
     touched: &mut [f32],
     time: f32,
     dt: f32,
 ) -> Moved {
     let mut moved = Moved::default();
-    let feet = PLAYER_SIZE.y / 2.0;
+    let shifts = if level.crates.is_empty() {
+        Vec::new()
+    } else {
+        let hero = (*position, *velocity);
+        if level.handle_box(touched, player, hero, &input, &mut moved) {
+            // La touche ne sert qu'a ca.
+            (input.pound_pressed, input.down) = (false, false);
+        }
+        let hero = (*position, player.lifts);
+        level.move_boxes(touched, hero, (time, dt), &mut moved)
+    };
+    let ridden = level.ridden(touched, player);
     for pulley in &level.pulleys {
-        moved.strained = pulley
-            .advance(touched, player.riding, dt)
-            .or(moved.strained);
+        let weights = pulley.ends().map(|end| level.weight(touched, player, end));
+        let strained = pulley.advance(touched, weights, ridden, dt);
+        moved.strained = strained.or(moved.strained);
     }
+    let moved = go(
+        player, position, velocity, input, level, touched, time, dt, &shifts, moved,
+    );
+    level.hold_box(touched, player, *position);
+    moved
+}
+
+/// La suite de `advance` : le heros lui-meme. `shifts` : de combien chaque
+/// caisse vient de bouger.
+#[allow(clippy::too_many_arguments)]
+fn go(
+    player: &mut Player,
+    position: &mut Vec2,
+    velocity: &mut Vec2,
+    input: Input,
+    level: &Level,
+    touched: &mut [f32],
+    time: f32,
+    dt: f32,
+    shifts: &[Vec2],
+    mut moved: Moved,
+) -> Moved {
+    let feet = PLAYER_SIZE.y / 2.0;
     if input.down
         && player.trip.is_none()
         && player.grounded
         && !player.carries
+        && player.lifts.is_none()
         && let Some((from, to)) = pipe::under(level, *position)
     {
         player.trip = Some(Trip::new(from, to));
@@ -784,6 +832,12 @@ pub fn advance(
         carry += shift.x / dt;
         position.y += shift.y;
     }
+    if let Some(index) = player.stands.take().filter(|_| !moved.jumped)
+        && player.lifts != Some(index)
+    {
+        carry += shifts[index].x / dt;
+        position.y += shifts[index].y;
+    }
 
     let falling = velocity.y <= 0.0;
     let mut motion = Vec2::new(velocity.x + carry, velocity.y);
@@ -875,6 +929,13 @@ pub fn advance(
                 sunk = depth;
                 platform.step_on(time, &mut touched[index]);
             }
+        }
+        let place = (*position - Vec2::Y * feet, old_feet);
+        if let Some((index, top)) = level.box_under(touched, player.lifts, place, shifts) {
+            position.y = top + feet;
+            velocity.y = 0.0;
+            player.grounded = true;
+            (player.riding, player.stands) = (None, Some(index));
         }
     }
 
@@ -1028,6 +1089,7 @@ fn read_input(
         dash_pressed: pressed(GameKey::Dash) || pad.dash_pressed,
         // A une corde, la touche du bas fait descendre : il saute pour lacher.
         pound_pressed: !player.busy && (low && !player.is_hanging() || pad.pound_pressed),
+        grab_pressed: !player.busy && (low || pad.pound_pressed),
         enter_pressed: pressed(GameKey::Enter) || pad.enter_pressed,
         down: !player.busy && (low || pad.pound_pressed || pad.down),
         climb: (side(GameKey::Enter, GameKey::Pound) + pad.climb).clamp(-1.0, 1.0),
@@ -1182,6 +1244,19 @@ pub fn player_movement(
         Strain::Creaks => Sfx::Pulley,
         Strain::Snaps => Sfx::Snap,
     }));
+    if moved.lifted {
+        sfx.write(Sfx::Rope);
+    }
+    if moved.dropped || !moved.thuds.is_empty() {
+        sfx.write(Sfx::Crate);
+    }
+    for &place in &moved.thuds {
+        puff(&mut commands, place, level.theme, true);
+    }
+    for &place in &moved.returned {
+        puff(&mut commands, place, Theme::Ice, true);
+        sfx.write(Sfx::Bubble);
+    }
     sfx.write_batch(moved.climbed.map(Sfx::Climb));
     if moved.dashed {
         feats.write(Feat::Dash);

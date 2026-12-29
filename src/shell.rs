@@ -29,7 +29,7 @@ const AHEAD: f32 = 26.0;
 const LIFT: f32 = 4.0;
 
 /// La place d'une carapace dans ses pattes : contre un mur, elle recule.
-fn in_paws(level: &Level, hero: Vec2, size: Vec2, side: f32) -> Vec2 {
+pub fn in_paws(level: &Level, hero: Vec2, size: Vec2, side: f32) -> Vec2 {
     let y = hero.y + (size.y - PLAYER_SIZE.y) / 2.0 + LIFT;
     let free = |ahead: f32| {
         let x = hero.x + side * (ahead + size.x / 2.0);
@@ -64,6 +64,9 @@ pub fn grab_shell(
     let touch = settings.keys(GameKey::Pound);
     let pressed = keys.any_just_pressed(touch) || pad.pound_pressed;
     let held = keys.any_pressed(touch) || pad.pound_held;
+    if player.lifts.is_some() {
+        return; // ses pattes sont prises (voir boxes.rs)
+    }
     if player.carries {
         if pressed && let Some(mut shell) = enemies.iter_mut().find(|enemy| enemy.is_held()) {
             shell.throw(if player.facing_left { -1.0 } else { 1.0 });

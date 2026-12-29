@@ -59,7 +59,7 @@ la liste des touches.
 |---|---|
 | **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note |
 | **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
-| **Plateformes** | Mobiles, à poulie, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer |
+| **Plateformes** | Mobiles, à poulie, caisses à porter, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer |
 | **Ennemis** | Marcheurs, volants, tortues, golems, fantômes… |
 | **Mer** | Requins, piranhas, méduses, oursins, mines, baleines |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, geysers… |
@@ -123,6 +123,11 @@ descend, et l'autre monte. Garde le bouton enfoncé et glisse pour choisir où v
 loin, plus haut ou plus bas. Le cadre montre jusqu'où elles vont : 3 cases, ou moins si le sol ou
 un plafond les arrête. En rouge, la poulie ne tient pas ici : il lui faut du vide au-dessus et en
 dessous. La gomme enlève la poulie entière.
+
+Une **caisse** se ramasse et se pose avec la touche de l'attaque vers le bas ; en courant, Kitsu
+la lance. Elle pèse deux fois plus que lui : posée sur une poulie, elle fait descendre son côté et
+tient l'autre en l'air, sans jamais user la corde. De quoi cacher un trésor trop haut pour un
+simple saut ! Perdue dans un trou, elle revient à sa place. **Faisable ?** sait s'en servir.
 
 Attention : si Kitsu reste plus d'une seconde tout en bas, la plateforme tremble, puis la corde
 casse, et les deux tombent dans le vide. Elles reviennent après 3 secondes et demie.

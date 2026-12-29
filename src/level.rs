@@ -13,6 +13,7 @@ use crate::{
         drifter, gadget, ground, light, liquid, platform, rigging, spike, trap, tuft,
     },
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
+    boxes::{self, BOX, Crate, spawn_boxes},
     checkpoint,
     dark::{door_sprite, glint, spawn_door, spawn_light},
     den::spawn_den,
@@ -131,7 +132,7 @@ const HIGHEST: usize = 100;
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
 const OTHERS: &str =
-    "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}";
+    "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -147,6 +148,7 @@ const OTHERS: &str =
 /// % nuage ou l'on s'enfonce,
 /// 1 et 2 clignotent en alternance,
 /// ± plateforme a poulie : elles vont par deux (voir pulley.rs)
+/// ¤ caisse a porter : elle pese sur les poulies (voir boxes.rs)
 ///
 /// ; corde ou se balancer, longue de cinq cases : le bout de la vergue d'ou
 /// elle pend. Son mat se pose tout seul sur le sol le plus proche (voir rope.rs)
@@ -729,11 +731,12 @@ pub struct Level {
     pub geysers: Vec<Geyser>,
     pub ropes: Vec<Rope>,
     pub pulleys: Vec<Pulley>,
+    pub crates: Vec<Crate>,
     pub icicles: Vec<Icicle>,
     pub plants: Vec<Plant>,
     pub mines: Vec<Mine>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus ; ou l'etat de sa
-    /// poulie (voir pulley.rs).
+    /// poulie (voir pulley.rs) ou d'une caisse (voir boxes.rs).
     pub touched: Vec<f32>,
     /// Les blocs de glace casses : la case du canon, et quand.
     pub shattered: Vec<(Vec2, f32)>,
@@ -838,6 +841,7 @@ impl Level {
             geysers: Vec::new(),
             ropes: Vec::new(),
             pulleys: Vec::new(),
+            crates: Vec::new(),
             icicles: Vec::new(),
             plants: Vec::new(),
             mines: Vec::new(),
@@ -886,6 +890,7 @@ impl Level {
         }
         level.touched = vec![INTACT; level.platforms.len()];
         level.tie_pulleys();
+        level.ready_boxes();
         let scroll = |speed| Scroll::new(speed, level.spawn, level.flag, level.boss.as_ref());
         level.scroll = file.scroll.map(scroll);
         level
@@ -1035,6 +1040,7 @@ impl Level {
                     self.add_platform(kind, home, count as f32);
                 }
             }
+            BOX => self.add_box(home),
             '1' | '2' => self.add_platform(Kind::Blink(symbol == '1'), home, 1.0),
             '[' | '{' => {
                 let ends = DOORS.iter().find(|(one, _)| *one == symbol);
@@ -1454,6 +1460,7 @@ pub fn spawn_level(
     spawn_geysers(&mut commands, &art, &level);
     spawn_ropes(&mut commands, &art, &level);
     spawn_pulleys(&mut commands, &art, &level);
+    spawn_boxes(&mut commands, &art, &level);
     spawn_icicles(&mut commands, &art, &level);
     spawn_plants(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
@@ -1827,6 +1834,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         'm' => platform_sprite(art, platform::SLIDE),
         'w' => platform_sprite(art, platform::LIFT),
         PULLEY => pulley::sprite(art, theme),
+        BOX => boxes::sprite(art),
         ';' => art.ropes.sprite(rigging::first(theme) + rigging::TIP),
         'O' => Sprite {
             custom_size: Some(WHALE),

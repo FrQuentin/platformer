@@ -595,12 +595,18 @@ pub fn update_help_tag(
     let pipe = player.grounded
         && player.trip.is_none()
         && !player.carries
+        && player.lifts.is_none()
         && pipe::under(&level, place.translation.truncate()).is_some();
     *learned |= player.gliding;
     *fed |= player.bite.is_some();
     throws.1 |= throws.0 && !player.carries;
     throws.0 = player.carries;
     let shell = (player.near_shell || player.carries) && !throws.1;
+    // Une caisse, elle, se pose ou se lance : on le rappelle chaque fois.
+    let hero = place.translation.truncate();
+    let near = level.box_near(&level.touched, player, hero).is_some();
+    let lifts = player.lifts.is_some();
+    let crates = !shell && player.death.is_none() && (near || lifts);
     rode.2 |= rode.0 > 0.0 && !player.mount && player.death.is_none();
     rode.1 |= player.floating;
     rode.0 = if player.mount {
@@ -619,8 +625,15 @@ pub fn update_help_tag(
     } else {
         *left - step(&time)
     };
-    let useful =
-        door || pipe || climb || float || leave || hungry || shell || (*left > 0.0 && !*learned);
+    let useful = door
+        || pipe
+        || climb
+        || float
+        || leave
+        || hungry
+        || shell
+        || crates
+        || (*left > 0.0 && !*learned);
     // Les menus ont leur propre rappel, au meme endroit.
     let display = if useful && *state.get() == AppState::Playing {
         Display::Flex
@@ -653,6 +666,16 @@ pub fn update_help_tag(
             tr("Lancer la carapace", "Throw the shell")
         } else {
             tr("Ramasser la carapace", "Pick up the shell")
+        };
+        (GameKey::Pound, settings.pad.pound, help)
+    } else if crates {
+        let help = if lifts {
+            tr(
+                "Poser la caisse (en courant : lancer)",
+                "Put it down (running: throw)",
+            )
+        } else {
+            tr("Ramasser la caisse", "Pick up the crate")
         };
         (GameKey::Pound, settings.pad.pound, help)
     } else {

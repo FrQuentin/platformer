@@ -386,6 +386,7 @@ pub fn respawn(
     transform.translation = level.spawn.extend(3.0);
     let spawn = level.spawn;
     level.revive = true;
+    level.return_boxes();
     if let Some(scroll) = &mut level.scroll {
         scroll.restart(spawn, time);
     }
@@ -476,8 +477,8 @@ pub fn animate_hero(
     }
     // La corde de sa poulie va casser.
     let panics = player.grounded
-        && player
-            .riding
+        && level
+            .ridden(&level.touched, player)
             .is_some_and(|index| level.creaks(&level.touched, index));
     // Un pouvoir le reveille, et la peur aussi.
     acting.idle = if still && player.boost.is_none() && !panics {

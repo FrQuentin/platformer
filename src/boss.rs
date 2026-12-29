@@ -1667,6 +1667,7 @@ mod tests {
                 jump_pressed: jump && !self.jump_held,
                 dash_pressed: dash && self.dashes,
                 pound_pressed: pound,
+                grab_pressed: false,
                 enter_pressed: false,
                 down: false,
                 climb: 0.0,

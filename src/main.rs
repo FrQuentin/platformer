@@ -12,6 +12,7 @@ mod background;
 mod bits;
 mod boost;
 mod boss;
+mod boxes;
 mod camera;
 mod chatter;
 mod checkpoint;
@@ -103,6 +104,7 @@ use crate::{
     background::{Stroll, breathe, scroll_background, spawn_background},
     boost::{is_boosted, play_boost},
     boss::{BossPlugin, boss_fight},
+    boxes::{drop_box, show_boxes},
     camera::{Shake, camera_follow, spawn_camera},
     cups::CupsPlugin,
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
@@ -309,6 +311,7 @@ fn main() {
                         whale_movement,
                         rope_movement,
                         pulley_movement,
+                        (drop_box, show_boxes).chain(),
                     ),
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
                     (blow_tnt, show_blasts, play_notes).chain(),

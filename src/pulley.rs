@@ -1,6 +1,6 @@
 //! Les plateformes a poulie : deux plateformes pendues a la meme corde. Celle
 //! ou le heros se pose descend, et l'autre monte. Vides, elles reviennent
-//! doucement a la meme place. S'il reste trop longtemps en bas, la corde casse :
+//! doucement a la meme place. Une caisse (voir boxes.rs) pese plus que lui. S'il reste trop longtemps en bas, la corde casse :
 //! elles tombent toutes les deux, et ne reviennent que plus tard.
 
 use bevy::prelude::*;
@@ -234,8 +234,20 @@ impl Pulley {
         if index == self.left { 1.0 } else { -1.0 }
     }
 
-    /// Une image de plus. `riding` : la plateforme qui porte le heros.
-    pub fn advance(&self, touched: &mut [f32], riding: Option<usize>, dt: f32) -> Option<Strain> {
+    /// Celle de gauche, puis l'autre.
+    pub fn ends(&self) -> [usize; 2] {
+        [self.left, self.right]
+    }
+
+    /// Une image de plus. `weights` : ce que porte chaque cote (voir boxes.rs) ;
+    /// le plus lourd descend. `riding` : la plateforme qui porte le heros.
+    pub fn advance(
+        &self,
+        touched: &mut [f32],
+        weights: [f32; 2],
+        riding: Option<usize>,
+        dt: f32,
+    ) -> Option<Strain> {
         if touched[self.wear] >= HOLDS {
             touched[self.wear] += dt;
             touched[self.right] = 0.0;
@@ -245,10 +257,13 @@ impl Pulley {
             return None;
         }
         let (before, mut speed) = (touched[self.left], touched[self.right]);
-        let (goal, fastest) = match riding {
-            Some(index) if index == self.left => (self.rig.low, FALL),
-            Some(index) if index == self.right => (self.rig.high, FALL),
-            _ => (0.0, BACK),
+        let [left, right] = weights;
+        let (goal, fastest, heavy) = if left > right {
+            (self.rig.low, FALL, Some(self.left))
+        } else if right > left {
+            (self.rig.high, FALL, Some(self.right))
+        } else {
+            (0.0, BACK, None)
         };
         let wanted = ((goal - before) * PULL).clamp(-fastest, fastest);
         speed += (wanted - speed).clamp(-GRIP * dt, GRIP * dt);
@@ -260,7 +275,8 @@ impl Pulley {
         touched[self.right] = if dt > 0.0 { (now - before) / dt } else { 0.0 };
         // Tout en bas, la corde s'use ; ailleurs, elle se remet deux fois plus vite.
         let worn = touched[self.wear];
-        let loaded = riding.is_some_and(|index| [self.left, self.right].contains(&index));
+        // Seulement sous lui : une caisse peut y rester.
+        let loaded = heavy.is_some() && riding == heavy;
         if !loaded || (goal - now).abs() > 2.0 {
             touched[self.wear] = (worn - 2.0 * dt).max(0.0);
             return None;
@@ -292,6 +308,12 @@ impl Pulley {
         let fade = (FADE.end - since) / (FADE.end - FADE.start);
         let drop = DROP / 2.0 * since.min(FADE.end).powi(2);
         (Vec2::NEG_Y * drop, fade.clamp(0.0, 1.0))
+    }
+
+    #[cfg(test)]
+    fn ride(&self, touched: &mut [f32], riding: Option<usize>, dt: f32) -> Option<Strain> {
+        let weights = self.ends().map(|end| f32::from(riding == Some(end)));
+        self.advance(touched, weights, riding, dt)
     }
 
     /// Le heros vient de se poser dessus, a cette vitesse.
@@ -759,7 +781,7 @@ mod tests {
         let mut touched = level.touched.clone();
         let mut run = |riding, seconds: f32| {
             for _ in 0..(seconds * 60.0) as i32 {
-                level.pulleys[0].advance(&mut touched, riding, 1.0 / 60.0);
+                level.pulleys[0].ride(&mut touched, riding, 1.0 / 60.0);
             }
             touched[0]
         };
@@ -779,7 +801,7 @@ mod tests {
             let mut touched = level.touched.clone();
             level.pulleys[0].land(&mut touched, 1, fall);
             for _ in 0..12 {
-                level.pulleys[0].advance(&mut touched, Some(1), 1.0 / 60.0);
+                level.pulleys[0].ride(&mut touched, Some(1), 1.0 / 60.0);
             }
             touched[0]
         };
@@ -846,7 +868,7 @@ mod tests {
         for _ in 0..3 {
             for (riding, seconds) in [(Some(0), 2.7), (None, 3.0)] {
                 for _ in 0..(seconds * 60.0) as i32 {
-                    let strain = pulley.advance(&mut touched, riding, 1.0 / 60.0);
+                    let strain = pulley.ride(&mut touched, riding, 1.0 / 60.0);
                     assert!(!matches!(strain, Some(Strain::Snaps)));
                 }
             }

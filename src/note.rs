@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Art, block},
+    boxes::BOX,
     level::{Level, center},
     physics::{TILE, step},
     pipe::WAYS,
@@ -22,13 +23,14 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 6] = [
+const WRITTEN: [(char, char); 7] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
     (WAYS.0, '»'),
     (WAYS.1, '«'),
     (PULLEY, '±'),
+    (BOX, '¤'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

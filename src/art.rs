@@ -54,6 +54,7 @@ pub struct Art {
     pub wolf_bubble: Sheet,
     /// La grande lune derriere le loup qui hurle.
     pub moon: Handle<Image>,
+    pub crates: Handle<Image>,
     /// La lueur d'un pouvoir ramasse (voir boost.rs).
     pub boost: Sheet,
     /// Flammes, bulles... autour du heros.
@@ -744,6 +745,7 @@ pub fn load_art(
         wolf,
         wolf_bubble,
         moon: assets.load("moon.png"),
+        crates: assets.load("crate.png"),
         boost,
         effects,
         slime,
@@ -903,6 +905,7 @@ mod tests {
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
             ("ropes", 18 * LOOP, 18 * rigging::ROWS),
+            ("crate", 28, 28),
             ("pulleys", 18 * pulley::COLUMNS, 18 * pulley::ROWS),
             ("cactus", 26 * LOOP, 34),
             ("fireball", 16 * LOOP, 16),

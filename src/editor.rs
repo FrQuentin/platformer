@@ -25,6 +25,7 @@ use crate::{
     art::Art,
     background::scroll_background,
     boss::BossArt,
+    boxes::{self, BOX},
     camera::{GameCamera, camera_follow},
     clip::{self, Area, Clip},
     draft,
@@ -163,6 +164,11 @@ const TABS: [Tab; 12] = [
                 PULLEY,
                 "Poulie : clique pour la poser, glisse pour l'écarter",
                 "Pulley: click to place it, drag to spread it",
+            ),
+            (
+                BOX,
+                "Caisse : on la porte, et elle pèse sur les poulies",
+                "Crate: carry it, it weighs on pulleys",
             ),
             ('~', "Sable fragile", "Crumbling sand"),
             (
@@ -1521,6 +1527,7 @@ impl Plugin for EditorPlugin {
                         hazard::settle_hazards,
                         hazard::settle_platforms,
                         pulley::pulley_movement,
+                        boxes::show_boxes,
                         plant::settle_plants,
                         mine::settle_mines,
                         gun_movement,
