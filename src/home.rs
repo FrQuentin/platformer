@@ -12,7 +12,9 @@ use crate::{
     lang::tr,
     level::Levels,
     medal::{Medals, PER_LEVEL},
+    memoir::{Memoir, Past},
     menu::{Action, AppState, Hovered, Selection},
+    pause::add_news,
     physics::step as tick,
     players::{self, Choice},
     results::{CREAM, Clock, GOLD, How, SCREEN, at, enter, play, sized},
@@ -46,7 +48,6 @@ const TOP: f32 = 232.0;
 const WIDTH: f32 = 456.0;
 const GAP: f32 = 8.0;
 const CARD: Vec2 = Vec2::new(WIDTH, 112.0);
-const LINE: Vec2 = Vec2::new(WIDTH, 48.0);
 const TILE: Vec2 = Vec2::new((WIDTH - GAP) / COLUMNS as f32, 60.0);
 const COLUMNS: usize = 2;
 /// La place d'un mot sur une tuile, apres l'icone.
@@ -65,6 +66,14 @@ const TILES: [(&str, &str, Action); 8] = [
     ("Joueurs", "Players", Action::Players(Choice::Open)),
     ("Quitter", "Quit", Action::Quit),
 ];
+
+/// Au-dessus des autres, une fois l'aventure commencee.
+const STARTED: [(&str, &str, Action); 2] = [
+    ("Nouvelle partie", "New game", Action::NewGame),
+    ("Souvenirs", "Memories", Action::OpenMemoir),
+];
+/// Ou est l'image de "Nouvelle partie" dans home_icons.png, apres les tuiles.
+const NEW: usize = TILES.len();
 
 /// L'image d'un bouton : elle sautille quand il est choisi.
 #[derive(Component)]
@@ -107,13 +116,14 @@ impl Plugin for HomePlugin {
     }
 }
 
-/// Le bouton d'a cote : des lignes seules, puis les tuiles.
+/// Le bouton d'a cote : la grande carte, puis les tuiles.
 pub fn step(index: usize, count: usize, right: i32, down: i32) -> usize {
-    let Some(lines) = count.checked_sub(TILES.len()) else {
+    if count == 0 {
         return index;
-    };
-    let mut rows: Vec<(usize, usize)> = (0..lines).map(|line| (line, 1)).collect();
-    rows.extend((lines..count).step_by(COLUMNS).map(|at| (at, COLUMNS)));
+    }
+    // La grande carte, puis les tuiles deux par deux.
+    let mut rows = vec![(0, 1)];
+    rows.extend((1..count).step_by(COLUMNS).map(|at| (at, COLUMNS)));
     let row = rows
         .iter()
         .rposition(|&(first, _)| first <= index)
@@ -139,6 +149,7 @@ fn spawn_home(
     best: Res<BestTimes>,
     medals: Res<Medals>,
     progress: Res<Progress>,
+    (memoir, past): (Res<Memoir>, Past),
     assets: Res<AssetServer>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
@@ -163,7 +174,7 @@ fn spawn_home(
     let logo = strip("logo", LETTER, LETTERS);
     let tail = strip("logo_tail", TAIL, TAIL_FRAMES);
     let glint = strip("glint", UVec2::splat(5), GLINT_FRAMES);
-    let icons = strip("home_icons", ICON, TILES.len());
+    let icons = strip("home_icons", ICON, NEW + 1);
     let ribbon = ImageNode::new(assets.load("ui/ribbon.png"));
 
     commands
@@ -203,14 +214,9 @@ fn spawn_home(
                     .with_children(|column| {
                         let level = current_level(&levels, &best, save.as_ref());
                         add_card(column, &ui, &assets, &levels, level);
-                        let mut index = 1;
-                        if level.is_some() {
-                            let text = tr("Nouvelle partie", "New game");
-                            let line = (index, text, Action::NewGame);
-                            add_line(column, &ui, &assets, "line", LINE, line, editor::NEW);
-                            index += 1;
-                        }
-                        add_tiles(column, &assets, icons, index, &settings);
+                        let news = past.news(&memoir);
+                        let started = level.is_some();
+                        add_tiles(column, &assets, icons, started, news, &settings);
                     });
                 add_score(screen, &ui, (done, finished.len()), &medals, &progress);
                 spawn_menu_bar(screen, &ui, false);
@@ -400,37 +406,13 @@ fn add_card(
     });
 }
 
-fn add_line(
-    column: &mut ChildSpawnerCommands,
-    ui: &UiArt,
-    assets: &AssetServer,
-    wood: &str,
-    size: Vec2,
-    (index, text, action): (usize, &str, Action),
-    icon: usize,
-) {
-    add_plank(column, assets, wood, size, (index, action), |line| {
-        line.spawn(Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            column_gap: Val::Px(14.0),
-            ..default()
-        })
-        .with_children(|line| {
-            line.spawn(icon_image(ui, icon, 24.0));
-            line.spawn(label(text, MEDIUM, INK));
-        });
-    });
-}
-
 /// Des fleches, une a gauche, une a droite, comme sur un panneau de bois.
 fn add_tiles(
     column: &mut ChildSpawnerCommands,
     assets: &AssetServer,
     icons: ImageNode,
-    first: usize,
+    started: bool,
+    news: usize,
     settings: &Settings,
 ) {
     column
@@ -442,12 +424,20 @@ fn add_tiles(
             ..default()
         })
         .with_children(|grid| {
-            for (i, (french, english, action)) in TILES.into_iter().enumerate() {
+            let picture = |index: usize| {
                 let mut icon = icons.clone();
                 if let Some(atlas) = &mut icon.texture_atlas {
-                    atlas.index = i;
+                    atlas.index = index;
                 }
-                let index = first + i;
+                icon
+            };
+            let book = ImageNode::new(assets.load("ui/memoir_icon.png"));
+            let above = STARTED.into_iter().zip([picture(NEW), book]);
+            let tiles = above.filter(|_| started);
+            let tiles = tiles.chain(TILES.into_iter().zip((0..).map(picture)));
+            for (i, ((french, english, action), icon)) in tiles.enumerate() {
+                // Apres la grande carte.
+                let index = 1 + i;
                 let (wood, x) = if i % COLUMNS == 0 {
                     ("left", 24.0)
                 } else {
@@ -466,12 +456,17 @@ fn add_tiles(
                         Action::Players(_) => players::name(settings, players::current()),
                         _ => tr(french, english).into(),
                     };
-                    // Un prenom tres large est ecrit plus petit.
-                    let (size, top) = match action {
-                        Action::Players(_) if players::width(&text) > ROOM => (SMALL, 20.0),
-                        _ => (MEDIUM, 15.0),
+                    // Un texte tres large, comme certains prenoms, est ecrit plus petit.
+                    let (size, top) = if players::width(&text) > ROOM {
+                        (SMALL, 20.0)
+                    } else {
+                        (MEDIUM, 15.0)
                     };
                     tile.spawn((label(&text, size, INK), at(x + 56.0, top)));
+                    if matches!(action, Action::OpenMemoir) && news > 0 {
+                        // Avant la pointe de la fleche.
+                        add_news(tile, news, 22.0);
+                    }
                 });
             }
         });
@@ -579,25 +574,33 @@ fn liven(
 mod tests {
     use super::*;
 
-    /// Avec une sauvegarde : 0 et 1 seuls, puis les fleches 2 a 9.
+    /// La carte seule, puis les fleches deux par deux, de 1 a 10.
     #[test]
     fn arrows_follow_the_planks() {
-        let down = |index| step(index, 10, 0, 1);
-        let up = |index| step(index, 10, 0, -1);
+        let count = 1 + STARTED.len() + TILES.len();
+        let down = |index| step(index, count, 0, 1);
+        let up = |index| step(index, count, 0, -1);
         assert_eq!(
-            [down(0), down(1), down(3), down(5), down(7), down(8)],
-            [1, 2, 5, 7, 9, 0]
+            [down(0), down(1), down(2), down(8), down(9), down(10)],
+            [1, 3, 4, 10, 0, 0]
         );
-        assert_eq!([up(0), up(8), up(6), up(3), up(1)], [8, 6, 4, 1, 0]);
-        let right = |index| step(index, 10, 1, 0);
-        assert_eq!([right(0), right(2), right(3)], [0, 3, 2]);
-        assert_eq!(step(2, 10, -1, 0), 3);
+        assert_eq!([up(0), up(9), up(4), up(2), up(1)], [9, 7, 2, 0, 0]);
+        let right = |index| step(index, count, 1, 0);
+        assert_eq!([right(0), right(1), right(2)], [0, 2, 1]);
+        assert_eq!(step(1, count, -1, 0), 2);
+    }
+
+    /// Meme avec les tuiles du dessus, tout tient dans l'ecran.
+    #[test]
+    fn every_plank_fits() {
+        let rows = ((STARTED.len() + TILES.len()) / COLUMNS) as f32;
+        assert!(TOP + CARD.y + rows * (GAP + TILE.y) < SCREEN.y - 16.0);
     }
 
     /// Meme sans sauvegarde, tous les boutons s'atteignent.
     #[test]
     fn every_button_is_reachable() {
-        for count in [8, 9, 10] {
+        for count in [9, 11] {
             let mut seen = vec![false; count];
             let mut todo = vec![0];
             while let Some(index) = todo.pop() {
@@ -623,14 +626,9 @@ mod tests {
         assert_eq!(size("logo_tail"), strip(TAIL, TAIL_FRAMES));
         let post = size("../home/post");
         assert_eq!(UVec2::from(post).as_vec2() * 2.0, POST);
-        assert_eq!(size("home_icons"), strip(ICON, TILES.len()));
+        assert_eq!(size("home_icons"), strip(ICON, NEW + 1));
         // Les planches sont dessinees a moitie de leur taille.
-        for (wood, place) in [
-            ("card", CARD),
-            ("line", LINE),
-            ("left", TILE),
-            ("right", TILE),
-        ] {
+        for (wood, place) in [("card", CARD), ("left", TILE), ("right", TILE)] {
             for end in ["", "_on"] {
                 let drawn = size(&format!("../home/{wood}{end}"));
                 assert_eq!(UVec2::from(drawn).as_vec2() * 2.0, place, "{wood}{end}");

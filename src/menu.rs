@@ -59,7 +59,8 @@ pub enum AppState {
     /// Fondu vers la carte, le niveau fini (voir transition.rs).
     Transition,
     Paused,
-    /// Le carnet de souvenirs, ouvert depuis la pause (voir memoir.rs).
+    /// Le carnet de souvenirs, ouvert depuis l'accueil ou la pause (voir
+    /// memoir.rs).
     Memoir,
     Won,
     Lost,

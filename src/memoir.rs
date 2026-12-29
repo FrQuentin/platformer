@@ -1,4 +1,4 @@
-//! Le carnet de souvenirs de Kitsu, ouvert depuis la pause : une page par monde
+//! Le carnet de souvenirs de Kitsu, ouvert depuis l'accueil ou la pause : une page par monde
 //! fini, et des pages secretes. Les textes sont dans memoir/pages.rs, l'ecran
 //! dans memoir/book.rs, et ses images viennent de generate_memoir.py.
 

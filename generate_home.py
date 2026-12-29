@@ -2,7 +2,7 @@
 - logo.png : les cinq lettres de KITSU, le U avec des oreilles de renard ;
 - logo_tail.png : la queue qui remue derriere le logo, en six images ;
 - home_icons.png : niveaux, editeur, boutique, succes, statistiques, reglages,
-  joueurs, quitter."""
+  joueurs, quitter, nouvelle partie."""
 import math
 from PIL import Image, ImageDraw
 from generate_bosses import outlined, relief
@@ -174,6 +174,11 @@ def icons():
     ImageDraw.Draw(arrow).polygon([(8, 10), (14, 10), (14, 6), (21, 12), (14, 18), (14, 14), (8, 14)], RED)
     img.alpha_composite(outlined(relief(arrow)))
     out.append(img)
+    # Un gros plus.
+    img, d = new()
+    for box in ((9, 3, 14, 20), (3, 9, 20, 14)):
+        d.rectangle(box, (92, 190, 84, 255))
+    out.append(outlined(relief(img)))
     return out
 
 if __name__ == "__main__":

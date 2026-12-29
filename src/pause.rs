@@ -229,7 +229,7 @@ fn add_grid(
                             };
                             add_image(&mut button, (memoir.clone(), side));
                             if news > 0 {
-                                button.with_children(|button| add_news(button, news));
+                                button.with_children(|button| add_news(button, news, 14.0));
                             }
                         }
                     });
@@ -238,11 +238,11 @@ fn add_grid(
 }
 
 /// Combien de pages du carnet sont a lire.
-fn add_news(button: &mut ChildSpawnerCommands, news: usize) {
+pub fn add_news(button: &mut ChildSpawnerCommands, news: usize, right: f32) {
     button
         .spawn((
             Node {
-                right: Val::Px(14.0),
+                right: Val::Px(right),
                 left: Val::Auto,
                 min_width: Val::Px(28.0),
                 height: Val::Px(28.0),

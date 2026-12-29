@@ -498,7 +498,6 @@ if __name__ == "__main__":
     save(front(), "front")
     for chosen, tail in ((False, ""), (True, "_on")):
         save(card(chosen), "card" + tail)
-        save(plank(228, 24, 0, chosen, 2), "line" + tail)
         save(plank(112, 30, -1, chosen, 3), "left" + tail)
         save(plank(112, 30, 1, chosen, 4), "right" + tail)
         save(plank(120, 23, 0, chosen, 6), "quit" + tail)
