@@ -719,6 +719,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let wolf = Sheet {
+        image: assets.load("wolf.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            wolf::SIZE,
+            wolf::COLUMNS as u32,
+            wolf::POSES.div_ceil(wolf::COLUMNS) as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let mut strip = |path: &'static str, size: UVec2, frames: usize| Sheet {
         image: assets.load(path),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -748,7 +758,6 @@ pub fn load_art(
     let boost = strip("boost.png", boost::HALO, boost::HALO_FRAMES);
     let bolt = strip("bolt.png", UVec2::new(24, 96), power::BOLT_FRAMES);
     let wolf_bubble = strip("wolf_bubble.png", UVec2::splat(72), LOOP);
-    let wolf = strip("wolf.png", wolf::SIZE, wolf::POSES);
     let medal = strip("medal.png", UVec2::splat(24), MEDAL_FRAMES);
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
@@ -954,8 +963,8 @@ mod tests {
             ("platforms", 18 * LOOP, 18 * platform::ROWS),
             (
                 "wolf",
-                (wolf::SIZE.x as usize + 2) * wolf::POSES,
-                wolf::SIZE.y as usize + 2,
+                (wolf::SIZE.x as usize + 2) * wolf::COLUMNS,
+                (wolf::SIZE.y as usize + 2) * wolf::POSES.div_ceil(wolf::COLUMNS),
             ),
             ("wolf_bubble", 74 * LOOP, 74),
             ("cloud", 18 * hazard::CLOUD_FRAMES, 26),

@@ -431,7 +431,7 @@ fn turn_page(
     let before = clock.now;
     clock.now += step(&time);
     if (before..clock.now).contains(&OPENING) {
-        sfx.write(Sfx::Page);
+        sfx.write(Sfx::Memories);
     }
     for action in actions.read() {
         if let Action::Leaf(by) = action {

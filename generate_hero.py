@@ -238,6 +238,17 @@ def panic(i):
                 near=(-5.2, -4.6) if up else (4.4 + way, -7.6), far=(8.4, -3.2) if up else (8, -0.4),
                 foot=(-1.6, 2.4 * up), other=(1.8, 2.4 * (1 - up)), tail=(150 + 20 * way, -24), flap=(160 - 30 * up, 20))
 
+# Il grimpe a une corde ou a une tige, une patte apres l'autre : l'une attrape
+# plus haut, ses pieds se ramassent, puis il se hisse. La corde est a x = 24,5.
+def climb(i):
+    high = i < 2  # la patte du fond est la plus haute
+    pull = i % 2  # il se hisse
+    rise = -0.8 * pull
+    return pose(head=(-2, -0.4 + rise), ears=("up", "half", "up", "twitch")[i], body=(-0.6, rise), fat=(0.94, 1.06),
+                near=(10.4, 3.4 - pull if high else -1.4 + pull), far=(6.4, -9 + 2.4 * pull if high else 2.6 - pull),
+                foot=(7.6, 1 + 3.4 * high - pull), other=(4.4, 4.8 - 3.6 * high - pull),
+                tail=(218 + (14, 4, -14, -4)[i], -22), flap=(212 + (12, 0, -12, 0)[i], 16))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -294,6 +305,7 @@ ANIMATIONS = [
     ("ebroue en courant", [shake_run(i) for i in range(8)]),
     ("equilibre", [teeter(i) for i in range(4)]),
     ("panique", [panic(i) for i in range(4)]),
+    ("grimpe", [climb(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}

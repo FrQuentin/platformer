@@ -120,6 +120,8 @@ pub enum Sfx {
     Select,
     /// Une page du carnet de souvenirs (voir memoir.rs).
     Page,
+    /// Il s'ouvre.
+    Memories,
     /// Une petite phrase de Kitsu, et d'un ennemi (voir chatter.rs).
     Chirp,
     Mumble,
@@ -129,7 +131,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 66] = [
+    const ALL: [(Self, &str); 67] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -193,6 +195,7 @@ impl Sfx {
         (Self::Redo, "redo"),
         (Self::Select, "select"),
         (Self::Page, "page"),
+        (Self::Memories, "memories"),
         (Self::Chirp, "chirp"),
         (Self::Mumble, "mumble"),
         (Self::Studio, "studio"),

@@ -56,6 +56,8 @@ LOUDNESS = {
     **dict.fromkeys(["click", "place", "erase", "undo", "redo", "page"], -17),
     # Encore plus discret : il revient a chaque bouton survole.
     "select": -22,
+    # Le carnet de souvenirs s'ouvre, tout doux.
+    "memories": -16,
     # Une petite phrase, par-dessus le jeu.
     "chirp": -20, "mumble": -20,
     # Il revient cinq fois par seconde.
@@ -777,6 +779,39 @@ def paper(duration=0.36):
     return out
 
 save("page", paper())
+
+def memories():
+    """Le carnet s'ouvre : le cuir grince, les pages filent, la couverture se
+    pose a 0,6 s (voir OPEN_TIME dans memoir/book.rs), et trois notes de boite
+    a musique."""
+    dice = random.Random(24)
+    n, out = int(RATE * 1.6), []
+    low = deep = creak = thud = 0.0
+    # Les pages, de plus en plus serrees.
+    flicks = [0.2 + 0.36 * (k / 9) ** 0.7 for k in range(10)]
+    for i in range(n):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * 0.42
+        deep += (low - deep) * 0.05
+        paper = low - deep
+        creak += (150 + 130 * min(1.0, t / 0.3) + 14 * math.sin(2 * math.pi * 23 * t)) / RATE
+        v = 0.16 * (2 * (creak % 1.0) - 1) * math.sin(math.pi * min(1.0, t / 0.3)) ** 2
+        v += 0.3 * paper * math.sin(math.pi * min(1.0, t / 0.62)) ** 2
+        v += sum(0.45 * paper * math.exp(-(t - at) * 85) for at in flicks if t >= at)
+        late = t - 0.6
+        if late > 0:
+            thud += (78 + 60 * math.exp(-late * 40)) / RATE
+            v += 0.5 * math.sin(2 * math.pi * thud) * math.exp(-late * 24) + 0.7 * paper * math.exp(-late * 45)
+        for at, midi in ((0.66, 79), (0.78, 84), (0.9, 88)):
+            age = t - at
+            if age > 0:
+                bell = math.sin(2 * math.pi * freq(midi) * age) + 0.3 * math.sin(2 * math.pi * freq(midi) * 3 * age) * math.exp(-age * 18)
+                v += 0.17 * bell * math.exp(-age * 6.5) * min(1.0, age / 0.004)
+        out.append(v * min(1.0, i / 200, (n - i) / (RATE * 0.2)))
+    return out
+
+save("memories", memories())
 
 # Une petite phrase : trois syllabes sans mots, legeres pour Kitsu, plus graves
 # et plus molles pour un ennemi.

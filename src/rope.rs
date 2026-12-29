@@ -187,6 +187,12 @@ impl Swing {
         0.08 * (std::f32::consts::PI * self.along / REACH).sin()
     }
 
+    /// Jusqu'ou il a grimpe, en nombre de pattes depuis le haut. Rien tant qu'il
+    /// se laisse glisser a sa place.
+    pub fn reached(&self) -> Option<f32> {
+        (self.held && self.settled).then_some(self.along / REACH)
+    }
+
     /// La patte qui le tient, et combien de fois elles ont avance.
     pub fn paw(&self) -> i32 {
         (self.along / REACH) as i32

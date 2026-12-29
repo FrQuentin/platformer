@@ -344,6 +344,14 @@ SEAT = [(1.5, 0), (4, 0), (6.5, 0), (8.5, 0)]
 sit = lambda **more: pose(SEAT, **{**SITTING, "wag": (-0.1, 0.5), "look": (-1.0, 0.5), "scarf": 0.1, **more})
 lie = lambda **more: pose(LYING, **{"lift": -7.4, "wag": (-0.1, 0.35), "look": (2, -3.5), "nod": -0.12, "ears": 0.4, "eyes": "ferme", **more})
 
+def haul(k):
+    high, pull = k < 2, k % 2
+    paws = [(16, 30 - 6 * pull), (15, 15 + 3 * pull)]
+    feet = [(10, 0), (13, 9 - 3 * pull)]
+    (far, near), (far_foot, near_foot) = (paws, feet[::-1]) if high else (paws[::-1], feet)
+    return pose([near, far, near_foot, far_foot], 5 + 1.6 * pull, 0.95, (-7.5, 0.6), 0.3 - 0.12 * pull, ears=(0.1, 0.45)[pull],
+                wag=(-0.35 + (0.25, 0.1, -0.25, -0.1)[k], 0.7), scarf=k / 4, flow=0.35 + 0.25 * pull, shift=-3)
+
 ANIMATIONS = {
     "repos": [breath(k) for k in range(6)],
     "clignement": [pose(STAND, eyes="ferme", flow=0.12)],
@@ -391,6 +399,8 @@ ANIMATIONS = {
     # Sa plateforme va tomber : il pietine en regardant partout.
     "panique": [pose([(4, 5 * up), (3.0, 5 * (1 - up)), (-1.0, 4 * (1 - up)), (2.4, 4 * up)], 0.8 * up, -0.1 * way, (2.4 * way, -1.2 * up), 0.1, "peur",
                      (1.0, 0.2)[up], 0.7, (0.9 - 0.5 * up, 0.5), k / 4, 0.5) for k, (way, up) in enumerate([(-1, 0), (0, 1), (1, 0), (0, 1)])],
+    # Il grimpe, dresse, les griffes l'une apres l'autre.
+    "grimpe": [haul(k) for k in range(4)],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.
@@ -447,12 +457,23 @@ def draw(picture):
             img.putpixel((x, y), lit(COLORS[c], level) if c in SOFT else COLORS[c])
     return img
 
+# Sur plusieurs lignes : certaines cartes graphiques refusent une image de plus
+# de 8192 pixels de large. Le meme nombre est dans src/wolf.rs.
+COLUMNS = 51
+
+def sheet(images):
+    lines = -(-len(images) // COLUMNS)
+    full = Image.new("RGBA", ((W + 2) * COLUMNS, (H + 2) * lines))
+    for i, image in enumerate(images):
+        full.paste(image, ((W + 2) * (i % COLUMNS) + 1, (H + 2) * (i // COLUMNS) + 1))
+    return full
+
 if __name__ == "__main__":
-    sheet = Image.new("RGBA", ((W + 2) * len(POSES), H + 2))
+    images = []
     for i, p in enumerate(POSES):
         picture, _ = build(p)
         out = [q for q in picture.letters if not (0 <= q[0] + LEFT < W and 0 <= q[1] + TOP < H)]
         if out:
             print("depasse :", i, len(out), min(q[0] for q in out), max(q[0] for q in out), min(q[1] for q in out), max(q[1] for q in out))
-        sheet.paste(draw(picture), ((W + 2) * i + 1, 1))
-    sheet.save("assets/wolf.png", optimize=True)
+        images.append(draw(picture))
+    sheet(images).save("assets/wolf.png", optimize=True)

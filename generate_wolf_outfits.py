@@ -8,7 +8,7 @@ import math, os
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image
 from generate_outfits import BOOTS, COATS, FURS, INK, SCARVES, boot, rainbow, rgb, shade
-from generate_wolf import COLORS, H, LEFT, POSES, TOP, W, Picture, blob, build, fill, lit, smooth, tail, turn
+from generate_wolf import COLORS, H, LEFT, POSES, TOP, W, Picture, blob, build, fill, lit, sheet, smooth, tail, turn
 
 BODIES = [build(p) for p in POSES]
 
@@ -377,10 +377,7 @@ def save(row):
     make, args = ARTICLES[row]
     if make is scarf:
         args = SCARVES[args[0]],
-    sheet = Image.new("RGBA", ((W + 2) * len(POSES), H + 2))
-    for i, frame in enumerate(make(*args)):
-        sheet.paste(frame, ((W + 2) * i + 1, 1))
-    sheet.save(f"assets/wolf/{row}.png", optimize=True)
+    sheet(make(*args)).save(f"assets/wolf/{row}.png", optimize=True)
 
 if __name__ == "__main__":
     os.makedirs("assets/wolf", exist_ok=True)

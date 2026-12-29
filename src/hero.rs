@@ -24,7 +24,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 82;
+    pub const COUNT: usize = 86;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -52,6 +52,7 @@ pub mod pose {
     pub const SHAKE_RUN: usize = 66; // RUN_FRAMES images, les memes pas que RUN
     pub const TEETER: usize = 74; // 4 images
     pub const PANIC: usize = 78; // 4 images
+    pub const CLIMB: usize = 82; // 4 images
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -142,6 +143,10 @@ pub struct Acting {
     brink: f32,
     /// Des cailloux sont deja tombes pour cet atterrissage.
     crumbled: bool,
+    /// Ou il en est sur sa corde ou sa plante, et le temps pendant lequel on le
+    /// montre encore grimper.
+    haul: Option<f32>,
+    climbing: f32,
     /// Il est tombe dans l'eau, et n'a pas encore retouche la terre ferme.
     wet: bool,
     /// Temps restant a secouer ses oreilles.
@@ -249,6 +254,24 @@ impl Acting {
         };
     }
 
+    /// L'image de l'escalade, s'il est en train de grimper. Elle suit la corde,
+    /// pas le temps : une patte attrape a chaque bruit, et a la descente, tout
+    /// se joue a l'envers. `reached` : voir `Swing::reached`.
+    fn climb(&mut self, reached: Option<f32>, dt: f32) -> Option<usize> {
+        let moves = match (self.haul, reached) {
+            (Some(before), Some(now)) => before != now,
+            _ => false,
+        };
+        self.haul = reached;
+        self.climbing = match reached {
+            Some(_) if moves => CLIMB_REST,
+            Some(_) => self.climbing - dt,
+            None => 0.0,
+        };
+        let step = (-2.0 * reached?).floor() as i32;
+        (self.climbing > 0.0).then_some(pose::CLIMB + step.rem_euclid(4) as usize)
+    }
+
     /// L'image a montrer ; une nouvelle animation part de son debut.
     fn play(&mut self, first: usize, frames: usize, fps: f32, dt: f32) -> usize {
         if first != self.first {
@@ -321,6 +344,8 @@ const TAIL: f32 = 36.0;
 const WIDE: f32 = 48.0;
 
 /// Accroche a une corde, son image recule d'autant.
+/// Il s'arrete de grimper : le temps de reprendre sa pose accrochee.
+const CLIMB_REST: f32 = 0.12;
 const PAWS: f32 = 13.0;
 
 const EFFECT_SIZE: UVec2 = UVec2::new(16, 24);
@@ -502,6 +527,8 @@ pub fn animate_hero(
         None => transform.translation.truncate(),
     };
     let is_wolf = player.looks_wolf();
+    let reached = player.swing.and_then(|swing| swing.reached());
+    let hauls = acting.climb(reached, dt);
     let (first, frames, fps) = if let Some(morph) = player.morph {
         if morph.grows {
             (pose::WIN, 4, 7.0)
@@ -537,6 +564,8 @@ pub fn animate_hero(
         } else {
             (pose::DIVE, 2, 16.0)
         }
+    } else if let Some(image) = hauls {
+        (image, 1, 1.0)
     } else if player.sliding || player.is_hanging() {
         (pose::WALL, 2, 8.0)
     } else if player.gliding {
@@ -934,6 +963,23 @@ mod tests {
         assert!(acting.back.abs() < 0.1);
     }
 
+    /// Les pattes suivent la corde : les quatre images dans l'ordre en montant,
+    /// a l'envers en descendant, puis la pose accrochee quand il s'arrete.
+    #[test]
+    fn paws_follow_the_rope() {
+        const DT: f32 = 1.0 / 60.0;
+        let mut acting = Acting::default();
+        let mut see = |reached: Option<f32>| acting.climb(reached, DT);
+        assert_eq!(see(Some(4.0)), None, "il vient de l'attraper");
+        let mut images = |steps: [f32; 5]| steps.map(|at| see(Some(at)).unwrap() - pose::CLIMB);
+        let up = images([3.9, 3.4, 2.9, 2.4, 1.9]);
+        assert_eq!(up, [0, 1, 2, 3, 0]);
+        assert_eq!(images([2.4, 2.9, 3.4, 3.9, 4.4]), [3, 2, 1, 0, 3]);
+        assert!(see(Some(4.4)).is_some());
+        assert_eq!((0..10).filter_map(|_| see(Some(4.4))).count(), 6);
+        assert_eq!(see(None), None);
+    }
+
     /// Une image par pose, pour le renard comme pour ses vetements.
     #[test]
     fn sheets_match_the_poses() {
@@ -945,7 +991,7 @@ mod tests {
         assert_eq!(width("hero.png"), pose::COUNT * SIZE.x as usize);
         assert_eq!(width("outfits.png"), pose::COUNT * 50);
         for row in 0..=40 {
-            let wide = (wolf::SIZE.x as usize + 2) * wolf::POSES;
+            let wide = (wolf::SIZE.x as usize + 2) * wolf::COLUMNS;
             assert_eq!(width(&format!("wolf/{row}.png")), wide, "{row}");
         }
         assert_eq!(width("effects.png"), effect::COUNT * 18);
