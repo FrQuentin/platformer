@@ -9,7 +9,7 @@ use crate::{
     camera::{SHAKE_TIME, Shake},
     game::{Game, Status},
     gamepad::Pad,
-    hero::pose,
+    hero::{Acting, pose},
     level::Level,
     particles::puff,
     physics::{TILE, step},
@@ -302,12 +302,13 @@ pub fn play_morph(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<(&Transform, &mut Player)>,
-    moon: Single<(&mut Sprite, &mut Visibility), With<Moon>>,
+    hero: Single<(&Transform, &mut Player, &Acting), Without<Moon>>,
+    moon: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Moon>>,
     mut shake: ResMut<Shake>,
 ) {
-    let (transform, mut player) = hero.into_inner();
-    let (mut sprite, mut visibility) = moon.into_inner();
+    let (transform, mut player, acting) = hero.into_inner();
+    let (mut sprite, mut place, mut visibility) = moon.into_inner();
+    place.translation.x = acting.shift;
     let Some(morph) = &mut player.morph else {
         visibility.set_if_neq(Visibility::Hidden);
         return;

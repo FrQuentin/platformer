@@ -977,6 +977,32 @@ mod tests {
         assert_eq!(drop(["..C..", "#####", "#####", "#####", "#####"]), 0.0);
     }
 
+    /// Une presse descend jusqu'au sol : aucun bloc surprise ni brique ne la
+    /// retient en chemin.
+    #[test]
+    fn no_block_holds_a_crusher() {
+        let levels = crate::level::Levels::load();
+        let mut held = Vec::new();
+        let numbers = 1..=crate::level::SECRET + 4;
+        for number in numbers.filter(|&number| levels.get(number).is_some()) {
+            let level = crate::level::Level::new(levels.get(number).unwrap());
+            for hazard in &level.hazards {
+                if !matches!(hazard.trap, Trap::Crusher { .. }) {
+                    continue;
+                }
+                let cell = (hazard.home / TILE).floor().as_ivec2();
+                for x in [-1, 0, 1] {
+                    let mut below = (1..20).map(|y| level.solid(cell + IVec2::new(x, -y)));
+                    let floor = below.find(|&symbol| symbol != '.');
+                    if !matches!(floor, Some('#' | '>' | '<')) {
+                        held.push(format!("niveau {number} : {cell}, {floor:?}"));
+                    }
+                }
+            }
+        }
+        assert!(held.is_empty(), "{held:#?}");
+    }
+
     /// Son verin sort d'un bloc, jamais du vide.
     #[test]
     fn every_crusher_hangs_from_a_block() {

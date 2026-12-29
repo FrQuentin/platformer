@@ -12,6 +12,7 @@ use crate::{
     game::{Game, Status},
     gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
     hazard::{Hazard, Trap},
+    hero::Acting,
     hud::Hud,
     item::Item,
     keycap::{KeyCap, key_cap},
@@ -346,7 +347,7 @@ pub fn use_powers(
     pad: Res<Pad>,
     settings: Res<Settings>,
     mut prey: Prey,
-    hero: Single<(&Transform, &mut Player), (Without<FoxFire>, Without<Bolt>)>,
+    hero: Single<(&Transform, &mut Player, &Acting), (Without<FoxFire>, Without<Bolt>)>,
     mut fires: Query<
         (Entity, &mut FoxFire, &mut Transform, &mut Sprite),
         (Without<Enemy>, Without<Bolt>),
@@ -374,7 +375,7 @@ pub fn use_powers(
         }
         return;
     }
-    let (transform, mut player) = hero.into_inner();
+    let (transform, mut player, acting) = hero.into_inner();
     // Un pouvoir a peine pris attend la fin de sa mise en scene.
     if player.death.is_some() || player.boost.is_some() || dt == 0.0 {
         return;
@@ -439,7 +440,9 @@ pub fn use_powers(
         thrown.push(entity);
     }
     if player.ring > 0.0 {
-        let flames = (0..RING_FLAMES).map(|index| place + ring_place(index, clock, player.wolf));
+        // La ou on la voit : devant un mur, elle recule avec lui.
+        let center = place + Vec2::X * acting.shift;
+        let flames = (0..RING_FLAMES).map(|index| center + ring_place(index, clock, player.wolf));
         zones.extend(flames.map(|flame| (flame, RING_SIZE)));
     }
     let storm = std::mem::take(&mut player.thunder).then_some(zones.len());
@@ -491,9 +494,10 @@ pub fn use_powers(
 
 pub fn update_glows(
     time: Res<Time>,
-    player: Single<&Player>,
+    hero: Single<(&Player, &Acting)>,
     mut glows: Query<(&Glow, &mut Transform, &mut Sprite, &mut Visibility)>,
 ) {
+    let (player, acting) = *hero;
     let clock = time.elapsed_secs();
     for (glow, mut transform, mut sprite, mut visibility) in &mut glows {
         let (shown, place) = match glow {
@@ -522,7 +526,7 @@ pub fn update_glows(
         } else {
             Visibility::Hidden
         });
-        transform.translation.x = place.x;
+        transform.translation.x = place.x + acting.shift;
         transform.translation.y = place.y;
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = fire_image(clock);

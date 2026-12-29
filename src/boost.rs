@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use crate::{
     art::Art,
     gamepad::Pad,
+    hero::Acting,
     item::Item,
     level::{Level, Theme},
     particles::{puff, sparkle, tone},
@@ -178,11 +179,11 @@ pub fn play_boost(
     keys: Res<ButtonInput<KeyCode>>,
     pad: Res<Pad>,
     settings: Res<Settings>,
-    hero: Single<(&Transform, &mut Player), Without<Show>>,
+    hero: Single<(&Transform, &mut Player, &Acting), Without<Show>>,
     mut sfx: MessageWriter<Sfx>,
     mut shows: Query<(&Show, &mut Sprite, &mut Transform, &mut Visibility)>,
 ) {
-    let (place, mut player) = hero.into_inner();
+    let (place, mut player, acting) = hero.into_inner();
     let (wolf, grounded) = (player.wolf, player.grounded);
     let jumps = keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed;
     if jumps && player.boost.is_some() {
@@ -231,7 +232,7 @@ pub fn play_boost(
         // Droit, meme si le heros penche.
         let upright = place.rotation.inverse();
         let offset = upright * Vec3::Y * height;
-        (transform.translation.x, transform.translation.y) = (offset.x, offset.y);
+        (transform.translation.x, transform.translation.y) = (offset.x + acting.shift, offset.y);
         transform.rotation = upright;
         transform.scale = Vec3::splat(scale);
     }

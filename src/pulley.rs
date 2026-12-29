@@ -9,7 +9,7 @@ use crate::{
     art::{Art, pulley as image, rigging},
     hazard::Kind,
     lang::tr,
-    level::{DEPTH, Level, LevelEntity, LevelFile, Theme},
+    level::{DEPTH, Level, LevelEntity, LevelFile, SKY, Theme},
     physics::TILE,
 };
 
@@ -416,7 +416,10 @@ impl Level {
         let across = (ends[0].0, ends[1].1);
         let clear = (1..=ABOVE).take_while(|up| free(across, highest + up));
         // Ni trop haut : le bandeau de l'ecran la cacherait.
-        let roofs = (across.0.x..=across.1.x).filter_map(|x| self.ceilings.get(x as usize));
+        let roofs = (across.0.x..=across.1.x).filter_map(|x| {
+            let sky = i32::from(*self.skies.get(x as usize)?) * SKY;
+            Some(self.ceilings[x as usize] - sky)
+        });
         let visible = roofs.min().map_or(ABOVE, |roof| roof - 4 - highest);
         let row = highest + (clear.count() as i32).min(visible).max(NEAREST);
         let room = |cells: Row| {

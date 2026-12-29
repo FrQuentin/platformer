@@ -33,7 +33,7 @@ use crate::{
     },
     hero,
     icicle::{self, Icicle, spawn_icicles},
-    item::{GEM_VALUE, Item, is_lucky, spawn_item},
+    item::{GEM_VALUE, Item, is_lucky, medal_shift, spawn_item},
     lang::tr,
     medal::{Medals, PER_LEVEL},
     mine::{self, Mine, spawn_mines},
@@ -56,6 +56,9 @@ use crate::{
 /// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
 /// camera et le decor en dependent.
 pub const HEIGHT: usize = 15;
+/// Le ciel libre au-dessus d'un niveau : de quoi sauter sur ce qui est tout en
+/// haut sans se cogner, et la camera y monte.
+pub const SKY: i32 = 5;
 /// Le sous-sol, en lignes : des trous profonds, et des salles secretes.
 pub const DEPTH: i32 = 8;
 /// Plus bas, le heros est perdu.
@@ -551,6 +554,23 @@ impl LevelFile {
         (HEIGHT + self.tower(x).map_or(0, |tower| tower.tiles.len())) as i32
     }
 
+    /// Cette colonne donne-t-elle sur le ciel ? Pas dans une tour ni juste a
+    /// cote (on en sortirait par le haut), dans l'eau, dans le noir, dans une
+    /// arene, ni sous un plafond de roche.
+    fn has_sky(&self, x: i32) -> bool {
+        let dark = self.dark.is_some_and(|dark| x >= dark as i32);
+        !self.water
+            && !dark
+            && (x - 1..=x + 1).all(|x| self.tower(x).is_none())
+            && !self.arena().is_some_and(|arena| arena.contains(&x))
+            && self.at(IVec2::new(x, HEIGHT as i32 - 1)) != '#'
+    }
+
+    /// Jusqu'ou l'on peut sauter dans cette colonne, ciel compris.
+    fn roof(&self, x: i32) -> i32 {
+        self.ceiling(x) + if self.has_sky(x) { SKY } else { 0 }
+    }
+
     /// Les pieces du niveau, blocs "?" et gemmes compris.
     pub fn total_coins(&self) -> u32 {
         let gems = self.count(&['$', '&']) as u32 + self.count(&['Z']) as u32 * BOSS_GEMS;
@@ -710,6 +730,8 @@ pub struct Level {
     pub height: i32,
     /// Pour chaque colonne, la premiere ligne fermee en haut.
     pub ceilings: Vec<i32>,
+    /// Les colonnes qui donnent sur le ciel.
+    pub skies: Vec<bool>,
     /// Symbole de chaque case solide (sinon '.'), ligne du bas d'abord.
     grid: Vec<char>,
     /// Pour chaque colonne : la derniere ligne n'est pas un trou. Un piranha y
@@ -827,12 +849,13 @@ impl Level {
     pub fn new(file: &LevelFile) -> Self {
         let tiles = &file.tiles;
         let width = tiles[0].len() as i32;
-        let ceilings: Vec<_> = (0..width).map(|x| file.ceiling(x)).collect();
+        let ceilings: Vec<_> = (0..width).map(|x| file.roof(x)).collect();
         let height = ceilings.iter().copied().max().unwrap_or(HEIGHT as i32);
         let mut level = Self {
             width,
             height,
             ceilings,
+            skies: (0..width).map(|x| file.has_sky(x)).collect(),
             grid: vec!['.'; (width * (height + DEPTH)) as usize],
             deep: (0..width)
                 .map(|x| !matches!(file.at(IVec2::new(x, 0)), '.' | ','))
@@ -1082,8 +1105,17 @@ impl Level {
                 let enemy = enemy::Kind::from_symbol(symbol);
                 self.enemies
                     .extend(enemy.map(|kind| Enemy::new(kind, home)));
-                self.items
-                    .extend(Item::from_symbol(symbol).map(|item| (item, home)));
+                let item = Item::from_symbol(symbol);
+                let shift = match item {
+                    Some(Item::Coin | Item::Checkpoint | Item::Egg) | None => Vec2::ZERO,
+                    // Les autres bonus ne genent que derriere un faux mur : un
+                    // bout de leur image se verrait sur la pierre d'a cote.
+                    Some(item) if matches!(item, Item::Medal(_)) || veil::covers(file, cell) => {
+                        medal_shift(|step| self.is_solid(cell + step))
+                    }
+                    Some(_) => Vec2::ZERO,
+                };
+                self.items.extend(item.map(|item| (item, home + shift)));
             }
         }
     }
@@ -1254,7 +1286,8 @@ impl Level {
     pub fn is_won(&self, position: Vec2) -> bool {
         let column = ((self.flag.x / TILE) as i32).clamp(0, self.width - 1);
         // Dans un niveau haut, passer loin dessous ou dessus ne compte pas.
-        let high = self.ceilings[column as usize] > HEIGHT as i32;
+        let column = column as usize;
+        let high = self.ceilings[column] > HEIGHT as i32 && !self.skies[column];
         let near = -1.5 * TILE..HEIGHT as f32 * TILE;
         position.x >= self.flag.x
             && !self.is_apart(position.x)
@@ -1318,7 +1351,7 @@ impl Level {
     }
 
     /// De combien la camera peut monter au-dessus de cette place : la hauteur
-    /// de la tour.
+    /// de la tour, ou un peu de ciel.
     pub fn headroom(&self, x: f32) -> f32 {
         let x = ((x / TILE).floor() as i32).clamp(0, self.width - 1);
         let tower = HEIGHT as i32..self.ceilings[x as usize];
@@ -1472,6 +1505,7 @@ pub fn spawn_level(
             _ => {}
         }
     }
+    spawn_peaks(&mut commands, &art, file, &level);
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
     spawn_den(&mut commands, &art, &assets, file);
@@ -1592,6 +1626,29 @@ pub fn spawn_level(
 
     commands.insert_resource(LevelTime::default());
     commands.insert_resource(level);
+}
+
+/// La roche qui touche le haut du niveau continue dans le ciel : sinon la camera,
+/// en montant, la montrerait coupee net.
+fn spawn_peaks(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
+    /// Au moins une demi-largeur d'ecran.
+    const NEAR: usize = 30;
+    let high = HEIGHT as i32;
+    for x in 0..level.skies.len() {
+        let near = x.saturating_sub(NEAR)..(x + NEAR).min(level.skies.len());
+        let rock = file.at(IVec2::new(x as i32, high - 1)) == '#';
+        if !rock || file.tower(x as i32).is_some() || !level.skies[near].contains(&true) {
+            continue;
+        }
+        for y in high..high + SKY {
+            let cell = IVec2::new(x as i32, y);
+            commands.spawn((
+                LevelEntity,
+                ground_sprite(art, file.theme, cell, ground_edges(file, cell)),
+                Transform::from_translation(center(cell).extend(0.0)),
+            ));
+        }
+    }
 }
 
 /// Les trous de plus en plus sombres, et le mur du fond des salles secretes.
@@ -1734,7 +1791,7 @@ fn ground_edges(file: &LevelFile, cell: IVec2) -> usize {
         // Autour du niveau et des tours, tout est plein.
         !(0..file.width() as i32).contains(&next.x)
             || next.y < 0
-            || next.y >= file.ceiling(next.x)
+            || next.y >= file.roof(next.x)
             || SOLID.contains(symbol)
             || SLOPES.contains(symbol)
             || veil::covers(file, next)
@@ -2285,6 +2342,101 @@ mod tests {
         assert!(!level.in_cellar(at(158.0, 2.5), true));
         assert!(!level.in_cellar(at(39.0, -3.0), false));
         assert!(!level.in_cellar(at(158.0, 1.0), false) && level.in_cellar(at(158.0, 1.0), true));
+    }
+
+    /// Du haut de chaque plateforme, on saute sans se cogner au bord du monde.
+    #[test]
+    fn the_sky_leaves_room_to_jump() {
+        let levels = Levels::load();
+        let level = Level::new(levels.get(1).unwrap());
+        // Les feuillages, en haut de la plante.
+        let top = IVec2::new(158, HEIGHT as i32 - 3);
+        assert!((0..6).all(|up| !level.is_solid(top + IVec2::Y * up)));
+        assert_eq!(level.headroom(158.5 * TILE), SKY as f32 * TILE);
+        // Une arene et l'eau gardent leur plafond.
+        for number in [4, 11] {
+            let level = Level::new(levels.get(number).unwrap());
+            let boss = level.boss.as_ref().unwrap().center();
+            assert!(!level.skies[(boss / TILE) as usize], "niveau {number}");
+        }
+    }
+
+    /// Une grosse piece est plus grande qu'une case : posee au sol, elle ne s'y
+    /// enfonce pas.
+    #[test]
+    fn medals_do_not_sink_into_the_ground() {
+        let levels = Levels::load();
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            for (item, place) in &level.items {
+                let below = *place - Vec2::Y * (item.size().y / 2.0);
+                let sinks = matches!(item, Item::Medal(_)) && level.is_ground(below);
+                assert!(!sinks, "niveau {number} : {}", *place / TILE);
+            }
+        }
+    }
+
+    /// Cache dans un faux mur, un tresor ne se voit pas de dehors, meme une
+    /// grosse piece, plus grande que sa case. Une petite piece peut servir
+    /// d'indice, a l'entree.
+    #[test]
+    fn hidden_treasures_cannot_be_seen() {
+        let levels = Levels::load();
+        let mut seen = Vec::new();
+        let mut count = 0;
+        for (number, _) in levels.all() {
+            let file = levels.get(number).unwrap();
+            let level = Level::new(file);
+            for (item, place) in &level.items {
+                let cell = (*place / TILE).floor().as_ivec2();
+                let sides = [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y];
+                let touches = sides.iter().any(|side| file.at(cell + *side) == VEIL);
+                if matches!(item, Item::Coin | Item::Checkpoint) || !touches {
+                    continue;
+                }
+                count += 1;
+                let corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
+                let out = corners.iter().any(|&(x, y)| {
+                    let corner = *place + Vec2::new(x, y) * 22.0;
+                    let at = (corner / TILE).floor().as_ivec2();
+                    !veil::covers(file, at)
+                });
+                if out {
+                    seen.push(format!("niveau {number} : {cell}"));
+                }
+            }
+        }
+        assert!(seen.is_empty(), "{seen:#?}");
+        assert!(count > 5, "{count}");
+    }
+
+    /// Sur une petite plateforme, la grosse piece est bien au milieu.
+    #[test]
+    fn medals_are_centered_on_their_platform() {
+        let levels = Levels::load();
+        let mut count = 0;
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            for (_, place) in level
+                .items
+                .iter()
+                .filter(|(item, _)| matches!(item, Item::Medal(_)))
+            {
+                let cell = (*place / TILE).floor().as_ivec2();
+                let floor = |x: i32| level.is_solid(cell + IVec2::new(x, -1));
+                let wall = |x: i32| level.is_solid(cell + IVec2::X * x);
+                let [left, right] = [-1, 1].map(|side| {
+                    let size = (1..10).take_while(|x| floor(x * side)).count() as i32;
+                    (size, wall((size + 1) * side))
+                });
+                let ledge = left.0 + right.0 < 9 && !left.1 && !right.1;
+                if floor(0) && ledge {
+                    assert_eq!(left.0, right.0, "niveau {number} : {cell}");
+                    count += 1;
+                }
+            }
+        }
+        assert!(count > 10, "{count}");
     }
 
     /// Une salle secrete est fermee : un trou creuse juste a cote mangerait son

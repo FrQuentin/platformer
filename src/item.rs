@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::{
     art::{Animated, Art, COIN_FRAMES, MEDAL_FRAMES, bonus},
     checkpoint,
+    hero::Acting,
     level::{LevelEntity, Theme},
     note::{EGG, EGG_BLOCK},
     physics::{TILE, step},
@@ -80,6 +81,17 @@ pub fn wrapped(item: char) -> Option<char> {
 /// Ce bloc s'ouvre-t-il d'un coup de tete ?
 pub fn is_lucky(block: char) -> bool {
     matches!(block, '?' | '=') || content(block).is_some()
+}
+
+/// La taille d'une grosse piece a l'ecran : elle depasse de sa case.
+const MEDAL: f32 = 1.5 * TILE;
+
+/// De combien ecarter une grosse piece du sol et des murs qui touchent sa case,
+/// pour qu'elle ne s'y enfonce pas. Entre deux murs, elle reste au milieu.
+pub fn medal_shift(is_solid: impl Fn(IVec2) -> bool) -> Vec2 {
+    let push = |step: IVec2| if is_solid(step) { 1.0 } else { 0.0 };
+    let along = |step: IVec2| push(-step) - push(step);
+    Vec2::new(along(IVec2::X), along(IVec2::Y)) * (MEDAL - TILE) / 2.0
 }
 
 impl Item {
@@ -190,7 +202,7 @@ impl Item {
             Item::Coin => art.coin.sprite(0),
             Item::Gem => art.bonus.looped(bonus::GEM),
             Item::Medal(_) => Sprite {
-                custom_size: Some(Vec2::splat(1.5 * TILE)),
+                custom_size: Some(Vec2::splat(MEDAL)),
                 ..art.medal.sprite(0)
             },
             Item::Heart => art.bonus.looped(bonus::HEART),
@@ -304,25 +316,29 @@ pub fn spawn_auras(player: &mut ChildSpawnerCommands, art: &Art) {
 }
 
 pub fn update_auras(
-    player: Single<&Player>,
+    hero: Single<(&Player, &Acting)>,
     mut auras: Query<(&Aura, &mut Transform, &mut Visibility)>,
 ) {
+    let (player, acting) = *hero;
     let wolf = player.looks_wolf();
     // Trop large pour un tuyau.
     let bubble = player.shows_bubble() && player.trip.is_none();
     for (aura, mut transform, mut visibility) in &mut auras {
+        // Devant un mur, l'image du heros recule : ce qu'il porte aussi.
+        transform.translation.x = acting.shift;
         let worn = match aura {
             Aura::Bubble => bubble && !wolf,
             Aura::WolfBubble => bubble && wolf,
             Aura::Wings => {
                 // Sur le dos du loup, derriere son cou.
                 let side = if player.facing_left { 1.0 } else { -1.0 };
-                let place = if wolf {
+                let (x, y) = if wolf {
                     (side * 20.0, 42.0)
                 } else {
                     (side * 4.0, 10.0)
                 };
-                (transform.translation.x, transform.translation.y) = place;
+                transform.translation.x += x;
+                transform.translation.y = y;
                 player.wings && !player.awaits(Item::Wings)
             }
         };
@@ -337,6 +353,48 @@ pub fn update_auras(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Devant un mur, l'image du heros recule : sa bulle, ses ailes et ses
+    /// flammes reculent d'autant.
+    #[test]
+    fn what_he_wears_steps_back_with_him() {
+        use crate::power::{Glow, update_glows};
+        use bevy::ecs::system::RunSystemOnce;
+
+        for wolf in [false, true] {
+            let places = [0.0, -30.0, 12.0].map(|shift| {
+                let mut world = World::new();
+                world.init_resource::<Time>();
+                let mut player = Player::default();
+                (player.wolf, player.bubble, player.wings) = (wolf, true, true);
+                (player.ring, player.shots) = (9.0, 3);
+                let mut acting = Acting::default();
+                acting.shift = shift;
+                world.spawn((player, acting));
+                let auras = [Aura::Bubble, Aura::WolfBubble, Aura::Wings].map(|aura| {
+                    world
+                        .spawn((aura, Transform::default(), Visibility::Hidden))
+                        .id()
+                });
+                let glows = [Glow::Tail, Glow::Ring(0), Glow::Ring(1)].map(|glow| {
+                    let place = (Transform::default(), Visibility::Hidden);
+                    world.spawn((glow, Sprite::default(), place)).id()
+                });
+                // Deux fois : le recul ne s'ajoute pas a chaque image.
+                for _ in 0..2 {
+                    world.run_system_once(update_auras).unwrap();
+                    world.run_system_once(update_glows).unwrap();
+                }
+                let all = auras.into_iter().chain(glows);
+                let place = |entity| world.get::<Transform>(entity).unwrap().translation.x;
+                all.map(place).collect::<Vec<_>>()
+            });
+            for (index, still) in places[0].iter().enumerate() {
+                assert!((places[1][index] - still + 30.0).abs() < 0.01, "{index}");
+                assert!((places[2][index] - still - 12.0).abs() < 0.01, "{index}");
+            }
+        }
+    }
 
     #[test]
     fn mystery_blocks_give_any_bonus() {

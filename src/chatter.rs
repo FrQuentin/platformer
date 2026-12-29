@@ -25,6 +25,7 @@ use crate::{
     disk,
     enemy::{Dying, Enemy},
     game::{Game, Status},
+    hero::Acting,
     lang::tr,
     level::{LESSON, Level, LevelEntity},
     menu::AppState,
@@ -709,7 +710,7 @@ fn move_bubble(
         (&Transform, &Sprite, &Anchor),
         (Or<(With<Enemy>, With<Tanuki>)>, Without<Bubble>),
     >,
-    hero: Single<(&Transform, &Player), Without<Bubble>>,
+    hero: Single<(&Transform, &Player, &Acting), Without<Bubble>>,
     camera: Single<(&Transform, &Projection), (With<GameCamera>, Without<Bubble>)>,
     mut parts: Query<
         (&mut Sprite, &mut Transform, Has<Paper>),
@@ -744,13 +745,13 @@ fn move_bubble(
         bubble.age += step(&time);
         let head = match bubble.who {
             None => {
-                let (place, player) = *hero;
+                let (place, player, acting) = *hero;
                 let tall = match (player.wolf, player.mount) {
                     (false, false) => 36.0,
                     (true, false) => 46.0,
                     (_, true) => 58.0,
                 };
-                Some(place.translation.truncate() + Vec2::Y * tall)
+                Some(place.translation.truncate() + Vec2::new(acting.shift, tall))
             }
             Some(speaker) => speakers.get(speaker).ok().map(|(place, sprite, anchor)| {
                 let tall = sprite.custom_size.map_or(TILE, |size| size.y);

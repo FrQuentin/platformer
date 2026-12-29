@@ -16,6 +16,8 @@ const VIEW: f32 = HEIGHT as f32 * TILE;
 
 /// Au-dessus de cette hauteur, la camera monte avec le heros dans une tour.
 const LIFT_FROM: f32 = 0.5 * VIEW;
+/// En plein air, plus tard : elle garde le sol a l'ecran pour un simple saut.
+const SKY_FROM: f32 = 0.6 * VIEW;
 const LIFT_PACE: f32 = 7.0;
 
 /// La hauteur visible pour que l'arene, de largeur `width`, tienne a l'ecran
@@ -135,9 +137,13 @@ pub fn camera_follow(
         2.0
     };
     let dive = ((player.translation.y - 2.0 * TILE) * pace).clamp(-DEPTH as f32 * TILE, 0.0);
-    // Dans une tour, elle monte avec lui.
+    // Dans une tour, elle monte avec lui ; tout en haut d'un niveau aussi, sinon
+    // les compteurs cacheraient ce qui l'attend.
     let top = level.headroom(player.translation.x);
-    let wanted = (player.translation.y - LIFT_FROM).clamp(0.0, top);
+    let column = (player.translation.x / TILE).max(0.0) as usize;
+    let sky = level.skies.get(column) == Some(&true);
+    let from = if sky { SKY_FROM } else { LIFT_FROM };
+    let wanted = (player.translation.y - from).clamp(0.0, top);
     let gap = wanted - *lift;
     *lift = if gap.abs() > VIEW {
         wanted // il est reparti d'un point de passage

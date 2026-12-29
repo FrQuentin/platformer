@@ -163,6 +163,9 @@ pub struct Acting {
     tuck: f32,
     /// Son tanuki recule avec lui (voir tanuki.rs).
     pub back: f32,
+    /// Le meme recul, vers la droite s'il est positif : ce qui l'entoure recule
+    /// avec lui.
+    pub shift: f32,
     /// Sa taille en plus quand il prend un pouvoir (voir boost.rs).
     swell: f32,
 }
@@ -705,6 +708,11 @@ pub fn animate_hero(
         false => -acting.back,
     };
     anchor.0.x = -side * ahead * (1.0 - squeeze) / size.x;
+    acting.shift = if player.is_hanging() && !is_wolf {
+        0.0
+    } else {
+        -side * acting.back * (1.0 - squeeze)
+    };
     // Assis, il est couche contre la pente ; debout, il se penche un peu.
     let steep = if player.gliding { 0.7 } else { 0.25 };
     let lean = -player.downhill * steep;
@@ -744,7 +752,7 @@ pub fn animate_hero(
         (true, true) => (0.0, 2.0),
         (true, false) => (side * 26.0, 1.5),
     };
-    place.translation.x = x;
+    place.translation.x = x + acting.shift;
     place.translation.y = EFFECT_SIZE.y as f32 * scale - FEET;
     place.scale = Vec3::splat(scale);
     image.flip_x = sprite.flip_x;
