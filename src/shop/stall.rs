@@ -406,7 +406,7 @@ fn add_cell(screen: &mut ChildSpawnerCommands, ui: &UiArt, art: &OutfitArt, inde
             children![
                 (
                     Icon(index),
-                    ImageNode::new(art.icons.clone()),
+                    ImageNode::new(art.clothes.clone()),
                     Node {
                         width: Val::Px(72.0),
                         height: Val::Px(72.0),
@@ -545,34 +545,20 @@ fn add_booth(
 /// Du fond vers l'avant : renard, pelage, manteau, bottes, echarpe, chapeau,
 /// compagnon.
 fn add_models(stack: &mut ChildSpawnerCommands, outfits: &OutfitArt, art: &Art) {
-    let size = CLOTH.as_vec2() * ZOOM;
-    let pet = PET * ZOOM;
-    for layer in [
-        None,
-        Some(FURS),
-        Some(COATS),
-        Some(2),
-        Some(3),
-        Some(HATS),
-        Some(PETS),
-    ] {
-        let (image, layout, width, height) = match layer {
-            None => {
-                let size = hero::SIZE.as_vec2() * ZOOM;
-                (&outfits.hero, &outfits.hero_layout, size.x, size.y)
-            }
-            Some(PETS) => (&art.pets.image, &art.pets.layout, pet, pet),
-            Some(_) => (&outfits.clothes, &outfits.layout, size.x, size.y),
-        };
+    let hero = hero::SIZE.as_vec2() * ZOOM;
+    let pet = ImageNode::from_atlas_image(art.pets.image.clone(), art.pets.layout.clone().into());
+    let layers = LAYERS.map(|slot| (slot, outfits.layer(slot), hero));
+    let pet = (Some(PETS), pet, Vec2::splat(PET * ZOOM));
+    for (layer, image, size) in layers.into_iter().chain([pet]) {
         stack.spawn((
             Preview(layer),
-            ImageNode::from_atlas_image(image.clone(), layout.clone().into()),
+            image,
             Node {
                 position_type: PositionType::Absolute,
                 bottom: Val::Px(0.0),
                 left: Val::Px(preview_left(layer, false)),
-                width: Val::Px(width),
-                height: Val::Px(height),
+                width: Val::Px(size.x),
+                height: Val::Px(size.y),
                 ..default()
             },
         ));
@@ -647,16 +633,10 @@ fn update_page(
                 16.0,
             )
         } else {
-            let index = if tab.0 == COSTUMES {
-                COSTUME_ROW + column
-            } else {
-                tab.0 * COLUMNS + column
+            let Some(icon) = outfits.icon(tab.0 * COLUMNS + column) else {
+                continue;
             };
-            (
-                &outfits.icons,
-                Vec2::new(index as f32 * 26.0 + 1.0, 1.0),
-                24.0,
-            )
+            (&outfits.clothes, icon.min, icon.width())
         };
         let rect = Some(Rect::from_corners(corner, corner + side));
         if image.rect != rect || image.image != *sheet {
@@ -812,6 +792,7 @@ fn update_lines(
 fn update_preview(
     time: Res<Time>,
     wardrobe: Res<Wardrobe>,
+    outfits: Res<OutfitArt>,
     stall: Single<(&Clock, &mut Stall)>,
     mut layers: Query<(&Preview, &mut ImageNode, &mut Node, &mut Visibility)>,
 ) {
@@ -822,9 +803,9 @@ fn update_preview(
         _ => pose::RUN + (seconds * 16.0) as usize % pose::RUN_FRAMES,
     };
     let tried = stall.tried;
-    let row = |slot| tried_row(&wardrobe, tried, slot);
-    let has_pet = row(PETS).is_some();
-    let apart = has_pet && row(COATS).is_some_and(has_tails);
+    let shown = |slot| tried_on(&wardrobe, tried, slot);
+    let has_pet = shown(PETS).is_some();
+    let apart = has_pet && shown(COATS).is_some_and(has_tails);
     // Seul, il est au milieu ; avec ses neuf queues, il lui faut de la place.
     let (shift, drape) = match (has_pet, apart) {
         (_, true) => (-24.0, DRAPE.1),
@@ -839,29 +820,45 @@ fn update_preview(
     stall.shift += (shift - stall.shift) * quick;
     stall.drape += (drape - stall.drape) * quick;
     for (&Preview(layer), mut image, mut node, mut visibility) in &mut layers {
-        let row = match layer {
-            None => Some(0),
-            Some(slot) => row(slot),
+        let mut wanted = node.clone();
+        let left = preview_left(layer, apart);
+        wanted.left = Val::Px(left);
+        let seen = match layer {
+            None => {
+                set_image(&mut image, frame);
+                true
+            }
+            Some(PETS) => shown(PETS).is_some_and(|article| {
+                let kind = article - PETS * COLUMNS;
+                set_image(&mut image, pet::walk(kind, seconds));
+                // Les images du jeu sont deux fois plus grandes que les pixels.
+                wanted.bottom = Val::Px(pet::height(kind, seconds) * ZOOM / 2.0);
+                true
+            }),
+            Some(slot) => {
+                let place = shown(slot)
+                    .and_then(|article| outfits.dress(&mut image, article, frame, whole(), false));
+                if let Some(place) = place {
+                    wanted.left = Val::Px(left + place.min.x * ZOOM);
+                    wanted.bottom = Val::Px((CLOTH.y as f32 - place.max.y) * ZOOM);
+                    wanted.width = Val::Px(place.width() * ZOOM);
+                    wanted.height = Val::Px(place.height() * ZOOM);
+                }
+                place.is_some()
+            }
         };
-        let left = Val::Px(preview_left(layer, apart));
-        if node.left != left {
-            node.left = left;
-        }
-        visibility.set_if_neq(if row.is_some() {
+        node.set_if_neq(wanted);
+        visibility.set_if_neq(if seen {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
-        if let (Some(row), Some(atlas)) = (row, &mut image.texture_atlas) {
-            atlas.index = if layer == Some(PETS) {
-                let kind = row - PETS * COLUMNS;
-                // Les images du jeu sont deux fois plus grandes que les pixels.
-                node.bottom = Val::Px(pet::height(kind, seconds) * ZOOM / 2.0);
-                pet::walk(kind, seconds)
-            } else {
-                row * FRAMES + frame
-            };
-        }
+    }
+}
+
+fn set_image(image: &mut ImageNode, index: usize) {
+    if let Some(atlas) = &mut image.texture_atlas {
+        atlas.index = index;
     }
 }
 

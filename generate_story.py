@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw
 from generate_bosses import FIRST as BOSS_FIRST
 from generate_hero import FIRST, HEIGHT, WIDTH
 from generate_victory import altar
+from generate_wardrobe import icon, worn
 
 OUT = "assets/story"
 FRAMES = 8
@@ -30,7 +31,7 @@ ROWS = ["meadow", "cave"] + WORLDS
 def load(name):
     return Image.open(f"assets/{name}.png").convert("RGBA")
 
-HERO, OUTFITS, BOSSES = load("hero"), load("outfits"), load("bosses")
+HERO, BOSSES = load("hero"), load("bosses")
 GROUNDS, TOPS = load("grounds"), load("tops")
 BACK = 10  # le dessus du sol, au-dessus de sa case
 MAST, MEDAL = load("mast"), load("medal")
@@ -751,13 +752,11 @@ def temple_night(t):
     stars(img, t, 170, G - 30)
     return img
 
-GUARDIAN = 41  # sa ligne dans outfits.png
-
 def guardian(i):
     """Kitsu dans l'armure d'or : 48x36, les pieds en bas."""
     img = Image.new("RGBA", (48, 36))
     img.alpha_composite(hero(i), ((48 - WIDTH) // 2, 12))
-    img.alpha_composite(load("outfits").crop((i * 50 + 1, GUARDIAN * 38 + 1, i * 50 + 49, GUARDIAN * 38 + 37)))
+    img.alpha_composite(worn("star_guardian", i))
     return img
 
 def scene_trial(t):
@@ -786,8 +785,7 @@ def scene_armor(t):
         d.line((x - size, y, x + size, y), (255, 226, 110, 255))
         d.line((x, y - size, x, y + size), (255, 226, 110, 255))
         d.point((x, y), (255, 255, 255, 255))
-    icon = Image.open("assets/outfit_icons.png").convert("RGBA").crop((GUARDIAN * 26 + 1, 1, GUARDIAN * 26 + 25, 25))
-    paste(img, icon, 200, 152 + round(pulse(t, 3)), 3)
+    paste(img, icon("star_guardian"), 200, 152 + round(pulse(t, 3)), 3)
     shadow(img, 318, G, 44)
     paste(img, kuro(int(t * 2) * 2, True), 322, G + 2, 2)
     shadow(img, 100, G, 26)

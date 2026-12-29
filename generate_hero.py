@@ -5,7 +5,7 @@ Une pose dit ou sont sa tete, ses pattes, sa queue et le bout de son echarpe ;
 `Canvas` assemble des boules, des membres et des plaques, du fond vers l'avant.
 Chaque pixel garde le nom de sa partie : generate_outfits.py s'en sert pour
 habiller toutes les poses. L'ordre est celui de `pose` et `effect` dans
-src/hero.rs. Apres un changement, relancer aussi generate_outfits.py,
+src/hero.rs. Apres un changement, relancer aussi generate_wardrobe.py,
 generate_ui.py, generate_achievements.py, generate_story.py et
 generate_cover.py."""
 import math

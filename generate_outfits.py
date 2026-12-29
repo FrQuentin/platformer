@@ -1,7 +1,6 @@
-"""Genere les vetements de la boutique (pip install pillow) :
-- assets/outfits.png : 1 ligne par article, 1 image par pose du renard ;
-- assets/outfit_icons.png : 1 icone par article.
-Le meme ordre est utilise dans src/shop.rs. Les poses viennent de
+"""Habille le renard : `articles` donne, pour chaque article de la boutique, une
+image par pose, puis son icone. C'est generate_wardrobe.py qui les range dans
+assets/outfits.png : c'est lui qu'il faut lancer. Les poses viennent de
 generate_hero.py : un vetement recolore les pixels du corps qu'il couvre, un
 chapeau ou une cape est dessine en plus."""
 import colorsys
@@ -459,14 +458,3 @@ articles.append((costume([
     guardian_coat(), boots((rgb("ffcd28"), rgb("c87814"))),
     scarf(lambda x: rgb("a0e6ff") if x % 4 == 1 else rgb("46a0f0")),
     hat(winged)], rgb("ffffff"), rgb("5ac8ff")), hat_icon(winged)))
-
-if __name__ == "__main__":  # generate_wolf_outfits.py ne prend que les couleurs
-    # Marge transparente d'un pixel autour de chaque case.
-    outfits = Image.new("RGBA", ((WIDE + 2) * FRAMES, (H + 2) * len(articles)))
-    icons = Image.new("RGBA", ((ICON + 2) * len(articles), ICON + 2))
-    for row, (frames, image) in enumerate(articles):
-        for i, frame in enumerate(frames):
-            outfits.paste(frame, ((WIDE + 2) * i + 1, (H + 2) * row + 1))
-        icons.paste(image, ((ICON + 2) * row + 1, 1))
-    outfits.save("assets/outfits.png")
-    icons.save("assets/outfit_icons.png")

@@ -1,14 +1,11 @@
-"""Habille le loup (pip install pillow) : assets/wolf/0.png, 1.png... une bande
-par article de la boutique, dans l'ordre de outfits.png, avec une image par pose
-de wolf.png. Les couleurs viennent de generate_outfits.py, les poses de
-generate_wolf.py.
-
-Une bande par fichier : le jeu ne charge que ce que le heros porte."""
-import math, os
-from concurrent.futures import ProcessPoolExecutor
+"""Habille le loup : `frames` donne les images d'un article de la boutique, une
+par pose de wolf.png. C'est generate_wardrobe.py qui les range dans
+assets/outfits.png : c'est lui qu'il faut lancer. Les couleurs viennent de
+generate_outfits.py, les poses de generate_wolf.py."""
+import math
 from PIL import Image
 from generate_outfits import BOOTS, COATS, FURS, INK, SCARVES, boot, rainbow, rgb, shade
-from generate_wolf import COLORS, H, LEFT, POSES, TOP, W, Picture, blob, build, fill, lit, sheet, smooth, tail, turn
+from generate_wolf import COLORS, H, LEFT, POSES, TOP, W, Picture, blob, build, fill, lit, smooth, tail, turn
 
 BODIES = [build(p) for p in POSES]
 
@@ -371,16 +368,9 @@ def guardian():
     return frames
 
 ARTICLES = ([(hat, h) for h in HATS] + [(coat, (k, *c)) for k, c in enumerate(COATS)] + [(boots, (c,)) for c in BOOTS]
-            + [(scarf, (k,)) for k in range(len(SCARVES))] + [(fur, c) for c in FURS] + [(royal, ()), (guardian, ())])
+            + [(scarf, (color,)) for color in SCARVES] + [(fur, c) for c in FURS] + [(royal, ()), (guardian, ())])
 
-def save(row):
+def frames(row):
+    """Les images de cet article, dans l'ordre de `articles`."""
     make, args = ARTICLES[row]
-    if make is scarf:
-        args = SCARVES[args[0]],
-    sheet(make(*args)).save(f"assets/wolf/{row}.png", optimize=True)
-
-if __name__ == "__main__":
-    os.makedirs("assets/wolf", exist_ok=True)
-    with ProcessPoolExecutor(4) as pool:
-        list(pool.map(save, range(len(ARTICLES))))
-    print(len(ARTICLES), "tenues dans assets/wolf/")
+    return make(*args)

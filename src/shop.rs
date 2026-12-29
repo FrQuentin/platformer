@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use bevy::{prelude::*, sprite::Anchor};
+use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -19,7 +19,6 @@ use crate::{
     medal::{self, Medals},
     menu::{Action, AppState, BUTTON, Hovered, Selection, add_back},
     pet,
-    physics::TILE,
     player::Player,
     players::{self, path_of},
     save::{Save, write_json},
@@ -28,7 +27,11 @@ use crate::{
     ui::{MEDIUM, SMALL, UiArt, button, label},
 };
 
+mod clothes;
 mod stall;
+
+use clothes::{CLOTH, LAYERS, add_clothes, update_clothes, update_dolls, whole};
+pub use clothes::{Doll, Dressed, Outfit, OutfitArt, spawn_doll, spawn_head, update_head};
 
 const FILE: &str = "shop.json";
 
@@ -55,7 +58,7 @@ const fn article(
 
 /// Articles par emplacement, donc par onglet de la boutique.
 pub const COLUMNS: usize = 8;
-/// Un onglet par emplacement ; meme ordre que generate_outfits.py. Un nouvel
+/// Un onglet par emplacement ; memes noms que generate_wardrobe.py. Un nouvel
 /// emplacement va a la fin : shop.json garde les tenues dans cet ordre.
 const SLOTS: [(&str, &str); 7] = [
     ("Chapeaux", "Hats"),
@@ -70,6 +73,10 @@ const SLOTS: [(&str, &str); 7] = [
 const TAB_ICONS: usize = FACES + Difficulty::ALL.len();
 const COIN: usize = TAB_ICONS + SLOTS.len();
 const GIFT: usize = COIN + 1;
+/// Le chapeau, le manteau et le pelage, dans SLOTS.
+const HATS: usize = 0;
+const COATS: usize = 1;
+const FURS: usize = 4;
 /// Les emplacements d'avant sont des vetements.
 const PETS: usize = 5;
 /// Des tenues d'un seul tenant : l'une est offerte avec toutes les grosses
@@ -79,8 +86,6 @@ const COSTUME: usize = COSTUMES * COLUMNS;
 const GUARDIAN: usize = COSTUME + 1;
 /// Elle remplace le chapeau, le manteau, les bottes et l'echarpe.
 const REPLACED: std::ops::Range<usize> = 0..FURS;
-/// Sa ligne dans outfits.png, apres les vetements.
-const COSTUME_ROW: usize = PETS * COLUMNS;
 const ARTICLES: [Article; GUARDIAN + 1] = [
     article("cap", "Casquette", "Cap", 15),
     article("santa_hat", "Bonnet de Noël", "Santa hat", 25),
@@ -148,11 +153,6 @@ const ARTICLES: [Article; GUARDIAN + 1] = [
 /// Nombre d'articles d'un onglet.
 fn cells(slot: usize) -> usize {
     if slot == COSTUMES { 2 } else { COLUMNS }
-}
-
-/// La ligne d'une de ces tenues dans outfits.png et outfit_icons.png.
-fn costume_row(index: usize) -> usize {
-    COSTUME_ROW + index - COSTUME
 }
 
 /// Ce qui offre les tenues d'un seul tenant : combien on en a, et combien il en
@@ -226,11 +226,11 @@ impl Wardrobe {
 
     /// La ligne de outfits.png a afficher sur cette couche. La tenue d'un seul
     /// tenant prend celle du chapeau, au-dessus des autres.
-    fn row(&self, slot: usize) -> Option<usize> {
+    fn shown(&self, slot: usize) -> Option<usize> {
         if slot == HATS
             && let Some(costume) = self.worn(COSTUMES)
         {
-            return Some(costume_row(costume));
+            return Some(costume);
         }
         self.worn(slot)
     }
@@ -295,59 +295,9 @@ impl Wardrobe {
     }
 }
 
-/// outfits.png (une ligne par article, une image par pose) et outfit_icons.png.
-#[derive(Resource)]
-pub struct OutfitArt {
-    clothes: Handle<Image>,
-    layout: Handle<TextureAtlasLayout>,
-    icons: Handle<Image>,
-    hero: Handle<Image>,
-    hero_layout: Handle<TextureAtlasLayout>,
-}
-
-const FRAMES: usize = pose::COUNT;
-/// Taille d'un vetement : le heros, plus la place d'un chapeau au-dessus et de
-/// neuf queues derriere.
-const CLOTH: UVec2 = UVec2::new(48, 36);
 /// Largeur du heros sans sa queue, et celle d'un compagnon.
 const HERO: f32 = 24.0;
 const PET: f32 = 16.0;
-
-impl FromWorld for OutfitArt {
-    fn from_world(world: &mut World) -> Self {
-        let mut layouts = world.resource_mut::<Assets<TextureAtlasLayout>>();
-        let layout = layouts.add(TextureAtlasLayout::from_grid(
-            CLOTH,
-            FRAMES as u32,
-            (costume_row(GUARDIAN) + 1) as u32,
-            Some(UVec2::splat(2)),
-            Some(UVec2::splat(1)),
-        ));
-        let hero_layout = layouts.add(TextureAtlasLayout::from_grid(
-            hero::SIZE,
-            FRAMES as u32,
-            1,
-            None,
-            None,
-        ));
-        let assets = world.resource::<AssetServer>();
-        Self {
-            clothes: assets.load("outfits.png"),
-            layout,
-            icons: assets.load("outfit_icons.png"),
-            hero: assets.load("hero.png"),
-            hero_layout,
-        }
-    }
-}
-
-/// Le renard peut porter des vetements : on lui ajoute les calques.
-#[derive(Component)]
-pub struct Dressed;
-
-/// Un calque, enfant du heros ; le nombre est l'emplacement.
-#[derive(Component)]
-struct Cloth(usize);
 
 /// L'onglet ouvert : un emplacement.
 #[derive(Resource, Default)]
@@ -371,253 +321,6 @@ impl Plugin for ShopPlugin {
             )
             // Apres les animations du heros, qui ont lieu pendant Update.
             .add_systems(PostUpdate, (update_clothes, update_dolls));
-    }
-}
-
-/// Ordre d'affichage : le pelage sur le renard, le chapeau par-dessus tout.
-fn depth(slot: usize) -> f32 {
-    [0.4, 0.1, 0.2, 0.3, 0.05][slot]
-}
-
-fn add_clothes(hero: On<Add<Dressed>>, mut commands: Commands, art: Res<OutfitArt>) {
-    commands.entity(hero.entity).with_children(|hero| {
-        for slot in 0..PETS {
-            let atlas = TextureAtlas {
-                layout: art.layout.clone(),
-                index: 0,
-            };
-            hero.spawn((
-                Cloth(slot),
-                Sprite {
-                    custom_size: Some(CLOTH.as_vec2() * 2.0),
-                    ..Sprite::from_atlas_image(art.clothes.clone(), atlas)
-                },
-                // Les pieds du vetement sur ceux du heros, dont l'image est
-                // remontee d'une unite.
-                Transform::from_xyz(0.0, 1.0 + (48.0 - TILE) / 2.0, depth(slot)),
-                Visibility::Hidden,
-            ));
-        }
-    });
-}
-
-/// Les vetements suivent l'image, le sens et la couleur du heros. Le loup a les
-/// siens, une bande par article dans assets/wolf/ : seules celles qu'il porte
-/// sont chargees, des qu'il les met.
-#[allow(clippy::type_complexity)]
-fn update_clothes(
-    wardrobe: Res<Wardrobe>,
-    art: Res<OutfitArt>,
-    wolf_art: Option<Res<Art>>,
-    assets: Res<AssetServer>,
-    mut giant: Local<[Option<(usize, Handle<Image>)>; PETS]>,
-    heroes: Query<
-        (&Sprite, &Anchor, Option<&Acting>, Option<&Player>),
-        (With<Dressed>, Without<Cloth>),
-    >,
-    mut clothes: Query<(
-        &Cloth,
-        &ChildOf,
-        &mut Sprite,
-        &mut Anchor,
-        &mut Transform,
-        &mut Visibility,
-    )>,
-) {
-    for (&Cloth(slot), parent, mut sprite, mut anchor, mut transform, mut visibility) in
-        &mut clothes
-    {
-        let (Some(article), Ok((hero, hero_anchor, acting, player))) =
-            (wardrobe.row(slot), heroes.get(parent.parent()))
-        else {
-            visibility.set_if_neq(Visibility::Hidden);
-            continue;
-        };
-        visibility.set_if_neq(Visibility::Inherited);
-        let frame = hero.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
-        sprite.flip_x = hero.flip_x;
-        sprite.color = hero.color;
-        if player.is_some() && giant[slot].as_ref().is_none_or(|worn| worn.0 != article) {
-            giant[slot] = Some((article, assets.load(format!("wolf/{article}.png"))));
-        }
-        if player.is_some_and(Player::looks_wolf)
-            && let (Some((_, image)), Some(wolf)) = (&giant[slot], &wolf_art)
-        {
-            let atlas = TextureAtlas {
-                layout: wolf.wolf.layout.clone(),
-                index: frame,
-            };
-            (sprite.image, sprite.texture_atlas) = (image.clone(), Some(atlas));
-            // Des calques de la meme taille que lui.
-            sprite.custom_size = hero.custom_size;
-            *anchor = *hero_anchor;
-            transform.translation.y = 0.0;
-            continue;
-        }
-        let atlas = TextureAtlas {
-            layout: art.layout.clone(),
-            index: article * FRAMES + frame,
-        };
-        (sprite.image, sprite.texture_atlas) = (art.clothes.clone(), Some(atlas));
-        // Ils s'etirent avec lui, sans quitter ses pieds.
-        let size = CLOTH.as_vec2() * 2.0 * acting.map_or(Vec2::ONE, Acting::shape);
-        sprite.custom_size = Some(size);
-        // Et reculent avec lui devant un mur, ou sur une corde.
-        let back = hero
-            .custom_size
-            .map_or(0.0, |hero| hero_anchor.0.x * hero.x);
-        *anchor = Anchor(Vec2::new(back / size.x, 0.0));
-        transform.translation.y = size.y / 2.0 - FEET;
-    }
-}
-
-/// Une couche de la tete du heros sur la barre d'avancement : la tete, ou ce
-/// qu'il porte a cet emplacement.
-#[derive(Component)]
-pub struct Head(Option<usize>);
-
-/// Le chapeau, le manteau et le pelage, dans SLOTS.
-const HATS: usize = 0;
-const COATS: usize = 1;
-const FURS: usize = 4;
-/// Pixels de l'image -> pixels de l'interface.
-const HEAD_ZOOM: f32 = 2.0;
-/// La tete dans progress_hero.png, et dans la case d'un vetement : tout ce qui
-/// est au-dessus de l'echarpe, avec la place d'un chapeau.
-const HEAD: Vec2 = Vec2::new(18.0, 15.0);
-const HAT: Vec2 = Vec2::new(26.0, 27.0);
-
-/// Le morceau de outfits.png qui habille la tete, dans la premiere pose.
-fn head_rect(article: usize, size: Vec2) -> Rect {
-    let cell = CLOTH.y as f32 + 2.0;
-    let left = 1.0 + (CLOTH.x as f32 - size.x) / 2.0;
-    // Le bas du menton : la derniere ligne d'un chapeau.
-    let bottom = article as f32 * cell + 1.0 + HAT.y;
-    Rect::new(left, bottom - size.y, left + size.x, bottom)
-}
-
-/// La tete, centree sur son parent, puis son pelage et son chapeau.
-pub fn spawn_head(parent: &mut ChildSpawnerCommands, head: Handle<Image>, art: &OutfitArt) {
-    let layers = [
-        (None, head, HEAD),
-        (Some(FURS), art.clothes.clone(), HEAD),
-        (Some(HATS), art.clothes.clone(), HAT),
-    ];
-    for (slot, image, size) in layers {
-        let size = size * HEAD_ZOOM;
-        parent.spawn((
-            Head(slot),
-            ImageNode::new(image),
-            Node {
-                position_type: PositionType::Absolute,
-                width: Val::Px(size.x),
-                height: Val::Px(size.y),
-                left: Val::Px(-size.x / 2.0),
-                // Le bas de toutes les couches est au meme endroit.
-                bottom: Val::Px(-HEAD.y * HEAD_ZOOM / 2.0),
-                display: if slot.is_some() {
-                    Display::None
-                } else {
-                    Display::Flex
-                },
-                ..default()
-            },
-        ));
-    }
-}
-
-/// La tete regarde du meme cote que le heros, avec sa tenue.
-pub fn update_head(
-    wardrobe: Res<Wardrobe>,
-    hero: Single<&Player>,
-    mut layers: Query<(&Head, &mut ImageNode, &mut Node)>,
-) {
-    for (&Head(slot), mut image, mut node) in &mut layers {
-        if image.flip_x != hero.facing_left {
-            image.flip_x = hero.facing_left;
-        }
-        let Some(slot) = slot else {
-            continue;
-        };
-        let article = wardrobe.row(slot);
-        let rect = article.map(|row| head_rect(row, if slot == HATS { HAT } else { HEAD }));
-        if rect.is_some() && image.rect != rect {
-            image.rect = rect;
-        }
-        let display = if article.is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
-    }
-}
-
-/// Le heros en tenue dans un menu, les pieds au coin de son noeud.
-#[derive(Component, Default)]
-pub struct Doll {
-    /// Voir `pose`.
-    pub image: usize,
-    pub left: bool,
-}
-
-/// Il porte cette garde-robe, au lieu de celle du joueur.
-#[derive(Component)]
-pub struct Outfit(pub Wardrobe);
-
-/// Une de ses couches : lui, ou ce qu'il porte a cet emplacement.
-#[derive(Component)]
-struct DollLayer(Option<usize>);
-
-pub fn spawn_doll(parent: &mut ChildSpawnerCommands, art: &OutfitArt, zoom: f32) {
-    // Dans l'ordre de `depth`.
-    for slot in [None, Some(FURS), Some(1), Some(2), Some(3), Some(HATS)] {
-        let (image, layout, size) = match slot {
-            None => (&art.hero, &art.hero_layout, hero::SIZE.as_vec2()),
-            Some(_) => (&art.clothes, &art.layout, CLOTH.as_vec2()),
-        };
-        let size = size * zoom;
-        parent.spawn((
-            DollLayer(slot),
-            ImageNode::from_atlas_image(image.clone(), layout.clone().into()),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(-size.x / 2.0),
-                top: Val::Px(-size.y),
-                width: Val::Px(size.x),
-                height: Val::Px(size.y),
-                ..default()
-            },
-            Visibility::Hidden,
-            Pickable::IGNORE,
-        ));
-    }
-}
-
-fn update_dolls(
-    wardrobe: Res<Wardrobe>,
-    dolls: Query<(&Doll, Option<&Outfit>)>,
-    mut layers: Query<(&DollLayer, &ChildOf, &mut ImageNode, &mut Visibility)>,
-) {
-    for (&DollLayer(slot), parent, mut image, mut visibility) in &mut layers {
-        let Ok((doll, outfit)) = dolls.get(parent.parent()) else {
-            continue;
-        };
-        let row = match slot {
-            None => Some(0),
-            Some(slot) => outfit.map_or(&*wardrobe, |outfit| &outfit.0).row(slot),
-        };
-        visibility.set_if_neq(if row.is_some() {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-        image.flip_x = doll.left;
-        if let (Some(row), Some(atlas)) = (row, &mut image.texture_atlas) {
-            atlas.index = row * FRAMES + doll.image;
-        }
     }
 }
 
@@ -770,15 +473,15 @@ fn price_icon(wardrobe: &Wardrobe, feat: Option<(usize, usize)>, index: usize) -
     }
 }
 
-/// Comme `Wardrobe::row`, avec l'article a l'essai.
-fn tried_row(wardrobe: &Wardrobe, tried: Option<usize>, slot: usize) -> Option<usize> {
+/// Comme `Wardrobe::shown`, avec l'article a l'essai.
+fn tried_on(wardrobe: &Wardrobe, tried: Option<usize>, slot: usize) -> Option<usize> {
     match tried.map(|index| (index, index / COLUMNS)) {
-        Some((index, COSTUMES)) if slot == HATS => Some(costume_row(index)),
+        Some((index, COSTUMES)) if slot == HATS => Some(index),
         Some((_, COSTUMES)) if REPLACED.contains(&slot) => None,
         Some((index, at)) if at == slot => Some(index),
         // Un vetement a l'essai enleve la tenue d'un seul tenant.
         Some((_, at)) if REPLACED.contains(&at) => wardrobe.worn(slot),
-        _ => wardrobe.row(slot),
+        _ => wardrobe.shown(slot),
     }
 }
 
@@ -874,10 +577,10 @@ mod tests {
         for index in [0, COLUMNS, 2 * COLUMNS, 3 * COLUMNS, fur, pet] {
             assert!(wardrobe.choose(index));
         }
-        let rows = |wardrobe: &Wardrobe| [0, 1, 2, 3, 4].map(|slot| wardrobe.row(slot));
-        let king = [Some(COSTUME_ROW), None, None, None, Some(fur)];
+        let rows = |wardrobe: &Wardrobe| [0, 1, 2, 3, 4].map(|slot| wardrobe.shown(slot));
+        let king = [Some(COSTUME), None, None, None, Some(fur)];
         assert_eq!(
-            [0, 1, 2, 3, 4].map(|slot| tried_row(&wardrobe, Some(COSTUME), slot)),
+            [0, 1, 2, 3, 4].map(|slot| tried_on(&wardrobe, Some(COSTUME), slot)),
             king
         );
         assert!(wardrobe.choose(COSTUME));
@@ -885,9 +588,9 @@ mod tests {
         assert_eq!(wardrobe.pet(), Some(0));
         // L'autre tenue prend sa place.
         assert!(wardrobe.choose(GUARDIAN));
-        assert_eq!(wardrobe.row(HATS), Some(COSTUME_ROW + 1));
+        assert_eq!(wardrobe.shown(HATS), Some(GUARDIAN));
         // Un manteau a l'essai, puis mis : la tenue s'enleve.
-        assert_eq!(tried_row(&wardrobe, Some(COLUMNS), HATS), None);
+        assert_eq!(tried_on(&wardrobe, Some(COLUMNS), HATS), None);
         assert!(wardrobe.choose(COLUMNS));
         assert_eq!(
             rows(&wardrobe),

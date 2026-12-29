@@ -5,7 +5,7 @@ generate_hero.py), puis celles qu'il est seul a avoir (voir LOW).
 Le loup a un squelette : des hanches, des epaules, quatre pattes articulees, une
 tete qui pivote et une queue qui ondule. Chaque pixel garde la lettre de la
 partie du corps, comme pour le renard : generate_wolf_outfits.py s'en sert pour
-l'habiller. Apres un changement, le relancer aussi."""
+l'habiller. Apres un changement, relancer aussi generate_wardrobe.py."""
 import math
 from PIL import Image
 from generate_hero import ANIMATIONS as FOX, COLORS as FOX_COLORS

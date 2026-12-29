@@ -989,11 +989,6 @@ mod tests {
             u32::from_be_bytes(bytes[16..20].try_into().unwrap()) as usize
         };
         assert_eq!(width("hero.png"), pose::COUNT * SIZE.x as usize);
-        assert_eq!(width("outfits.png"), pose::COUNT * 50);
-        for row in 0..=40 {
-            let wide = (wolf::SIZE.x as usize + 2) * wolf::COLUMNS;
-            assert_eq!(width(&format!("wolf/{row}.png")), wide, "{row}");
-        }
         assert_eq!(width("effects.png"), effect::COUNT * 18);
         assert_eq!(width("pets.png"), crate::pet::FRAMES * 18);
     }

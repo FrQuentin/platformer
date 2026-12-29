@@ -3,6 +3,7 @@ une case de 48x48 par succes, avec les images du jeu. A lancer apres les autres.
 import colorsys
 from PIL import Image, ImageDraw
 from generate_hero import FIRST, WIDTH
+from generate_wardrobe import icon
 
 def load(name):
     return Image.open(f"assets/{name}.png").convert("RGBA")
@@ -217,7 +218,7 @@ ICONS = [
     cell("blocks", 1, y=1),               # bloc "?"
     cell("fireball", 0),
     cell("coin", 0),
-    big("outfit_icons", 4 * 26 + 1, 1),  # couronne
+    icon("crown").resize((48, 48), Image.NEAREST),
     cell("pets", 6 * 18 + 1, y=1),                # chien
     cell("pets", 6 * 18 + 1, y=7 * 18 + 1),       # dragon
     geyser(),

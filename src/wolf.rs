@@ -26,7 +26,7 @@ pub const SIZE: UVec2 = UVec2::new(80, 68);
 /// Les poses du renard, puis celles sous un plafond bas (voir LOW dans
 /// generate_wolf.py).
 pub const POSES: usize = pose::COUNT + 6 + 9;
-/// Le nombre d'images par ligne dans wolf.png et wolf/, comme dans
+/// Le nombre d'images par ligne dans wolf.png, comme dans
 /// generate_wolf.py.
 pub const COLUMNS: usize = 51;
 pub const CREEP: (usize, usize, f32) = (pose::COUNT, 4, 10.0);
