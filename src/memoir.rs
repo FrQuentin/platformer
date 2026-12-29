@@ -2,10 +2,7 @@
 //! fini, et des pages secretes. Les textes sont dans memoir/pages.rs, l'ecran
 //! dans memoir/book.rs, et ses images viennent de generate_memoir.py.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -13,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     achievements::{Announced, Feat, Progress},
     cups::{Cup, Cups, hiding},
+    disk,
     game::Game,
     lang::tr,
     level::Levels,
@@ -66,15 +64,7 @@ pub struct Memoir {
 
 impl Memoir {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Carnet illisible : {error}");
-            // Mis de cote, pour ne pas l'ecraser.
-            let _ = fs::rename(player_path(FILE), player_path("memoir.bad.json"));
-            Self::default()
-        })
+        disk::read(&player_path(FILE)).unwrap_or_default()
     }
 
     pub fn store(&self) {

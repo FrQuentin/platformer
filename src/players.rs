@@ -3,7 +3,6 @@
 //! sont a tout le monde ; seule la difficulte change avec le joueur.
 
 use std::{
-    fs, io,
     path::PathBuf,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -14,6 +13,7 @@ use crate::{
     achievements::Progress,
     chatter::Chatter,
     cups::Cups,
+    disk,
     lang::tr,
     medal::Medals,
     memoir::Memoir,
@@ -105,7 +105,10 @@ fn switch(world: &mut World, player: usize) {
     world.resource::<Stats>().store();
     world.resource::<Progress>().store();
     world.resource::<Memoir>().store();
-    world.resource_mut::<Settings>().hand_over(player);
+    let mut settings = world.resource_mut::<Settings>();
+    settings.hand_over(player);
+    // Tout de suite : le jeu peut se fermer juste apres.
+    settings.store();
     choose(player);
     reload(world);
 }
@@ -124,25 +127,48 @@ fn reload(world: &mut World) {
     world.resource_mut::<Workshop>().reload();
 }
 
+/// Le joueur qu'on est en train d'effacer. Si le jeu se ferme au milieu, il
+/// finit au prochain lancement, au lieu de laisser une moitie de partie.
+const ERASING: &str = "erasing";
+
 /// Efface la partie d'un joueur, et rien d'autre.
 fn erase(world: &mut World, player: usize) {
+    if let Err(error) = disk::write(&data_path(ERASING), &player) {
+        warn!("Impossible de noter qui on efface : {error}");
+    }
+    wipe(&mut world.resource_mut::<Settings>(), player);
+    if player == current() {
+        reload(world);
+    }
+}
+
+/// Au lancement : finit d'effacer le joueur note dans `ERASING`.
+pub fn finish_erasing(settings: &mut Settings) {
+    if let Some(player) = disk::read::<usize>(&data_path(ERASING)).filter(|&one| one < COUNT) {
+        wipe(settings, player);
+    }
+}
+
+fn wipe(settings: &mut Settings, player: usize) {
     for file in FILES {
-        if let Err(error) = fs::remove_file(path_of(player, file))
-            && error.kind() != io::ErrorKind::NotFound
-        {
+        if let Err(error) = disk::remove(&path_of(player, file)) {
             warn!("Impossible d'effacer {file} : {error}");
         }
     }
-    world.resource_mut::<Settings>().names[player].clear();
-    if player == current() {
-        reload(world);
+    settings.names[player].clear();
+    settings.store();
+    disk::finish();
+    // En dernier. Meme si un fichier resiste : sinon, la prochaine partie de ce
+    // joueur s'effacerait toute seule.
+    if let Err(error) = disk::remove(&data_path(ERASING)) {
+        warn!("Impossible d'oublier qui on efface : {error}");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
+    use std::{collections::BTreeSet, fs};
 
     /// La partie d'avant les joueurs est celle du premier.
     #[test]

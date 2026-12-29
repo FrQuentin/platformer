@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     difficulty::Difficulty,
+    disk,
     display::next_resolution,
     gamepad::Pad,
     graphics::{
@@ -640,14 +641,14 @@ fn has_played(folder: &Path) -> bool {
 impl Settings {
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     pub fn load() -> Self {
-        let mut settings = match fs::read_to_string(data_path("settings.json")) {
-            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|error| {
-                // Lus avant la creation de la fenetre : `warn!` ne marche pas encore.
-                eprintln!("Reglages illisibles, valeurs par defaut : {error}");
-                Self::default()
-            }),
+        let path = data_path("settings.json");
+        // Regarde avant : illisible, il est mis de cote.
+        let known = path.exists();
+        let mut settings = match disk::read(&path) {
+            Some(settings) => settings,
+            None if known => Self::default(),
             // Premier lancement.
-            Err(_) => Self {
+            None => Self {
                 welcomed: has_played(&data_path("")),
                 language: Language::of_system(),
                 ..Self::default()
@@ -656,15 +657,14 @@ impl Settings {
         settings.repair();
         settings.language.activate();
         players::choose(settings.player);
+        players::finish_erasing(&mut settings);
         settings
     }
 
-    fn save(&self) -> std::io::Result<()> {
-        let path = data_path("settings.json");
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
+    pub fn store(&self) {
+        if let Err(error) = disk::write_later(&data_path("settings.json"), self) {
+            warn!("Impossible d'enregistrer les reglages : {error}");
         }
-        fs::write(path, serde_json::to_string_pretty(self)?)
     }
 }
 
@@ -686,9 +686,7 @@ fn save_settings(
         return;
     }
     *wait = None;
-    if let Err(error) = settings.save() {
-        warn!("Impossible d'enregistrer les reglages : {error}");
-    }
+    settings.store();
 }
 
 #[derive(Clone, Copy, PartialEq)]

@@ -1,13 +1,14 @@
 //! La page de statistiques : tout ce que le joueur a fait depuis le debut.
 //! Ce que les succes comptent deja (ennemis, briques...) vient de `Progress`.
 
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     achievements::{Feat, Progress},
+    disk,
     game::{Game, Status},
     lang::{Language, tr},
     level::Levels,
@@ -53,15 +54,7 @@ impl Stats {
     }
 
     pub fn load_of(player: usize) -> Self {
-        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Statistiques illisibles : {error}");
-            // Mises de cote, pour ne pas les ecraser.
-            let _ = fs::rename(path_of(player, FILE), path_of(player, "stats.bad.json"));
-            Self::default()
-        })
+        disk::read(&path_of(player, FILE)).unwrap_or_default()
     }
 
     pub fn store(&self) {

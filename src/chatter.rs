@@ -8,7 +8,6 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, hash_map::RandomState},
-    fs,
     hash::BuildHasher,
 };
 
@@ -23,6 +22,7 @@ use crate::{
     achievements::Feat,
     camera::{GameCamera, camera_follow, view_width},
     debug::time_flows,
+    disk,
     enemy::{Dying, Enemy},
     game::{Game, Status},
     lang::tr,
@@ -154,13 +154,7 @@ struct Memory {
 
 impl Memory {
     fn load() -> Self {
-        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Repliques illisibles : {error}");
-            Self::default()
-        })
+        disk::read(&player_path(FILE)).unwrap_or_default()
     }
 
     fn times(&self, line: &Line) -> u32 {

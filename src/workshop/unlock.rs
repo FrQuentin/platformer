@@ -2,18 +2,19 @@
 //! un autre de ses niveaux avec toutes ses grosses pieces, comme le monde
 //! secret de l'aventure.
 
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    disk,
     draft::{Entry, rank},
     lang::tr,
     level::LevelFile,
     medal::{PER_LEVEL, Taken, count},
     players::{self, path_of},
-    save::{write_json, write_to},
+    save::write_json,
 };
 
 const FILE: &str = "my_medals.json";
@@ -29,13 +30,7 @@ impl Found {
     }
 
     pub fn load_of(player: usize) -> Self {
-        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Pieces des niveaux du joueur illisibles : {error}");
-            Self::default()
-        })
+        disk::read(&path_of(player, FILE)).unwrap_or_default()
     }
 
     pub fn store(&self) {
@@ -65,7 +60,7 @@ impl Found {
         for player in (0..players::COUNT).filter(|&player| player != players::current()) {
             let mut found = Self::load_of(player);
             if found.0.remove(file).is_some()
-                && let Err(error) = write_to(&path_of(player, FILE), &found)
+                && let Err(error) = disk::write(&path_of(player, FILE), &found)
             {
                 warn!("Impossible d'enregistrer les pieces des niveaux du joueur : {error}");
             }

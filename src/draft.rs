@@ -13,11 +13,11 @@ use bevy::prelude::*;
 use crate::{
     areas::is_area,
     clip::Moves,
+    disk,
     lang::tr,
     level::{DEPTH, HEIGHT, LevelFile},
     medal::PER_LEVEL,
     pipe,
-    save::write_to,
     settings::data_path,
 };
 
@@ -496,12 +496,20 @@ fn load_from(folder: &Path) -> (Vec<Entry>, usize) {
     let mut broken = 0;
     for file in fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = file.file_name().to_string_lossy().into_owned();
-        if !name.ends_with(".json") {
+        // Les `.bad.json` sont ceux mis de cote, voir disk.rs.
+        if !name.ends_with(".json") || name.ends_with(".bad.json") {
             continue;
         }
-        let level = fs::read_to_string(file.path())
-            .map_err(|error| error.to_string())
-            .and_then(|text| LevelFile::read(&text));
+        let open = |path: &Path| {
+            let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+            LevelFile::read(&text)
+        };
+        // Abime, il redevient comme l'avant-dernier enregistrement (voir disk.rs).
+        // Sinon il reste la : une autre version du jeu saura peut-etre le lire.
+        let level = open(&file.path()).or_else(|error| {
+            warn!("Niveau illisible, {name} : {error}");
+            open(&file.path().with_extension("bak"))
+        });
         match level {
             Ok(level) => {
                 let saved = file.metadata().and_then(|data| data.modified()).ok();
@@ -511,10 +519,7 @@ fn load_from(folder: &Path) -> (Vec<Entry>, usize) {
                     saved,
                 });
             }
-            Err(error) => {
-                warn!("Niveau illisible, {name} : {error}");
-                broken += 1;
-            }
+            Err(_) => broken += 1,
         }
     }
     entries.sort_by_cached_key(|entry| rank(&entry.file));
@@ -553,11 +558,11 @@ pub fn stored(level: &LevelFile) -> LevelFile {
 }
 
 pub fn store(file: &str, level: &LevelFile) -> io::Result<()> {
-    write_to(&data_path(FOLDER).join(file), &stored(level))
+    disk::write(&data_path(FOLDER).join(file), &stored(level))
 }
 
 pub fn delete(file: &str) -> io::Result<()> {
-    fs::remove_file(path(&data_path(FOLDER), file))
+    disk::remove(&path(&data_path(FOLDER), file))
 }
 
 #[cfg(test)]
@@ -720,6 +725,12 @@ mod tests {
         fs::write(folder.join(file_name(3)), "{").unwrap();
         let (entries, broken) = load_from(&folder);
         let free = free_number(&folder);
+        // Avec une copie de la fois d'avant, le niveau abime revient.
+        let text = serde_json::to_string(&LevelFile::blank("3".into())).unwrap();
+        fs::write(folder.join("level_3.bak"), text).unwrap();
+        fs::write(folder.join("level_3.bad.json"), "{").unwrap();
+        let (saved, lost) = load_from(&folder);
+        assert_eq!((saved.len(), lost, saved[2].level.name()), (4, 0, "3"));
         fs::remove_dir_all(&folder).unwrap();
         let names: Vec<_> = entries.iter().map(|entry| entry.level.name()).collect();
         assert_eq!((names, broken, free), (vec!["1", "2", "10"], 1, 4));

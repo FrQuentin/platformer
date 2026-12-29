@@ -22,6 +22,7 @@ mod debug;
 mod defeat;
 mod den;
 mod difficulty;
+mod disk;
 mod display;
 mod draft;
 #[cfg(any(windows, test))]
@@ -74,6 +75,7 @@ mod settings;
 mod share;
 mod shell;
 mod shop;
+mod single;
 mod smash;
 mod solver;
 mod sound;
@@ -151,6 +153,7 @@ use crate::{
     settings::{Settings, SettingsPlugin},
     shell::{grab_shell, hold_shell, roll_shells},
     shop::{ShopPlugin, update_head},
+    single::SinglePlugin,
     smash::{Knocked, adjust_debris, bump_blocks, move_debris},
     sound::SoundPlugin,
     splash::SplashPlugin,
@@ -180,6 +183,9 @@ impl Plugin for SystemPlugins {
 }
 
 fn main() {
+    let Some(door) = single::enter() else {
+        return;
+    };
     // Lus en premier : ils decident de la fenetre.
     let settings = Settings::load();
     App::new()
@@ -192,6 +198,7 @@ fn main() {
                 // Pas de lissage : le pixel art reste net.
                 .set(ImagePlugin::default_nearest()),
         )
+        .insert_resource(door)
         .insert_resource(settings)
         .insert_resource(Levels::load())
         .insert_resource(BestTimes::load())
@@ -219,7 +226,7 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins((SystemPlugins, FadePlugin))
+        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin))
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,

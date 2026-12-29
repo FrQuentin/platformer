@@ -1,6 +1,6 @@
 //! Chronometre du niveau et meilleurs temps.
 
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     achievements::Feat,
     debug::Debug,
+    disk,
     game::{Game, Status},
     menu::AppState,
     physics::step,
@@ -134,20 +135,14 @@ impl BestTimes {
     }
 
     pub fn load_of(player: usize) -> Self {
-        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
-            return Self::from_old(
-                &fs::read_to_string(path_of(player, OLD_FILE)).unwrap_or_default(),
-            );
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Meilleurs temps illisibles : {error}");
-            Self::default()
+        disk::read(&path_of(player, FILE)).unwrap_or_else(|| {
+            let old = disk::read(&path_of(player, OLD_FILE)).unwrap_or_default();
+            Self::from_old(old)
         })
     }
 
     /// Les niveaux deja finis le restent, avec un record a refaire.
-    fn from_old(text: &str) -> Self {
-        let mut old: Self = serde_json::from_str(text).unwrap_or_default();
+    fn from_old(mut old: Self) -> Self {
         old.0.values_mut().for_each(|time| *time = NO_TIME);
         old
     }
@@ -194,7 +189,7 @@ mod tests {
 
     #[test]
     fn old_times_only_unlock_levels() {
-        let mut best = BestTimes::from_old(r#"{"1": 180}"#);
+        let mut best = BestTimes::from_old(serde_json::from_str(r#"{"1": 180}"#).unwrap());
         assert!(best.is_finished(1) && best.get(1).is_none());
         assert!(!best.is_finished(2));
         assert!(best.improve(1, 900));
@@ -204,7 +199,7 @@ mod tests {
         best.finish(3);
         assert_eq!(best.get(1), Some(900));
         assert!(best.is_finished(3) && best.get(3).is_none());
-        assert!(!BestTimes::from_old("").is_finished(1));
+        assert!(!BestTimes::from_old(BestTimes::default()).is_finished(1));
     }
 
     /// Trois images a 60 par seconde ; une serie de coups n'en fait qu'une.

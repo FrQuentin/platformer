@@ -1,16 +1,14 @@
 //! Les succes : ce qu'on compte, quand ils se debloquent, leur ecran et le
 //! petit panneau qui les annonce.
 
-use std::{
-    collections::{BTreeSet, VecDeque},
-    fs,
-};
+use std::collections::{BTreeSet, VecDeque};
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     boss::Kind,
+    disk,
     game::Game,
     lang::tr,
     level::{Level, Levels, SECRET, SECRETS},
@@ -127,15 +125,7 @@ pub struct Progress {
 
 impl Progress {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Succes illisibles : {error}");
-            // Mis de cote, pour ne pas les ecraser.
-            let _ = fs::rename(player_path(FILE), player_path("achievements.bad.json"));
-            Self::default()
-        })
+        disk::read(&player_path(FILE)).unwrap_or_default()
     }
 
     pub fn store(&self) {

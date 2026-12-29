@@ -1,6 +1,6 @@
 //! Sauvegarde de la partie : le niveau atteint et les pieces.
 
-use std::{fs, io, path::Path};
+use std::io;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use crate::{
     achievements::Progress,
     chatter::Chatter,
     cups::{Cup, Cups, hiding},
+    disk,
     level::Levels,
     medal::{Medals, PER_LEVEL},
     memoir::Memoir,
@@ -23,19 +24,9 @@ use crate::{
 
 const FILE: &str = "save.json";
 
-/// Enregistre un fichier de celui qui joue.
+/// Enregistre un fichier de celui qui joue, sans faire attendre le jeu.
 pub fn write_json(file: &str, value: &impl Serialize) -> io::Result<()> {
-    write_to(&player_path(file), value)
-}
-
-pub fn write_to(path: &Path, value: &impl Serialize) -> io::Result<()> {
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    // On ecrit a cote puis on remplace : jamais de fichier a moitie ecrit.
-    let temporary = path.with_extension("tmp");
-    fs::write(&temporary, serde_json::to_string_pretty(value)?)?;
-    fs::rename(temporary, path)
+    disk::write_later(&player_path(file), value)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -53,10 +44,7 @@ impl Save {
     }
 
     pub fn load_of(player: usize, levels: &Levels) -> Option<Self> {
-        let text = fs::read_to_string(players::path_of(player, FILE)).ok()?;
-        let save: Self = serde_json::from_str(&text)
-            .inspect_err(|error| warn!("Sauvegarde illisible : {error}"))
-            .ok()?;
+        let save: Self = disk::read(&players::path_of(player, FILE))?;
         if levels.get(save.level).is_none() {
             warn!("Sauvegarde ignoree : le niveau {} n'existe pas", save.level);
             return None;
@@ -71,9 +59,7 @@ impl Save {
     }
 
     pub fn delete() {
-        if let Err(error) = fs::remove_file(player_path(FILE))
-            && error.kind() != io::ErrorKind::NotFound
-        {
+        if let Err(error) = disk::remove(&player_path(FILE)) {
             warn!("Impossible d'effacer la sauvegarde : {error}");
         }
     }
@@ -158,6 +144,15 @@ pub fn unlock_everything(
 mod tests {
     use super::*;
     use crate::medal;
+
+    /// Un fichier modifie a la main ne mene pas a un niveau qui n'existe pas.
+    #[test]
+    fn odd_levels_do_not_exist() {
+        let levels = Levels::load();
+        for level in [0, 17, 50, usize::MAX] {
+            assert!(levels.get(level).is_none(), "{level}");
+        }
+    }
 
     /// Il ne manque rien pour la fin secrete.
     #[test]

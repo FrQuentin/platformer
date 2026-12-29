@@ -3,8 +3,6 @@
 //! est dans assets/map/trails.json. Une fois toutes les grosses pieces trouvees,
 //! un portail mene a la carte secrete (generate_secret_map.py).
 
-use std::{fs, io};
-
 use bevy::{
     asset::io::file::FileAssetReader,
     image::{ImageLoaderSettings, ImageSampler},
@@ -16,6 +14,7 @@ use serde::Deserialize;
 use crate::{
     art::Art,
     debug::Debug,
+    disk,
     game::Game,
     gamepad::{Pad, spawn_menu_bar},
     hero::pose,
@@ -257,9 +256,7 @@ impl Journey {
     /// Oublie tout, comme avant la premiere visite.
     pub fn erase(&mut self) {
         *self = Self::default();
-        if let Err(error) = fs::remove_file(player_path(FILE))
-            && error.kind() != io::ErrorKind::NotFound
-        {
+        if let Err(error) = disk::remove(&player_path(FILE)) {
             warn!("Impossible d'effacer la place sur la carte : {error}");
         }
     }
@@ -527,11 +524,7 @@ pub fn unlocked(levels: &Levels, best: &BestTimes, save: Option<&Save>) -> usize
 
 /// Le niveau ou il attend a la premiere visite depuis le lancement.
 fn stored_level() -> Option<usize> {
-    let text = fs::read_to_string(player_path(FILE)).ok()?;
-    let level = serde_json::from_str(&text)
-        .inspect_err(|error| warn!("Place sur la carte illisible : {error}"))
-        .ok()?;
-    (level > 0).then_some(level)
+    disk::read(&player_path(FILE)).filter(|&level: &usize| level > 0)
 }
 
 /// Sans place retenue : le niveau de la partie en cours, ou le premier qui

@@ -2,7 +2,7 @@
 //! vetements sont des calques poses sur chaque image du heros ; ils ne
 //! changent rien a la physique. On y trouve aussi les compagnons (voir pet.rs).
 
-use std::{collections::BTreeSet, fs};
+use std::collections::BTreeSet;
 
 use bevy::{prelude::*, sprite::Anchor};
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     art::Art,
     difficulty::{Difficulty, FACES},
+    disk,
     editor::{self, icon_image},
     gamepad::{ShownWithPad, icon_index, pad_icon},
     hero::{self, Acting, FEET, pose},
@@ -186,18 +187,10 @@ impl Wardrobe {
     }
 
     pub fn load_of(player: usize) -> Self {
-        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
-            // Premiere visite : on compte les pieces de la partie en cours.
-            return Self {
-                coins: Save::load_of(player, &Levels::load()).map_or(0, |save| save.coins),
-                ..default()
-            };
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Garde-robe illisible : {error}");
-            // Mise de cote, pour ne pas ecraser les achats.
-            let _ = fs::rename(path_of(player, FILE), path_of(player, "shop.bad.json"));
-            Self::default()
+        // Premiere visite : on compte les pieces de la partie en cours.
+        disk::read(&path_of(player, FILE)).unwrap_or_else(|| Self {
+            coins: Save::load_of(player, &Levels::load()).map_or(0, |save| save.coins),
+            ..default()
         })
     }
 
@@ -208,7 +201,7 @@ impl Wardrobe {
     }
 
     pub fn earn(&mut self, coins: u32) {
-        self.coins += coins;
+        self.coins = self.coins.saturating_add(coins);
         self.store();
     }
 

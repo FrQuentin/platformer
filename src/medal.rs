@@ -1,13 +1,14 @@
 //! Les grosses pieces : trois par niveau, gardees pour toujours une fois le
 //! niveau fini.
 
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     art::{Animated, Art, MEDAL_FRAMES},
+    disk,
     game::Game,
     item::Item,
     lang::tr,
@@ -47,13 +48,7 @@ impl Medals {
     }
 
     pub fn load_of(player: usize) -> Self {
-        let Ok(text) = fs::read_to_string(path_of(player, FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Grosses pieces illisibles : {error}");
-            Self::default()
-        })
+        disk::read(&path_of(player, FILE)).unwrap_or_default()
     }
 
     pub fn get(&self, level: usize) -> Taken {

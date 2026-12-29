@@ -1,12 +1,13 @@
 //! Les coupes des niveaux caches : une par niveau, de bronze, d'argent ou d'or
 //! selon la facon dont on le traverse. Leur ecran est dans achievements/podium.rs.
 
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    disk,
     game::Game,
     item::Item,
     lang::tr,
@@ -70,15 +71,7 @@ pub struct Cups(BTreeMap<usize, Cup>);
 
 impl Cups {
     pub fn load() -> Self {
-        let Ok(text) = fs::read_to_string(player_path(FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            warn!("Coupes illisibles : {error}");
-            // Mises de cote, pour ne pas les ecraser.
-            let _ = fs::rename(player_path(FILE), player_path("cups.bad.json"));
-            Self::default()
-        })
+        disk::read(&player_path(FILE)).unwrap_or_default()
     }
 
     pub fn store(&self) {
