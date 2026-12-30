@@ -10,7 +10,7 @@ use crate::{
     hero::Acting,
     level::{LevelEntity, Theme},
     note::{EGG, EGG_BLOCK},
-    physics::{TILE, step},
+    physics::TILE,
     player::Player,
     sound::Sfx,
     tanuki,
@@ -155,43 +155,6 @@ impl Item {
             // Haut, pour ne pas le rater en sautant.
             Self::Checkpoint => Vec2::new(20.0, 160.0),
             _ => Vec2::splat(24.0),
-        }
-    }
-}
-
-/// Il sort de son bloc : on ne peut pas encore le prendre.
-#[derive(Component)]
-pub struct Emerging {
-    age: f32,
-    block: Vec2,
-}
-
-const EMERGE: f32 = 0.35;
-
-/// Le bonus d'un bloc "?", dont voici le centre.
-pub fn spawn_gift(commands: &mut Commands, art: &Art, item: Item, block: Vec2) {
-    let gift = spawn_item(commands, art, item, block);
-    commands.entity(gift).insert((
-        Emerging { age: 0.0, block },
-        // Derriere le bloc.
-        Transform::from_translation(block.extend(-0.2)),
-    ));
-}
-
-pub fn raise_gifts(
-    mut commands: Commands,
-    time: Res<Time>,
-    mut gifts: Query<(Entity, &mut Emerging, &mut Transform)>,
-) {
-    for (entity, mut gift, mut transform) in &mut gifts {
-        gift.age += step(&time);
-        let part = (gift.age / EMERGE).min(1.0);
-        transform.translation.y = gift.block.y + TILE * part;
-        // Plus large que le bloc : il grandit en sortant.
-        transform.scale = Vec3::splat(0.5 + 0.5 * part);
-        if part == 1.0 {
-            transform.translation.z = 1.0;
-            commands.entity(entity).remove::<Emerging>();
         }
     }
 }

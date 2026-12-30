@@ -43,6 +43,7 @@ mod gamepad;
 mod gaze;
 mod geyser;
 mod ghost;
+mod gift;
 mod golem;
 mod graphics;
 mod grass;
@@ -141,6 +142,7 @@ use crate::{
     gaze::GazePlugin,
     geyser::{geyser_eruptions, load_roar},
     ghost::ghost_movement,
+    gift::{drop_gifts, raise_gifts},
     golem::roll_boulders,
     graphics::GraphicsPlugin,
     grass::GrassPlugin,
@@ -155,7 +157,7 @@ use crate::{
         update_dashes, update_help_tag, update_hud, update_progress, update_timer,
     },
     icicle::{icicle_movement, load_cracks},
-    item::{raise_gifts, update_auras},
+    item::update_auras,
     keycap::KeycapPlugin,
     lesson::LessonPlugin,
     level::{Levels, spawn_level},
@@ -358,7 +360,15 @@ fn main() {
                         pulley_movement,
                         (drop_box, show_boxes).chain(),
                     ),
-                    (raise_gifts, bite, swallow, interactions, use_powers).chain(),
+                    (
+                        raise_gifts,
+                        drop_gifts,
+                        bite,
+                        swallow,
+                        interactions,
+                        use_powers,
+                    )
+                        .chain(),
                     (blow_tnt, show_blasts, play_notes).chain(),
                     (spread_fear, enemy_look).chain(),
                     (play_death, play_finale),

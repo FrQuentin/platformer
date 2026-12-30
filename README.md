@@ -30,6 +30,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   leurs propres pièges et un trésor à la fin.
 - **Des coupes de bronze, d'argent et d'or** à gagner dans chaque niveau caché, et un podium
   pour les exposer.
+- **Des blocs `?`** d'où la pièce ou le bonus saute, tombe par terre et roule un peu avant de
+  s'arrêter, jamais dans un trou ni sur un piège.
 - **Des blocs de note** qui s'enfoncent sous tes pas et jouent « Au clair de la lune ». Saute
   juste en retombant dessus pour rebondir bien plus haut.
 - **Ton fantôme de course** : dans un niveau déjà fini, ta course la plus rapide rejoue à côté de toi, en

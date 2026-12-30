@@ -992,10 +992,23 @@ fn every_item_can_be_taken() {
     let jobs: Vec<_> = all
         .iter()
         .flat_map(|level| {
-            // Un bloc "?" se frappe par en dessous, et son bonus sort au-dessus.
-            let gifts = level.1.gifts.iter().map(|(cell, item)| {
-                assert!(!level.1.is_solid(*cell - IVec2::Y), "{cell} : bloc bouche");
-                (*item, (cell.as_vec2() + Vec2::new(0.5, 1.5)) * TILE)
+            // Un bloc "?" se frappe par en dessous. Ce qui en sort tombe d'un cote
+            // ou de l'autre ; un bonus reste sur le bloc s'il tomberait mal.
+            let gifts = level.1.lucky_blocks().into_iter().flat_map(|cell| {
+                let gift = level.1.gifts.get(&cell).copied();
+                let item = gift.unwrap_or(Item::Coin);
+                if gift.is_some() {
+                    assert!(!level.1.is_solid(cell - IVec2::Y), "{cell} : bloc bouche");
+                }
+                let above = (cell.as_vec2() + Vec2::new(0.5, 1.5)) * TILE;
+                let mut ends = [false, true].map(|left| {
+                    let path = crate::gift::fall(&level.1, item, cell, left);
+                    path.last().copied().or(gift.map(|_| above))
+                });
+                if ends[0] == ends[1] {
+                    ends[1] = None;
+                }
+                ends.into_iter().flatten().map(move |place| (item, place))
             });
             let items = level.1.items.iter().copied().chain(gifts);
             items.map(move |item| (level, item)).collect::<Vec<_>>()

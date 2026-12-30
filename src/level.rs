@@ -1365,6 +1365,15 @@ impl Level {
         if open { tower.len() as f32 * TILE } else { 0.0 }
     }
 
+    /// Les blocs "?" encore pleins.
+    #[cfg(test)]
+    pub fn lucky_blocks(&self) -> Vec<IVec2> {
+        (-DEPTH..self.height)
+            .flat_map(|y| (0..self.width).map(move |x| IVec2::new(x, y)))
+            .filter(|&cell| self.solid(cell) == '?')
+            .collect()
+    }
+
     /// Vide un bloc "?". Faux si ce n'en est pas un.
     pub fn open_block(&mut self, cell: IVec2) -> bool {
         let found = self.solid(cell) == '?';

@@ -16,11 +16,11 @@ use crate::{
     gamepad::Pad,
     gaze::Watch,
     geyser::{FLIGHT, LIFT},
+    gift::{self, spawn_gift},
     hazard::{Kind, Spring},
     hero::{self, Acting, Death, spawn_effect},
     item::Item,
     item::spawn_auras,
-    item::spawn_gift,
     level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
     note,
     particles::{blow_bubbles, puff, sparkle, splash},
@@ -1320,9 +1320,12 @@ pub fn player_movement(
             continue;
         }
         knocked.write(Knocked(cell));
-        if let Some(item) = level.gifts.remove(&cell) {
+        let item = level.gifts.remove(&cell).unwrap_or(Item::Coin);
+        let path = gift::fall(&level, item, cell, player.facing_left);
+        // Une piece qui tomberait mal est gagnee tout de suite.
+        if item != Item::Coin || !path.is_empty() {
             let block = (cell.as_vec2() + 0.5) * TILE;
-            spawn_gift(&mut commands, &art, item, block);
+            spawn_gift(&mut commands, &art, item, block, path);
             if item == Item::Egg {
                 // Apres une mort, il l'attend encore sur son bloc (voir `revive`).
                 level.items.push((item, block + Vec2::Y * TILE));
