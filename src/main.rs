@@ -36,6 +36,7 @@ mod dualsense;
 mod editor;
 mod enemy;
 mod fade;
+mod fear;
 mod finish;
 mod game;
 mod gamepad;
@@ -65,6 +66,7 @@ mod muffle;
 mod note;
 mod options;
 mod particles;
+mod pastime;
 mod pause;
 mod pet;
 mod physics;
@@ -131,6 +133,7 @@ use crate::{
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
     fade::FadePlugin,
+    fear::spread_fear,
     finish::play_finale,
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
@@ -161,6 +164,7 @@ use crate::{
     note::{Dip, dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
     particles::drift,
+    pastime::{have_fun, start_pastimes},
     pause::PausePlugin,
     pet::{pet_movement, update_title_pet},
     pipe::{draw_veil, draw_welcome, glint_pipes, spawn_veil, spawn_welcome},
@@ -315,7 +319,13 @@ fn main() {
                         knock_off,
                     )
                         .chain(),
-                    (enemy_movement, roll_shells, roll_boulders)
+                    (
+                        start_pastimes,
+                        have_fun,
+                        enemy_movement,
+                        roll_shells,
+                        roll_boulders,
+                    )
                         .chain()
                         .run_if(foes_move),
                     hold_shell,
@@ -347,7 +357,7 @@ fn main() {
                     ),
                     (raise_gifts, bite, swallow, interactions, use_powers).chain(),
                     (blow_tnt, show_blasts, play_notes).chain(),
-                    enemy_look,
+                    (spread_fear, enemy_look).chain(),
                     (play_death, play_finale),
                     (revive, remove_dying),
                 )

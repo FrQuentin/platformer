@@ -445,6 +445,7 @@ pub mod foe {
     pub const FRAMES: usize = 15;
     pub const MOVES: usize = 6;
     pub const REST: usize = 6; // quatre images
+    pub const DOZE: usize = REST + 2; // les yeux fermes
     /// Il monte, puis retombe. Pour une plante : le contrecoup.
     pub const RISE: usize = 10;
     pub const FALL: usize = 11;

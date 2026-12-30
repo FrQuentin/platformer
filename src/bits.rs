@@ -36,9 +36,25 @@ pub enum Bit {
     Wisp,
     /// Une caresse (voir cuddle.rs).
     Heart,
+    /// Il a peur (voir fear.rs).
+    Sweat,
+    /// Leurs occupations (voir pastime.rs) : la sieste, la dispute, le ballon.
+    Snooze,
+    Grumble,
+    Ball,
 }
 
-pub const ROWS: u32 = Bit::Heart as u32 + 1;
+impl Bit {
+    /// Son image seule, pour qui la deplace lui-meme.
+    pub fn sprite(self, art: &Art, frame: usize) -> Sprite {
+        Sprite {
+            custom_size: Some(Vec2::splat(2.0 * SIDE as f32)),
+            ..art.bits.sprite(self as usize * FRAMES + frame)
+        }
+    }
+}
+
+pub const ROWS: u32 = Bit::Ball as u32 + 1;
 pub const FRAMES: usize = 8;
 pub const SIDE: u32 = 32;
 /// Images par seconde de ce qui tournoie.
@@ -55,7 +71,7 @@ impl Film {
         use Bit::*;
         matches!(
             self.0,
-            Feather | Fur | Leaf | Gear | Bolt | Shard | Quill | Bone | Star
+            Feather | Fur | Leaf | Gear | Bolt | Shard | Quill | Bone | Star | Ball
         )
     }
 
@@ -71,13 +87,25 @@ impl Film {
 
     /// Il en faut un, et un seul : les reglages n'y touchent pas.
     pub fn alone(self) -> bool {
-        matches!(self.0, Bit::Impact | Bit::Cloud | Bit::Heart)
+        matches!(
+            self.0,
+            Bit::Impact
+                | Bit::Cloud
+                | Bit::Heart
+                | Bit::Sweat
+                | Bit::Snooze
+                | Bit::Grumble
+                | Bit::Ball
+        )
     }
 
     /// Ses images sont surtout grises (MID, dans generate_bits.py) : on les
     /// eclaire pour retrouver la couleur demandee, et de vrais reflets.
     fn tint(self, color: Color) -> Color {
-        if self.tumbles() || matches!(self.0, Bit::Goo | Bit::Flame) {
+        // Le ballon a deja ses couleurs.
+        if self.0 == Bit::Ball {
+            color
+        } else if self.tumbles() || matches!(self.0, Bit::Goo | Bit::Flame) {
             let bright = color.to_linear();
             let light = |part: f32| part * 1.32;
             Color::linear_rgb(light(bright.red), light(bright.green), light(bright.blue))

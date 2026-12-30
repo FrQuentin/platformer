@@ -124,7 +124,13 @@ pub fn cuddle(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Levels;
+    use crate::{
+        enemy::{Enemy, Kind},
+        game::Game,
+        level::Levels,
+        physics::TILE,
+        shell::{grab_shell, hold_shell},
+    };
 
     const DT: f32 = 1.0 / 60.0;
 
@@ -165,5 +171,109 @@ mod tests {
         assert!(!cuddle.is_on());
         cuddle.advance(true, true, DT); // il appuie encore une fois
         assert!(cuddle.is_on());
+    }
+
+    /// Avec les vrais systemes, au clavier puis a la manette : il ramasse la
+    /// carapace, la lance, et seulement ensuite caresse son compagnon.
+    #[test]
+    fn a_shell_comes_before_a_cuddle() {
+        for with_pad in [false, true] {
+            let level = Level::new(Levels::load().get(1).unwrap());
+            let hero = level.spawn;
+            let pet = Pet::resting(0, hero, &level);
+            assert!(pet.is_beside(hero));
+            let mut shell = Enemy::new(Kind::Turtle, hero + Vec2::X * 1.5 * TILE);
+            shell.drop_shell();
+            let mut player = Player::default();
+            player.grounded = true;
+
+            let mut app = App::new();
+            app.insert_resource(level)
+                .init_resource::<Time>()
+                .init_resource::<Game>()
+                .init_resource::<Pad>()
+                .init_resource::<Settings>()
+                .init_resource::<ButtonInput<KeyCode>>()
+                .add_message::<Sfx>()
+                .add_systems(Update, (grab_shell, hold_shell, cuddle).chain());
+            let place = Transform::from_translation(hero.extend(0.0));
+            let hero = app.world_mut().spawn((player, place, Velocity(Vec2::ZERO)));
+            let hero = hero.id();
+            app.world_mut().spawn((pet, place));
+            app.world_mut().spawn((shell, place));
+
+            // Une pression, puis la touche relachee. Il porte, il caresse ?
+            let mut press = || {
+                for down in [true, false] {
+                    let world = app.world_mut();
+                    if with_pad {
+                        world.resource_mut::<Pad>().pound_pressed = down;
+                    } else {
+                        let key = world.resource::<Settings>().keys(GameKey::Pound)[0];
+                        let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+                        keys.clear();
+                        if down {
+                            keys.press(key);
+                        } else {
+                            keys.release(key);
+                        }
+                    }
+                    app.update();
+                }
+                let hero = app.world().entity(hero);
+                let carries = hero.get::<Player>().unwrap().carries;
+                (carries, hero.get::<Cuddle>().unwrap().is_on())
+            };
+            assert_eq!(press(), (true, false), "il la ramasse");
+            assert_eq!(press(), (false, false), "il la lance");
+            assert_eq!(press(), (false, true), "il le caresse");
+        }
+    }
+
+    /// Le stick vers le bas ne ramasse rien : devant une carapace, il caresse
+    /// son compagnon, et la carapace reste la pour la touche. Les pattes pleines,
+    /// il ne fait rien.
+    #[test]
+    fn the_stick_cuddles_even_beside_a_shell() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let spot = level.spawn;
+        let pet = Pet::resting(0, spot, &level);
+        let mut shell = Enemy::new(Kind::Turtle, spot + Vec2::X * 1.5 * TILE);
+        shell.drop_shell();
+        let mut player = Player::default();
+        player.grounded = true;
+
+        let mut app = App::new();
+        app.insert_resource(level)
+            .init_resource::<Time>()
+            .init_resource::<Game>()
+            .init_resource::<Pad>()
+            .init_resource::<Settings>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_message::<Sfx>()
+            .add_systems(Update, (grab_shell, hold_shell, cuddle).chain());
+        let place = Transform::from_translation(spot.extend(0.0));
+        let hero = app.world_mut().spawn((player, place, Velocity(Vec2::ZERO)));
+        let hero = hero.id();
+        app.world_mut().spawn((pet, place));
+        app.world_mut().spawn((shell, place));
+        app.update(); // rien ne l'occupe
+
+        // Il est devant la carapace, il porte, il caresse ?
+        let mut push = |stick: bool, button: bool| {
+            let mut pad = app.world_mut().resource_mut::<Pad>();
+            (pad.down, pad.pound_pressed) = (stick, button);
+            app.update();
+            let mut pad = app.world_mut().resource_mut::<Pad>();
+            (pad.down, pad.pound_pressed) = (false, false);
+            app.update();
+            let hero = app.world().entity(hero);
+            let player = hero.get::<Player>().unwrap();
+            let cuddles = hero.get::<Cuddle>().unwrap().is_on();
+            (player.near_shell, player.carries, cuddles)
+        };
+        assert_eq!(push(true, false), (true, false, true), "il le caresse");
+        assert_eq!(push(false, true), (false, true, false), "il la ramasse");
+        assert_eq!(push(true, false), (false, true, false), "il la garde");
     }
 }

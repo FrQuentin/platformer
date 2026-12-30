@@ -75,6 +75,13 @@ const SHARK_RETURN: f32 = 110.0;
 /// Rentre chez lui, il laisse le heros tranquille ce temps-la.
 const SHARK_CALM: f32 = 1.0;
 
+/// Apeure (voir fear.rs) : il recule a cette vitesse, jusqu'a cette distance du
+/// heros. Son image tremble d'autant, tant de fois par seconde.
+const BACK_SPEED: f32 = 55.0;
+const BACK_OFF: f32 = 7.0 * TILE;
+const SHIVER: f32 = 1.0;
+const SHIVERS: f32 = 14.0;
+
 /// Une charge : la marche avant, la distance ou il voit le heros, sa vitesse,
 /// puis les instants ou elle part, s'arrete, et ou il a repris son souffle.
 struct Rush {
@@ -284,6 +291,41 @@ enum Shell {
     Spinning,
 }
 
+/// Ce qu'il fait tant qu'il n'a pas vu le heros (voir pastime.rs).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Pose {
+    #[default]
+    Rests,
+    Asleep,
+    Shouts,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Stance {
+    /// Le cote qu'il regarde, sa vitesse, et son elan s'il saute.
+    pub face: f32,
+    pub walk: f32,
+    pub jump: f32,
+    pub pose: Pose,
+    /// Sa hauteur : il se gonfle en respirant.
+    pub height: f32,
+}
+
+impl Default for Stance {
+    fn default() -> Self {
+        Self {
+            face: -1.0,
+            walk: 0.0,
+            jump: 0.0,
+            pose: Pose::Rests,
+            height: 1.0,
+        }
+    }
+}
+
+/// Le petit saut de celui qui voit le heros.
+const STARTLE: f32 = 190.0;
+
 #[derive(Clone, Copy)]
 pub struct Seed {
     pub position: Vec2,
@@ -320,6 +362,11 @@ pub struct Enemy {
     shell: Shell,
     bounced: bool,
     pub mowed: u32,
+    /// Temps de peur restant, et s'il est en train de reculer.
+    pub fear: f32,
+    backs: bool,
+    /// Son occupation, tant qu'il n'a pas vu le heros.
+    pub stance: Option<Stance>,
 }
 
 /// Comment le heros touche un ennemi.
@@ -365,6 +412,9 @@ impl Enemy {
             shell: Shell::Out,
             bounced: false,
             mowed: 0,
+            fear: 0.0,
+            backs: false,
+            stance: None,
         }
     }
 
@@ -461,8 +511,47 @@ impl Enemy {
         match self.kind {
             Kind::Bat => self.clock <= 0.0,
             Kind::Turtle => self.is_still() && self.clock < SHELL_NAP - SHELL_WAKE,
-            _ => false,
+            _ => self.naps(),
         }
+    }
+
+    fn naps(&self) -> bool {
+        self.stance
+            .is_some_and(|stance| stance.pose == Pose::Asleep)
+    }
+
+    /// Est-il assez pres du heros pour bouger ?
+    pub fn is_awake(&self, hero: Vec2) -> bool {
+        (hero.x - self.position.x).abs() <= SLEEP
+    }
+
+    /// Il voit le heros : il sursaute, et se tourne vers lui.
+    pub fn startle(&mut self, hero: Vec2) {
+        self.stance = None;
+        self.direction = if hero.x < self.position.x { -1.0 } else { 1.0 };
+        // La plante a des racines.
+        if self.grounded && self.kind != Kind::Spitter {
+            self.velocity.y = STARTLE;
+        }
+    }
+
+    /// Il est a son occupation. Faux s'il n'en a pas.
+    fn idle(&mut self, level: &Level, dt: f32) -> bool {
+        let Some(stance) = &mut self.stance else {
+            return false;
+        };
+        let jump = std::mem::take(&mut stance.jump);
+        let stance = *stance;
+        self.clock = 0.0;
+        self.direction = stance.face;
+        let edge = stance.walk.signum() * (self.size().x / 2.0 + 2.0);
+        let free = self.grounded && self.ground_at(edge, level);
+        self.velocity.x = if free { stance.walk } else { 0.0 };
+        if self.grounded && jump > 0.0 {
+            self.velocity.y = jump;
+        }
+        self.fall(level, dt);
+        true
     }
 
     /// Il a vu le heros, et prend son elan.
@@ -529,6 +618,62 @@ impl Enemy {
         }
     }
 
+    pub fn is_afraid(&self) -> bool {
+        self.fear > 0.0
+    }
+
+    /// Ni les machines, ni la pierre, ni le requin. La chauve-souris dort, ou
+    /// plonge deja. Un animal lance ne s'arrete pas, et au fond de sa carapace
+    /// la tortue ne voit rien.
+    pub fn can_fear(&self) -> bool {
+        match self.kind {
+            Kind::Rover | Kind::Golem | Kind::Shark | Kind::Bat => false,
+            Kind::Charger | Kind::Snake | Kind::Stag => !self.is_charging(),
+            Kind::Turtle => self.shell == Shell::Out,
+            _ => !self.naps(),
+        }
+    }
+
+    /// Il a peur : face au heros, il recule tant qu'il y a du sol, ou tremble sur
+    /// place. Faux s'il fait comme d'habitude : ceux qui volent gardent leur
+    /// chemin, il faut parfois leur sauter dessus pour passer.
+    fn cower(&mut self, gap: Vec2, level: &Level, dt: f32) -> bool {
+        self.backs = false;
+        self.fear = (self.fear - dt).max(0.0);
+        let leaps = self.kind == Kind::Hopper && !self.grounded;
+        if !self.is_afraid() || !self.can_fear() || self.kind == Kind::Flyer || leaps {
+            return false;
+        }
+        self.clock = 0.0;
+        // Juste au-dessus de lui : il ne se retourne pas sans arret.
+        if gap.x.abs() > 4.0 {
+            self.direction = gap.x.signum();
+        }
+        let moves = matches!(
+            self.kind,
+            Kind::Walker | Kind::Spiky | Kind::Charger | Kind::Stag
+        );
+        let edge = -self.direction * (self.size().x / 2.0 + 2.0);
+        self.velocity.x = 0.0;
+        if moves && self.grounded && gap.x.abs() < BACK_OFF && self.ground_at(edge, level) {
+            self.velocity.x = -self.direction * BACK_SPEED;
+            self.backs = true;
+        }
+        if self.fall(level, dt) {
+            self.backs = false; // dos au mur
+        }
+        true
+    }
+
+    /// De combien son image se decale quand il tremble.
+    fn shiver(&self) -> f32 {
+        if !self.is_afraid() {
+            return 0.0;
+        }
+        let side = (self.fear * SHIVERS).fract() < 0.5;
+        if side { SHIVER } else { -SHIVER }
+    }
+
     /// Un pas de temps. Ne depend que de ses arguments : le solveur
     /// (solver.rs) a donc exactement les memes ennemis que le jeu.
     pub fn act(&mut self, hero: Vec2, level: &Level, dt: f32) {
@@ -538,7 +683,9 @@ impl Enemy {
         if gap.x.abs() > SLEEP {
             return;
         }
+        let busy = self.cower(gap, level, dt) || self.idle(level, dt);
         match self.kind {
+            _ if busy => {}
             Kind::Walker => self.walk(WALK_SPEED, level, dt),
             Kind::Spiky => self.walk(SPIKY_SPEED, level, dt),
             Kind::Hopper => self.hop(level, dt),
@@ -1296,9 +1443,13 @@ pub fn enemy_movement(
         let before = enemy.clone();
         enemy.act(hero, &level, step(&time));
         sfx.write_batch(enemy.noise(&before));
-        transform.translation.x = enemy.position.x;
+        transform.translation.x = enemy.position.x + enemy.shiver();
         transform.translation.y = enemy.position.y;
         transform.rotation = Quat::from_rotation_z(enemy.tilt());
+        // Le dormeur respire, les pattes au sol.
+        let height = enemy.stance.map_or(1.0, |stance| stance.height);
+        transform.scale.y = height;
+        transform.translation.y -= (1.0 - height) * enemy.size().y / 2.0;
     }
 }
 
@@ -1317,7 +1468,27 @@ pub fn enemy_look(
         let prowl = |fps: f32| (look.first, night::MOVES, fps);
         let alert = (look.first + night::READY, 2, 8.0);
         let mut color = Color::WHITE;
+        let stuck = enemy.is_afraid() && enemy.clock == 0.0 && !enemy.backs;
         let (first, frames, fps) = match enemy.kind {
+            _ if enemy.naps() => still(foe::DOZE),
+            _ if enemy
+                .stance
+                .is_some_and(|stance| stance.pose == Pose::Shouts) =>
+            {
+                ready(14.0)
+            }
+            // Il attend l'autre, ou le rejoint.
+            Kind::Walker | Kind::Spiky | Kind::Charger if let Some(stance) = enemy.stance => {
+                if stance.walk == 0.0 {
+                    breathe(5.0)
+                } else {
+                    walk(8.0)
+                }
+            }
+            // Il tremble sur place.
+            Kind::Turtle if stuck => still(0),
+            Kind::Snake | Kind::Stag if stuck => alert,
+            Kind::Walker | Kind::Spiky | Kind::Spitter | Kind::Charger if stuck => breathe(12.0),
             Kind::Walker | Kind::Spiky => walk(12.0),
             Kind::Hopper if !enemy.grounded => still(if enemy.velocity.y > 0.0 {
                 foe::RISE

@@ -187,6 +187,68 @@ def heart():
         frames.append(img)
     return frames
 
+DROP = ["...k...", "..kwk..", "..kbk..", ".kwbbk.", ".kwbbk.", "kwbbbDk", "kwbbbDk", "kbbbDDk", ".kbDDk.", "..kkk.."]
+SMALL_DROP = ["..k..", ".kwk.", ".kbk.", "kwbDk", "kbbDk", ".kkk."]
+
+def sweat():
+    """Une goutte de sueur : elle perle, tombe, puis rapetisse."""
+    colors = {"k": INK, "w": WHITE, "b": (112, 200, 255, 255), "D": (58, 134, 224, 255)}
+    frames = []
+    for rows in (SMALL_DROP, DROP, DROP, DROP, DROP, DROP, SMALL_DROP, SMALL_DROP):
+        img = Image.new("RGBA", (N, N))
+        left, top = (N - len(rows[0])) // 2, (N - len(rows)) // 2
+        for y, row in enumerate(rows):
+            for x, c in enumerate(row):
+                if c != ".":
+                    img.putpixel((left + x, top + y), colors[c])
+        frames.append(img)
+    return frames
+
+def drawn(rows, colors, shift=(0, 0)):
+    """Une image ecrite lettre par lettre, au milieu de sa case."""
+    img = Image.new("RGBA", (N, N))
+    left, top = (N - len(rows[0])) // 2 + shift[0], (N - len(rows)) // 2 + shift[1]
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != ".":
+                img.putpixel((left + x, top + y), colors[c])
+    return img
+
+BIG_Z = ["kkkkkkk", "kwwwwwk", "kkkkwwk", ".kkwwk.", "kkwwkk.", "kwwkkkk", "kwwwwwk", "kkkkkkk"]
+SMALL_Z = ["kkkkkk", "kwwwwk", "kkkwwk", "kwwkkk", "kwwwwk", "kkkkkk"]
+
+def snooze():
+    """Un "Z" qui grandit en se balancant, puis s'en va."""
+    colors = {"k": INK, "w": (206, 226, 255, 255)}
+    sways = (0, 1, 1, 0, -1, -1, 0, 1)
+    return [drawn(SMALL_Z if i in (0, 1, 7) else BIG_Z, colors, (sway, 0)) for i, sway in enumerate(sways)]
+
+CROSS = ["..kk.kk..", ".krk.krk.", "krrk.krrk", "kkkk.kkkk", ".........", "kkkk.kkkk", "krrk.krrk", ".krk.krk.", "..kk.kk.."]
+SMALL_CROSS = [".kk.kk.", "krk.krk", "kkk.kkk", ".......", "kkk.kkk", "krk.krk", ".kk.kk."]
+
+def grumble():
+    """La marque de la colere : elle bat deux fois."""
+    colors = {"k": INK, "r": (255, 74, 74, 255)}
+    return [drawn(rows, colors) for rows in (SMALL_CROSS, CROSS, CROSS, SMALL_CROSS, CROSS, CROSS, SMALL_CROSS, SMALL_CROSS)]
+
+def ball():
+    """Un ballon rouge et blanc, qui tourne."""
+    frames = []
+    for i in range(FRAMES):
+        img = Image.new("RGBA", (N, N))
+        cells = shape(disc(0, 0, 4.6))
+        for x, y in cells:
+            dx, dy = x + 0.5 - N / 2, y + 0.5 - N / 2
+            part = int(((math.atan2(dy, dx) / math.tau - i / FRAMES) % 1) * 4)
+            shade = dx + dy > 3.4
+            red, white = ((206, 44, 66, 255), (198, 200, 222, 255)) if shade else ((244, 72, 84, 255), WHITE)
+            img.putpixel((x, y), red if part % 2 else white)
+            for near in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if near not in cells:
+                    img.putpixel(near, INK)
+        frames.append(img)
+    return frames
+
 ovale = lambda w, h: [(w * math.cos(math.tau * i / 20) * (1 - 0.35 * math.sin(math.tau * i / 20)), h * math.sin(math.tau * i / 20)) for i in range(20)]
 bar = lambda w, h: [(-w, -h), (w, -h), (w, h), (-w, h)]
 gear = [p for k in range(8) for p in ((r * math.cos(math.tau * (k + s) / 8), r * math.sin(math.tau * (k + s) / 8))
@@ -212,6 +274,10 @@ ROWS = [
     breath(),
     breath(0.65),
     heart(),
+    sweat(),
+    snooze(),
+    grumble(),
+    ball(),
 ]
 
 if __name__ == "__main__":

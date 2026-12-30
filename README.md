@@ -35,6 +35,10 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **44 succès**, des chronos à battre et un carnet de statistiques.
 - **Le carnet de souvenirs de Kitsu**, dans le menu principal et en pause : une page illustrée par monde fini, où
   il raconte son voyage à sa façon, selon tes exploits. Et quelques pages secrètes…
+- **Des ennemis qui ont leur vie** : tant qu'ils ne t'ont pas vu, ils font la sieste, se disputent ou
+  jouent au ballon.
+- **Des ennemis qui prennent peur** : bats-en deux coup sur coup, et ceux qui te voient reculent ou
+  tremblent sur place, le temps que ta série s'arrête. Les plus coriaces, eux, ne bronchent pas.
 - **Des petites phrases** : de temps en temps, Kitsu et les 39 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **3 difficultés**, à changer quand tu veux.
