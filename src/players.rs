@@ -17,6 +17,7 @@ use crate::{
     lang::tr,
     medal::Medals,
     memoir::Memoir,
+    race::Races,
     select::Journey,
     settings::{Settings, data_path},
     shop::Wardrobe,
@@ -33,10 +34,11 @@ pub const COUNT: usize = 3;
 const NAME_LENGTH: usize = 12;
 
 /// Tout ce qui est a un joueur. times.json : voir times.rs.
-const FILES: [&str; 12] = [
+const FILES: [&str; 13] = [
     "save.json",
     "records.json",
     "times.json",
+    "races.json",
     "medals.json",
     "shop.json",
     "achievements.json",
@@ -116,6 +118,7 @@ fn switch(world: &mut World, player: usize) {
 /// Relit tout ce qui est a celui qui joue.
 fn reload(world: &mut World) {
     *world.resource_mut::<BestTimes>() = BestTimes::load();
+    *world.resource_mut::<Races>() = Races::load();
     *world.resource_mut::<Medals>() = Medals::load();
     *world.resource_mut::<Wardrobe>() = Wardrobe::load();
     *world.resource_mut::<Progress>() = Progress::load();

@@ -229,6 +229,11 @@ impl Tanuki {
 }
 
 /// Il sort de son oeuf, d'un petit bond.
+/// Ses pattes sont a sa place.
+pub fn anchor() -> Anchor {
+    Anchor(Vec2::new(0.0, 0.5 - FLOOR / SIZE.y as f32))
+}
+
 pub fn hatch(commands: &mut Commands, art: &Art, place: Vec2) {
     let tanuki = Tanuki::new(place);
     let picture = tanuki.coat * image::COUNT + image::RISE;
@@ -239,7 +244,7 @@ pub fn hatch(commands: &mut Commands, art: &Art, place: Vec2) {
             custom_size: Some(SIZE.as_vec2() * 2.0),
             ..art.tanuki.sprite(picture)
         },
-        Anchor(Vec2::new(0.0, 0.5 - FLOOR / SIZE.y as f32)),
+        anchor(),
         Transform::from_translation(place.extend(DEPTH)),
     ));
 }

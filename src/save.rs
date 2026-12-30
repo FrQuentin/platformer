@@ -14,6 +14,7 @@ use crate::{
     medal::{Medals, PER_LEVEL},
     memoir::Memoir,
     players::{self, player_path},
+    race::Races,
     select::Journey,
     settings::Settings,
     shop::Wardrobe,
@@ -80,12 +81,15 @@ pub fn erase_progress(
     mut cups: ResMut<Cups>,
     mut workshop: ResMut<Workshop>,
     mut settings: ResMut<Settings>,
+    mut races: ResMut<Races>,
 ) {
     Save::delete();
     // Des fichiers vides plutot qu'effaces : sans eux, on relirait les anciens
     // temps (voir times.rs).
     *best = BestTimes::default();
     best.store();
+    *races = Races::default();
+    races.store();
     *medals = Medals::default();
     medals.store();
     *wardrobe = Wardrobe::default();

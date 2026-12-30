@@ -186,6 +186,8 @@ pub struct Settings {
     pub fps_limit: u16,
     pub show_timer: bool,
     pub show_progress: bool,
+    /// Le fantome de sa meilleure course (voir race.rs).
+    pub show_race: bool,
     /// Les petites phrases (voir chatter.rs).
     pub chatter: bool,
     /// Pause, ou silence, quand une autre fenetre passe devant.
@@ -254,6 +256,7 @@ impl Default for Settings {
             fps_limit: 0,
             show_timer: true,
             show_progress: true,
+            show_race: true,
             chatter: true,
             pause_away: true,
             mute_away: false,
@@ -539,6 +542,7 @@ impl Settings {
             Field::MuteAway => self.mute_away = !self.mute_away,
             Field::Timer => self.show_timer = !self.show_timer,
             Field::Progress => self.show_progress = !self.show_progress,
+            Field::Race => self.show_race = !self.show_race,
             Field::Chatter => self.chatter = !self.chatter,
             Field::Preset => {
                 // D'un melange personnel, on revient d'abord a la qualite normale.

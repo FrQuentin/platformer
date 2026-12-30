@@ -77,6 +77,7 @@ mod players;
 mod power;
 mod prints;
 mod pulley;
+mod race;
 mod results;
 mod rope;
 mod save;
@@ -174,6 +175,7 @@ use crate::{
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
     prints::PrintsPlugin,
     pulley::pulley_movement,
+    race::{RacePlugin, run_race},
     rope::rope_movement,
     scene::ScenePlugin,
     scroll::measure_view,
@@ -284,6 +286,7 @@ fn main() {
                     DirtPlugin,
                     PrintsPlugin,
                     TopsPlugin,
+                    RacePlugin,
                 ),
                 StoryPlugin,
                 (
@@ -380,7 +383,7 @@ fn main() {
                         update_glows,
                     )
                         .chain(),
-                    pet_movement,
+                    (pet_movement, run_race).chain(),
                     dash_trail,
                     (
                         (adjust_debris, move_debris).chain(),

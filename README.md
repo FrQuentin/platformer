@@ -32,6 +32,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   pour les exposer.
 - **Des blocs de note** qui s'enfoncent sous tes pas et jouent « Au clair de la lune ». Saute
   juste en retombant dessus pour rebondir bien plus haut.
+- **Ton fantôme de course** : dans un niveau déjà fini, ta course la plus rapide rejoue à côté de toi, en
+  transparence. Ça se coupe dans les réglages.
 - **44 succès**, des chronos à battre et un carnet de statistiques.
 - **Le carnet de souvenirs de Kitsu**, dans le menu principal et en pause : une page illustrée par monde fini, où
   il raconte son voyage à sa façon, selon tes exploits. Et quelques pages secrètes…

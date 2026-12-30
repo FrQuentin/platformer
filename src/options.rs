@@ -35,6 +35,7 @@ pub enum Field {
     PauseAway,
     Timer,
     Progress,
+    Race,
     Chatter,
     Fullscreen,
     Resolution,
@@ -125,7 +126,9 @@ impl Page {
     fn fields(self) -> &'static [Field] {
         use Field::*;
         match self {
-            Self::Game => &[Language, Difficulty, PauseAway, Timer, Progress, Chatter],
+            Self::Game => &[
+                Language, Difficulty, PauseAway, Timer, Progress, Race, Chatter,
+            ],
             Self::Display => &[Fullscreen, Resolution, Vsync, FpsLimit, Fps],
             Self::Graphics => &[
                 Preset,
@@ -209,6 +212,7 @@ impl Field {
             Self::PauseAway => tr("Pause en arrière-plan", "Pause in background"),
             Self::Timer => tr("Chronomètre", "Timer"),
             Self::Progress => tr("Barre d'avancement", "Progress bar"),
+            Self::Race => tr("Fantôme de course", "Race ghost"),
             Self::Chatter => tr("Petites phrases", "Chatter"),
             Self::Fullscreen => tr("Plein écran", "Fullscreen"),
             Self::Resolution => tr("Taille de la fenêtre", "Window size"),
@@ -262,6 +266,10 @@ impl Field {
             Self::Progress => tr(
                 "Affiche où tu en es dans le niveau, en haut de l'écran.",
                 "Shows how far you are in the level, at the top of the screen.",
+            ),
+            Self::Race => tr(
+                "Ta course la plus rapide rejoue le niveau avec toi, en transparence.",
+                "Your fastest run plays the level alongside you, see-through.",
             ),
             Self::Chatter => tr(
                 "De temps en temps, Kitsu et les ennemis disent un mot dans une petite bulle.",
@@ -382,6 +390,7 @@ impl Field {
             Self::PauseAway => settings.pause_away,
             Self::Timer => settings.show_timer,
             Self::Progress => settings.show_progress,
+            Self::Race => settings.show_race,
             Self::Chatter => settings.chatter,
             Self::Fullscreen => settings.fullscreen,
             Self::Vsync => settings.vsync,
