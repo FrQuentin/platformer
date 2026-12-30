@@ -52,9 +52,9 @@ use crate::{
     switch::{self, PLATE, SUMMONED, spawn_plates},
     times::LevelTime,
     tnt::Fuse,
-    tops::{crown, liquid_top, platform_top, top_of},
+    tops::{crown, platform_top, top_of},
     veil::{self, VEIL, spawn_veils},
-    water::spawn_water,
+    water::{spawn_lava, spawn_water},
     weather::spawn_weather,
 };
 
@@ -1682,6 +1682,7 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
         !ground || (file.theme == Theme::Pirate && !hold)
     });
     spawn_water(commands, level, wet);
+    spawn_lava(commands, level);
     for (x, ground) in level.deep.iter().enumerate() {
         let theme = file.theme;
         // La cale est fermee par les planches de la coque.
@@ -1723,22 +1724,8 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
     }
 }
 
-/// Images par seconde de la lave, plus epaisse que la mer.
+/// Images par seconde de la lueur de la lave.
 const LAVA_FPS: f32 = 5.0;
-
-/// Le dessus de la lave, derriere tout ce qui en sort.
-fn spawn_liquid_top(
-    commands: &mut Commands,
-    art: &Art,
-    kind: usize,
-    cell: IVec2,
-    z: f32,
-    fps: f32,
-) {
-    let (sprite, mut place, row) = liquid_top(art, kind, cell.x);
-    place.translation += center(cell).extend(z);
-    commands.spawn((LevelEntity, sprite, Animated::looped(row, fps), place));
-}
 
 /// Un palmier ou un mat, pose au bas de sa case, derriere tout le reste.
 fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2) {
@@ -2092,15 +2079,24 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     let home = hazard.home;
     let cell = (home / TILE).floor().as_ivec2();
     let theme = file.theme;
-    let above = file.at(cell + IVec2::Y);
+    if hazard.trap == Trap::Lava {
+        // La lave elle-meme bouge comme l'eau : voir water.rs.
+        if file.at(cell + IVec2::Y) == '.' {
+            commands.spawn((
+                LevelEntity,
+                art.liquids.sprite(liquid::GLOW * LOOP),
+                Animated::looped(liquid::GLOW, LAVA_FPS),
+                // Derriere tout ce qui bouge, et posee sur les vagues.
+                Transform::from_translation((home + Vec2::Y * 0.75 * TILE).extend(-0.3)),
+            ));
+        }
+        return;
+    }
     let looped =
         |sheet: &Sheet, row, fps| (sheet.sprite(row * LOOP), Some(Animated::looped(row, fps)));
     let trap = |row, fps| (art.traps.looped(row), Some(Animated::looped(row, fps)));
     let (mut sprite, animation) = match hazard.trap {
-        Trap::Lava => {
-            let row = liquid::row(liquid::LAVA, cell, !matches!(above, 'L' | 'f'));
-            looped(&art.liquids, row, LAVA_FPS)
-        }
+        Trap::Lava => return,
         Trap::Cactus => looped(&art.cactus, 0, 5.0),
         Trap::FloorSpikes | Trap::CeilingSpikes => {
             let ceiling = hazard.trap == Trap::CeilingSpikes;
@@ -2150,21 +2146,9 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         Trap::Cannon { ice: true, .. } => 0.2,
         // Derriere la lave, pour en sortir.
         Trap::Fireball => -1.0,
-        Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => 0.0,
+        Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => 0.0,
         _ => 2.5,
     };
-    if hazard.trap == Trap::Lava && above != 'L' && above != '#' {
-        spawn_liquid_top(commands, art, liquid::LAVA, cell, -1.1, LAVA_FPS);
-    }
-    if hazard.trap == Trap::Lava && above == '.' {
-        commands.spawn((
-            LevelEntity,
-            art.liquids.sprite(liquid::GLOW * LOOP),
-            Animated::looped(liquid::GLOW, LAVA_FPS),
-            // Derriere tout ce qui bouge, et posee sur les vagues.
-            Transform::from_translation((home + Vec2::Y * 0.75 * TILE).extend(-0.3)),
-        ));
-    }
     if let Trap::Laser { length } = hazard.trap {
         sprite.custom_size = Some(Vec2::new(TILE, length));
         sprite.image_mode = SpriteImageMode::Tiled {

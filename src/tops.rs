@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Art, LOOP, ground},
+    art::{Art, ground},
     enemy::Enemy,
     level::{Level, LevelEntity, LevelFile, SOLID, Theme},
     physics::TILE,
@@ -132,15 +132,6 @@ pub fn platform_top(art: &Art) -> impl Bundle + use<> {
     (BlockTop, above(sprite, BLOCK, TILE / 2.0 - 4.0, BEHIND))
 }
 
-/// La surface d'un liquide, qui s'eloigne derriere ses vagues : son image, sa
-/// place par rapport a sa case, et sa ligne. `kind` : voir `liquid`.
-pub fn liquid_top(art: &Art, kind: usize, x: i32) -> (Sprite, Transform, usize) {
-    let row = kind * PLACES + x.rem_euclid(PLACES as i32) as usize;
-    let sprite = art.liquid_tops.sprite(row * LOOP);
-    let (sprite, place) = above(sprite, LIQUID, TILE / 2.0 - 12.0, 0.0);
-    (sprite, place, row)
-}
-
 /// Un bloc vide, une TNT allumee : leur dessus aussi.
 #[allow(clippy::type_complexity)]
 fn follow_blocks(
@@ -233,6 +224,7 @@ fn cast_shades(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::art::LOOP;
     use crate::{art::platform, level::Levels};
 
     #[test]

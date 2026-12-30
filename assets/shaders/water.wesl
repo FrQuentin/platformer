@@ -1,4 +1,4 @@
-// La mer : les images de liquids.png, dont la surface se souleve et se creuse. Un
+// La mer et la lave : les images de liquids.png, dont la surface se souleve et se creuse. Un
 // remous part de chaque plongeon et rebondit sur les bords. Voir src/water.rs.
 
 import bevy_sprite_render::mesh2d::vertex_output::VertexOutput;
@@ -6,12 +6,12 @@ import bevy_sprite_render::mesh2d::vertex_output::VertexOutput;
 import bevy_render::color_operations::linear_to_srgb;
 
 struct Shape {
-    // Bord gauche, bord droit, heure.
+    // Bord gauche, bord droit, heure, et le haut de la case de la surface.
     place: vec4<f32>,
     // Ligne, transparence en haut et au fond, devant ?
     look: vec4<f32>,
     foam: vec4<f32>,
-    // Place, age, force.
+    // Place, age, force, et le haut de leur liquide.
     ripples: array<vec4<f32>, 16>,
 }
 
@@ -22,6 +22,19 @@ struct Shape {
 // Les vagues avancent a cette vitesse.
 const SPEED: f32 = 150.0;
 const FPS: f32 = 6.0;
+// La lave est plus epaisse : tout y est plus lent, et plus bas.
+const LAVA_SPEED: f32 = 85.0;
+const LAVA_FPS: f32 = 5.0;
+
+fn is_lava() -> bool {
+    return shape.look.x < 0.5;
+}
+
+// Ce remous est-il dans ce liquide ?
+fn is_here(ripple: vec4<f32>) -> bool {
+    let inside = ripple.x >= shape.place.x && ripple.x <= shape.place.y;
+    return inside && abs(ripple.w - shape.place.w) < 1.0;
+}
 
 fn chance(at: vec2<f32>) -> f32 {
     let near = at - floor(at / 289.0) * 289.0;
@@ -30,7 +43,7 @@ fn chance(at: vec2<f32>) -> f32 {
 
 // La hauteur d'un remous, a cette distance.
 fn swell(far: f32, age: f32, force: f32) -> f32 {
-    let front = SPEED * age;
+    let front = select(SPEED, LAVA_SPEED, is_lava()) * age;
     let reached = 1.0 - smoothstep(front - 10.0, front + 26.0, far);
     let size = 19.0 * force * exp(-1.5 * age) / (1.0 + far / 150.0);
     // D'abord un creux, sous celui qui plonge.
@@ -48,7 +61,7 @@ fn height(x: f32) -> f32 {
         if ripple.z <= 0.0 {
             break;
         }
-        if ripple.x < left || ripple.x > right {
+        if !is_here(ripple) {
             continue;
         }
         up += swell(abs(x - ripple.x), ripple.y, ripple.z);
@@ -59,6 +72,11 @@ fn height(x: f32) -> f32 {
     // Le clapotis contre les bords.
     let edge = min(x - left, right - x);
     let clock = shape.place.z;
+    if is_lava() {
+        up += 2.5 * exp(-edge / 26.0) * sin(clock * 1.5 + edge / 13.0);
+        // Sa case peut etre la seule : on ne doit pas en voir le fond.
+        return clamp(0.8 * up, -14.0, 26.0);
+    }
     up += 4.5 * exp(-edge / 26.0) * sin(clock * 2.6 + edge / 13.0);
     return clamp(up, -26.0, 34.0);
 }
@@ -70,6 +88,9 @@ fn foam(x: f32) -> f32 {
         let ripple = shape.ripples[i];
         if ripple.z <= 0.0 {
             break;
+        }
+        if !is_here(ripple) {
+            continue;
         }
         let wide = 12.0 + 95.0 * ripple.z * (1.0 - exp(-2.5 * ripple.y));
         let near = 1.0 - smoothstep(0.5 * wide, wide, abs(x - ripple.x));
@@ -83,10 +104,12 @@ fn foam(x: f32) -> f32 {
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // En pixels des images du jeu : deux unites chacun.
-    let at = floor(in.world_position.xy / 2.0);
+    var at = floor(in.world_position.xy / 2.0);
+    // La surface de la mer est dans la case du dessous de 32.
+    at.y += 32.0 - shape.place.w / 2.0;
     let x = at.x * 2.0 + 1.0;
     let clock = shape.place.z;
-    let frame = i32(floor(clock * FPS)) % 8;
+    let frame = i32(floor(clock * select(FPS, LAVA_FPS, is_lava()))) % 8;
     let kind = i32(shape.look.x);
     let across = i32(at.x - floor(at.x / 16.0) * 16.0);
     let column = i32(floor(at.x / 16.0) - floor(at.x / 64.0) * 4.0);
@@ -109,7 +132,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let line = kind * 20 + 4 + 4 * (row / 16) + column;
         color = textureLoad(liquids, vec2(18 * frame + 1 + across, 18 * line + 1 + row % 16), 0);
         // De plus en plus sombre.
-        let light = 1.0 - 0.09 * f32(clamp(1 + deep / 16, 0, 6));
+        let dark = select(0.09, 0.0, is_lava());
+        let light = 1.0 - dark * f32(clamp(1 + deep / 16, 0, 6));
         color = vec4(color.rgb * pow(light, 2.2), color.a * shape.look.z);
     }
 

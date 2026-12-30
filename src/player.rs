@@ -310,7 +310,8 @@ impl Player {
         self.jump_buffer = JUMP_BUFFER;
     }
 
-    /// Les ennemis et les pieges (sauf la lave) ne peuvent rien contre lui.
+    /// Les ennemis et les pieges ne peuvent rien contre lui. Mais seule l'etoile
+    /// protege de la lave (voir game.rs).
     pub fn is_safe(&self) -> bool {
         self.invincible > 0.0 || self.star > 0.0 || self.trip.is_some()
     }

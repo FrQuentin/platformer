@@ -291,7 +291,7 @@ pub fn interactions(
         sfx.write(if again { Sfx::Gem } else { item.sound() });
     }
 
-    // Rien ne protege d'une chute ni de la lave...
+    // Rien ne protege d'une chute, et seule l'etoile protege de la lave...
     let fell = position.y < BOTTOM;
     let mut dead = false;
     // ... alors qu'une bulle, par exemple, protege d'un coup.
@@ -376,7 +376,8 @@ pub fn interactions(
             }
             burning |= hazard.burns();
             if hazard.always() {
-                dead = true;
+                // Seule l'etoile laisse marcher dans la lave.
+                dead |= player.star <= 0.0;
             } else {
                 hurt = true;
             }

@@ -1,8 +1,8 @@
-//! L'eau vivante : la mer se creuse et ondule quand on y plonge, clapote contre
+//! L'eau vivante, et la lave : la mer se creuse et ondule quand on y plonge, clapote contre
 //! les bords, laisse passer la lumiere, et des bulles remontent du fond. Dessinee
 //! par assets/shaders/water.wesl, avec les images de liquids.png.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::{
     mesh::MeshVertexBufferLayoutRef,
@@ -21,6 +21,7 @@ use crate::{
     enemy::Enemy,
     gleam::add_light,
     graphics::{Amount, Glow},
+    hazard::{Hazard, Trap},
     level::{DEPTH, HEIGHT, Level, LevelEntity, SEA_LEVEL, Theme},
     menu::AppState,
     particles::{image, picture},
@@ -28,7 +29,9 @@ use crate::{
     physics::{TILE, step},
     player::Player,
     settings::Settings,
+    sound::Sfx,
     tanuki::Tanuki,
+    times::LevelTime,
 };
 
 /// Le haut de la case ou est la surface.
@@ -46,11 +49,21 @@ const NEAR_SURFACE: f32 = 20.0;
 const PLUNGE: f32 = 250.0;
 /// Le jet du milieu part quand le creux se referme.
 const JET: f32 = 0.17;
+/// La surface est un peu sous le haut de sa case.
+const DIP: f32 = TOP - SEA_LEVEL;
+/// Du milieu d'un corps a ses pieds.
+const FEET: f32 = 15.0;
+/// Celui qui patauge dans la lave la remue jusqu'a cette profondeur.
+const WADE: f32 = 2.5 * TILE;
+/// Les gouttes et l'ecume de la lave.
+const EMBERS: [Color; 2] = [Color::srgb_u8(255, 226, 120), Color::srgb_u8(247, 104, 28)];
 
 /// L'eau remuee : ou, depuis quand, et avec quelle force (de 0 a 1).
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Ripple {
     x: f32,
+    /// La surface remuee.
+    surface: f32,
     age: f32,
     force: f32,
 }
@@ -68,10 +81,39 @@ pub struct Water {
     ripples: Vec<Ripple>,
     /// Les jets a venir : leur place, le temps qui reste, et leur force.
     jets: Vec<(Vec2, f32, f32)>,
+    /// La lave de ce niveau.
+    lava: Vec<Lava>,
+}
+
+/// Un bassin de lave.
+#[derive(Clone, PartialEq, Debug)]
+struct Lava {
+    left: f32,
+    right: f32,
+    /// Le haut de sa premiere case.
+    top: f32,
+    /// Rien juste au-dessus ? Sinon, ses vagues restent dans leur case.
+    open: bool,
+    /// Le fond de chaque colonne.
+    floors: Vec<f32>,
+}
+
+impl Lava {
+    fn surface(&self) -> f32 {
+        self.top - DIP
+    }
+
+    /// Dans ce bassin, ou un peu au-dessus.
+    fn holds(&self, place: Vec2) -> bool {
+        let floor = self.floors.iter().copied().fold(self.top, f32::min);
+        (self.left..self.right).contains(&place.x)
+            && (floor - TILE..self.top + 8.0 * TILE).contains(&place.y)
+    }
 }
 
 impl Water {
-    fn stir(&mut self, x: f32, force: f32) {
+    /// `place` : a la surface.
+    fn stir(&mut self, place: Vec2, force: f32) {
         if self.ripples.len() >= MOST {
             // Le plus faible laisse sa place.
             let weakest = (0..MOST)
@@ -80,7 +122,31 @@ impl Water {
                 self.ripples.swap_remove(weakest);
             }
         }
-        self.ripples.push(Ripple { x, age: 0.0, force });
+        self.ripples.push(Ripple {
+            x: place.x,
+            surface: place.y,
+            age: 0.0,
+            force,
+        });
+    }
+
+    /// La surface de la lave, la plus haute sous cette place.
+    fn lava_at(&self, place: Vec2) -> Option<f32> {
+        let pools = self.lava.iter().filter(|lava| lava.holds(place));
+        pools.map(Lava::surface).reduce(f32::max)
+    }
+
+    /// Et celle de la mer, ou de la lave.
+    fn surface(&self, level: &Level, place: Vec2) -> Option<f32> {
+        if level.is_sea(place.x) {
+            Some(SEA_LEVEL)
+        } else {
+            self.lava_at(place)
+        }
+    }
+
+    fn colors(&self, theme: Theme, place: Vec2) -> [Color; 2] {
+        self.lava_at(place).map_or(drops(theme), |_| EMBERS)
     }
 
     fn advance(&mut self, dt: f32) {
@@ -106,10 +172,12 @@ fn drops(theme: Theme) -> [Color; 2] {
 pub fn splash(commands: &mut Commands, place: Vec2, force: f32) {
     commands.queue(move |world: &mut World| {
         let level = world.get_resource::<Level>();
-        let colors = drops(level.map_or(Theme::Island, |level| level.theme));
+        let theme = level.map_or(Theme::Island, |level| level.theme);
         let bathing = level.is_some_and(|level| level.is_bathing(place.x));
+        let mut colors = drops(theme);
         if let Some(mut water) = world.get_resource_mut::<Water>() {
-            water.stir(place.x, force);
+            colors = water.colors(theme, place);
+            water.stir(place, force);
             if force > 0.45 {
                 water.jets.push((place, JET, force));
             }
@@ -145,6 +213,8 @@ fn crown(commands: &mut Commands, place: Vec2, force: f32, colors: [Color; 2]) {
     }
     scatter(commands, water, colors);
     // L'ecume file de chaque cote, a ras de l'eau.
+    // En jaune, celle de la lave ressemblerait a des cailloux.
+    let foam = colors[usize::from(colors == EMBERS)];
     for side in [-1.0, 1.0] {
         for i in 0..2 {
             let i = i as f32;
@@ -154,7 +224,7 @@ fn crown(commands: &mut Commands, place: Vec2, force: f32, colors: [Color; 2]) {
                 life: 0.45,
             };
             let from = place + Vec2::new(side * 10.0, 4.0);
-            throw(commands, from, Bit::Dust, colors[0], toss);
+            throw(commands, from, Bit::Dust, foam, toss);
         }
     }
 }
@@ -219,6 +289,7 @@ fn fall(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
+    water: Res<Water>,
     mut droplets: Query<(Entity, &mut Droplet, &mut Transform)>,
 ) {
     let dt = step(&time);
@@ -227,7 +298,8 @@ fn fall(
         droplet.velocity.y -= 900.0 * dt;
         transform.translation += (droplet.velocity * dt).extend(0.0);
         let place = transform.translation.truncate();
-        let back = droplet.velocity.y < 0.0 && level.is_sea(place.x) && place.y < SEA_LEVEL;
+        let surface = water.surface(&level, place);
+        let back = droplet.velocity.y < 0.0 && surface.is_some_and(|surface| place.y < surface);
         if back || level.is_ground(place) || droplet.age > 2.0 {
             commands.entity(entity).despawn();
         }
@@ -345,14 +417,15 @@ fn seep(
     });
 }
 
-/// Ceux qui entrent dans la mer, en sortent ou y nagent la remuent. Le plongeon
-/// du heros est dans player.rs : il s'entend aussi.
+/// Ceux qui entrent dans la mer ou la lave, en sortent ou y avancent la remuent.
+/// Le plongeon du heros dans la mer est dans player.rs.
 #[allow(clippy::type_complexity)]
 fn stir(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
     mut water: ResMut<Water>,
+    mut sfx: MessageWriter<Sfx>,
     bodies: Query<
         (Entity, &Transform, Has<Player>),
         Or<(With<Player>, With<Pet>, With<Enemy>, With<Tanuki>)>,
@@ -361,34 +434,52 @@ fn stir(
     mut before: Local<HashMap<Entity, (Vec2, f32)>>,
 ) {
     let dt = step(&time);
-    if !level.theme.has_sea() || dt <= 0.0 {
+    if (!level.theme.has_sea() && water.lava.is_empty()) || dt <= 0.0 {
         before.clear();
         return;
     }
     let mut now = HashMap::new();
     for (entity, transform, hero) in &bodies {
-        let place = transform.translation.truncate();
-        if !level.is_sea(place.x) {
-            continue;
+        let mut place = transform.translation.truncate();
+        let sea = level.is_sea(place.x);
+        if !sea {
+            // Dans la lave, on patauge : elle bouge des qu'on y met les pieds.
+            place.y -= FEET;
         }
+        let Some(surface) = water.surface(&level, place) else {
+            continue;
+        };
         let (last, mut path) = before.get(&entity).copied().unwrap_or((place, 0.0));
         let moved = place - last;
+        let top = Vec2::new(place.x, surface);
         // Un portail ne fait pas de vagues.
         if moved.length() < 2.0 * TILE {
-            if (last.y > SEA_LEVEL) != (place.y > SEA_LEVEL) {
+            if (last.y > surface) != (place.y > surface) {
                 let speed = moved.y.abs() / dt;
-                if hero || speed < PLUNGE {
-                    water.stir(place.x, 0.22);
+                if speed < PLUNGE || (hero && sea) {
+                    water.stir(top, 0.22);
+                } else if hero {
+                    splash(&mut commands, top, (speed / 850.0).clamp(0.35, 1.0));
+                    sfx.write(Sfx::Splash);
                 } else {
-                    splash(&mut commands, Vec2::new(place.x, SEA_LEVEL), 0.3);
+                    splash(&mut commands, top, 0.3);
                 }
             }
-            if (place.y - SEA_LEVEL).abs() < NEAR_SURFACE {
+            let wades = !sea && (surface - WADE..surface).contains(&place.y);
+            if wades || (sea && (place.y - surface).abs() < NEAR_SURFACE) {
                 path += moved.x.abs();
             }
             if path > WAKE {
                 path = 0.0;
-                water.stir(place.x + 8.0 * moved.x.signum(), 0.16);
+                let side = moved.x.signum();
+                let force = if sea { 0.16 } else { 0.3 };
+                water.stir(top + Vec2::X * 8.0 * side, force);
+                if !sea {
+                    // Quelques gouttes, devant lui.
+                    let flung = [(60.0, 170.0), (110.0, 120.0), (-40.0, 130.0)];
+                    let flung = flung.map(|(x, y)| (top + Vec2::Y * 3.0, Vec2::new(x * side, y)));
+                    scatter(&mut commands, flung.to_vec(), EMBERS);
+                }
             }
         }
         now.insert(entity, (place, path));
@@ -401,9 +492,14 @@ fn stir(
 pub struct Sea {
     left: f32,
     right: f32,
+    /// Le haut de la case ou est sa surface.
+    top: f32,
     theme: Theme,
     /// Devant les nageurs, ou derriere eux ?
     front: bool,
+    lava: bool,
+    /// L'opacite de la lave.
+    shade: f32,
 }
 
 /// La lumiere qui descend dans l'eau.
@@ -470,8 +566,11 @@ pub fn spawn_water(commands: &mut Commands, level: &Level, wet: impl Iterator<It
             let sea = Sea {
                 left,
                 right,
+                top: TOP,
                 theme,
                 front,
+                lava: false,
+                shade: 1.0,
             };
             commands.spawn((sea, place(left, right, floor, TOP + CRESTS, z)));
         }
@@ -488,15 +587,120 @@ pub fn spawn_water(commands: &mut Commands, level: &Level, wet: impl Iterator<It
     }
 }
 
+/// Les bassins de lave : les cases de surface qui se suivent.
+fn lava_pools(level: &Level) -> Vec<Lava> {
+    let cell = |hazard: &Hazard| (hazard.home / TILE).floor().as_ivec2();
+    let lava = level.hazards.iter().filter(|h| h.trap == Trap::Lava);
+    let cells: HashSet<IVec2> = lava.map(cell).collect();
+    let mut tops: Vec<IVec2> = cells
+        .iter()
+        .copied()
+        .filter(|&cell| !cells.contains(&(cell + IVec2::Y)))
+        .collect();
+    tops.sort_by_key(|cell| (cell.y, cell.x));
+    let mut pools: Vec<Lava> = Vec::new();
+    for cell in tops {
+        let left = cell.x as f32 * TILE;
+        let top = (cell.y + 1) as f32 * TILE;
+        let open = !level.is_solid(cell + IVec2::Y);
+        let mut floor = cell.y;
+        while cells.contains(&IVec2::new(cell.x, floor - 1)) {
+            floor -= 1;
+        }
+        let floor = floor as f32 * TILE;
+        match pools.last_mut() {
+            Some(pool) if (pool.right, pool.top, pool.open) == (left, top, open) => {
+                pool.right += TILE;
+                pool.floors.push(floor);
+            }
+            _ => pools.push(Lava {
+                left,
+                right: left + TILE,
+                top,
+                open,
+                floors: vec![floor],
+            }),
+        }
+    }
+    pools
+}
+
+/// La lave, qui bouge comme l'eau.
+pub fn spawn_lava(commands: &mut Commands, level: &Level) {
+    let pools = lava_pools(level);
+    for pool in &pools {
+        // Son dessus, derriere les boules de feu ; elle-meme, devant ; et un voile
+        // devant le heros, qui y est enfonce.
+        for (z, front, shade) in [(-1.1, false, 0.0), (0.0, true, 1.0), (3.4, true, 0.35)] {
+            let sea = Sea {
+                left: pool.left,
+                right: pool.right,
+                top: pool.top,
+                theme: level.theme,
+                front,
+                lava: true,
+                shade,
+            };
+            let crest = pool.top + if pool.open { CRESTS } else { 0.0 };
+            let mut x = pool.left;
+            // Les colonnes de meme profondeur se dessinent ensemble.
+            for same in pool.floors.chunk_by(|a, b| a == b) {
+                let (wide, floor) = (same.len() as f32 * TILE, same[0]);
+                let middle = Vec3::new(x + wide / 2.0, (floor + crest) / 2.0, z);
+                let size = Vec3::new(wide, crest - floor, 1.0);
+                commands.spawn((
+                    LevelEntity,
+                    sea,
+                    Transform::from_translation(middle).with_scale(size),
+                    Visibility::default(),
+                ));
+                x += wide;
+            }
+        }
+    }
+    commands.queue(move |world: &mut World| {
+        if let Some(mut water) = world.get_resource_mut::<Water>() {
+            water.lava = pools;
+        }
+    });
+}
+
+/// Les boules de feu eclaboussent en sortant de la lave, et en y retombant.
+fn spit(
+    mut commands: Commands,
+    time: Res<LevelTime>,
+    level: Res<Level>,
+    water: Res<Water>,
+    camera: Single<&Transform, With<GameCamera>>,
+    mut before: Local<f32>,
+) {
+    let now = time.seconds();
+    let last = std::mem::replace(&mut *before, now);
+    // Un autre niveau, ou le jeu etait en pause.
+    if water.lava.is_empty() || !(0.0..0.2).contains(&(now - last)) {
+        return;
+    }
+    let near = |hazard: &&Hazard| (hazard.home.x - camera.translation.x).abs() < 16.0 * TILE;
+    let balls = level.hazards.iter().filter(|h| h.trap == Trap::Fireball);
+    for ball in balls.filter(near) {
+        let (old, new) = (ball.pose(last).center, ball.pose(now).center);
+        if let Some(surface) = water.lava_at(ball.home)
+            && (old.y > surface) != (new.y > surface)
+        {
+            splash(&mut commands, Vec2::new(new.x, surface), 0.25);
+        }
+    }
+}
+
 #[derive(ShaderType, Clone, Default)]
 struct SeaShape {
-    /// Son bord gauche, son bord droit, et l'heure.
+    /// Son bord gauche, son bord droit, l'heure, et le haut de sa surface.
     place: Vec4,
     /// Sa ligne dans liquids.png, sa transparence en haut et au fond, et si elle
     /// est devant.
     look: Vec4,
     foam: Vec4,
-    /// Leur place, leur age, et leur force.
+    /// Leur place, leur age, leur force, et le haut de leur liquide.
     ripples: [Vec4; MOST],
 }
 
@@ -558,7 +762,7 @@ impl Plugin for WaterPlugin {
         .init_resource::<Water>()
         .add_systems(
             Update,
-            (stir, seep, rise, fall, flow).chain().run_if(
+            (stir, spit, seep, rise, fall, flow).chain().run_if(
                 in_state(AppState::Playing)
                     .or_else(in_state(AppState::Transition))
                     .or_else(in_state(AppState::Won)),
@@ -572,13 +776,16 @@ impl Plugin for WaterPlugin {
 fn flow(mut commands: Commands, time: Res<Time>, level: Res<Level>, mut water: ResMut<Water>) {
     let dt = step(&time);
     water.advance(dt);
-    water.jets.retain_mut(|(place, wait, force)| {
+    let mut jets = std::mem::take(&mut water.jets);
+    let colors = |place| water.colors(level.theme, place);
+    jets.retain_mut(|(place, wait, force)| {
         *wait -= dt;
         if *wait <= 0.0 {
-            spout(&mut commands, *place, *force, drops(level.theme));
+            spout(&mut commands, *place, *force, colors(*place));
         }
         *wait > 0.0
     });
+    water.jets = jets;
 }
 
 /// Une mer toute neuve recoit son image. Elle est calme.
@@ -601,10 +808,12 @@ fn fill(
     let square = meshes.add(Rectangle::new(1.0, 1.0));
     for (entity, sea) in &seas {
         let (kind, foam) = match sea.theme {
+            _ if sea.lava => (liquid::LAVA, EMBERS[0]),
             Theme::Pirate => (liquid::PIRATE_SEA, Color::srgb_u8(255, 230, 208)),
             _ => (liquid::ISLAND_SEA, Color::WHITE),
         };
         let (surface, deep) = match (sea.theme, sea.front) {
+            _ if sea.lava => (sea.shade, sea.shade),
             (Theme::Pirate, true) => (1.0, 1.0),
             // On n'en voit que le dessus, derriere les vagues.
             (Theme::Pirate, false) => (0.0, 0.0),
@@ -613,7 +822,7 @@ fn fill(
         };
         let front = if sea.front { 1.0 } else { 0.0 };
         let shape = SeaShape {
-            place: Vec4::new(sea.left, sea.right, 0.0, 0.0),
+            place: Vec4::new(sea.left, sea.right, 0.0, sea.top),
             look: Vec4::new(kind as f32, surface, deep, front),
             foam: foam.to_linear().to_vec4(),
             ..default()
@@ -656,7 +865,7 @@ fn show_water(
     let seen = |left: f32, right: f32| left < x + reach && right > x - reach;
     let mut ripples = [Vec4::ZERO; MOST];
     for (slot, ripple) in ripples.iter_mut().zip(&water.ripples) {
-        *slot = Vec4::new(ripple.x, ripple.age, ripple.force, 0.0);
+        *slot = Vec4::new(ripple.x, ripple.age, ripple.force, ripple.surface + DIP);
     }
     for (sea, look) in &seas {
         if seen(sea.left, sea.right)
@@ -702,9 +911,9 @@ mod tests {
     #[test]
     fn the_sea_calms_down() {
         let mut water = Water::default();
-        water.stir(7.0, 1.0);
+        water.stir(Vec2::new(7.0, SEA_LEVEL), 1.0);
         for i in 0..100 {
-            water.stir(i as f32, 0.1);
+            water.stir(Vec2::new(i as f32, SEA_LEVEL), 0.1);
             water.advance(DT / 10.0);
         }
         assert_eq!(water.ripples.len(), MOST);
@@ -720,6 +929,7 @@ mod tests {
         app.insert_resource(Level::new(Levels::load().get(number).unwrap()))
             .init_resource::<Time>()
             .init_resource::<Water>()
+            .add_message::<Sfx>()
             .add_systems(Update, (stir, rise, fall, flow).chain());
         app
     }
@@ -781,5 +991,46 @@ mod tests {
             }
         }
         assert!(app.world().get::<Transform>(bubble).is_none());
+    }
+
+    /// Toute la lave est dessinee, une seule fois, et chaque bassin a son fond.
+    #[test]
+    fn lava_cells_become_pools() {
+        for number in [3, 13, 104] {
+            let level = Level::new(Levels::load().get(number).unwrap());
+            let pools = lava_pools(&level);
+            let cells = level.hazards.iter().filter(|h| h.trap == Trap::Lava);
+            let columns = |pool: &Lava| ((pool.right - pool.left) / TILE) as usize;
+            assert!(pools.iter().all(|pool| columns(pool) == pool.floors.len()));
+            let drawn = pools.iter().flat_map(|pool| {
+                let depth = |floor: &f32| (pool.top - floor) / TILE;
+                pool.floors.iter().map(depth).collect::<Vec<_>>()
+            });
+            assert_eq!(drawn.sum::<f32>(), cells.count() as f32, "{number}");
+        }
+    }
+
+    /// Le heros marche au fond de la lave : elle bouge. Arrete, elle se calme.
+    #[test]
+    fn wading_stirs_the_lava() {
+        let mut app = world(3);
+        let pools = lava_pools(app.world().resource::<Level>());
+        let pool = pools.iter().max_by_key(|pool| pool.floors.len()).unwrap();
+        let (left, floor, top) = (pool.left, pool.floors[0], pool.surface());
+        app.world_mut().resource_mut::<Water>().lava = pools.clone();
+        let start = Transform::from_xyz(left + 40.0, floor + FEET, 0.0);
+        let hero = app.world_mut().spawn((Player::default(), start)).id();
+        for _ in 0..30 {
+            let mut transform = app.world_mut().get_mut::<Transform>(hero).unwrap();
+            transform.translation.x += 4.0;
+            tick(&mut app);
+        }
+        let water = app.world().resource::<Water>();
+        assert!(water.ripples.len() >= 3);
+        assert!(water.ripples.iter().all(|ripple| ripple.surface == top));
+        for _ in 0..(CALM / DT) as usize + 2 {
+            tick(&mut app);
+        }
+        assert!(app.world().resource::<Water>().ripples.is_empty());
     }
 }

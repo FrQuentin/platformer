@@ -97,7 +97,7 @@ pub struct Pose {
 }
 
 impl Hazard {
-    /// Tue aussi pendant l'invincibilite.
+    /// Tue aussi pendant l'invincibilite. Seule l'etoile en protege.
     pub fn always(&self) -> bool {
         self.trap == Trap::Lava
     }
