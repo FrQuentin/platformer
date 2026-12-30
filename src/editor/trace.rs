@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::player::Player;
-use crate::second::Second;
 
 /// Il a bouge d'au moins ca entre deux points.
 const STEP: f32 = 6.0;
@@ -103,7 +102,7 @@ impl Trace {
 pub fn record(
     game: Res<Game>,
     workshop: Res<Workshop>,
-    hero: Single<(&Transform, &Player), Without<Second>>,
+    hero: Single<(&Transform, &Player)>,
     mut desk: ResMut<Desk>,
 ) {
     if game.level == CUSTOM && workshop.is_testing() {

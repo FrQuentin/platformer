@@ -1,13 +1,7 @@
 # Fabrique la version Linux : onglet Actions > Linux > Run workflow, puis
 # telecharger "Kitsu-Linux" en bas de la page de l'execution.
 name: Linux
-on:
-  workflow_dispatch:
-    inputs:
-      steam:
-        description: Avec Steam (pour les essais du jeu a deux)
-        type: boolean
-        default: false
+on: workflow_dispatch
 
 permissions:
   contents: read
@@ -29,21 +23,16 @@ jobs:
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
-      - run: cargo build --release --locked ${{ inputs.steam && '--features steam' || '' }}
+      - run: cargo build --release --locked
       # Une archive tar : un zip oublierait que le jeu peut etre lance.
       - name: Preparer l'archive
         run: |
           mkdir Kitsu
           cp target/release/kitsu Kitsu/
-          if [ "${{ inputs.steam }}" = true ]; then
-            # Sans ce fichier a cote de lui, le jeu ne demarre pas.
-            steam=$(find target/release/build -path '*steamworks-sys*/out/libsteam_api.so' | head -1)
-            cp "${steam:?libsteam_api.so est introuvable}" Kitsu/
-          fi
           cp -r assets Kitsu/
           tar -czf Kitsu-Linux.tar.gz Kitsu
       - uses: actions/upload-artifact@v4
         with:
-          name: Kitsu-Linux${{ inputs.steam && '-Steam' || '' }}
+          name: Kitsu-Linux
           path: Kitsu-Linux.tar.gz
           if-no-files-found: error

@@ -20,7 +20,6 @@ use crate::{
     results::{CREAM, Clock, GOLD, How, add_ribbon, at, enter, play, sized},
     save::Save,
     scene,
-    second::Second,
     select::current_level,
     settings::{GameKey, PadKey, Settings},
     shop::{Doll, OutfitArt, spawn_doll},
@@ -184,7 +183,7 @@ impl Plugin for LessonPlugin {
 fn teach(
     mut game: ResMut<Game>,
     mut lesson: ResMut<Lesson>,
-    player: Single<(&Transform, &mut Player), Without<Second>>,
+    player: Single<(&Transform, &mut Player)>,
     mut feats: MessageReader<Feat>,
     mut knocks: MessageReader<Knocked>,
     mut sfx: MessageWriter<Sfx>,

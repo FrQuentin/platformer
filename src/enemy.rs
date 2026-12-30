@@ -14,9 +14,8 @@ use crate::{
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
-    player::PLAYER_SIZE,
+    player::{PLAYER_SIZE, Player},
     prints::Walk,
-    second::{Cast, Spot},
     smash::{Debris, Knocked},
     sound::Sfx,
     tanuki::Tanuki,
@@ -1432,19 +1431,16 @@ pub fn enemy_movement(
     time: Res<Time>,
     game: Res<Game>,
     level: Res<Level>,
-    heroes: Query<Spot, Without<Enemy>>,
+    player: Single<&Transform, (With<Player>, Without<Enemy>)>,
     mut enemies: Query<(&mut Enemy, &mut Transform)>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     if game.status != Status::Playing {
         return;
     }
-    let Some(cast) = Cast::of(&heroes) else {
-        return;
-    };
+    let hero = player.translation.truncate();
     for (mut enemy, mut transform) in &mut enemies {
         let before = enemy.clone();
-        let hero = cast.near(enemy.position);
         enemy.act(hero, &level, step(&time));
         sfx.write_batch(enemy.noise(&before));
         transform.translation.x = enemy.position.x + enemy.shiver();

@@ -12,7 +12,6 @@ use crate::{
     level::Level,
     physics::{TILE, step},
     player::Player,
-    second::Second,
 };
 
 /// A partir de combien d'ennemis battus, et le temps pour trouver le suivant.
@@ -52,7 +51,7 @@ pub fn spread_fear(
     game: Res<Game>,
     level: Res<Level>,
     mut feats: MessageReader<Feat>,
-    hero: Single<(&Transform, &Player, &mut Streak), Without<Second>>,
+    hero: Single<(&Transform, &Player, &mut Streak)>,
     mut enemies: Query<&mut Enemy>,
 ) {
     let (place, player, mut streak) = hero.into_inner();

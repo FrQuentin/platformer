@@ -10,7 +10,6 @@ use crate::{
     level::Level,
     physics::TILE,
     player::{PLAYER_SIZE, Player},
-    second::Second,
     ui::{BIG, MEDIUM, UiArt, label, pad_bar},
 };
 
@@ -137,10 +136,7 @@ pub fn spawn_veil(mut commands: Commands) {
     ));
 }
 
-pub fn draw_veil(
-    player: Single<&Player, Without<Second>>,
-    mut veil: Single<&mut BackgroundColor, With<Veil>>,
-) {
+pub fn draw_veil(player: Single<&Player>, mut veil: Single<&mut BackgroundColor, With<Veil>>) {
     let depth = player.trip.map_or(0.0, |trip| trip.depth());
     // Il ne s'assombrit qu'une fois Kitsu presque cache.
     let alpha = ((depth - 0.6) / 0.35).clamp(0.0, 1.0);
@@ -199,7 +195,7 @@ pub fn spawn_welcome(mut commands: Commands, ui: Res<UiArt>) {
 pub fn draw_welcome(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, (With<Player>, Without<Second>)>,
+    hero: Single<&Transform, With<Player>>,
     mut won: MessageReader<CupWon>,
     // Le temps qui reste, s'il est dedans, et si c'est une coupe.
     (mut left, mut inside, mut prize): (Local<f32>, Local<bool>, Local<bool>),
@@ -243,7 +239,7 @@ pub fn glint_pipes(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, (With<Player>, Without<Second>)>,
+    hero: Single<&Transform, With<Player>>,
     mut clock: Local<f32>,
     mut count: Local<u32>,
 ) {

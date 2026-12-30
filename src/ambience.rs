@@ -15,7 +15,6 @@ use crate::{
     particles::{ice_shards, puff, smoke, splash},
     physics::TILE,
     player::Player,
-    second::Second,
     settings::Settings,
     sound::volume,
     times::LevelTime,
@@ -147,7 +146,7 @@ pub fn crusher_impacts(
     thud: Res<Thud>,
     settings: Res<Settings>,
     level: Res<Level>,
-    player: Single<&Transform, (With<Player>, Without<Second>)>,
+    player: Single<&Transform, With<Player>>,
     mut shake: ResMut<Shake>,
 ) {
     let now = time.seconds();
@@ -189,7 +188,7 @@ pub fn cannon_shots(
     blast: Res<Blast>,
     settings: Res<Settings>,
     level: Res<Level>,
-    player: Single<&Transform, (With<Player>, Without<Second>)>,
+    player: Single<&Transform, With<Player>>,
 ) {
     let now = time.seconds();
     let place = player.translation.truncate();
@@ -241,7 +240,7 @@ fn update_ambience(
     state: Res<State<AppState>>,
     settings: Res<Settings>,
     level: Res<Level>,
-    player: Single<(&Transform, &Player), Without<Second>>,
+    player: Single<(&Transform, &Player)>,
     items: Query<(&Transform, &Item)>,
     mut sounds: Query<(&Ambience, &mut Loudness, &mut AudioSink)>,
 ) {
@@ -249,9 +248,7 @@ fn update_ambience(
     let place = transform.translation.truncate();
     for (ambience, mut loudness, mut sink) in &mut sounds {
         // Silence dans les menus et pendant l'animation de la mort.
-        let target = if (*state.get() == AppState::Playing || state.is_visiting())
-            && player.death.is_none()
-        {
+        let target = if *state.get() == AppState::Playing && player.death.is_none() {
             let time = level_time.seconds();
             wanted(*ambience, place, player.star, &level, time, items.iter())
         } else {

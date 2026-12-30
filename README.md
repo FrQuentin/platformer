@@ -139,10 +139,6 @@ cargo run --release
   télécharge `Kitsu-Windows` en bas de la page.
 - **Linux** : pareil, avec **Actions** → **Linux** et `Kitsu-Linux`. Pour jouer, décompresse
   `Kitsu-Linux.tar.gz` et lance `Kitsu/kitsu`.
-- **Avec Steam**, pour les essais du futur jeu à deux : `cargo run --features steam`,
-  `./make_app.sh steam`, ou la case **Avec Steam** sur GitHub. Steam doit être ouvert. À ne
-  pas mettre en ligne tant que le jeu n'a pas son propre numéro Steam (`src/steam.rs`). Ses
-  tests : `cargo test --features steam`.
 
 ## Sous le capot
 

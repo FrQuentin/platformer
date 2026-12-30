@@ -9,7 +9,6 @@ use bevy::{
     prelude::*,
     window::WindowFocused,
 };
-use serde::{Deserialize, Serialize};
 
 use crate::{
     boss::Kind,
@@ -19,7 +18,6 @@ use crate::{
     menu::{Action, AppState},
     muffle::{MufflePlugin, Song, set_muffled},
     player::Player,
-    second::Second,
     select::Journey,
     settings::Settings,
     story::Story,
@@ -27,7 +25,7 @@ use crate::{
 };
 
 /// Bruitage demande par le jeu.
-#[derive(Message, Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[derive(Message, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sfx {
     Jump,
     Dash,
@@ -322,7 +320,7 @@ fn choose_music(
     story: Res<Story>,
     (levels, journey): (Res<Levels>, Res<Journey>),
     level: Option<Res<Level>>,
-    hero: Option<Single<(&Transform, &Player), Without<Second>>>,
+    hero: Option<Single<(&Transform, &Player)>>,
     playing: Query<(Entity, &Music, Has<Waiting>)>,
     mut below: Local<bool>,
 ) {
@@ -362,7 +360,7 @@ fn choose_music(
         (AppState::Won, _) => special("credits"),
         (AppState::Story, _) => special("story"),
         // `OnTitle` a une image de retard en quittant la carte.
-        (state, _) if on_title.0 && *state != AppState::Playing && !state.is_visiting() => 0,
+        (state, _) if on_title.0 && *state != AppState::Playing => 0,
         (_, Some(song)) => song,
         _ => match SPECIAL.iter().find(|name| **name == game.level.to_string()) {
             Some(secret) => special(secret),
@@ -497,11 +495,10 @@ fn is_under(level: &Level, place: Vec2, was: bool) -> bool {
 fn muffle_music(
     state: Res<State<AppState>>,
     level: Option<Res<Level>>,
-    hero: Option<Single<(&Transform, &Player), Without<Second>>>,
+    hero: Option<Single<(&Transform, &Player)>>,
     mut under: Local<bool>,
 ) {
-    let in_level =
-        matches!(state.get(), AppState::Playing | AppState::Paused) || state.is_visiting();
+    let in_level = matches!(state.get(), AppState::Playing | AppState::Paused);
     *under = in_level
         && level.zip(hero).is_some_and(|(level, hero)| {
             let (place, player) = *hero;
@@ -516,11 +513,10 @@ fn update_music(
     state: Res<State<AppState>>,
     settings: Res<Settings>,
     game: Res<Game>,
-    hero: Option<Single<&Player, Without<Second>>>,
+    hero: Option<Single<&Player>>,
     mut music: Query<(&mut AudioSink, Has<Waiting>), With<Music>>,
 ) {
-    let in_level =
-        matches!(state.get(), AppState::Playing | AppState::Paused) || state.is_visiting();
+    let in_level = matches!(state.get(), AppState::Playing | AppState::Paused);
     let hero = hero.as_deref().copied().filter(|_| in_level);
     let speed = music_speed(hero);
     // L'AudioSink n'existe qu'une fois le fichier charge.
@@ -531,13 +527,7 @@ fn update_music(
         }
         match state.get() {
             _ if waits => sink.pause(),
-            state
-                if game.status == Status::Finale
-                    && (*state == AppState::Playing || state.is_visiting()) =>
-            {
-                sink.pause()
-            }
-            state if state.is_visiting() => sink.play(),
+            AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
             | AppState::Welcome
             | AppState::Players
@@ -553,8 +543,6 @@ fn update_music(
             | AppState::MyLevels
             | AppState::Playing
             | AppState::Settings => sink.play(),
-            #[cfg(any(feature = "steam", test))]
-            AppState::Duo => sink.play(),
             _ => sink.pause(),
         }
     }

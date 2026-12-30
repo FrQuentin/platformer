@@ -119,15 +119,11 @@ pub fn play_finale(
     time: Res<Time>,
     level: Res<Level>,
     mut game: ResMut<Game>,
-    mut heroes: Query<(&mut Transform, &mut Velocity, &mut Player), Without<Flag>>,
+    hero: Single<(&mut Transform, &mut Velocity, &mut Player), Without<Flag>>,
     mut flag: Single<&mut Transform, With<Flag>>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    // Un seul touche le drapeau ; il gagne pour les deux.
-    let winner = heroes.iter_mut().find(|hero| hero.2.finale.is_some());
-    let Some((mut transform, mut velocity, mut player)) = winner else {
-        return;
-    };
+    let (mut transform, mut velocity, mut player) = hero.into_inner();
     let Some(finale) = &mut player.finale else {
         return;
     };

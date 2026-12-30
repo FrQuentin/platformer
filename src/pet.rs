@@ -18,7 +18,6 @@ use crate::{
     pipe,
     player::{PLAYER_SIZE, Player},
     prints::Walk,
-    second::Second,
     shop::Wardrobe,
     times::LevelTime,
 };
@@ -445,7 +444,7 @@ pub fn pet_movement(
     level: Res<Level>,
     game: Res<Game>,
     wardrobe: Res<Wardrobe>,
-    hero: Single<(&Transform, &Player, &Cuddle), (Without<Pet>, Without<Second>)>,
+    hero: Single<(&Transform, &Player, &Cuddle), Without<Pet>>,
     mut pets: Query<(&mut Pet, &mut Transform, &mut Sprite)>,
 ) {
     let (hero, player, cuddle) = hero.into_inner();

@@ -9,7 +9,6 @@ use crate::{
     level::{Level, LevelEntity},
     physics::{TILE, step},
     player::Player,
-    second::{Cast, Spot},
     sound::Sfx,
 };
 
@@ -83,26 +82,6 @@ impl Ghost {
             left: true,
             caught: false,
         }
-    }
-
-    /// Celui dont il s'occupe : un heros qui le regarde le fait se cacher, meme
-    /// si l'autre lui tourne le dos plus pres.
-    fn minds(&self, gazes: &[Gaze], level: &Level) -> Option<Gaze> {
-        let stares = |gaze: &Gaze| {
-            let gap = gaze.place - self.position;
-            gap.length() < SIGHT
-                && gap.x.abs() > BESIDE
-                && gaze.left != (gap.x < 0.0)
-                && level.is_clear(self.position, gaze.place)
-        };
-        let gap = |gaze: &Gaze| gaze.place.distance_squared(self.position);
-        gazes
-            .iter()
-            .min_by(|a, b| {
-                let calm = stares(b).cmp(&stares(a));
-                calm.then(gap(a).total_cmp(&gap(b)))
-            })
-            .copied()
     }
 
     /// Un pas de temps. Ne depend que de ses arguments, pour le solveur. Vrai
@@ -261,25 +240,19 @@ pub fn settle_ghosts(level: Res<Level>, mut images: Query<(&Sheeted, &mut Transf
 pub fn ghost_movement(
     time: Res<Time>,
     mut level: ResMut<Level>,
-    heroes: Query<Spot, Without<Sheeted>>,
+    hero: Single<(&Transform, &Player), Without<Sheeted>>,
     mut images: Query<(&Sheeted, &mut Transform, &mut Sprite)>,
     mut sfx: MessageWriter<Sfx>,
 ) {
     if level.ghosts.is_empty() {
         return;
     }
-    let Some(cast) = Cast::of(&heroes) else {
-        return;
-    };
-    let place = cast.main;
-    let gazes: Vec<_> = heroes
-        .iter()
-        .filter_map(|(at, player, _)| Gaze::of(player, at.translation.truncate()))
-        .collect();
+    let (transform, player) = *hero;
+    let place = transform.translation.truncate();
+    let gaze = Gaze::of(player, place);
     let mut ghosts = std::mem::take(&mut level.ghosts);
     let mut wakes = false;
     for ghost in &mut ghosts {
-        let gaze = ghost.minds(&gazes, &level);
         wakes |= ghost.act(gaze, &level, step(&time))
             && nearness(place.distance(ghost.position), 14.0) > 0.0;
     }

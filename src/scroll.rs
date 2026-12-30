@@ -52,17 +52,6 @@ impl Scroll {
         self.since = time;
     }
 
-    /// D'ou il est parti, et quand : pour l'invite (voir mirror.rs).
-    #[cfg(any(feature = "steam", test))]
-    pub fn pulse(&self) -> (f32, f32) {
-        (self.from, self.since)
-    }
-
-    #[cfg(any(feature = "steam", test))]
-    pub fn follow(&mut self, (from, since): (f32, f32)) {
-        (self.from, self.since) = (from, since);
-    }
-
     /// Le bord gauche de l'ecran.
     pub fn left(&self, time: f32) -> f32 {
         let elapsed = (time - self.since - REST).max(0.0);

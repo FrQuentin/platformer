@@ -8,13 +8,14 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
+    gamepad::Pad,
     hero::Acting,
     item::Item,
     level::{Level, Theme},
     particles::{puff, sparkle, tone},
     physics::step,
     player::{PLAYER_SIZE, Player},
-    second::Orders,
+    settings::{GameKey, Settings},
     sound::Sfx,
 };
 
@@ -175,72 +176,65 @@ pub fn play_boost(
     time: Res<Time>,
     art: Res<Art>,
     level: Res<Level>,
-    mut heroes: Query<(Entity, &Transform, &mut Player, &Acting, &Orders), Without<Show>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    settings: Res<Settings>,
+    hero: Single<(&Transform, &mut Player, &Acting), Without<Show>>,
     mut sfx: MessageWriter<Sfx>,
-    mut shows: Query<(
-        &ChildOf,
-        &Show,
-        &mut Sprite,
-        &mut Transform,
-        &mut Visibility,
-    )>,
+    mut shows: Query<(&Show, &mut Sprite, &mut Transform, &mut Visibility)>,
 ) {
-    for (hero, place, mut player, acting, orders) in &mut heroes {
-        let (wolf, grounded) = (player.wolf, player.grounded);
-        if orders.jump && player.boost.is_some() {
-            player.remember_jump(); // il sautera des que le jeu reprend
-        }
-        if let Some(boost) = &mut player.boost {
-            boost.elapsed += step(&time);
-            if boost.elapsed >= LENGTH {
-                let center = place.translation.truncate();
-                sparkle(&mut commands, center, boost.item);
-                if boost.lost {
-                    sfx.write(Sfx::Pop);
-                } else if grounded {
-                    let feet = center - Vec2::Y * PLAYER_SIZE.y / 2.0;
-                    puff(&mut commands, feet, level.theme, true);
-                }
-                player.boost = None;
+    let (place, mut player, acting) = hero.into_inner();
+    let (wolf, grounded) = (player.wolf, player.grounded);
+    let jumps = keys.any_just_pressed(settings.keys(GameKey::Jump)) || pad.jump_pressed;
+    if jumps && player.boost.is_some() {
+        player.remember_jump(); // il sautera des que le jeu reprend
+    }
+    if let Some(boost) = &mut player.boost {
+        boost.elapsed += step(&time);
+        if boost.elapsed >= LENGTH {
+            let center = place.translation.truncate();
+            sparkle(&mut commands, center, boost.item);
+            if boost.lost {
+                sfx.write(Sfx::Pop);
+            } else if grounded {
+                let feet = center - Vec2::Y * PLAYER_SIZE.y / 2.0;
+                puff(&mut commands, feet, level.theme, true);
             }
+            player.boost = None;
         }
-        let boost = player.boost;
-        for (parent, show, mut sprite, mut transform, mut visibility) in &mut shows {
-            if parent.parent() != hero {
-                continue;
+    }
+    let boost = player.boost;
+    for (show, mut sprite, mut transform, mut visibility) in &mut shows {
+        let Some(boost) = boost else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let gone = boost.blinks() && matches!(show, Show::Held);
+        visibility.set_if_neq(if gone {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+        let (height, scale) = match show {
+            Show::Halo => {
+                let fade = (boost.elapsed / 0.1).min((LENGTH - boost.elapsed) / 0.15);
+                sprite.color = tone(boost.item).with_alpha(0.85 * fade.clamp(0.0, 1.0));
+                if let Some(atlas) = &mut sprite.texture_atlas {
+                    atlas.index = boost.beat() % HALO_FRAMES;
+                }
+                if wolf { (30.0, 1.6) } else { (6.0, 1.0) }
             }
-            let Some(boost) = boost else {
-                visibility.set_if_neq(Visibility::Hidden);
-                continue;
-            };
-            let gone = boost.blinks() && matches!(show, Show::Held);
-            visibility.set_if_neq(if gone {
-                Visibility::Hidden
-            } else {
-                Visibility::Inherited
-            });
-            let (height, scale) = match show {
-                Show::Halo => {
-                    let fade = (boost.elapsed / 0.1).min((LENGTH - boost.elapsed) / 0.15);
-                    sprite.color = tone(boost.item).with_alpha(0.85 * fade.clamp(0.0, 1.0));
-                    if let Some(atlas) = &mut sprite.texture_atlas {
-                        atlas.index = boost.beat() % HALO_FRAMES;
-                    }
-                    if wolf { (30.0, 1.6) } else { (6.0, 1.0) }
-                }
-                Show::Held => {
-                    *sprite = boost.item.sprite(&art, Theme::default());
-                    boost.held(HEIGHTS[usize::from(wolf)])
-                }
-            };
-            // Droit, meme si le heros penche.
-            let upright = place.rotation.inverse();
-            let offset = upright * Vec3::Y * height;
-            (transform.translation.x, transform.translation.y) =
-                (offset.x + acting.shift, offset.y);
-            transform.rotation = upright;
-            transform.scale = Vec3::splat(scale);
-        }
+            Show::Held => {
+                *sprite = boost.item.sprite(&art, Theme::default());
+                boost.held(HEIGHTS[usize::from(wolf)])
+            }
+        };
+        // Droit, meme si le heros penche.
+        let upright = place.rotation.inverse();
+        let offset = upright * Vec3::Y * height;
+        (transform.translation.x, transform.translation.y) = (offset.x + acting.shift, offset.y);
+        transform.rotation = upright;
+        transform.scale = Vec3::splat(scale);
     }
 }
 

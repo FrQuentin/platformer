@@ -8,7 +8,6 @@ use std::{collections::HashMap, fs};
 use bevy::{asset::io::file::FileAssetReader, sprite::Anchor};
 
 use super::*;
-use crate::second::Second;
 use crate::{
     dirt::{Dirt, tint},
     level::Level,
@@ -269,7 +268,6 @@ pub(super) fn update_clothes(
             Option<&Acting>,
             Option<&Player>,
             Option<&Dirt>,
-            Option<&Outfit>,
         ),
         (With<Dressed>, Without<Cloth>),
     >,
@@ -289,7 +287,6 @@ pub(super) fn update_clothes(
                 _ => Body::Fox,
             };
             let pose = hero.0.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
-            let wardrobe = hero.5.map_or(&*wardrobe, |outfit| &outfit.0);
             let article = wardrobe.shown(slot)?;
             if !stain {
                 let piece = art.plan.piece(body, article, pose)?;
@@ -374,7 +371,7 @@ fn place_on_head(node: &mut Node, window: Vec2, place: Rect) {
 pub fn update_head(
     wardrobe: Res<Wardrobe>,
     art: Res<OutfitArt>,
-    hero: Single<&Player, Without<Second>>,
+    hero: Single<&Player>,
     mut layers: Query<(&Head, &mut ImageNode, &mut Node)>,
 ) {
     let left = hero.facing_left;

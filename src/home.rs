@@ -74,9 +74,6 @@ const STARTED: [(&str, &str, Action); 2] = [
 ];
 /// Ou est l'image de "Nouvelle partie" dans home_icons.png, apres les tuiles.
 const NEW: usize = TILES.len();
-/// Et celle de "Joueurs".
-#[cfg(feature = "steam")]
-const PAIR: usize = 6;
 
 /// L'image d'un bouton : elle sautille quand il est choisi.
 #[derive(Component)]
@@ -119,28 +116,8 @@ impl Plugin for HomePlugin {
     }
 }
 
-/// Le bouton d'a cote. Avec Steam, le dernier est "A deux", a droite de la
-/// grande carte.
+/// Le bouton d'a cote : la grande carte, puis les tuiles.
 pub fn step(index: usize, count: usize, right: i32, down: i32) -> usize {
-    if cfg!(feature = "steam") && count > 0 {
-        beside(index, count - 1, right, down)
-    } else {
-        among(index, count, right, down)
-    }
-}
-
-/// `sign` : la planche a cote de la grande carte.
-fn beside(index: usize, sign: usize, right: i32, down: i32) -> usize {
-    match index {
-        _ if index == sign && down != 0 => among(0, sign, 0, down),
-        _ if index == sign => 0,
-        0 if right != 0 => sign,
-        _ => among(index, sign, right, down),
-    }
-}
-
-/// La grande carte, puis les tuiles.
-fn among(index: usize, count: usize, right: i32, down: i32) -> usize {
     if count == 0 {
         return index;
     }
@@ -239,10 +216,6 @@ fn spawn_home(
                         add_card(column, &ui, &assets, &levels, level);
                         let news = past.news(&memoir);
                         let started = level.is_some();
-                        #[cfg(feature = "steam")]
-                        let duo = 1 + TILES.len() + if started { STARTED.len() } else { 0 };
-                        #[cfg(feature = "steam")]
-                        add_sign(column, &assets, &icons, duo);
                         add_tiles(column, &assets, icons, started, news, &settings);
                     });
                 add_score(screen, &ui, (done, finished.len()), &medals, &progress);
@@ -499,37 +472,6 @@ fn add_tiles(
         });
 }
 
-/// "A deux", a droite de la grande carte.
-#[cfg(feature = "steam")]
-fn add_sign(
-    column: &mut ChildSpawnerCommands,
-    assets: &AssetServer,
-    icons: &ImageNode,
-    index: usize,
-) {
-    let mut icon = icons.clone();
-    if let Some(atlas) = &mut icon.texture_atlas {
-        // Les deux renards de "Joueurs".
-        atlas.index = PAIR;
-    }
-    let place = at(WIDTH + GAP, (CARD.y - TILE.y) / 2.0);
-    column.spawn(place).with_children(|place| {
-        let action = Action::Duo(crate::duo::Choice::Open);
-        add_plank(place, assets, "right", TILE, (index, action), |tile| {
-            tile.spawn((
-                Hopping {
-                    index,
-                    way: Vec2::NEG_Y,
-                },
-                icon,
-                sized(8.0, 6.0, ICON.as_vec2() * 2.0),
-            ));
-            let text = tr("À deux", "Together");
-            tile.spawn((label(text, MEDIUM, INK), at(64.0, 15.0)));
-        });
-    });
-}
-
 /// En bas a droite : ce qui est fini, et ce qui reste a trouver.
 fn add_score(
     screen: &mut ChildSpawnerCommands,
@@ -636,27 +578,16 @@ mod tests {
     #[test]
     fn arrows_follow_the_planks() {
         let count = 1 + STARTED.len() + TILES.len();
-        let down = |index| among(index, count, 0, 1);
-        let up = |index| among(index, count, 0, -1);
+        let down = |index| step(index, count, 0, 1);
+        let up = |index| step(index, count, 0, -1);
         assert_eq!(
             [down(0), down(1), down(2), down(8), down(9), down(10)],
             [1, 3, 4, 10, 0, 0]
         );
         assert_eq!([up(0), up(9), up(4), up(2), up(1)], [9, 7, 2, 0, 0]);
-        let right = |index| among(index, count, 1, 0);
+        let right = |index| step(index, count, 1, 0);
         assert_eq!([right(0), right(1), right(2)], [0, 2, 1]);
-        assert_eq!(among(1, count, -1, 0), 2);
-    }
-
-    /// La planche "A deux" est a droite de la carte, et seulement la.
-    #[test]
-    fn the_sign_is_beside_the_card() {
-        let sign = 1 + STARTED.len() + TILES.len();
-        assert_eq!([1, -1].map(|right| beside(0, sign, right, 0)), [sign; 2]);
-        assert_eq!([1, -1].map(|right| beside(sign, sign, right, 0)), [0; 2]);
-        assert_eq!(beside(sign, sign, 0, 1), 1);
-        assert_eq!(beside(sign, sign, 0, -1), 9);
-        assert_eq!(beside(9, sign, 0, 1), 0);
+        assert_eq!(step(1, count, -1, 0), 2);
     }
 
     /// Meme avec les tuiles du dessus, tout tient dans l'ecran.
@@ -669,8 +600,7 @@ mod tests {
     /// Meme sans sauvegarde, tous les boutons s'atteignent.
     #[test]
     fn every_button_is_reachable() {
-        let sign = usize::from(cfg!(feature = "steam"));
-        for count in [9 + sign, 11 + sign] {
+        for count in [9, 11] {
             let mut seen = vec![false; count];
             let mut todo = vec![0];
             while let Some(index) = todo.pop() {

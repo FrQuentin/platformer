@@ -33,8 +33,6 @@ mod display;
 mod draft;
 #[cfg(any(windows, test))]
 mod dualsense;
-#[cfg(feature = "steam")]
-mod duo;
 mod editor;
 mod enemy;
 mod fade;
@@ -65,16 +63,9 @@ mod medal;
 mod memoir;
 mod menu;
 mod mine;
-#[cfg(any(feature = "steam", test))]
-mod mirror;
 mod muffle;
-#[cfg(any(feature = "steam", test))]
-#[cfg_attr(not(feature = "steam"), allow(dead_code))]
-mod net;
 mod note;
 mod options;
-#[cfg(any(feature = "steam", test))]
-mod pack;
 mod particles;
 mod pastime;
 mod pause;
@@ -93,7 +84,6 @@ mod rope;
 mod save;
 mod scene;
 mod scroll;
-mod second;
 mod secret;
 mod select;
 mod settings;
@@ -106,8 +96,6 @@ mod solver;
 mod sound;
 mod splash;
 mod stats;
-#[cfg(feature = "steam")]
-mod steam;
 mod story;
 mod switch;
 mod tanuki;
@@ -176,7 +164,7 @@ use crate::{
     medal::{Medals, show_rescued, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
-    note::{dip_hero, lift_hero, play_notes},
+    note::{Dip, dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
     particles::drift,
     pastime::{have_fun, start_pastimes},
@@ -193,7 +181,6 @@ use crate::{
     rope::rope_movement,
     scene::ScenePlugin,
     scroll::measure_view,
-    second::take_orders,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shell::{grab_shell, hold_shell, roll_shells},
@@ -206,7 +193,7 @@ use crate::{
     story::StoryPlugin,
     switch::show_plates,
     tanuki::{mount, tanuki_look, tanuki_movement},
-    times::{BestTimes, LevelTime, SpeedPlugin, tick_time},
+    times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
     tnt::{blow_tnt, show_blasts},
     tops::TopsPlugin,
@@ -217,7 +204,7 @@ use crate::{
     workshop::WorkshopPlugin,
 };
 
-/// Ce que Bevy ne fait pas sur Mac, ou pas bien sous Windows, et Steam.
+/// Ce que Bevy ne fait pas sur Mac, ou pas bien sous Windows.
 struct SystemPlugins;
 
 impl Plugin for SystemPlugins {
@@ -226,8 +213,6 @@ impl Plugin for SystemPlugins {
         _app.add_plugins(haptics::HapticsPlugin);
         #[cfg(windows)]
         _app.add_plugins(dualsense::DualsensePlugin);
-        #[cfg(feature = "steam")]
-        _app.add_plugins((steam::SteamPlugin, duo::DuoPlugin));
     }
 }
 
@@ -254,6 +239,8 @@ fn main() {
         .insert_resource(Medals::load())
         .add_message::<Knocked>()
         .init_resource::<LevelTime>()
+        .init_resource::<HitStop>()
+        .init_resource::<Dip>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
         .init_resource::<Shake>()
@@ -273,7 +260,7 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin, SpeedPlugin))
+        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin))
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,
@@ -314,6 +301,7 @@ fn main() {
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),
         ))
+        .add_systems(PreUpdate, tick_hit_stop)
         .add_systems(
             PostUpdate,
             (
@@ -324,7 +312,6 @@ fn main() {
         .add_systems(
             Update,
             (
-                take_orders,
                 // La logique du jeu s'arrete dans les menus.
                 (
                     restart,
@@ -422,19 +409,12 @@ fn main() {
                             .or_else(in_state(AppState::Transition))
                             .or_else(in_state(AppState::Won)),
                     ),
-                // Chez l'invite, l'hote fait bouger le reste (voir mirror.rs).
-                (
-                    (adjust_debris, move_debris).chain(),
-                    particles::move_gains,
-                    (animate, sway),
-                )
-                    .run_if(menu::is_visiting),
                 // Ceux-ci tournent tout le temps.
                 camera_follow.run_if(not(in_state(AppState::Editor))),
                 (update_darkness, update_eyes, twinkle, fade_glows),
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
-                (scroll_background, breathe),
+                (scroll_background, breathe, set_speed),
                 (update_hud, beat_last_heart, draw_veil, draw_welcome),
                 update_dashes,
                 update_timer,

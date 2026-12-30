@@ -409,19 +409,15 @@ fn point(sway: &Sway, far: f32, time: f32) -> Vec2 {
 pub fn rope_movement(
     time: Res<Time>,
     level: Res<Level>,
-    players: Query<&Player>,
+    player: Single<&Player>,
     mut sways: Query<&mut Sway>,
     mut strands: Query<(&Strand, &mut Transform)>,
 ) {
     let dt = step(&time);
     let now = time.elapsed_secs();
     for mut sway in &mut sways {
-        let standing = players.iter().filter(|player| player.death.is_none());
-        let own = standing
-            .filter_map(|player| player.swing)
-            .filter(|swing| swing.rope == sway.rope);
-        // Celui qui s'y tient encore, plutot que celui qui vient de la lacher.
-        match own.max_by_key(|swing| swing.held) {
+        let own = player.swing.filter(|swing| swing.rope == sway.rope);
+        match own.filter(|_| player.death.is_none()) {
             Some(swing) => {
                 (sway.angle, sway.spin) = (swing.angle, swing.spin);
                 sway.held = swing.held.then_some(swing.along);

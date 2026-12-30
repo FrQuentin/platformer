@@ -45,9 +45,6 @@ pub enum AppState {
     /// Le choix avant une nouvelle partie (voir difficulty.rs).
     Difficulty,
     LevelSelect,
-    /// Jouer avec un ami (voir duo.rs).
-    #[cfg(any(feature = "steam", test))]
-    Duo,
     Shop,
     Achievements,
     /// Son autre onglet : les coupes des niveaux caches (voir cups.rs).
@@ -57,9 +54,6 @@ pub enum AppState {
     MyLevels,
     Editor,
     Playing,
-    /// L'invite regarde et joue le niveau de l'hote (voir mirror.rs).
-    #[cfg(any(feature = "steam", test))]
-    Visiting,
     /// Les images de l'histoire et le generique (voir story.rs).
     Story,
     /// Fondu vers la carte, le niveau fini (voir transition.rs).
@@ -71,20 +65,6 @@ pub enum AppState {
     Won,
     Lost,
     Settings,
-}
-
-/// Est-ce l'ecran de l'invite ?
-pub fn is_visiting(state: Res<State<AppState>>) -> bool {
-    state.is_visiting()
-}
-
-impl AppState {
-    pub fn is_visiting(&self) -> bool {
-        #[cfg(any(feature = "steam", test))]
-        return *self == Self::Visiting;
-        #[cfg(not(any(feature = "steam", test)))]
-        false
-    }
 }
 
 /// La souris survole le bouton de ce numero.
@@ -108,9 +88,6 @@ pub enum Action {
     Continue,
     /// Un bouton de "Qui joue ?" (voir players/village.rs).
     Players(players::Choice),
-    /// Un bouton de "A deux" (voir duo.rs).
-    #[cfg(feature = "steam")]
-    Duo(crate::duo::Choice),
     OpenLevels,
     StartLevel(usize),
     OpenShop,
@@ -557,10 +534,6 @@ fn menu_navigation(
             AppState::Players => {
                 actions.write(Action::Players(players::Choice::Back));
             }
-            #[cfg(any(feature = "steam", test))]
-            AppState::Duo => {
-                actions.write(Action::Home);
-            }
             AppState::Shop
             | AppState::Achievements
             | AppState::Podium
@@ -663,10 +636,6 @@ fn apply_action(
         }
         Action::Resume => next.set(AppState::Playing),
         Action::Players(players::Choice::Open) => next.set(AppState::Players),
-        #[cfg(feature = "steam")]
-        Action::Duo(crate::duo::Choice::Open) => next.set(AppState::Duo),
-        #[cfg(feature = "steam")]
-        Action::Duo(_) => {}
         // Voir shop.rs, workshop.rs et players/village.rs.
         Action::Article(_)
         | Action::Trophy

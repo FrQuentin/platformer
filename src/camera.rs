@@ -7,7 +7,6 @@ use crate::{
     menu::AppState,
     physics::TILE,
     player::Player,
-    second::Second,
     settings::Settings,
     times::LevelTime,
     title::OnTitle,
@@ -138,7 +137,7 @@ pub fn camera_follow(
     screen: Option<Res<State<AppState>>>,
     level: Res<Level>,
     level_time: Res<LevelTime>,
-    hero: Single<(&Transform, &Player), Without<Second>>,
+    hero: Single<(&Transform, &Player)>,
     camera: Single<(&mut Transform, &mut Projection), (With<GameCamera>, Without<Player>)>,
 ) {
     let (player, state) = *hero;

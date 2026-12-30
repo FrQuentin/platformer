@@ -17,7 +17,6 @@ use crate::{
     physics::{TILE, Velocity, step},
     player::{PLAYER_SIZE, Player},
     prints::Walk,
-    second::Second,
     wolf,
 };
 
@@ -256,7 +255,7 @@ fn on_soil(level: &Level, feet: Vec2) -> bool {
 fn get_dirty(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Option<Single<(&Transform, &Velocity, &Player, &Walk, &mut Dirt), Without<Second>>>,
+    hero: Option<Single<(&Transform, &Velocity, &Player, &Walk, &mut Dirt)>>,
 ) {
     let dt = step(&time);
     let Some(hero) = hero.filter(|_| dt > 0.0) else {

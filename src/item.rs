@@ -279,16 +279,14 @@ pub fn spawn_auras(player: &mut ChildSpawnerCommands, art: &Art) {
 }
 
 pub fn update_auras(
-    heroes: Query<(&Player, &Acting)>,
-    mut auras: Query<(&ChildOf, &Aura, &mut Transform, &mut Visibility)>,
+    hero: Single<(&Player, &Acting)>,
+    mut auras: Query<(&Aura, &mut Transform, &mut Visibility)>,
 ) {
-    for (parent, aura, mut transform, mut visibility) in &mut auras {
-        let Ok((player, acting)) = heroes.get(parent.parent()) else {
-            continue;
-        };
-        let wolf = player.looks_wolf();
-        // Trop large pour un tuyau.
-        let bubble = player.shows_bubble() && player.trip.is_none();
+    let (player, acting) = *hero;
+    let wolf = player.looks_wolf();
+    // Trop large pour un tuyau.
+    let bubble = player.shows_bubble() && player.trip.is_none();
+    for (aura, mut transform, mut visibility) in &mut auras {
         // Devant un mur, l'image du heros recule : ce qu'il porte aussi.
         transform.translation.x = acting.shift;
         let worn = match aura {
@@ -335,21 +333,15 @@ mod tests {
                 (player.ring, player.shots) = (9.0, 3);
                 let mut acting = Acting::default();
                 acting.shift = shift;
-                let hero = world.spawn((player, acting)).id();
+                world.spawn((player, acting));
                 let auras = [Aura::Bubble, Aura::WolfBubble, Aura::Wings].map(|aura| {
                     world
-                        .spawn((
-                            ChildOf(hero),
-                            aura,
-                            Transform::default(),
-                            Visibility::Hidden,
-                        ))
+                        .spawn((aura, Transform::default(), Visibility::Hidden))
                         .id()
                 });
                 let glows = [Glow::Tail, Glow::Ring(0), Glow::Ring(1)].map(|glow| {
                     let place = (Transform::default(), Visibility::Hidden);
-                    let glow = (ChildOf(hero), glow, Sprite::default(), place);
-                    world.spawn(glow).id()
+                    world.spawn((glow, Sprite::default(), place)).id()
                 });
                 // Deux fois : le recul ne s'ajoute pas a chaque image.
                 for _ in 0..2 {

@@ -61,25 +61,19 @@ impl Level {
     }
 
     /// Le heros ou une caisse appuie-t-il sur cette dalle ?
-    fn is_pressed(&self, touched: &[f32], plate: usize, heroes: &[Vec2]) -> bool {
-        heroes.iter().any(|&hero| self.is_on_plate(plate, hero))
+    fn is_pressed(&self, touched: &[f32], plate: usize, hero: Option<Vec2>) -> bool {
+        hero.is_some_and(|hero| self.is_on_plate(plate, hero))
             || (0..self.crates.len()).any(|index| self.box_on_plate(touched, index, plate))
     }
 
-    /// Une image de plus. `heroes` : la place de ceux qui sont poses. Vrai si une
-    /// dalle vient de s'enfoncer.
-    pub fn press_plates(
-        &self,
-        touched: &mut [f32],
-        heroes: impl IntoIterator<Item = Vec2>,
-        dt: f32,
-    ) -> bool {
+    /// Une image de plus. `hero` : sa place, s'il est pose. Vrai si une dalle
+    /// vient de s'enfoncer.
+    pub fn press_plates(&self, touched: &mut [f32], hero: Option<Vec2>, dt: f32) -> bool {
         if self.plates.is_empty() {
             return false;
         }
-        let heroes: Vec<_> = heroes.into_iter().collect();
         let pressed: Vec<_> = (0..self.plates.len())
-            .map(|plate| self.is_pressed(touched, plate, &heroes))
+            .map(|plate| self.is_pressed(touched, plate, hero))
             .collect();
         let mut clicked = false;
         for (index, platform) in self.platforms.iter().enumerate() {
@@ -163,7 +157,7 @@ pub fn spawn_plates(commands: &mut Commands, art: &Art, level: &Level) {
 pub fn show_plates(
     level: Res<Level>,
     clock: Res<LevelTime>,
-    players: Query<(&Transform, &Player)>,
+    player: Single<(&Transform, &Player)>,
     mut plates: Query<(&PlateLook, &mut Sprite), Without<Slab>>,
     mut slabs: Query<(&Slab, &mut Sprite), Without<PlateLook>>,
     mut last: Local<f32>,
@@ -172,13 +166,9 @@ pub fn show_plates(
     if level.plates.is_empty() {
         return;
     }
-    let place = |at: &Transform| at.translation.truncate();
-    let heroes: Vec<_> = players.iter().map(|(at, _)| place(at)).collect();
-    let standing: Vec<_> = players
-        .iter()
-        .filter(|(_, player)| player.grounded)
-        .map(|(at, _)| place(at))
-        .collect();
+    let (place, player) = player.into_inner();
+    let hero = place.translation.truncate();
+    let standing = player.grounded.then_some(hero);
     let show = |sprite: &mut Sprite, index: usize| {
         if let Some(atlas) = &mut sprite.texture_atlas
             && atlas.index != index
@@ -187,7 +177,7 @@ pub fn show_plates(
         }
     };
     for (look, mut sprite) in &mut plates {
-        let down = level.is_pressed(&level.touched, look.0, &standing);
+        let down = level.is_pressed(&level.touched, look.0, standing);
         show(&mut sprite, image::PLATE + usize::from(down));
     }
     for (slab, mut sprite) in &mut slabs {
@@ -199,12 +189,11 @@ pub fn show_plates(
             if lit { image::LIT } else { image::GHOST } + slab.1,
         );
     }
-    // La plus pressee de celles qui sont pres d'un heros.
+    // La plus pressee de celles qui sont pres de lui.
     let near = level.platforms.iter().zip(&level.touched);
     let near = near.filter(|(platform, left)| {
         let mine = matches!(platform.kind, Kind::Summoned(_)) && is_summoned(**left);
-        let close = |hero: &Vec2| platform.home.distance(*hero) < 16.0 * TILE;
-        mine && heroes.iter().any(close)
+        mine && platform.home.distance(hero) < 16.0 * TILE
     });
     let left = near.map(|(_, left)| *left).fold(STAYS, f32::min);
     let beat = if left < WARNING { 0.25 } else { 0.5 };

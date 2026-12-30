@@ -12,7 +12,7 @@ use crate::{
     level::{Level, LevelEntity, Theme},
     particles::icicle_shards,
     physics::{TILE, overlaps, step},
-    second::{Cast, Spot},
+    player::Player,
     settings::Settings,
     sound::{Sfx, volume},
 };
@@ -160,17 +160,14 @@ pub fn icicle_movement(
     cracks: Res<Cracks>,
     settings: Res<Settings>,
     mut level: ResMut<Level>,
-    heroes: Query<Spot, Without<Hanging>>,
+    hero: Single<&Transform, (With<Player>, Without<Hanging>)>,
     mut hanging: Query<(&Hanging, &mut Transform)>,
     mut shake: ResMut<Shake>,
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite)>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
 ) {
-    let Some(cast) = Cast::of(&heroes) else {
-        return;
-    };
-    let place = cast.main;
+    let place = hero.translation.truncate();
     let theme = level.theme;
     let glass = matches!(
         theme,
@@ -179,7 +176,7 @@ pub fn icicle_movement(
     let mut near = [0.0_f32; 3];
     let mut struck = Vec::new();
     for icicle in &mut level.icicles {
-        let event = icicle.act(cast.near(icicle.home), step(&time));
+        let event = icicle.act(place, step(&time));
         for (entity, enemy, look, mut sprite) in &mut enemies {
             if !struck.contains(&entity) && icicle.strikes(event, enemy) {
                 struck.push(entity);

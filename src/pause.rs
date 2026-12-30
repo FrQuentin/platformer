@@ -20,7 +20,6 @@ use crate::{
     player::Player,
     results::{CREAM, Clock, GOLD, How, SCREEN, add_ribbon, at, enter, sized},
     scene::{self, Look, add_tip, add_track},
-    second::Second,
     shop::{Doll, OutfitArt, spawn_doll},
     times::{LevelTime, format_time},
     ui::{MEDIUM, SMALL, UiArt, framed, label},
@@ -78,7 +77,7 @@ fn spawn_pause(
     assets: Res<AssetServer>,
     (ui, outfits): (Res<UiArt>, Res<OutfitArt>),
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    hero: Single<&Transform, (With<Player>, Without<Second>)>,
+    hero: Single<&Transform, With<Player>>,
 ) {
     commands.insert_resource(Selection::at(0));
     let mut strip = |name: &str, size: UVec2, count: usize| {

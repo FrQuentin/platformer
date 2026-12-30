@@ -18,7 +18,6 @@ use crate::{
     player::Player,
     players::{self, path_of},
     save::write_json,
-    second::Second,
     times::BestTimes,
 };
 
@@ -140,7 +139,7 @@ fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut stats: ResMu
 fn measure(
     time: Res<Time>,
     game: Res<Game>,
-    player: Single<(&Transform, &Player), Without<Second>>,
+    player: Single<(&Transform, &Player)>,
     mut stats: ResMut<Stats>,
     mut before: Local<f32>,
 ) {

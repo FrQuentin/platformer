@@ -11,11 +11,6 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
-[features]
-# Le jeu a deux par Steam (voir steam.rs). Le jeu a alors besoin de la
-# bibliotheque de Steam a cote de lui.
-steam = ["dep:steamworks", "dep:lightyear", "dep:aeronet_steam"]
-
 [dependencies]
 # "serialize" permet d'enregistrer les touches (KeyCode) dans un fichier.
 bevy = { version = "0.20.1", features = ["serialize"] }
@@ -25,18 +20,10 @@ serde_json = "1.0.157"
 sys-locale = "0.3.2"
 # La version de Bevy : seulement pour l'icone de la fenetre.
 winit = { version = "0.30", default-features = false }
-steamworks = { version = "0.13.1", optional = true }
-lightyear = { version = "0.31.0", default-features = false, features = ["std", "client", "server", "steam"], optional = true }
-# Le lien Steam dont se sert Lightyear (voir steam.rs) : la meme version que lui.
-aeronet_steam = { version = "0.22.0", default-features = false, optional = true }
 
 # La manette PS5 sous Windows (voir dualsense.rs).
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
-
-# Sans Steam, les tests du jeu a deux relient les joueurs par la memoire.
-[dev-dependencies]
-lightyear = { version = "0.31.0", default-features = false, features = ["std", "client", "server", "crossbeam", "raw_connection"] }
 
 [build-dependencies]
 winresource = "0.1.34"

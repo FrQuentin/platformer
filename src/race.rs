@@ -13,14 +13,13 @@ use crate::{
     disk,
     game::{Game, Status},
     hero,
-    level::{Fixture, LevelEntity},
+    level::LevelEntity,
     menu::AppState,
     note::Dip,
     physics::TILE,
     player::Player,
     players::{self, path_of},
     save::write_json,
-    second::Second,
     settings::Settings,
     tanuki::{self, Tanuki},
     times::LevelTime,
@@ -214,15 +213,13 @@ pub fn run_race(
     races: Res<Races>,
     art: Res<Art>,
     mut run: ResMut<Run>,
-    hero: Single<
-        (&Player, &Transform, &Sprite, &Animated, &Dip),
-        (Without<Rival>, Without<RivalMount>, Without<Second>),
-    >,
+    dip: Res<Dip>,
+    hero: Single<(&Player, &Transform, &Sprite, &Animated), (Without<Rival>, Without<RivalMount>)>,
     tanukis: Query<(&Tanuki, &Transform, &Sprite), (Without<Rival>, Without<RivalMount>)>,
     mut rival: Query<(&mut Transform, &mut Sprite, &mut Anchor), With<Rival>>,
     mut ridden: Query<(&mut Transform, &mut Sprite), (With<RivalMount>, Without<Rival>)>,
 ) {
-    let (player, place, sprite, animation, dip) = hero.into_inner();
+    let (player, place, sprite, animation) = hero.into_inner();
     let here = place.translation.truncate();
     let now = time.seconds();
     if run.starts(game.level, now) {
@@ -231,10 +228,7 @@ pub fn run_race(
         run.rival = race.and_then(|race| read(&race.path)).unwrap_or_default();
     }
     if game.status == Status::Playing {
-        let under = tanukis
-            .iter()
-            .filter(|(tanuki, ..)| tanuki.is_ridden())
-            .min_by(|a, b| a.0.gap(here).total_cmp(&b.0.gap(here)));
+        let under = tanukis.iter().find(|(tanuki, ..)| tanuki.is_ridden());
         let mount = under.filter(|_| player.mount).map(|(_, at, picture)| {
             let gap = (at.translation.truncate() - here).round().as_ivec2();
             Mount {
@@ -267,7 +261,6 @@ pub fn run_race(
         // Il part avec le niveau.
         commands.spawn((
             LevelEntity,
-            Fixture,
             Rival,
             art.hero.sprite(0),
             Anchor::default(),
@@ -275,7 +268,6 @@ pub fn run_race(
         ));
         commands.spawn((
             LevelEntity,
-            Fixture,
             RivalMount,
             Sprite {
                 color: Color::NONE,
@@ -466,6 +458,7 @@ mod tests {
             .init_resource::<LevelTime>()
             .init_resource::<Settings>()
             .init_resource::<Run>()
+            .init_resource::<Dip>()
             .add_systems(Update, run_race);
         let idle = Animated {
             first: 0,

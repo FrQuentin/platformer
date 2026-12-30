@@ -14,8 +14,7 @@ use crate::{
     level::{Level, LevelEntity},
     particles::{blow_bubbles, jelly_bits},
     physics::{TILE, overlaps, step},
-    player::PLAYER_SIZE,
-    second::{Cast, Spot},
+    player::{PLAYER_SIZE, Player},
     settings::Settings,
     sound::volume,
     times::LevelTime,
@@ -123,12 +122,11 @@ impl Mine {
 }
 
 /// Un pas de temps pour toutes les mines. Ne depend que de ses arguments : le
-/// solveur a les memes. `hero` : le plus proche de cet endroit. Donne ce qui
-/// s'entend, et ou.
-pub fn act_all(mines: &mut [Mine], hero: impl Fn(Vec2) -> Vec2, dt: f32) -> Vec<(Event, Vec2)> {
+/// solveur a les memes. Donne ce qui s'entend, et ou.
+pub fn act_all(mines: &mut [Mine], hero: Vec2, dt: f32) -> Vec<(Event, Vec2)> {
     let mut events = Vec::new();
     for mine in mines.iter_mut() {
-        if let Some(event) = mine.act(hero(mine.place()), dt) {
+        if let Some(event) = mine.act(hero, dt) {
             events.push((event, mine.place()));
         }
     }
@@ -238,19 +236,16 @@ pub fn mine_movement(
     alarms: Res<Alarms>,
     settings: Res<Settings>,
     mut level: ResMut<Level>,
-    heroes: Query<Spot, Without<Floater>>,
+    hero: Single<&Transform, (With<Player>, Without<Floater>)>,
     mut floaters: Query<(&Floater, &mut Transform, &mut Sprite)>,
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite), Without<Floater>>,
     hazards: Query<(Entity, &Hazard)>,
     mut feats: MessageWriter<Feat>,
     mut shake: ResMut<Shake>,
 ) {
-    let Some(cast) = Cast::of(&heroes) else {
-        return;
-    };
-    let place = cast.main;
+    let place = hero.translation.truncate();
     let mut near = [0.0_f32; 2];
-    for (event, center) in act_all(&mut level.mines, |mine| cast.near(mine), step(&time)) {
+    for (event, center) in act_all(&mut level.mines, place, step(&time)) {
         let loud = nearness(place.distance(center), 16.0);
         near[event as usize] = near[event as usize].max(loud);
         if event == Event::Blast {
@@ -319,7 +314,7 @@ mod tests {
         let mut hero = mines[0].home + Vec2::new(-200.0, height);
         (0..600).any(|_| {
             hero.x += speed * DT;
-            act_all(&mut mines, |_| hero, DT);
+            act_all(&mut mines, hero, DT);
             mines[0].hurts(hero, 0.0)
         })
     }
@@ -341,7 +336,7 @@ mod tests {
         let hero = mines[0].home - Vec2::X * 80.0;
         let mut blasts = Vec::new();
         for _ in 0..600 {
-            let events = act_all(&mut mines, |_| hero, DT);
+            let events = act_all(&mut mines, hero, DT);
             blasts.extend(
                 events
                     .into_iter()

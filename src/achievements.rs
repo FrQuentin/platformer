@@ -18,7 +18,6 @@ use crate::{
     player::Player,
     players::player_path,
     save::write_json,
-    second::Second,
     shop::Wardrobe,
     sound::Sfx,
     tanuki::COATS,
@@ -752,7 +751,7 @@ fn count_feats(mut feats: MessageReader<Feat>, game: Res<Game>, mut progress: Re
 /// Les salles secretes et les niveaux caches. Il n'y a de sol sous terre que dans
 /// ces salles, et au fond de la mer.
 fn find_secrets(
-    player: Single<(&Transform, &Player), Without<Second>>,
+    player: Single<(&Transform, &Player)>,
     level: Res<Level>,
     game: Res<Game>,
     mut progress: ResMut<Progress>,

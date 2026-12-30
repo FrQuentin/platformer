@@ -113,7 +113,7 @@ impl Key {
 }
 
 /// De combien l'image du heros descend avec son bloc.
-#[derive(Component, Default)]
+#[derive(Resource, Default)]
 pub struct Dip {
     depth: f32,
     /// Sur le tanuki, il est assis plus haut (voir tanuki.rs).
@@ -161,26 +161,21 @@ pub fn play_notes(
     time: Res<Time>,
     art: Res<Art>,
     level: Res<Level>,
-    mut heroes: Query<(Entity, &Transform, &Player, &mut Dip), Without<Key>>,
+    hero: Single<(&Transform, &Player), Without<Key>>,
     mut keys: Query<(&mut Key, &mut Transform, &mut Sprite)>,
-    mut pressed: Local<Vec<(Entity, IVec2)>>,
+    mut pressed: Local<Option<IVec2>>,
+    mut dip: ResMut<Dip>,
     mut sfx: MessageWriter<Sfx>,
 ) {
+    let (place, player) = hero.into_inner();
     let dt = step(&time);
+    let before = *pressed;
+    *pressed = under(&level, player, place.translation.truncate());
     let goal = |down: bool| if down { SINK } else { 0.0 };
-    let before = std::mem::take(&mut *pressed);
-    for (hero, place, player, mut dip) in &mut heroes {
-        let cell = under(&level, player, place.translation.truncate());
-        dip.depth = approach(dip.depth, goal(cell.is_some()), dt);
-        pressed.extend(cell.map(|cell| (hero, cell)));
-    }
+    dip.depth = approach(dip.depth, goal(pressed.is_some()), dt);
     for (mut key, mut transform, mut sprite) in &mut keys {
-        let mut feet = pressed
-            .iter()
-            .filter(|(_, cell)| *cell == key.cell)
-            .peekable();
-        let down = feet.peek().is_some();
-        if feet.any(|foot| !before.contains(foot)) {
+        let down = *pressed == Some(key.cell);
+        if down && before != *pressed {
             sfx.write(Sfx::Note(key.note));
             float_note(&mut commands, &art, key.cell, key.note);
         }
@@ -216,17 +211,13 @@ fn float_note(commands: &mut Commands, art: &Art, cell: IVec2, note: i8) {
 
 /// Juste avant l'affichage, le heros descend avec son bloc, et tout ce qu'il
 /// porte aussi. Sa vraie place ne change pas : la physique n'en sait rien.
-pub fn dip_hero(mut heroes: Query<(&mut Dip, &mut Transform)>) {
-    for (mut dip, mut hero) in &mut heroes {
-        dip.real = hero.translation.y;
-        hero.translation.y += dip.seat - dip.depth;
-    }
+pub fn dip_hero(mut dip: ResMut<Dip>, mut hero: Single<&mut Transform, With<Player>>) {
+    dip.real = hero.translation.y;
+    hero.translation.y += dip.seat - dip.depth;
 }
 
-pub fn lift_hero(mut heroes: Query<(&Dip, &mut Transform)>) {
-    for (dip, mut hero) in &mut heroes {
-        hero.translation.y = dip.real;
-    }
+pub fn lift_hero(dip: Res<Dip>, mut hero: Single<&mut Transform, With<Player>>) {
+    hero.translation.y = dip.real;
 }
 
 #[cfg(test)]

@@ -9,7 +9,6 @@ use crate::{
     level::{Level, LevelEntity, Theme},
     physics::TILE,
     player::Player,
-    second::Second,
     title::OnTitle,
 };
 
@@ -54,7 +53,7 @@ pub fn update_darkness(
     time: Res<Time>,
     on_title: Res<OnTitle>,
     level: Res<Level>,
-    hero: Single<&Transform, (With<Player>, Without<Darkness>, Without<Second>)>,
+    hero: Single<&Transform, (With<Player>, Without<Darkness>)>,
     darkness: Single<(&mut Transform, &mut Visibility, &mut Sprite), With<Darkness>>,
     mut inside: Local<f32>,
 ) {
@@ -173,7 +172,7 @@ pub fn spawn_light(commands: &mut Commands, art: &Art, first: usize, place: Vec2
 /// Pres du heros, on voit deja le champignon : sa lueur s'efface, pour ne pas
 /// cacher ceux qui passent devant.
 pub fn fade_glows(
-    hero: Single<&Transform, (With<Player>, Without<Glow>, Without<Second>)>,
+    hero: Single<&Transform, (With<Player>, Without<Glow>)>,
     mut glows: Query<(&Transform, &mut Sprite), With<Glow>>,
 ) {
     let hero = hero.translation.truncate();

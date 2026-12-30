@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use crate::{
     art::Art,
     level::{LevelEntity, LevelFile, Theme, center, tuft_at},
-    menu::{AppState, is_visiting},
+    menu::AppState,
     physics::{TILE, step},
     player::{Player, RUN_SPEED},
     prints::Walk,
@@ -225,10 +225,7 @@ pub struct ButterflyPlugin;
 
 impl Plugin for ButterflyPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            Update,
-            flutter.run_if(in_state(AppState::Playing).or_else(is_visiting)),
-        );
+        app.add_systems(Update, flutter.run_if(in_state(AppState::Playing)));
     }
 }
 

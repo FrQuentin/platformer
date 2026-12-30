@@ -191,7 +191,7 @@ impl State {
             let area = ghost.area();
             dead |= area.is_some_and(|(center, size)| overlaps(hero, hero_size, center, size));
         }
-        mine::act_all(&mut self.mines, |_| hero, DT);
+        mine::act_all(&mut self.mines, hero, DT);
         dead |= self.mines.iter().any(|mine| mine.hurts(hero, 4.0));
         for icicle in &mut self.icicles {
             icicle.act(hero, DT);
