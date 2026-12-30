@@ -12,12 +12,13 @@ use crate::{
     enemy::{Enemy, Look, squash},
     hazard::{Hazard, Trap},
     level::{Level, LevelEntity},
-    particles::{blow_bubbles, jelly_bits},
+    particles::jelly_bits,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
     sound::volume,
     times::LevelTime,
+    water::blow_bubbles,
 };
 
 /// A cette distance du heros, elle s'arme.
@@ -232,7 +233,6 @@ pub fn mine_movement(
     mut commands: Commands,
     time: Res<Time>,
     level_time: Res<LevelTime>,
-    art: Res<Art>,
     alarms: Res<Alarms>,
     settings: Res<Settings>,
     mut level: ResMut<Level>,
@@ -249,7 +249,7 @@ pub fn mine_movement(
         let loud = nearness(place.distance(center), 16.0);
         near[event as usize] = near[event as usize].max(loud);
         if event == Event::Blast {
-            blow_bubbles(&mut commands, &art, center, 12);
+            blow_bubbles(&mut commands, center, 12);
             shake.0 = shake.0.max(1.3 * loud * SHAKE_TIME);
             for (entity, enemy, look, mut sprite) in &mut enemies {
                 if enemy.position.distance(center) < CATCH {

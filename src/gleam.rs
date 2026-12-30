@@ -102,6 +102,26 @@ struct Halo {
     dark: bool,
 }
 
+/// Ce qui est dessine ainsi s'ajoute a ce qu'il y a derriere, sans jamais
+/// depasser le blanc : un ciel clair reste comme il est.
+pub fn add_light(descriptor: &mut RenderPipelineDescriptor) {
+    let targets = descriptor.fragment.iter_mut().flat_map(|f| &mut f.targets);
+    for target in targets.flatten() {
+        target.blend = Some(BlendState {
+            color: BlendComponent {
+                src_factor: BlendFactor::One,
+                dst_factor: BlendFactor::OneMinusSrc,
+                operation: BlendOperation::Add,
+            },
+            alpha: BlendComponent {
+                src_factor: BlendFactor::Zero,
+                dst_factor: BlendFactor::One,
+                operation: BlendOperation::Add,
+            },
+        });
+    }
+}
+
 /// Il n'a pas de reglage : chaque couleur est dans un `MeshTag`, et tous les
 /// halos se dessinent d'un coup.
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
@@ -122,23 +142,7 @@ impl Material2d for HaloMaterial {
         _: &MeshVertexBufferLayoutRef,
         _: Material2dKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        let targets = descriptor.fragment.iter_mut().flat_map(|f| &mut f.targets);
-        for target in targets.flatten() {
-            // Elle s'ajoute, sans jamais depasser le blanc : un ciel clair reste
-            // comme il est.
-            target.blend = Some(BlendState {
-                color: BlendComponent {
-                    src_factor: BlendFactor::One,
-                    dst_factor: BlendFactor::OneMinusSrc,
-                    operation: BlendOperation::Add,
-                },
-                alpha: BlendComponent {
-                    src_factor: BlendFactor::Zero,
-                    dst_factor: BlendFactor::One,
-                    operation: BlendOperation::Add,
-                },
-            });
-        }
+        add_light(descriptor);
         Ok(())
     }
 }

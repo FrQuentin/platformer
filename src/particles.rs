@@ -9,7 +9,6 @@ use crate::{
     item::Item,
     level::{LevelEntity, Theme},
     physics::{TILE, step},
-    smash::{Debris, spawn},
     ui::LARGE,
 };
 
@@ -292,25 +291,6 @@ pub fn move_gains(
     }
 }
 
-/// Les gouttes d'un plongeon.
-pub fn splash(commands: &mut Commands, place: Vec2) {
-    for i in 0..10 {
-        let side = i as f32 / 4.5 - 1.0;
-        let toss = Toss {
-            velocity: Vec2::new(side * 130.0, 330.0 - 170.0 * side.abs()),
-            gravity: 900.0,
-            life: 0.75,
-        };
-        let color = if i % 2 == 0 {
-            Color::srgb_u8(196, 240, 255)
-        } else {
-            Color::srgb_u8(74, 159, 214)
-        };
-        let from = place + Vec2::X * side * 10.0;
-        throw(commands, from, Bit::Goo, color, toss);
-    }
-}
-
 /// Le sable ou la neige qui s'envole de son pelage quand il s'ebroue.
 pub fn dust_off(commands: &mut Commands, ears: Vec2, color: Color) {
     for i in 0..8 {
@@ -383,22 +363,6 @@ pub fn sparkle(commands: &mut Commands, center: Vec2, item: Item) {
             color,
             toss,
         );
-    }
-}
-
-/// Les bulles que souffle le heros sous l'eau.
-pub fn blow_bubbles(commands: &mut Commands, art: &Art, mouth: Vec2, count: usize) {
-    for i in 0..count {
-        let shift = i as f32 - (count as f32 - 1.0) / 2.0;
-        let debris = Debris {
-            velocity: Vec2::new(shift * 22.0, 45.0 + 12.0 * i as f32),
-            gravity: -50.0,
-            spin: 0.0,
-            life: 1.1,
-            age: 0.0,
-        };
-        let sprite = picture(art, image::BUBBLE + usize::from(i % 3 == 1));
-        spawn(commands, mouth + Vec2::X * shift * 9.0, sprite, debris);
     }
 }
 

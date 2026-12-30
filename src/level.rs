@@ -54,6 +54,7 @@ use crate::{
     tnt::Fuse,
     tops::{crown, liquid_top, platform_top, top_of},
     veil::{self, VEIL, spawn_veils},
+    water::spawn_water,
     weather::spawn_weather,
 };
 
@@ -1674,6 +1675,13 @@ fn spawn_peaks(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Lev
 
 /// Les trous de plus en plus sombres, et le mur du fond des salles secretes.
 fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
+    // Un bateau flotte : la mer passe aussi devant sa coque. Dans la cale, on ne la
+    // voit que par les breches.
+    let wet = level.deep.iter().enumerate().map(|(x, ground)| {
+        let hold = level.is_dark((x as f32 + 0.5) * TILE);
+        !ground || (file.theme == Theme::Pirate && !hold)
+    });
+    spawn_water(commands, level, wet);
     for (x, ground) in level.deep.iter().enumerate() {
         let theme = file.theme;
         // La cale est fermee par les planches de la coque.
@@ -1690,11 +1698,6 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
         }
         for y in -DEPTH..2 {
             let cell = IVec2::new(x as i32, y);
-            // Un bateau flotte : la mer passe aussi devant sa coque. Dans la cale,
-            // on ne la voit que par les breches.
-            if (theme.has_sea() && !ground) || (theme == Theme::Pirate && !hold) {
-                spawn_sea(commands, art, theme, cell);
-            }
             let sprite = if !ground {
                 let dark = (2 - y) as f32 / (DEPTH + 2) as f32;
                 let color = Color::srgba(0.03, 0.02, 0.07, 0.85 * dark);
@@ -1720,11 +1723,10 @@ fn spawn_depths(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Le
     }
 }
 
-/// Images par seconde de la mer, et de la lave, plus epaisse.
-const SEA_FPS: f32 = 6.0;
+/// Images par seconde de la lave, plus epaisse que la mer.
 const LAVA_FPS: f32 = 5.0;
 
-/// Le dessus de la mer ou de la lave, derriere tout ce qui en sort.
+/// Le dessus de la lave, derriere tout ce qui en sort.
 fn spawn_liquid_top(
     commands: &mut Commands,
     art: &Art,
@@ -1736,39 +1738,6 @@ fn spawn_liquid_top(
     let (sprite, mut place, row) = liquid_top(art, kind, cell.x);
     place.translation += center(cell).extend(z);
     commands.spawn((LevelEntity, sprite, Animated::looped(row, fps), place));
-}
-
-/// Une case de mer, devant le heros. Autour de l'ile, ou l'on nage, elle est
-/// surtout derriere lui : on voit bien ce qu'il y a dans l'eau.
-fn spawn_sea(commands: &mut Commands, art: &Art, theme: Theme, cell: IVec2) {
-    let surface = cell.y == 1;
-    let kind = if theme == Theme::Pirate {
-        liquid::PIRATE_SEA
-    } else {
-        liquid::ISLAND_SEA
-    };
-    let row = liquid::row(kind, cell, surface);
-    if surface {
-        spawn_liquid_top(commands, art, kind, cell, -1.45, SEA_FPS);
-    }
-    // De plus en plus sombre vers le fond.
-    let light = 1.0 - 0.09 * (1 - cell.y).clamp(0, 6) as f32;
-    let layers: &[(f32, f32)] = match (theme, surface) {
-        (Theme::Island, true) => &[(-1.4, 1.0), (3.4, 0.55)],
-        (Theme::Island, false) => &[(-1.4, 1.0), (3.4, 0.2)],
-        _ => &[(3.4, 1.0)],
-    };
-    for &(z, alpha) in layers {
-        commands.spawn((
-            LevelEntity,
-            Sprite {
-                color: Color::srgba(light, light, light, alpha),
-                ..art.liquids.sprite(row * LOOP)
-            },
-            Animated::looped(row, SEA_FPS),
-            Transform::from_translation(center(cell).extend(z)),
-        ));
-    }
 }
 
 /// Un palmier ou un mat, pose au bas de sa case, derriere tout le reste.

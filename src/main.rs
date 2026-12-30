@@ -108,6 +108,7 @@ mod transition;
 mod ui;
 mod veil;
 mod victory;
+mod water;
 mod weather;
 mod wolf;
 mod workshop;
@@ -202,6 +203,7 @@ use crate::{
     transition::TransitionPlugin,
     ui::FontPlugin,
     veil::lift_veils,
+    water::WaterPlugin,
     weather::{WeatherPlugin, drift, roll_mist},
     wolf::{bite, is_morphing, play_morph, swallow},
     workshop::WorkshopPlugin,
@@ -279,6 +281,7 @@ fn main() {
                 GraphicsPlugin,
                 GleamPlugin,
                 WeatherPlugin,
+                WaterPlugin,
             ),
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin, LessonPlugin),

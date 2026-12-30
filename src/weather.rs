@@ -17,7 +17,7 @@ use crate::{
     dark::SHINE,
     gleam::Gleam,
     graphics::Amount,
-    level::{Level, LevelEntity, Theme},
+    level::{Level, LevelEntity, SEA_LEVEL, Theme},
     particles::{image, picture},
     physics::{TILE, step},
     settings::Settings,
@@ -495,7 +495,9 @@ pub fn drift(
             .dark
             .is_none_or(|dark| dark == level.is_dark(place.x));
         let wanted = particle.rank < settings.particles.ratio();
-        let visible = wanted && home && place.y > floor;
+        // Rien du ciel ne vole dans la mer.
+        let soaked = level.is_sea(place.x) && place.y < SEA_LEVEL;
+        let visible = wanted && home && !soaked && place.y > floor;
         sprite
             .color
             .set_alpha(if visible { particle.alpha(*clock) } else { 0.0 });

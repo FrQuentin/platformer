@@ -23,7 +23,7 @@ use crate::{
     item::spawn_auras,
     level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
     note,
-    particles::{blow_bubbles, puff, sparkle, splash},
+    particles::{puff, sparkle},
     physics::{
         GRAVITY, MAX_FALL, TILE, Velocity, corner_shift, is_stuck, move_and_collide, overlaps, step,
     },
@@ -38,6 +38,7 @@ use crate::{
     sound::Sfx,
     times::LevelTime,
     tnt,
+    water::{blow_bubbles, splash},
     wolf::{self, Bite, Morph, spawn_moon},
 };
 
@@ -1172,7 +1173,9 @@ pub fn player_movement(
     let crossed = (before.y > SEA_LEVEL) != (position.y > SEA_LEVEL);
     let gentle = level.is_bathing(position.x) && fall.abs() < PLUNGE;
     if crossed && !gentle && level.is_sea(position.x) {
-        splash(&mut commands, Vec2::new(position.x, SEA_LEVEL));
+        // De plus haut, il eclabousse plus.
+        let force = (fall.abs() / 850.0).clamp(0.35, 1.0);
+        splash(&mut commands, Vec2::new(position.x, SEA_LEVEL), force);
         sfx.write(Sfx::Splash);
     }
     transform.translation.x = position.x;
@@ -1196,7 +1199,7 @@ pub fn player_movement(
             *breath = 0.0;
             let side = if player.facing_left { -1.0 } else { 1.0 };
             let mouth = position + Vec2::new(side * 18.0, 9.0);
-            blow_bubbles(&mut commands, &art, mouth, count);
+            blow_bubbles(&mut commands, mouth, count);
         }
     } else {
         feats.write_batch(moved.jumped.then_some(Feat::Jump));

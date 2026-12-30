@@ -12,12 +12,13 @@ use crate::{
     item::Item,
     level::Level,
     menu::AppState,
-    particles::{ice_shards, puff, smoke, splash},
+    particles::{ice_shards, puff, smoke},
     physics::TILE,
     player::Player,
     settings::Settings,
     sound::volume,
     times::LevelTime,
+    water::splash,
 };
 
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
@@ -217,7 +218,7 @@ pub fn cannon_shots(
         {
             let loud = nearness(place.distance(place_of_leap), 14.0);
             if loud > 0.0 {
-                splash(&mut commands, place_of_leap);
+                splash(&mut commands, place_of_leap, 0.5);
             }
             near[3] = near[3].max(0.6 * loud);
         }
