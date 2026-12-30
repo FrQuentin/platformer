@@ -543,6 +543,8 @@ fn update_music(
             | AppState::MyLevels
             | AppState::Playing
             | AppState::Settings => sink.play(),
+            #[cfg(feature = "steam")]
+            AppState::Duo => sink.play(),
             _ => sink.pause(),
         }
     }

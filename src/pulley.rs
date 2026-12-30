@@ -245,7 +245,7 @@ impl Pulley {
         &self,
         touched: &mut [f32],
         weights: [f32; 2],
-        riding: Option<usize>,
+        riding: &[usize],
         dt: f32,
     ) -> Option<Strain> {
         if touched[self.wear] >= HOLDS {
@@ -276,7 +276,7 @@ impl Pulley {
         // Tout en bas, la corde s'use ; ailleurs, elle se remet deux fois plus vite.
         let worn = touched[self.wear];
         // Seulement sous lui : une caisse peut y rester.
-        let loaded = heavy.is_some() && riding == heavy;
+        let loaded = heavy.is_some_and(|heavy| riding.contains(&heavy));
         if !loaded || (goal - now).abs() > 2.0 {
             touched[self.wear] = (worn - 2.0 * dt).max(0.0);
             return None;
@@ -313,7 +313,7 @@ impl Pulley {
     #[cfg(test)]
     fn ride(&self, touched: &mut [f32], riding: Option<usize>, dt: f32) -> Option<Strain> {
         let weights = self.ends().map(|end| f32::from(riding == Some(end)));
-        self.advance(touched, weights, riding, dt)
+        self.advance(touched, weights, riding.as_slice(), dt)
     }
 
     /// Le heros vient de se poser dessus, a cette vitesse.

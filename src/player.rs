@@ -515,6 +515,14 @@ pub fn on_cloud(player: &Player, level: &Level) -> bool {
     riding.is_some_and(|index| level.platforms[index].kind == Kind::Cloud)
 }
 
+/// Un heros, le temps d'une image de physique.
+pub struct Body<'a> {
+    pub player: &'a mut Player,
+    pub position: &'a mut Vec2,
+    pub velocity: &'a mut Vec2,
+    pub input: Input,
+}
+
 /// Toute la physique du heros pour une image. Ne depend que de ses arguments :
 /// le jeu et le solveur (solver.rs) ont donc exactement les memes regles.
 #[allow(clippy::too_many_arguments)]
@@ -522,37 +530,96 @@ pub fn advance(
     player: &mut Player,
     position: &mut Vec2,
     velocity: &mut Vec2,
-    mut input: Input,
+    input: Input,
     level: &Level,
     touched: &mut [f32],
     time: f32,
     dt: f32,
 ) -> Moved {
-    let mut moved = Moved::default();
+    let body = Body {
+        player,
+        position,
+        velocity,
+        input,
+    };
+    let mut moved = advance_all(&mut [body], level, touched, time, dt);
+    moved.pop().unwrap_or_default()
+}
+
+/// La meme chose a plusieurs. Les caisses, les poulies et les dalles n'avancent
+/// qu'une fois par image, quel que soit le nombre de heros ; ce qui leur arrive
+/// est raconte au premier.
+pub fn advance_all(
+    bodies: &mut [Body],
+    level: &Level,
+    touched: &mut [f32],
+    time: f32,
+    dt: f32,
+) -> Vec<Moved> {
+    let mut all: Vec<Moved> = bodies.iter().map(|_| Moved::default()).collect();
+    if bodies.is_empty() {
+        return all;
+    }
     let shifts = if level.crates.is_empty() {
         Vec::new()
     } else {
-        let hero = (*position, *velocity);
-        if level.handle_box(touched, player, hero, &input, &mut moved) {
-            // La touche ne sert qu'a ca.
-            (input.pound_pressed, input.down) = (false, false);
+        for index in 0..bodies.len() {
+            let others = bodies.iter().enumerate();
+            let taken: Vec<_> = others
+                .filter(|(other, _)| *other != index)
+                .filter_map(|(_, body)| body.player.lifts)
+                .collect();
+            let body = &mut bodies[index];
+            let hero = (*body.position, *body.velocity);
+            let moved = &mut all[index];
+            if level.handle_box(touched, body.player, hero, &body.input, &taken, moved) {
+                // La touche ne sert qu'a ca.
+                (body.input.pound_pressed, body.input.down) = (false, false);
+            }
         }
-        let hero = (*position, player.lifts);
-        level.move_boxes(touched, hero, (time, dt), &mut moved)
+        let heroes: Vec<_> = bodies
+            .iter()
+            .map(|body| (*body.position, body.player.lifts))
+            .collect();
+        level.move_boxes(touched, &heroes, (time, dt), &mut all[0])
     };
-    let ridden = level.ridden(touched, player);
+    let players: Vec<&Player> = bodies.iter().map(|body| &*body.player).collect();
+    let ridden: Vec<_> = players
+        .iter()
+        .filter_map(|player| level.ridden(touched, player))
+        .collect();
     for pulley in &level.pulleys {
-        let weights = pulley.ends().map(|end| level.weight(touched, player, end));
-        let strained = pulley.advance(touched, weights, ridden, dt);
-        moved.strained = strained.or(moved.strained);
+        let weights = pulley
+            .ends()
+            .map(|end| level.weight(touched, &players, end));
+        let strained = pulley.advance(touched, weights, &ridden, dt);
+        if strained.is_some() {
+            all[0].strained = strained;
+        }
     }
-    let hero = player.grounded.then_some(*position);
-    moved.clicked = level.press_plates(touched, hero, dt);
-    let moved = go(
-        player, position, velocity, input, level, touched, time, dt, &shifts, moved,
-    );
-    level.hold_box(touched, player, *position);
-    moved
+    let standing: Vec<_> = bodies
+        .iter()
+        .filter(|body| body.player.grounded)
+        .map(|body| *body.position)
+        .collect();
+    all[0].clicked = level.press_plates(touched, standing, dt);
+    let mut done = Vec::with_capacity(all.len());
+    for (body, moved) in bodies.iter_mut().zip(all) {
+        done.push(go(
+            body.player,
+            body.position,
+            body.velocity,
+            body.input,
+            level,
+            touched,
+            time,
+            dt,
+            &shifts,
+            moved,
+        ));
+        level.hold_box(touched, body.player, *body.position);
+    }
+    done
 }
 
 /// La suite de `advance` : le heros lui-meme. `shifts` : de combien chaque
@@ -1986,5 +2053,47 @@ mod tests {
         }
         assert_eq!((broken, landed), (4, true));
         assert!(position.y < 3.0 * TILE && player.grounded);
+    }
+}
+
+#[cfg(test)]
+mod duo {
+    use super::*;
+    use crate::level::Levels;
+
+    const DT: f32 = 1.0 / 60.0;
+
+    /// Dans tous les niveaux, un deuxieme heros immobile au depart ne change rien
+    /// au monde : caisses, poulies et plateformes n'avancent qu'une fois par image.
+    #[test]
+    fn a_second_hero_does_not_speed_up_the_world() {
+        let levels = Levels::load();
+        let mut moving = 0;
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            let run = |count: usize| {
+                let mut touched = level.touched.clone();
+                let mut heroes = vec![(Player::default(), level.spawn, Vec2::ZERO); count];
+                for frame in 0..120 {
+                    let mut bodies: Vec<_> = heroes
+                        .iter_mut()
+                        .map(|(player, position, velocity)| Body {
+                            player,
+                            position,
+                            velocity,
+                            input: Input::default(),
+                        })
+                        .collect();
+                    let time = frame as f32 * DT;
+                    let moved = advance_all(&mut bodies, &level, &mut touched, time, DT);
+                    assert_eq!(moved.len(), count);
+                }
+                (touched, heroes[0].1)
+            };
+            let (alone, together) = (run(1), run(2));
+            assert_eq!(alone, together, "niveau {number}");
+            moving += usize::from(!level.crates.is_empty());
+        }
+        assert!(moving > 0);
     }
 }

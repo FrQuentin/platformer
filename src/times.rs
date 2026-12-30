@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, time::TimeSystems};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -78,13 +78,26 @@ impl HitStop {
     }
 }
 
+/// La vitesse du jeu.
+pub struct SpeedPlugin;
+
+impl Plugin for SpeedPlugin {
+    fn build(&self, app: &mut App) {
+        // Juste avant que le temps avance : Lightyear remet la vitesse a 1 a la
+        // fin de chaque image, meme en solo.
+        app.init_resource::<HitStop>()
+            .add_systems(First, set_speed.before(TimeSystems))
+            .add_systems(PreUpdate, tick_hit_stop);
+    }
+}
+
 /// Avant la logique du jeu, qui peut donner un nouveau coup.
-pub fn tick_hit_stop(time: Res<Time<Real>>, mut stop: ResMut<HitStop>) {
+fn tick_hit_stop(time: Res<Time<Real>>, mut stop: ResMut<HitStop>) {
     stop.tick(time.delta_secs());
 }
 
 /// Le ralenti choisi dans les reglages ne concerne que le jeu, pas les menus.
-pub fn set_speed(
+fn set_speed(
     mut feats: MessageReader<Feat>,
     mut stop: ResMut<HitStop>,
     settings: Res<Settings>,
@@ -178,7 +191,44 @@ impl BestTimes {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bevy::{state::app::StatesPlugin, time::TimeUpdateStrategy};
+    use lightyear::prelude::{client::ClientPlugins, server::ServerPlugins};
+
     use super::*;
+
+    /// Le ralenti et la pause des coups marchent, reseau installe ou non.
+    #[test]
+    fn the_network_leaves_the_speed_alone() {
+        const FRAME: Duration = Duration::from_millis(10);
+        for network in [false, true] {
+            let mut settings = Settings::default();
+            settings.game_speed = 50;
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, StatesPlugin, SpeedPlugin))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(FRAME))
+                .insert_resource(settings)
+                .init_resource::<Debug>()
+                .add_message::<Feat>()
+                .insert_state(AppState::Playing);
+            if network {
+                app.add_plugins((ClientPlugins::default(), ServerPlugins::default()));
+            }
+            app.finish();
+            app.cleanup();
+            let advance = |app: &mut App| {
+                app.update();
+                app.world().resource::<Time<Virtual>>().delta_secs()
+            };
+            (0..3).for_each(|_| _ = advance(&mut app));
+            assert!((advance(&mut app) - 0.005).abs() < 1e-5, "{network}");
+            app.world_mut().resource_mut::<HitStop>().hit();
+            assert!(advance(&mut app) < 0.001, "{network}");
+            (0..6).for_each(|_| _ = advance(&mut app));
+            assert!((advance(&mut app) - 0.005).abs() < 1e-5, "{network}");
+        }
+    }
 
     #[test]
     fn times_are_readable() {

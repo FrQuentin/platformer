@@ -137,17 +137,19 @@ impl Level {
     }
 
     /// Le poids de tout ce qui est sur cette plateforme.
-    pub fn weight(&self, touched: &[f32], player: &Player, platform: usize) -> f32 {
+    pub fn weight(&self, touched: &[f32], players: &[&Player], platform: usize) -> f32 {
         let boxes = self.crates.iter().enumerate();
         let boxes = boxes.filter(|(index, one)| {
-            player.lifts != Some(*index) && one.state(touched).rest == Some(platform)
+            let lifted = players.iter().any(|player| player.lifts == Some(*index));
+            !lifted && one.state(touched).rest == Some(platform)
         });
-        let hero = if self.ridden(touched, player) == Some(platform) {
-            1.0 + player.lifts.map_or(0.0, |_| WEIGHT)
-        } else {
-            0.0
-        };
-        boxes.count() as f32 * WEIGHT + hero
+        let riders = players
+            .iter()
+            .filter(|player| self.ridden(touched, player) == Some(platform));
+        let heroes: f32 = riders
+            .map(|player| 1.0 + player.lifts.map_or(0.0, |_| WEIGHT))
+            .sum();
+        boxes.count() as f32 * WEIGHT + heroes
     }
 
     /// De quoi distinguer deux moments ou les caisses ne sont pas pareilles.
@@ -169,14 +171,14 @@ impl Level {
     pub fn move_boxes(
         &self,
         touched: &mut [f32],
-        (hero, lifted): (Vec2, Option<usize>),
+        heroes: &[(Vec2, Option<usize>)],
         (time, dt): (f32, f32),
         moved: &mut Moved,
     ) -> Vec<Vec2> {
         let mut shifts = vec![Vec2::ZERO; self.crates.len()];
         // De bas en haut : celle du dessous emmene les autres.
         let mut order: Vec<_> = (0..self.crates.len())
-            .filter(|&index| lifted != Some(index))
+            .filter(|&index| heroes.iter().all(|(_, lifted)| *lifted != Some(index)))
             .collect();
         let height = |index: usize| touched[self.crates[index].at + 1];
         order.sort_by(|&a, &b| height(a).total_cmp(&height(b)));
@@ -213,7 +215,8 @@ impl Level {
                 let mut lava = self.hazards.iter().filter(|h| h.trap == Trap::Lava);
                 lava.any(|lava| overlaps(state.place, SIZE, lava.home, Vec2::splat(TILE - 8.0)))
             };
-            let away = (state.place.x - hero.x).abs() > FORGOTTEN && state.place != one.home;
+            let far = |hero: &(Vec2, _)| (state.place.x - hero.0.x).abs() > FORGOTTEN;
+            let away = heroes.iter().all(far) && state.place != one.home;
             if state.place.y < BOTTOM || away || burnt() {
                 state = State::new(one.home);
                 shifts[index] = Vec2::ZERO;
@@ -312,12 +315,14 @@ impl Level {
     }
 
     /// Il la ramasse, la pose ou la lance. Vrai si la touche a servi a ca.
+    /// `taken` : celles que portent les autres.
     pub fn handle_box(
         &self,
         touched: &mut [f32],
         player: &mut Player,
         (hero, velocity): (Vec2, Vec2),
         input: &Input,
+        taken: &[usize],
         moved: &mut Moved,
     ) -> bool {
         // Il a besoin de ses pattes, ou n'en a plus.
@@ -339,7 +344,8 @@ impl Level {
             moved.dropped = true;
             return true;
         }
-        player.lifts = self.box_near(touched, player, hero);
+        let near = self.box_near(touched, player, hero);
+        player.lifts = near.filter(|index| !taken.contains(index));
         moved.lifted = player.lifts.is_some();
         moved.lifted
     }
@@ -436,7 +442,7 @@ pub fn drop_box(
         let mut touched = std::mem::take(&mut level.touched);
         let hero = (place.translation.truncate(), None);
         let clock = (clock.seconds(), dt);
-        level.move_boxes(&mut touched, hero, clock, &mut Moved::default());
+        level.move_boxes(&mut touched, &[hero], clock, &mut Moved::default());
         level.touched = touched;
     }
 }
@@ -585,7 +591,7 @@ mod tests {
         game.run(0.0, 1.0);
         // Les cases se lisent de haut en bas : la premiere caisse est au-dessus.
         assert_eq!(game.player.stands, Some(0));
-        assert_eq!(game.level.weight(&game.touched, &game.player, 0), 5.0);
+        assert_eq!(game.level.weight(&game.touched, &[&game.player], 0), 5.0);
         let gap = game.place.y - game.crate_at(0).y;
         assert!((gap - (SIZE.y + PLAYER_SIZE.y) / 2.0).abs() < 0.1, "{gap}");
         assert!(game.player.grounded && game.lift(0) < -TILE);

@@ -33,6 +33,8 @@ mod display;
 mod draft;
 #[cfg(any(windows, test))]
 mod dualsense;
+#[cfg(feature = "steam")]
+mod duo;
 mod editor;
 mod enemy;
 mod fade;
@@ -64,6 +66,9 @@ mod memoir;
 mod menu;
 mod mine;
 mod muffle;
+#[cfg(any(feature = "steam", test))]
+#[cfg_attr(not(feature = "steam"), allow(dead_code))]
+mod net;
 mod note;
 mod options;
 mod particles;
@@ -96,6 +101,8 @@ mod solver;
 mod sound;
 mod splash;
 mod stats;
+#[cfg(feature = "steam")]
+mod steam;
 mod story;
 mod switch;
 mod tanuki;
@@ -193,7 +200,7 @@ use crate::{
     story::StoryPlugin,
     switch::show_plates,
     tanuki::{mount, tanuki_look, tanuki_movement},
-    times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
+    times::{BestTimes, LevelTime, SpeedPlugin, tick_time},
     title::TitlePlugin,
     tnt::{blow_tnt, show_blasts},
     tops::TopsPlugin,
@@ -204,7 +211,7 @@ use crate::{
     workshop::WorkshopPlugin,
 };
 
-/// Ce que Bevy ne fait pas sur Mac, ou pas bien sous Windows.
+/// Ce que Bevy ne fait pas sur Mac, ou pas bien sous Windows, et Steam.
 struct SystemPlugins;
 
 impl Plugin for SystemPlugins {
@@ -213,6 +220,8 @@ impl Plugin for SystemPlugins {
         _app.add_plugins(haptics::HapticsPlugin);
         #[cfg(windows)]
         _app.add_plugins(dualsense::DualsensePlugin);
+        #[cfg(feature = "steam")]
+        _app.add_plugins((steam::SteamPlugin, duo::DuoPlugin));
     }
 }
 
@@ -239,7 +248,6 @@ fn main() {
         .insert_resource(Medals::load())
         .add_message::<Knocked>()
         .init_resource::<LevelTime>()
-        .init_resource::<HitStop>()
         .init_resource::<Dip>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
@@ -260,7 +268,7 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin))
+        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin, SpeedPlugin))
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,
@@ -301,7 +309,6 @@ fn main() {
             ),
             (WorkshopPlugin, EditorPlugin, DebugPlugin),
         ))
-        .add_systems(PreUpdate, tick_hit_stop)
         .add_systems(
             PostUpdate,
             (
@@ -414,7 +421,7 @@ fn main() {
                 (update_darkness, update_eyes, twinkle, fade_glows),
                 drift.run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
-                (scroll_background, breathe, set_speed),
+                (scroll_background, breathe),
                 (update_hud, beat_last_heart, draw_veil, draw_welcome),
                 update_dashes,
                 update_timer,

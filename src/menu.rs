@@ -45,6 +45,9 @@ pub enum AppState {
     /// Le choix avant une nouvelle partie (voir difficulty.rs).
     Difficulty,
     LevelSelect,
+    /// Jouer avec un ami (voir duo.rs).
+    #[cfg(feature = "steam")]
+    Duo,
     Shop,
     Achievements,
     /// Son autre onglet : les coupes des niveaux caches (voir cups.rs).
@@ -88,6 +91,9 @@ pub enum Action {
     Continue,
     /// Un bouton de "Qui joue ?" (voir players/village.rs).
     Players(players::Choice),
+    /// Un bouton de "A deux" (voir duo.rs).
+    #[cfg(feature = "steam")]
+    Duo(crate::duo::Choice),
     OpenLevels,
     StartLevel(usize),
     OpenShop,
@@ -534,6 +540,10 @@ fn menu_navigation(
             AppState::Players => {
                 actions.write(Action::Players(players::Choice::Back));
             }
+            #[cfg(feature = "steam")]
+            AppState::Duo => {
+                actions.write(Action::Home);
+            }
             AppState::Shop
             | AppState::Achievements
             | AppState::Podium
@@ -636,6 +646,10 @@ fn apply_action(
         }
         Action::Resume => next.set(AppState::Playing),
         Action::Players(players::Choice::Open) => next.set(AppState::Players),
+        #[cfg(feature = "steam")]
+        Action::Duo(crate::duo::Choice::Open) => next.set(AppState::Duo),
+        #[cfg(feature = "steam")]
+        Action::Duo(_) => {}
         // Voir shop.rs, workshop.rs et players/village.rs.
         Action::Article(_)
         | Action::Trophy
