@@ -44,6 +44,7 @@ mod gaze;
 mod geyser;
 mod ghost;
 mod gift;
+mod gleam;
 mod golem;
 mod graphics;
 mod grass;
@@ -143,6 +144,7 @@ use crate::{
     geyser::{geyser_eruptions, load_roar},
     ghost::ghost_movement,
     gift::{drop_gifts, raise_gifts},
+    gleam::GleamPlugin,
     golem::roll_boulders,
     graphics::GraphicsPlugin,
     grass::GrassPlugin,
@@ -270,7 +272,7 @@ fn main() {
             (GamepadPlugin, KeycapPlugin),
             SelectPlugin,
             (ShopPlugin, AchievementsPlugin, StatsPlugin, CupsPlugin),
-            (SettingsPlugin, OptionsPlugin, GraphicsPlugin),
+            (SettingsPlugin, OptionsPlugin, GraphicsPlugin, GleamPlugin),
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin, LessonPlugin),
             (

@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use crate::{
     art::{Animated, Art, COIN_FRAMES, MEDAL_FRAMES, bonus},
     checkpoint,
+    gleam::Gleam,
     hero::Acting,
     level::{LevelEntity, Theme},
     note::{EGG, EGG_BLOCK},
@@ -198,6 +199,9 @@ pub fn spawn_item(commands: &mut Commands, art: &Art, item: Item, center: Vec2) 
         sprite,
         Transform::from_translation(center.extend(1.0)),
     ));
+    if let Some(gleam) = Gleam::of(item) {
+        entity.insert(gleam);
+    }
     let animation = match item {
         Item::Coin => Animated {
             first: 0,

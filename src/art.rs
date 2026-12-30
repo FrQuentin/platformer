@@ -318,6 +318,8 @@ pub mod ground {
 pub mod tuft {
     pub const KINDS: usize = 3;
     pub const TALL: usize = KINDS;
+    /// Dans la grotte seulement.
+    pub const CRYSTALS: usize = 2;
     pub const BENDS: usize = 3;
     pub const FRAMES: usize = super::LOOP + 2 * BENDS;
     pub const COLUMNS: usize = (KINDS + 1) * FRAMES;

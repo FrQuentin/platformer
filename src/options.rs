@@ -316,8 +316,8 @@ impl Field {
                 "Smooths jagged edges. MSAA keeps pixel art crisp; FXAA and SMAA smooth the whole image.",
             ),
             Self::Glow => tr(
-                "Un halo autour de ce qui brille : lave, flammes, néons.",
-                "A halo around bright things: lava, flames, neon.",
+                "Objets : une lumière douce autour des flammes, cristaux et objets magiques. Léger et Fort font aussi déborder la lave et les néons.",
+                "Objects: a soft light around flames, crystals and magic items. Soft and Strong also make lava and neon bleed.",
             ),
             Self::Particles => tr(
                 "La quantité de neige, de feuilles, de poussière et d'éclats.",

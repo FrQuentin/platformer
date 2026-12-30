@@ -13,6 +13,7 @@ use crate::{
     difficulty::Difficulty,
     dirt::{DEGREES, tint},
     game::{Game, Status},
+    gleam::{FIRE, GOLD, Gleam},
     item::{Item, spawn_item},
     lang::tr,
     level::{Level, LevelEntity},
@@ -1218,6 +1219,7 @@ pub fn spawn_boss(commands: &mut Commands, art: &BossArt, kind: Kind, gates: &[(
         commands.spawn((
             LevelEntity,
             ShotSprite(i),
+            Gleam::flame(FIRE, 3.0 * TILE),
             art.small(STAR),
             Transform::from_xyz(0.0, 0.0, 3.4),
             Visibility::Hidden,
@@ -1551,16 +1553,32 @@ fn show_arms(
     }
 }
 
+/// Le feu, les boulets enflammes et les etoiles brillent ; pas les pierres.
+fn shot_gleam(image: usize) -> Gleam {
+    const FIRES: [usize; 4] = [ShotKind::Fire as usize, BARS + 2, FLASH, FLASH + 1];
+    match image {
+        STAR => Gleam::calm(GOLD, 2.4 * TILE, 0.4),
+        image if FIRES.contains(&image) => Gleam::flame(FIRE, 3.0 * TILE),
+        _ => Gleam::calm(FIRE, TILE, 0.0),
+    }
+}
+
 fn show_shots(
     time: Res<Time>,
     level: Res<Level>,
-    mut sprites: Query<(&ShotSprite, &mut Transform, &mut Sprite, &mut Visibility)>,
+    mut sprites: Query<(
+        &ShotSprite,
+        &mut Transform,
+        &mut Sprite,
+        &mut Visibility,
+        &mut Gleam,
+    )>,
 ) {
     let Some(boss) = &level.boss else {
         return;
     };
     let clock = time.elapsed_secs();
-    for (&ShotSprite(i), mut transform, mut sprite, mut visibility) in &mut sprites {
+    for (&ShotSprite(i), mut transform, mut sprite, mut visibility, mut gleam) in &mut sprites {
         let shown = if let Some(shot) = boss.shots.get(i).filter(|_| i < SHOTS) {
             let angle = match shot.kind {
                 ShotKind::Sting => shot.velocity.to_angle(),
@@ -1596,6 +1614,7 @@ fn show_shots(
             continue;
         };
         visibility.set_if_neq(Visibility::Inherited);
+        gleam.set_if_neq(shot_gleam(image));
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = image;
         }

@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Art, switches as image},
+    gleam::{GOLD, Gleam},
     hazard::{INTACT, Kind, platform_part},
     level::{Level, LevelEntity},
     physics::TILE,
@@ -146,6 +147,7 @@ pub fn spawn_plates(commands: &mut Commands, art: &Art, level: &Level) {
             commands.spawn((
                 LevelEntity,
                 Slab(index, part),
+                Gleam::calm(GOLD, 2.6 * TILE, 0.0),
                 art.switches.sprite(image::GHOST + part),
                 Transform::from_translation(place.extend(0.5)),
             ));
@@ -159,7 +161,7 @@ pub fn show_plates(
     clock: Res<LevelTime>,
     player: Single<(&Transform, &Player)>,
     mut plates: Query<(&PlateLook, &mut Sprite), Without<Slab>>,
-    mut slabs: Query<(&Slab, &mut Sprite), Without<PlateLook>>,
+    mut slabs: Query<(&Slab, &mut Sprite, &mut Gleam), Without<PlateLook>>,
     mut last: Local<f32>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -180,10 +182,11 @@ pub fn show_plates(
         let down = level.is_pressed(&level.touched, look.0, standing);
         show(&mut sprite, image::PLATE + usize::from(down));
     }
-    for (slab, mut sprite) in &mut slabs {
+    for (slab, mut sprite, mut gleam) in &mut slabs {
         let left = level.touched[slab.0];
         let blinks = left < WARNING && clock.seconds() % 0.24 < 0.1;
         let lit = is_summoned(left) && !blinks;
+        gleam.force = if lit { 0.3 } else { 0.0 };
         show(
             &mut sprite,
             if lit { image::LIT } else { image::GHOST } + slab.1,

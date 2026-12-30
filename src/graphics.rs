@@ -133,20 +133,26 @@ impl AntiAliasing {
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Glow {
-    #[default]
+    /// Pas meme les halos de gleam.rs. Avant eux, `Objects` s'appelait "off".
+    #[serde(rename = "none")]
     Off,
+    /// Seulement ces halos, sans bloom.
+    #[default]
+    #[serde(alias = "off")]
+    Objects,
     Soft,
     Strong,
 }
 
 impl Choice for Glow {
-    const ALL: &'static [Self] = &[Self::Off, Self::Soft, Self::Strong];
+    const ALL: &'static [Self] = &[Self::Off, Self::Objects, Self::Soft, Self::Strong];
 }
 
 impl Glow {
     pub fn name(self) -> &'static str {
         match self {
             Self::Off => tr("Désactivé", "Off"),
+            Self::Objects => tr("Objets", "Objects"),
             Self::Soft => tr("Léger", "Soft"),
             Self::Strong => tr("Fort", "Strong"),
         }
@@ -154,7 +160,7 @@ impl Glow {
 
     fn bloom(self) -> Option<Bloom> {
         let intensity = match self {
-            Self::Off => return None,
+            Self::Off | Self::Objects => return None,
             Self::Soft => 0.12,
             Self::Strong => 0.32,
         };
@@ -260,21 +266,21 @@ impl Preset {
                 Upscaler::Fsr,
                 Quality::Performance,
                 AntiAliasing::Off,
-                Glow::Off,
+                Glow::Objects,
                 Amount::Few,
             ),
             Self::Medium => (
                 Upscaler::Fsr,
                 Quality::Ultra,
                 AntiAliasing::Fxaa,
-                Glow::Off,
+                Glow::Objects,
                 Amount::Normal,
             ),
             Self::High => (
                 Upscaler::Off,
                 quality,
                 AntiAliasing::Msaa,
-                Glow::Off,
+                Glow::Objects,
                 Amount::Normal,
             ),
             Self::Ultra => (
@@ -610,6 +616,17 @@ mod tests {
         settings.saturation = 50;
         settings.color_filter = ColorFilter::Deutan;
         assert!(needed(&settings));
+    }
+
+    /// Ceux d'avant les halos les decouvrent ; qui n'en veut pas le reste.
+    #[test]
+    fn old_settings_get_the_halos() {
+        let read = |text: &str| serde_json::from_str::<Glow>(text).unwrap();
+        assert_eq!(read("\"off\""), Glow::Objects);
+        assert_eq!(read("\"soft\""), Glow::Soft);
+        for &glow in Glow::ALL {
+            assert_eq!(read(&serde_json::to_string(&glow).unwrap()), glow);
+        }
     }
 
     #[test]

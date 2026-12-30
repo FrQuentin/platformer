@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Animated, Art, light},
+    gleam::{self, Gleam},
     level::{Level, LevelEntity, Theme},
     physics::TILE,
     player::Player,
@@ -14,7 +15,7 @@ use crate::{
 
 /// Le noir passe devant tout le niveau, et ce qui brille devant le noir.
 const DARK: f32 = 7.0;
-const SHINE: f32 = 7.2;
+pub const SHINE: f32 = 7.2;
 /// La taille du trou de lumiere, bords compris.
 const HOLE: f32 = 480.0;
 /// Assez grand pour cacher tout l'ecran autour du trou.
@@ -161,7 +162,16 @@ pub fn spawn_light(commands: &mut Commands, art: &Art, first: usize, place: Vec2
         (LevelEntity, sprite, animation)
     };
     let place = place + Vec2::Y * TILE / 2.0;
-    commands.spawn((picture(), Transform::from_translation(place.extend(0.6))));
+    let gleam = if first == light::LANTERN {
+        Gleam::flame(gleam::FIRE, 5.0 * TILE)
+    } else {
+        Gleam::calm(gleam::CRYSTAL, 5.0 * TILE, 0.45)
+    };
+    commands.spawn((
+        picture(),
+        gleam,
+        Transform::from_translation(place.extend(0.6)),
+    ));
     commands.spawn((
         picture(),
         Glow,

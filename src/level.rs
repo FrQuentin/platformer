@@ -28,6 +28,7 @@ use crate::{
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
     ghost::{Ghost, spawn_ghosts},
+    gleam::{self, Gleam},
     grass::Supple,
     hazard::{
         CLOUD, CLOUD_FACE, CloudPuff, FISH_REACH, GUN, Gun, Hazard, INTACT, Kind, LaserPart,
@@ -1595,10 +1596,14 @@ pub fn spawn_level(
             }
             continue;
         }
-        for (position, row) in [(entrance, trap::PORTAL_IN), (exit, trap::PORTAL_OUT)] {
+        for (position, row, light) in [
+            (entrance, trap::PORTAL_IN, gleam::FIRE),
+            (exit, trap::PORTAL_OUT, gleam::CRYSTAL),
+        ] {
             commands.spawn((
                 LevelEntity,
                 art.traps.looped(row),
+                Gleam::calm(light, 4.0 * TILE, 0.45),
                 Animated::looped(row, 10.0),
                 Transform::from_translation(position.extend(0.5)),
             ));
@@ -1855,7 +1860,7 @@ fn spawn_tufts(commands: &mut Commands, art: &Art, file: &LevelFile) {
             continue;
         };
         let first = file.theme.row() * tuft::COLUMNS + kind * tuft::FRAMES;
-        commands.spawn((
+        let mut entity = commands.spawn((
             LevelEntity,
             Swaying { first, fps: 7.0 },
             Supple::default(),
@@ -1863,6 +1868,13 @@ fn spawn_tufts(commands: &mut Commands, art: &Art, file: &LevelFile) {
             // Derriere tout ce qui bouge.
             Transform::from_translation(center(cell + IVec2::Y).extend(-0.2)),
         ));
+        // Les cristaux de la grotte.
+        if (file.theme, kind) == (Theme::Cave, tuft::CRYSTALS) {
+            entity.insert(Gleam {
+                shift: Vec2::new(0.0, -0.3 * TILE),
+                ..Gleam::calm(gleam::CRYSTAL, 2.6 * TILE, 0.45)
+            });
+        }
     }
 }
 
@@ -2228,6 +2240,9 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         anchor,
         Transform::from_translation(position),
     ));
+    if matches!(hazard.trap, Trap::Fireball | Trap::Meteor { .. }) {
+        entity.insert(Gleam::flame(gleam::FIRE, 3.6 * TILE));
+    }
     if let Some(animation) = animation {
         entity.insert(animation);
     }

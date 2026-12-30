@@ -12,6 +12,7 @@ use crate::{
     game::{Game, Status},
     gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
     ghost,
+    gleam::{FOX_FIRE, Gleam},
     hazard::{Hazard, Trap},
     hero::Acting,
     hud::Hud,
@@ -335,6 +336,7 @@ pub fn spawn_glows(player: &mut ChildSpawnerCommands, art: &Art) {
         };
         player.spawn((
             glow,
+            Gleam::flame(FOX_FIRE, 3.0 * size),
             Sprite {
                 custom_size: Some(Vec2::splat(size)),
                 ..art.power.sprite(power::FIRE)
@@ -418,6 +420,7 @@ pub fn use_powers(
         prey.commands.spawn((
             LevelEntity,
             FoxFire::new(side),
+            Gleam::flame(FOX_FIRE, 3.2 * TILE),
             art.power.sprite(power::FIRE),
             Transform::from_translation(start.extend(3.2)),
         ));

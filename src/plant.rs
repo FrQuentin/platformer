@@ -6,6 +6,7 @@ use bevy::{audio::Volume, prelude::*};
 use crate::{
     ambience::nearness,
     art::Art,
+    gleam::{FIRE, Gleam},
     level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
@@ -306,12 +307,16 @@ pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
             Transform::from_translation(plant.home.extend(-0.5)),
         ));
         if plant.species == Species::Spitter {
-            commands.spawn((
+            let spit = spit(level.theme);
+            let mut shot = commands.spawn((
                 LevelEntity,
                 Sprout { index, fire: true },
-                spit(level.theme).map_or(art.fireball.sprite(0), |image| art.spit.sprite(image)),
+                spit.map_or(art.fireball.sprite(0), |image| art.spit.sprite(image)),
                 Transform::from_translation(plant.home.extend(2.5)),
             ));
+            if spit.is_none() {
+                shot.insert(Gleam::flame(FIRE, 3.0 * TILE));
+            }
         }
     }
 }
