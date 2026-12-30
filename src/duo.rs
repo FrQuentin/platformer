@@ -2,7 +2,7 @@
 //! les invitations sont dans steam.rs, les messages dans net.rs.
 
 use bevy::prelude::*;
-use lightyear::prelude::{PeerId, client::Connected, server::Server};
+use lightyear::prelude::{PeerId, UnlinkReason, Unlinked, client::Connected, server::Server};
 use steamworks::{LobbyId, SteamId};
 
 use crate::{
@@ -40,8 +40,11 @@ pub enum Choice {
     Leave,
 }
 
-/// Le temps laisse a l'invite pour atteindre l'hote.
-const REACH: f32 = 25.0;
+/// Le temps laisse a l'invite pour atteindre l'hote, en plusieurs essais : Steam
+/// abandonne chacun au bout de dix secondes.
+const REACH: f32 = 45.0;
+/// Entre deux essais.
+const REST: f32 = 1.0;
 /// Entre deux regards sur les parties des amis.
 const LOOK: f32 = 2.0;
 /// Les parties d'amis montrees.
@@ -99,6 +102,8 @@ struct Party {
     friend: Option<String>,
     /// Pourquoi ca n'a pas marche.
     problem: Option<&'static str>,
+    /// La raison donnee par Steam, a nous envoyer.
+    detail: Option<String>,
     /// Une invitation acceptee, en attendant d'etre sur cet ecran.
     called: Option<LobbyId>,
     /// L'hote est dans un niveau : on peut y retourner.
@@ -204,6 +209,7 @@ fn leave(
     }
     end(&mut party, &steam, &mut commands, (&sessions, &guests));
     party.problem = None;
+    party.detail = None;
 }
 
 /// Il quitte le niveau de l'hote, ou l'hote le quitte : retour a cet ecran, d'ou
@@ -334,6 +340,7 @@ fn answer_call(
 
 fn go_to(party: &mut Party, steam: &Steam, lobby: LobbyId) {
     party.problem = None;
+    party.detail = None;
     party.stage = Stage::Entering(lobby);
     steam.enter(lobby);
 }
@@ -358,6 +365,7 @@ fn press(
         match choice {
             Choice::Host if party.stage == Stage::Alone => {
                 party.problem = None;
+                party.detail = None;
                 party.stage = Stage::Opening;
                 steam.open();
             }
@@ -390,6 +398,8 @@ fn follow(
     (sessions, guests): (Sessions, Guests),
     welcomed: Query<(), (Guest, With<Welcomed>)>,
     linked: Query<(), (With<Session>, With<Connected>)>,
+    broken: Query<&Unlinked, With<Session>>,
+    (mut rest, mut reason): (Local<f32>, Local<String>),
     screen: Res<Screen>,
 ) {
     if party.open != screen.is_open() {
@@ -417,11 +427,32 @@ fn follow(
         } => {
             let here = !linked.is_empty();
             waited += time.delta_secs();
+            // Steam a abandonne cet essai.
+            let failed = broken.iter().find_map(|broken| match &broken.reason {
+                UnlinkReason::ByPeer(why) | UnlinkReason::TransportError(why) => Some(why),
+                _ => None,
+            });
+            *rest = match failed {
+                Some(_) if !reached => *rest + time.delta_secs(),
+                _ => 0.0,
+            };
+            if let Some(why) = failed.filter(|why| **why != *reason) {
+                warn!("Essai rate apres {waited:.0} s : {why}");
+                reason.clone_from(why);
+            }
+            if *rest > REST && waited < REACH {
+                *rest = 0.0;
+                net::close(&mut commands, &sessions, &guests);
+                net::join(&mut commands, steam::link_to(host));
+            }
+            let mut detail = None;
             let problem = if !steam.members(lobby).contains(&host) {
                 tr("Ton ami a fermé la partie.", "Your friend closed the game.")
             } else if reached && !here {
                 tr("La connexion est perdue.", "The connection was lost.")
             } else if !here && waited > REACH {
+                let network = steam.network();
+                detail = Some(format!("({network} / {})", *reason));
                 tr(
                     "Impossible de joindre ton ami.",
                     "Your friend cannot be reached.",
@@ -441,6 +472,7 @@ fn follow(
             };
             end(&mut party, &steam, &mut commands, (&sessions, &guests));
             party.problem = Some(problem);
+            party.detail = detail;
         }
         Stage::Alone | Stage::Opening | Stage::Entering(_) => {}
     }
@@ -494,7 +526,12 @@ fn describe(party: &Party, can_invite: Option<bool>) -> Shown {
                 (text, Some(Choice::Join(lobby.raw())), editor::PLAY)
             }));
             choices.push(back);
-            (party.problem.unwrap_or(usual).to_string(), choices)
+            {
+                let text = party.problem.unwrap_or(usual).to_string();
+                let detail = party.detail.iter().filter(|_| party.problem.is_some());
+                let text = detail.fold(text, |text, detail| format!("{text}\n{detail}"));
+                (text, choices)
+            }
         }
         (Stage::Opening, _) => {
             let text = tr("Ouverture de la partie...", "Opening the game...");

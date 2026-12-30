@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use aeronet_steam::{server::SteamNetServerClient, session::SteamNetIo};
 use bevy::prelude::*;
 use lightyear::prelude::{
     SessionConfig, SteamworksSockets,
@@ -72,10 +73,17 @@ impl Plugin for SteamPlugin {
         match Client::init_app(APP_ID) {
             Ok(client) => {
                 info!("Steam est ouvert");
+                // Trouver ses relais prend quelques secondes, et un essai de
+                // connexion n'en dure que dix : on n'attend pas le premier.
+                client.networking_utils().init_relay_network_access();
+                if let Err(error) = client.networking_sockets().init_authentication() {
+                    warn!("Steam ne prepare pas la connexion : {error}");
+                }
                 app.insert_resource(SteamworksSockets::Client(client.clone()))
                     .insert_resource(Steam::new(client))
                     .add_plugins((NetPlugin, SecondPlugin, MirrorPlugin))
-                    .add_systems(First, listen);
+                    .add_systems(First, listen)
+                    .add_systems(Update, forget_lost_callers);
             }
             Err(error) => info!("Sans Steam, le jeu est en solo : {error}"),
         }
@@ -87,7 +95,43 @@ fn listen(steam: Res<Steam>) {
     steam.client.run_callbacks();
 }
 
+/// Il a frappe a la porte, mais n'est pas encore entre.
+#[derive(Component)]
+struct Knocking(f32);
+
+/// Entre les deux, il se passe moins d'une seconde.
+const KNOCK: f32 = 5.0;
+
+/// Celui dont l'essai a echoue en route reste sur la liste de l'hote, qui
+/// refuserait alors tous ses essais suivants.
+fn forget_lost_callers(
+    time: Res<Time<Real>>,
+    mut commands: Commands,
+    mut callers: Query<(Entity, &SteamNetServerClient, Option<&mut Knocking>), Without<SteamNetIo>>,
+) {
+    for (entity, caller, knocking) in &mut callers {
+        let Some(mut knocking) = knocking else {
+            commands.entity(entity).insert(Knocking(0.0));
+            continue;
+        };
+        knocking.0 += time.delta_secs();
+        if knocking.0 > KNOCK {
+            info!("{:?} n'est jamais arrive", caller.steam_id());
+            commands.entity(entity).despawn();
+        }
+    }
+}
+
 impl Steam {
+    /// Le reseau de Steam est-il pret ? En anglais : c'est pour nous.
+    pub fn network(&self) -> String {
+        let status = self.client.networking_utils().relay_network_status();
+        match status {
+            Ok(status) => format!("{status:?}"),
+            Err(error) => format!("{error:?}"),
+        }
+    }
+
     fn new(client: Client) -> Self {
         let news = Arc::new(Mutex::new(Vec::new()));
         // Le jeu etait ferme : Steam l'a lance pour rejoindre un ami.
