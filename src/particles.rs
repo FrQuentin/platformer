@@ -231,7 +231,14 @@ fn shards(commands: &mut Commands, place: Vec2, bit: Bit, colors: [Color; 3]) {
 
 /// Un gain qui monte au-dessus du heros, en secondes.
 #[derive(Component)]
-pub struct Gain(f32);
+pub struct Gain {
+    age: f32,
+    /// Pour l'invite (voir mirror.rs).
+    #[cfg_attr(not(feature = "steam"), allow(dead_code))]
+    pub from: Vec2,
+    #[cfg_attr(not(feature = "steam"), allow(dead_code))]
+    pub coins: u32,
+}
 
 const GAIN_LIFE: f32 = 0.9;
 
@@ -254,7 +261,11 @@ pub fn float_gain(commands: &mut Commands, hero: Vec2, coins: u32) {
     };
     commands.spawn((
         LevelEntity,
-        Gain(0.0),
+        Gain {
+            age: 0.0,
+            from: hero,
+            coins,
+        },
         text(Color::srgb_u8(255, 214, 64)),
         Transform::from_translation(place.extend(5.0)).with_scale(scale.extend(1.0)),
         // `Text2dShadow` passerait devant les chiffres.
@@ -272,10 +283,10 @@ pub fn move_gains(
 ) {
     let dt = step(&time);
     for (entity, mut gain, mut transform) in &mut gains {
-        gain.0 += dt;
+        gain.age += dt;
         // Il ralentit en montant.
-        transform.translation.y += 90.0 * (1.0 - gain.0 / GAIN_LIFE).max(0.0) * dt;
-        if gain.0 >= GAIN_LIFE {
+        transform.translation.y += 90.0 * (1.0 - gain.age / GAIN_LIFE).max(0.0) * dt;
+        if gain.age >= GAIN_LIFE {
             commands.entity(entity).despawn();
         }
     }

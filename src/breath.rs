@@ -15,6 +15,7 @@ use crate::{
     physics::{TILE, step},
     player::{Player, RUN_SPEED},
     prints::Walk,
+    second::Second,
 };
 
 /// Plus loin de Kitsu, on ne voit pas les ennemis respirer.
@@ -95,8 +96,15 @@ fn blow_mist(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    dip: Res<Dip>,
-    mut heroes: Query<(&Transform, &Player, &Sprite, &Walk, &mut Lungs)>,
+    mut heroes: Query<(
+        &Transform,
+        &Player,
+        &Sprite,
+        &Walk,
+        &mut Lungs,
+        &Dip,
+        Has<Second>,
+    )>,
     mut pets: Query<(&Pet, &Transform, &Sprite, &Walk, &mut Lungs), Without<Player>>,
     mut enemies: Query<(&Enemy, &Walk, &mut Lungs), (Without<Player>, Without<Pet>)>,
 ) {
@@ -104,10 +112,6 @@ fn blow_mist(
     if level.theme != Theme::Ice || dt == 0.0 {
         return;
     }
-    let Ok((transform, player, sprite, walk, mut lungs)) = heroes.single_mut() else {
-        return;
-    };
-    let hero = transform.translation.truncate();
     let mut breathe =
         |mouth: Option<Vec2>, left: bool, bit: Bit, walk: &Walk, lungs: &mut Lungs| {
             let speed = walk.moved() / dt;
@@ -119,22 +123,33 @@ fn blow_mist(
             }
         };
     let ahead = |mouth: Vec2, left: bool| mouth * Vec2::new(if left { -1.0 } else { 1.0 }, 1.0);
-    let mouth = if player.looks_wolf() {
-        WOLF_MOUTH
-    } else {
-        MOUTH
+    // Ce que voit l'hote.
+    let mut main = None;
+    for (transform, player, sprite, walk, mut lungs, dip, second) in &mut heroes {
+        let hero = transform.translation.truncate();
+        let mouth = if player.looks_wolf() {
+            WOLF_MOUTH
+        } else {
+            MOUTH
+        };
+        // Plus haut sur le tanuki.
+        let place = hero + ahead(mouth, sprite.flip_x) + Vec2::Y * dip.seat;
+        let place = is_misty(player, &level, hero).then_some(place);
+        breathe(place, sprite.flip_x, Bit::Breath, walk, &mut lungs);
+        if !second {
+            main = Some((hero, player.trip.is_some()));
+        }
+    }
+    let Some((hero, piped)) = main else {
+        return;
     };
-    // Plus haut sur le tanuki.
-    let place = hero + ahead(mouth, sprite.flip_x) + Vec2::Y * dip.seat;
-    let place = is_misty(player, &level, hero).then_some(place);
-    breathe(place, sprite.flip_x, Bit::Breath, walk, &mut lungs);
     for (pet, transform, sprite, walk, mut lungs) in &mut pets {
         if lungs.is_added() {
             lungs.start(hero.x);
         }
         let place = transform.translation.truncate();
         // Il suit Kitsu dans les tuyaux.
-        let hidden = player.trip.is_some() || level.swims(place);
+        let hidden = piped || level.swims(place);
         let mouth = pet.mouth().filter(|_| !hidden);
         let mouth = mouth.map(|mouth| place + ahead(mouth, sprite.flip_x));
         breathe(mouth, sprite.flip_x, Bit::Wisp, walk, &mut lungs);

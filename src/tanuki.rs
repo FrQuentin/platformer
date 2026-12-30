@@ -12,14 +12,13 @@ use crate::{
     achievements::Feat,
     art::Art,
     game::{Game, Status},
-    gamepad::Pad,
     hero::{self, Acting},
     level::{BOTTOM, Level, LevelEntity},
     note::Dip,
     particles::puff,
     physics::{GRAVITY, MAX_FALL, TILE, Velocity, is_stuck, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
-    settings::{GameKey, Settings},
+    second::{Feats, Orders, Second},
     sound::Sfx,
     times::LevelTime,
     wolf,
@@ -132,6 +131,11 @@ impl Tanuki {
             slide: Vec2::ZERO,
             played: 0.0,
         }
+    }
+
+    /// Sa distance a cet endroit.
+    pub fn gap(&self, place: Vec2) -> f32 {
+        self.position.distance(place)
     }
 
     pub fn is_ridden(&self) -> bool {
@@ -256,57 +260,72 @@ const DEPTH: f32 = 2.95;
 #[allow(clippy::too_many_arguments)]
 pub fn mount(
     game: Res<Game>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pad: Res<Pad>,
-    settings: Res<Settings>,
     level: Res<Level>,
-    hero: Single<(&mut Transform, &mut Velocity, &mut Player)>,
+    mut heroes: Query<(
+        &mut Transform,
+        &mut Velocity,
+        &mut Player,
+        &Orders,
+        Has<Second>,
+    )>,
     mut tanukis: Query<&mut Tanuki>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
 ) {
-    let (mut transform, mut velocity, mut player) = hero.into_inner();
-    let away = player.death.is_some() || player.trip.is_some() || player.is_hanging();
-    if game.status != Status::Playing || away {
-        return;
-    }
-    let position = transform.translation.truncate();
-    if player.mount {
-        let pressed = keys.any_just_pressed(settings.keys(GameKey::Enter)) || pad.enter_pressed;
-        // Devant une porte, la touche l'ouvre.
-        if pressed && level.door_at(position).is_none() {
-            player.mount = false;
-            velocity.0.y = player.hop_off();
-            for mut tanuki in tanukis.iter_mut().filter(|tanuki| tanuki.is_ridden()) {
-                tanuki.let_down(position, player.facing_left);
-                tanuki.grace /= level.gravity;
-            }
-            sfx.write(Sfx::Jump);
+    for (mut transform, mut velocity, mut player, orders, second) in &mut heroes {
+        let mut feats = Feats {
+            out: &mut feats,
+            second,
+        };
+        let away = player.death.is_some() || player.trip.is_some() || player.is_hanging();
+        if game.status != Status::Playing || away {
+            continue;
         }
-        return;
+        let position = transform.translation.truncate();
+        if player.mount {
+            // Devant une porte, la touche l'ouvre.
+            if orders.enter && level.door_at(position).is_none() {
+                player.mount = false;
+                velocity.0.y = player.hop_off();
+                if let Some(mut tanuki) = ridden_by(&mut tanukis, position) {
+                    tanuki.let_down(position, player.facing_left);
+                    tanuki.grace /= level.gravity;
+                }
+                sfx.write(Sfx::Jump);
+            }
+            continue;
+        }
+        let fights = level.boss.as_ref().is_some_and(|boss| boss.is_fighting());
+        if player.carries || player.lifts.is_some() || fights {
+            continue;
+        }
+        let mut free = tanukis.iter_mut();
+        let Some(mut tanuki) = free.find(|tanuki| tanuki.accepts(position, velocity.0)) else {
+            continue;
+        };
+        // Le heros prend sa place au sol, mais leurs images n'y sautent pas.
+        let mut place = Vec2::new(position.x, tanuki.position.y);
+        if is_stuck(place, PLAYER_SIZE, &level) {
+            place = tanuki.position;
+        }
+        tanuki.slide = tanuki.position - place;
+        tanuki.mood = Mood::Carries;
+        tanuki.puffed = 0.0;
+        transform.translation.x = place.x;
+        transform.translation.y = place.y;
+        velocity.0.y = 0.0;
+        player.climb_on();
+        sfx.write(Sfx::Tanuki);
+        feats.write(Feat::Ride(tanuki.coat));
     }
-    let fights = level.boss.as_ref().is_some_and(|boss| boss.is_fighting());
-    if player.carries || player.lifts.is_some() || fights {
-        return;
-    }
-    let mut free = tanukis.iter_mut();
-    let Some(mut tanuki) = free.find(|tanuki| tanuki.accepts(position, velocity.0)) else {
-        return;
-    };
-    // Le heros prend sa place au sol, mais leurs images n'y sautent pas.
-    let mut place = Vec2::new(position.x, tanuki.position.y);
-    if is_stuck(place, PLAYER_SIZE, &level) {
-        place = tanuki.position;
-    }
-    tanuki.slide = tanuki.position - place;
-    tanuki.mood = Mood::Carries;
-    tanuki.puffed = 0.0;
-    transform.translation.x = place.x;
-    transform.translation.y = place.y;
-    velocity.0.y = 0.0;
-    player.climb_on();
-    sfx.write(Sfx::Tanuki);
-    feats.write(Feat::Ride(tanuki.coat));
+}
+
+/// Le tanuki que monte le heros qui est ici : a deux, chacun peut avoir le sien.
+pub fn ridden_by<'a>(tanukis: &'a mut Query<&mut Tanuki>, hero: Vec2) -> Option<Mut<'a, Tanuki>> {
+    tanukis
+        .iter_mut()
+        .filter(|tanuki| tanuki.is_ridden())
+        .min_by(|a, b| a.gap(hero).total_cmp(&b.gap(hero)))
 }
 
 /// Apres les mouvements du heros. Il attend dehors quand le heros prend un
@@ -317,14 +336,20 @@ pub fn tanuki_movement(
     time: Res<Time>,
     level_time: Res<LevelTime>,
     level: Res<Level>,
-    hero: Single<(&Transform, &mut Player), Without<Tanuki>>,
+    mut heroes: Query<(&Transform, &mut Player, Has<Second>), Without<Tanuki>>,
     mut tanukis: Query<(Entity, &mut Tanuki)>,
-    mut before: Local<Vec2>,
+    mut before: Local<[Vec2; 2]>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    let (transform, mut player) = hero.into_inner();
-    let place = transform.translation.truncate();
-    let last = std::mem::replace(&mut *before, place);
+    let mut riders: Vec<_> = heroes
+        .iter_mut()
+        .map(|(transform, player, second)| {
+            let place = transform.translation.truncate();
+            let last = std::mem::replace(&mut before[usize::from(second)], place);
+            (place, last, player)
+        })
+        .filter(|(.., player)| player.mount)
+        .collect();
     let dt = step(&time);
     let boss = level.boss.as_ref().filter(|boss| boss.is_fighting());
     for (entity, mut tanuki) in &mut tanukis {
@@ -336,6 +361,18 @@ pub fn tanuki_movement(
             }
             continue;
         }
+        // Chacun le sien : celui sur lequel il etait a l'image d'avant.
+        let near = |rider: &(Vec2, Vec2, Mut<Player>)| tanuki.gap(rider.1).min(tanuki.gap(rider.0));
+        let rider =
+            (0..riders.len()).min_by(|&a, &b| near(&riders[a]).total_cmp(&near(&riders[b])));
+        let Some((place, last, mut player)) = rider.map(|index| riders.swap_remove(index)) else {
+            // Celui qui le montait est parti.
+            let stays = boss.map_or(tanuki.position, |boss| boss.doorstep());
+            let left = tanuki.left;
+            tanuki.let_down(stays, left);
+            puff(&mut commands, stays, level.theme, false);
+            continue;
+        };
         let stays = if let Some(boss) = boss {
             Some(boss.doorstep())
         } else if place.distance(last) > CUT {
@@ -381,30 +418,38 @@ fn seat(level: &Level, player: &Player, position: Vec2) -> f32 {
 pub fn tanuki_look(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<(&Player, &Velocity, &Transform, &Sprite, &Acting), Without<Tanuki>>,
-    mut dip: ResMut<Dip>,
+    mut heroes: Query<
+        (&Player, &Velocity, &Transform, &Sprite, &Acting, &mut Dip),
+        Without<Tanuki>,
+    >,
     mut tanukis: Query<(&mut Tanuki, &mut Transform, &mut Sprite, &mut Visibility)>,
 ) {
-    let (player, velocity, place, hero_sprite, acting) = hero.into_inner();
-    let position = place.translation.truncate();
     let dt = step(&time);
-    // Il s'abaisse d'un coup sous un plafond, et se redresse en douceur.
-    let goal = seat(&level, player, position);
-    dip.seat = if player.mount && goal > dip.seat {
-        dip.seat + (goal - dip.seat) * (1.0 - (-22.0 * dt).exp())
-    } else {
-        goal
-    };
+    for (player, _, place, _, _, mut dip) in &mut heroes {
+        let position = place.translation.truncate();
+        // Il s'abaisse d'un coup sous un plafond, et se redresse en douceur.
+        let goal = seat(&level, player, position);
+        dip.seat = if player.mount && goal > dip.seat {
+            dip.seat + (goal - dip.seat) * (1.0 - (-22.0 * dt).exp())
+        } else {
+            goal
+        };
+    }
     for (mut tanuki, mut transform, mut sprite, mut visibility) in &mut tanukis {
-        let ridden = tanuki.is_ridden();
-        let speed = if ridden { velocity.0 } else { tanuki.velocity };
+        let place = |hero: &Transform| tanuki.gap(hero.translation.truncate());
+        let rider = heroes
+            .iter()
+            .filter(|(player, ..)| player.mount && tanuki.is_ridden())
+            .min_by(|a, b| place(a.2).total_cmp(&place(b.2)));
+        let speed = rider.map_or(tanuki.velocity, |rider| rider.1.0);
+        let pounds = rider.is_some_and(|rider| rider.0.pound.is_some());
         tanuki.played += dt * (6.0 + speed.x.abs() / 16.0);
         let step = |count: usize| tanuki.played as usize % count;
         let picture = match tanuki.mood {
             Mood::Flees(_) => image::FLEE + step(4),
             _ if tanuki.puffed > 0.12 => image::PUFF + 1 + (tanuki.puffed * 5.0) as usize % 2,
             _ if tanuki.puffed > 0.0 => image::PUFF,
-            _ if ridden && player.pound.is_some() => image::PUFF + 1,
+            _ if pounds => image::PUFF + 1,
             _ if !tanuki.grounded && speed.y > 0.0 => image::RISE,
             _ if !tanuki.grounded => image::FALL,
             _ if speed.x.abs() > 10.0 => image::WALK + step(6),
@@ -416,7 +461,7 @@ pub fn tanuki_look(
         tanuki.slide *= (-14.0 * dt).exp();
         let mut at = tanuki.position + tanuki.slide;
         sprite.flip_x = tanuki.left;
-        if ridden {
+        if let Some((player, _, _, hero_sprite, acting, dip)) = rider {
             sprite.flip_x = hero_sprite.flip_x;
             let side = if sprite.flip_x { -1.0 } else { 1.0 };
             // Devant un mur, il recule avec le heros (voir hero.rs).
@@ -433,10 +478,9 @@ pub fn tanuki_look(
         }
         let feet = at.y - PLAYER_SIZE.y / 2.0 + 1.0;
         transform.translation = Vec3::new(at.x, feet, DEPTH);
-        transform.rotation = if ridden && !player.is_hanging() {
-            place.rotation
-        } else {
-            Quat::IDENTITY
+        transform.rotation = match rider {
+            Some((player, _, place, ..)) if !player.is_hanging() => place.rotation,
+            _ => Quat::IDENTITY,
         };
         // Il s'aplatit pour passer dans un petit tunnel.
         let sides = PLAYER_SIZE.x / 2.0 - 1.0;

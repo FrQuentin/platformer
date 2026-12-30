@@ -17,6 +17,7 @@ use crate::{
     pipe,
     player::{MAX_DASHES, Player},
     rope::Swing,
+    second::Second,
     settings::{GameKey, Settings},
     shop::{OutfitArt, spawn_head},
     tanuki::{Tanuki, waits_near},
@@ -315,7 +316,7 @@ pub fn marks(level: &Level) -> Vec<f32> {
 pub fn update_progress(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, With<Player>>,
+    hero: Single<&Transform, (With<Player>, Without<Second>)>,
     mut shown: Local<f32>,
     mut parts: Query<(&Progress, &mut Node, Option<&mut BackgroundColor>)>,
 ) {
@@ -429,7 +430,7 @@ fn digit_rect(digit: u32) -> Rect {
 }
 
 pub fn update_dashes(
-    player: Single<&Player>,
+    player: Single<&Player, Without<Second>>,
     art: Res<UiArt>,
     mut flames: Query<(&Flame, &mut ImageNode)>,
 ) {
@@ -509,7 +510,7 @@ pub fn beat_last_heart(
     let danger = game.lives == 1 && game.status == Status::Playing;
     *since = match state.get() {
         _ if !danger => 0.0,
-        AppState::Playing => *since + step(&time),
+        state if *state == AppState::Playing || state.is_visiting() => *since + step(&time),
         _ => *since,
     };
     let size = if danger { heartbeat(*since) } else { 1.0 };
@@ -577,7 +578,7 @@ pub fn update_help_tag(
     settings: Res<Settings>,
     state: Res<State<AppState>>,
     level: Res<Level>,
-    player: Single<(&Player, &Transform)>,
+    player: Single<(&Player, &Transform), Without<Second>>,
     mut left: Local<f32>,
     mut learned: Local<bool>,
     mut fed: Local<bool>,

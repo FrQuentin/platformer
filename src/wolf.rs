@@ -8,7 +8,6 @@ use crate::{
     art::Art,
     camera::{SHAKE_TIME, Shake},
     game::{Game, Status},
-    gamepad::Pad,
     hero::{Acting, pose},
     level::Level,
     particles::puff,
@@ -16,7 +15,7 @@ use crate::{
     pipe,
     player::{PLAYER_SIZE, Player},
     power::Prey,
-    settings::{GameKey, Settings},
+    second::Orders,
     sound::Sfx,
     tanuki,
 };
@@ -153,47 +152,44 @@ fn grasp(player: &Player, position: Vec2) -> (Vec2, Vec2) {
 pub fn bite(
     time: Res<Time>,
     art: Res<Art>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pad: Res<Pad>,
-    settings: Res<Settings>,
     mut game: ResMut<Game>,
     mut prey: Prey,
-    hero: Single<(&Transform, &mut Player)>,
+    mut heroes: Query<(&Transform, &mut Player, &Orders)>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    let (transform, mut player) = hero.into_inner();
-    if game.status != Status::Playing || player.death.is_some() || !player.wolf {
-        player.bite = None;
-        return;
-    }
-    let pressed = keys.any_just_pressed(settings.keys(GameKey::Eat)) || pad.eat_pressed;
-    if pressed && player.bite.is_none() {
-        player.bite = Some(Bite::default());
-    }
-    let Some(mut bite) = player.bite else {
-        return;
-    };
-    let position = transform.translation.truncate();
-    if bite.elapsed < JAWS_OPEN {
-        let zone = grasp(&player, position);
-        let caught = prey.swallow(&art, zone, |level, place| sees(level, position, place));
-        if caught > 0 {
-            bite.caught += caught;
-            game.add_bonus(TASTY * caught);
-            prey.show_gain(position + Vec2::Y * 30.0, TASTY * caught);
+    for (transform, mut player, orders) in &mut heroes {
+        if game.status != Status::Playing || player.death.is_some() || !player.wolf {
+            player.bite = None;
+            continue;
         }
+        if orders.eat && player.bite.is_none() {
+            player.bite = Some(Bite::default());
+        }
+        let Some(mut bite) = player.bite else {
+            continue;
+        };
+        let position = transform.translation.truncate();
+        if bite.elapsed < JAWS_OPEN {
+            let zone = grasp(&player, position);
+            let caught = prey.swallow(&art, zone, |level, place| sees(level, position, place));
+            if caught > 0 {
+                bite.caught += caught;
+                game.add_bonus(TASTY * caught);
+                prey.show_gain(position + Vec2::Y * 30.0, TASTY * caught);
+            }
+        }
+        let before = bite.elapsed;
+        bite.elapsed += step(&time);
+        let passes = |moment: f32| before < moment && bite.elapsed >= moment;
+        if passes(JAWS_OPEN) {
+            sfx.write(Sfx::Bite);
+        }
+        if passes(JAWS_SHUT) && bite.caught > 0 {
+            sfx.write(Sfx::Gulp);
+        }
+        let end = if bite.caught > 0 { BITE } else { JAWS_SHUT };
+        player.bite = (bite.elapsed < end).then_some(bite);
     }
-    let before = bite.elapsed;
-    bite.elapsed += step(&time);
-    let passes = |moment: f32| before < moment && bite.elapsed >= moment;
-    if passes(JAWS_OPEN) {
-        sfx.write(Sfx::Bite);
-    }
-    if passes(JAWS_SHUT) && bite.caught > 0 {
-        sfx.write(Sfx::Gulp);
-    }
-    let end = if bite.caught > 0 { BITE } else { JAWS_SHUT };
-    player.bite = (bite.elapsed < end).then_some(bite);
 }
 
 /// Ils filent vers sa gueule en rapetissant.
@@ -201,11 +197,19 @@ pub fn swallow(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<(&Transform, &Player), Without<Swallowed>>,
+    heroes: Query<(&Transform, &Player), Without<Swallowed>>,
     mut victims: Query<(Entity, &mut Swallowed, &mut Transform)>,
 ) {
-    let (hero, player) = hero.into_inner();
-    let mouth = mouth(player, &level, hero.translation.truncate());
+    // Vers le loup le plus proche ; il a pu redevenir renard entre-temps.
+    let mouths: Vec<_> = heroes
+        .iter()
+        .map(|(hero, player)| {
+            (
+                !player.wolf,
+                mouth(player, &level, hero.translation.truncate()),
+            )
+        })
+        .collect();
     for (entity, mut victim, mut transform) in &mut victims {
         victim.age += step(&time);
         let part = victim.age / SUCKED;
@@ -213,6 +217,13 @@ pub fn swallow(
             commands.entity(entity).despawn();
             continue;
         }
+        let gap = |mouth: &(bool, Vec2)| mouth.1.distance_squared(victim.from);
+        let mouth = mouths
+            .iter()
+            .min_by(|a, b| a.0.cmp(&b.0).then(gap(a).total_cmp(&gap(b))));
+        let Some(&(_, mouth)) = mouth else {
+            continue;
+        };
         let place = victim.from.lerp(mouth, part * part);
         // Devant le loup, jusque dans sa gueule.
         transform.translation = place.extend(3.7);
@@ -305,30 +316,34 @@ pub fn play_morph(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<(&Transform, &mut Player, &Acting), Without<Moon>>,
-    moon: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Moon>>,
+    mut heroes: Query<(Entity, &Transform, &mut Player, &Acting), Without<Moon>>,
+    mut moons: Query<(&ChildOf, &mut Sprite, &mut Transform, &mut Visibility), With<Moon>>,
     mut shake: ResMut<Shake>,
 ) {
-    let (transform, mut player, acting) = hero.into_inner();
-    let (mut sprite, mut place, mut visibility) = moon.into_inner();
-    place.translation.x = acting.shift;
-    let Some(morph) = &mut player.morph else {
-        visibility.set_if_neq(Visibility::Hidden);
-        return;
-    };
-    let before = morph.elapsed;
-    morph.elapsed += step(&time);
-    sprite.color = Color::WHITE.with_alpha(morph.moonlight());
-    visibility.set_if_neq(Visibility::Inherited);
-    if before < morph.flicker() && morph.elapsed >= morph.flicker() {
-        let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
-        puff(&mut commands, feet, level.theme, true);
-        if morph.grows {
-            shake.0 = shake.0.max(SHAKE_TIME);
+    for (hero, transform, mut player, acting) in &mut heroes {
+        let own = moons.iter_mut().find(|moon| moon.0.parent() == hero);
+        let Some((_, mut sprite, mut place, mut visibility)) = own else {
+            continue;
+        };
+        place.translation.x = acting.shift;
+        let Some(morph) = &mut player.morph else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let before = morph.elapsed;
+        morph.elapsed += step(&time);
+        sprite.color = Color::WHITE.with_alpha(morph.moonlight());
+        visibility.set_if_neq(Visibility::Inherited);
+        if before < morph.flicker() && morph.elapsed >= morph.flicker() {
+            let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
+            puff(&mut commands, feet, level.theme, true);
+            if morph.grows {
+                shake.0 = shake.0.max(SHAKE_TIME);
+            }
         }
-    }
-    if morph.elapsed >= morph.length() {
-        player.morph = None;
+        if morph.elapsed >= morph.length() {
+            player.morph = None;
+        }
     }
 }
 

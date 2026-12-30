@@ -19,6 +19,7 @@ use crate::{
     lang::tr,
     menu::AppState,
     player::Player,
+    second::Second,
     settings::Settings,
     ui::{BAR_PADDING, MEDIUM, UiArt, label, pad_bar},
 };
@@ -116,7 +117,7 @@ impl Plugin for GamepadPlugin {
 fn rumble(
     settings: Res<Settings>,
     shake: Res<Shake>,
-    player: Single<&Player>,
+    player: Single<&Player, Without<Second>>,
     pads: Query<Entity, With<Gamepad>>,
     mut before: Local<(f32, f32, bool)>,
     mut requests: MessageWriter<GamepadRumbleRequest>,

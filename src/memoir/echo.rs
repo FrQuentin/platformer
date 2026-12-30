@@ -2,6 +2,7 @@
 //! efface la sienne et en ecrit une autre.
 
 use super::{pages::ECHOES, *};
+use crate::second::Second;
 
 /// Comment il traverse un niveau, depuis son debut.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -39,7 +40,7 @@ pub fn follow(
     mut feats: MessageReader<Feat>,
     mut game: ResMut<Game>,
     level: Option<Res<Level>>,
-    players: Query<&Player>,
+    players: Query<&Player, Without<Second>>,
 ) {
     let foes = feats.read().filter(|feat| matches!(feat, Feat::Enemy));
     let mut manner = game.manner;

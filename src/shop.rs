@@ -236,6 +236,35 @@ impl Wardrobe {
         self.worn(slot)
     }
 
+    /// Ce qu'il porte, pour l'ecran de l'autre joueur.
+    #[cfg(any(feature = "steam", test))]
+    pub fn look(&self) -> Vec<Option<String>> {
+        self.worn.clone()
+    }
+
+    /// Un ami, avec sa tenue. S'il a la meme que nous, on le reconnait a son
+    /// pelage. Un article inconnu ne se voit pas.
+    #[cfg(any(feature = "steam", test))]
+    pub fn of_a_friend_in(&self, look: &[Option<String>]) -> Self {
+        let friend = Self {
+            worn: look.iter().take(SLOTS.len()).cloned().collect(),
+            ..default()
+        };
+        let same = (0..PETS)
+            .chain([COSTUMES])
+            .all(|slot| friend.worn(slot) == self.worn(slot));
+        if same { self.of_a_friend() } else { friend }
+    }
+
+    #[cfg(any(feature = "steam", test))]
+    fn of_a_friend(&self) -> Self {
+        let polar = FURS * COLUMNS;
+        let fur = if self.wears(polar) { polar + 1 } else { polar };
+        let mut worn = vec![None; SLOTS.len()];
+        worn[FURS] = Some(ARTICLES[fur].id.into());
+        Self { worn, ..default() }
+    }
+
     /// Nombre d'articles achetes dans cet onglet.
     fn owned_in(&self, slot: usize) -> usize {
         (0..cells(slot))

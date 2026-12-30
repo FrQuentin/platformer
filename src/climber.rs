@@ -99,13 +99,14 @@ pub fn spawn_climbers(commands: &mut Commands, art: &Art, level: &Level) {
 /// Le vent les penche un peu, et elles tremblent quand il s'y accroche.
 pub fn climber_movement(
     time: Res<Time>,
-    player: Single<&Player>,
+    players: Query<&Player>,
     mut stalks: Query<(&mut Stalk, &mut Transform)>,
 ) {
     let now = time.elapsed_secs();
-    let held = player.swing.filter(|swing| swing.held);
+    let swings = players.iter().filter_map(|player| player.swing);
+    let held: Vec<_> = swings.filter(|swing| swing.held).collect();
     for (mut stalk, mut place) in &mut stalks {
-        let mine = held.is_some_and(|swing| swing.rope == stalk.rope);
+        let mine = held.iter().any(|swing| swing.rope == stalk.rope);
         if mine && !stalk.held {
             stalk.jolt = 1.0;
         }

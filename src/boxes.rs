@@ -411,15 +411,15 @@ pub fn spawn_boxes(commands: &mut Commands, art: &Art, level: &Level) {
 /// Dans le jeu, et dans l'editeur ou rien ne bouge.
 pub fn show_boxes(
     level: Res<Level>,
-    player: Option<Single<&Player>>,
+    players: Query<&Player>,
     mut looks: Query<(&CrateLook, &mut Transform)>,
 ) {
-    let lifted = player.and_then(|player| player.lifts);
     for (look, mut place) in &mut looks {
         if look.0 < level.crates.len() {
             let (center, _) = level.box_place(&level.touched, look.0);
             // Devant le heros tant qu'il la porte.
-            let depth = if lifted == Some(look.0) { 3.4 } else { 1.9 };
+            let lifted = players.iter().any(|player| player.lifts == Some(look.0));
+            let depth = if lifted { 3.4 } else { 1.9 };
             place.translation = center.extend(depth);
         }
     }
@@ -430,19 +430,29 @@ pub fn drop_box(
     time: Res<Time>,
     clock: Res<crate::times::LevelTime>,
     mut level: ResMut<Level>,
-    hero: Single<(&Transform, &mut Player)>,
+    mut heroes: Query<(&Transform, &mut Player)>,
 ) {
-    let (place, mut player) = hero.into_inner();
     let dt = step(&time);
     if dt == 0.0 || level.crates.is_empty() {
         return;
     }
-    if player.death.is_some() || player.finale.is_some() {
-        player.lifts = None;
+    // Le drapeau touche, plus personne ne bouge.
+    let over = heroes.iter().any(|(_, player)| player.finale.is_some());
+    let mut stopped = Vec::new();
+    let mut plays = false;
+    for (place, mut player) in &mut heroes {
+        if over || player.death.is_some() {
+            player.lifts = None;
+            stopped.push((place.translation.truncate(), None));
+        } else {
+            plays = true;
+        }
+    }
+    // Tant que l'un d'eux joue encore, `advance_all` fait deja bouger les caisses.
+    if !plays && !stopped.is_empty() {
         let mut touched = std::mem::take(&mut level.touched);
-        let hero = (place.translation.truncate(), None);
         let clock = (clock.seconds(), dt);
-        level.move_boxes(&mut touched, &[hero], clock, &mut Moved::default());
+        level.move_boxes(&mut touched, &stopped, clock, &mut Moved::default());
         level.touched = touched;
     }
 }

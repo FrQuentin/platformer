@@ -8,7 +8,8 @@ use crate::{
     art::Art,
     level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
-    player::{PLAYER_SIZE, Player},
+    player::PLAYER_SIZE,
+    second::{Cast, Spot},
     settings::Settings,
     sound::volume,
 };
@@ -329,14 +330,17 @@ pub fn plant_movement(
     growls: Res<Growls>,
     settings: Res<Settings>,
     mut level: ResMut<Level>,
-    hero: Single<&Transform, (With<Player>, Without<Sprout>)>,
+    heroes: Query<Spot, Without<Sprout>>,
     mut sprouts: Query<(&Sprout, &mut Transform, &mut Sprite)>,
 ) {
-    let place = hero.translation.truncate();
+    let Some(cast) = Cast::of(&heroes) else {
+        return;
+    };
+    let place = cast.main;
     let mut near = [0.0_f32; 2];
     let mut plants = std::mem::take(&mut level.plants);
     for plant in &mut plants {
-        let sound = match plant.act(place, &level, step(&time)) {
+        let sound = match plant.act(cast.near(plant.home), &level, step(&time)) {
             Some(Event::Rise) => 0,
             Some(Event::Spit) => 1,
             None => continue,

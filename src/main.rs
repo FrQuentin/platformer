@@ -65,12 +65,16 @@ mod medal;
 mod memoir;
 mod menu;
 mod mine;
+#[cfg(any(feature = "steam", test))]
+mod mirror;
 mod muffle;
 #[cfg(any(feature = "steam", test))]
 #[cfg_attr(not(feature = "steam"), allow(dead_code))]
 mod net;
 mod note;
 mod options;
+#[cfg(any(feature = "steam", test))]
+mod pack;
 mod particles;
 mod pastime;
 mod pause;
@@ -89,6 +93,7 @@ mod rope;
 mod save;
 mod scene;
 mod scroll;
+mod second;
 mod secret;
 mod select;
 mod settings;
@@ -171,7 +176,7 @@ use crate::{
     medal::{Medals, show_rescued, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
-    note::{Dip, dip_hero, lift_hero, play_notes},
+    note::{dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
     particles::drift,
     pastime::{have_fun, start_pastimes},
@@ -188,6 +193,7 @@ use crate::{
     rope::rope_movement,
     scene::ScenePlugin,
     scroll::measure_view,
+    second::take_orders,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shell::{grab_shell, hold_shell, roll_shells},
@@ -248,7 +254,6 @@ fn main() {
         .insert_resource(Medals::load())
         .add_message::<Knocked>()
         .init_resource::<LevelTime>()
-        .init_resource::<Dip>()
         .init_resource::<Game>()
         .init_resource::<Stroll>()
         .init_resource::<Shake>()
@@ -319,6 +324,7 @@ fn main() {
         .add_systems(
             Update,
             (
+                take_orders,
                 // La logique du jeu s'arrete dans les menus.
                 (
                     restart,
@@ -416,6 +422,13 @@ fn main() {
                             .or_else(in_state(AppState::Transition))
                             .or_else(in_state(AppState::Won)),
                     ),
+                // Chez l'invite, l'hote fait bouger le reste (voir mirror.rs).
+                (
+                    (adjust_debris, move_debris).chain(),
+                    particles::move_gains,
+                    (animate, sway),
+                )
+                    .run_if(menu::is_visiting),
                 // Ceux-ci tournent tout le temps.
                 camera_follow.run_if(not(in_state(AppState::Editor))),
                 (update_darkness, update_eyes, twinkle, fade_glows),

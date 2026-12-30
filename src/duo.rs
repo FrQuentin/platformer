@@ -9,10 +9,11 @@ use crate::{
     editor::{self, icon_image},
     fade,
     game::{Game, Status},
-    gamepad::spawn_menu_bar,
+    gamepad::{Pad, spawn_menu_bar},
     hero::pose,
     lang::tr,
     menu::{Action, AppState, Selection, add_image, add_sized_button},
+    mirror::Screen,
     net::{self, Expected, Guest, Session, Welcomed},
     physics::step,
     results::{CREAM, Clock, GOLD, How, SCREEN, add_ribbon, at, enter, play, sized},
@@ -29,6 +30,10 @@ pub enum Choice {
     Open,
     Host,
     Invite,
+    /// L'ami est la : vers la carte, sans fermer la partie.
+    Play,
+    /// L'invite retourne dans le niveau de l'hote.
+    Back,
     /// Le numero du salon d'un ami.
     Join(u64),
     /// Ferme la partie, ou n'attend plus.
@@ -96,8 +101,21 @@ struct Party {
     problem: Option<&'static str>,
     /// Une invitation acceptee, en attendant d'etre sur cet ecran.
     called: Option<LobbyId>,
+    /// L'hote est dans un niveau : on peut y retourner.
+    open: bool,
     /// Les parties ouvertes des amis.
     parties: Vec<(String, LobbyId)>,
+}
+
+impl Party {
+    /// La partie continue-t-elle, en allant la ?
+    fn goes_on(&self, state: &AppState) -> bool {
+        match self.stage {
+            Stage::Hosting(_) => self.friend.is_some() && *state == AppState::LevelSelect,
+            Stage::Joining { reached, .. } => reached && *state == AppState::Visiting,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Component)]
@@ -147,6 +165,7 @@ impl Plugin for DuoPlugin {
                 )
                     .chain(),
             )
+            .add_systems(Update, come_back.run_if(in_state(AppState::Visiting)))
             .add_systems(
                 OnExit(AppState::Duo),
                 leave.run_if(resource_exists::<Steam>),
@@ -172,14 +191,35 @@ fn end(
     party.friend = None;
 }
 
+/// L'hote emmene son ami sur la carte ; partir ailleurs ferme la partie.
 fn leave(
     mut party: ResMut<Party>,
+    state: Res<State<AppState>>,
     steam: Res<Steam>,
     mut commands: Commands,
     (sessions, guests): (Sessions, Guests),
 ) {
+    if party.goes_on(state.get()) {
+        return;
+    }
     end(&mut party, &steam, &mut commands, (&sessions, &guests));
     party.problem = None;
+}
+
+/// Il quitte le niveau de l'hote, ou l'hote le quitte : retour a cet ecran, d'ou
+/// il peut revenir. Echap y mene aussi.
+fn come_back(
+    party: Res<Party>,
+    screen: Res<Screen>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pad: Res<Pad>,
+    mut next: ResMut<NextState<AppState>>,
+) {
+    let leaves = keys.just_pressed(KeyCode::Escape) || pad.pause;
+    let there = matches!(party.stage, Stage::Joining { reached: true, .. });
+    if leaves || !there || !screen.is_open() {
+        next.set(AppState::Duo);
+    }
 }
 
 fn read_news(mut party: ResMut<Party>, steam: Res<Steam>, mut commands: Commands) {
@@ -253,6 +293,8 @@ fn way(state: &AppState, status: Status) -> Option<AppState> {
         | AppState::Story
         | AppState::Transition
         | AppState::Duo => None,
+        // Deja chez un ami.
+        AppState::Visiting => Some(AppState::Duo),
         // Comme s'il avait mis en pause lui-meme.
         AppState::Playing => (status == Status::Playing).then_some(AppState::Paused),
         _ => Some(AppState::Duo),
@@ -301,6 +343,8 @@ fn press(
     mut party: ResMut<Party>,
     steam: Res<Steam>,
     state: Res<State<AppState>>,
+    screen: Res<Screen>,
+    mut next: ResMut<NextState<AppState>>,
     mut commands: Commands,
     (sessions, guests): (Sessions, Guests),
 ) {
@@ -325,10 +369,12 @@ fn press(
                     steam.invite(lobby);
                 }
             }
+            Choice::Back if screen.is_open() => next.set(AppState::Visiting),
             Choice::Leave => {
                 end(&mut party, &steam, &mut commands, (&sessions, &guests));
             }
-            Choice::Open | Choice::Host | Choice::Join(_) => {}
+            // `Play` : voir `show`.
+            Choice::Open | Choice::Host | Choice::Play | Choice::Back | Choice::Join(_) => {}
         }
     }
 }
@@ -344,7 +390,11 @@ fn follow(
     (sessions, guests): (Sessions, Guests),
     welcomed: Query<(), (Guest, With<Welcomed>)>,
     linked: Query<(), (With<Session>, With<Connected>)>,
+    screen: Res<Screen>,
 ) {
+    if party.open != screen.is_open() {
+        party.open = screen.is_open();
+    }
     match party.stage {
         Stage::Hosting(lobby) => {
             let me = steam.me();
@@ -453,7 +503,12 @@ fn describe(party: &Party, can_invite: Option<bool>) -> Shown {
         (Stage::Hosting(_), Some(name)) => {
             let name = short(name);
             let text = tr(format!("{name} est là !"), format!("{name} is here!"));
-            (text, vec![close])
+            let play = (
+                tr("Jouer", "Play").to_string(),
+                Some(Choice::Play),
+                editor::PLAY,
+            );
+            (text, vec![play, close])
         }
         (Stage::Hosting(_), None) if can_invite => {
             let text = tr("Ta partie attend un ami.", "Your game awaits a friend.");
@@ -478,7 +533,19 @@ fn describe(party: &Party, can_invite: Option<bool>) -> Shown {
                 format!("You are in {name}'s game!"),
             );
             let quit = leave(tr("Quitter la partie", "Leave the game"));
-            (text, vec![quit])
+            if !party.open {
+                let wait = tr("Il choisit un niveau.", "They are choosing a level.");
+                return Shown {
+                    text: format!("{text}\n{wait}"),
+                    choices: vec![quit],
+                };
+            }
+            let play = (
+                tr("Jouer", "Play").to_string(),
+                Some(Choice::Back),
+                editor::PLAY,
+            );
+            (text, vec![play, quit])
         }
         (Stage::Entering(_) | Stage::Joining { .. }, _) => {
             let text = tr("Connexion à ton ami...", "Reaching your friend...");
@@ -566,7 +633,11 @@ fn show(
             };
             board.spawn(column).with_children(|column| {
                 for (index, (text, choice, icon)) in shown.choices.iter().enumerate() {
-                    let action = choice.map_or(Action::Home, Action::Duo);
+                    let action = match *choice {
+                        None => Action::Home,
+                        Some(Choice::Play) => Action::Continue,
+                        Some(choice) => Action::Duo(choice),
+                    };
                     let mut button = add_sized_button(column, &ui, index, text, action, BUTTON);
                     add_image(&mut button, icon_image(&ui, *icon, 24.0));
                 }
@@ -642,10 +713,14 @@ mod tests {
         let hosting = Stage::Hosting(lobby);
         assert_eq!(see(hosting, None), [Choice::Invite, Choice::Leave]);
         // La partie est pleine.
-        assert_eq!(see(hosting, Some("Ami")), [Choice::Leave]);
+        assert_eq!(see(hosting, Some("Ami")), [Choice::Play, Choice::Leave]);
         assert_eq!(see(Stage::Entering(lobby), None), [Choice::Leave]);
         assert_eq!(see(joining, None), [Choice::Leave]);
         assert_eq!(see(joining, Some("Ami")), [Choice::Leave]);
+        let mut playing = party(joining, Some("Ami"));
+        playing.open = true;
+        let shown = describe(&playing, Some(true));
+        assert_eq!(actions(&shown), [Choice::Back, Choice::Leave]);
         // Sans la fenetre de Steam, pas de bouton qui ne ferait rien.
         let shown = describe(&party(hosting, None), Some(false));
         assert_eq!(actions(&shown), [Choice::Leave]);
@@ -681,6 +756,16 @@ mod tests {
             way(&AppState::MainMenu, Status::Playing),
             Some(AppState::Duo)
         );
+    }
+
+    /// Aller sur la carte a deux garde la partie ; rentrer chez soi la ferme.
+    #[test]
+    fn the_party_goes_to_the_map() {
+        let hosting = Stage::Hosting(LobbyId::from_raw(5));
+        let both = party(hosting, Some("Ami"));
+        assert!(both.goes_on(&AppState::LevelSelect) && !both.goes_on(&AppState::MainMenu));
+        assert!(!party(hosting, None).goes_on(&AppState::LevelSelect));
+        assert!(!party(Stage::Alone, None).goes_on(&AppState::LevelSelect));
     }
 
     #[test]

@@ -13,7 +13,6 @@ use crate::{
     fear::Streak,
     finish::Finale,
     game::{Game, Status},
-    gamepad::Pad,
     gaze::Watch,
     geyser::{FLIGHT, LIFT},
     gift::{self, spawn_gift},
@@ -22,7 +21,7 @@ use crate::{
     item::Item,
     item::spawn_auras,
     level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
-    note,
+    note::{self, Dip},
     particles::{blow_bubbles, puff, sparkle, splash},
     physics::{
         GRAVITY, MAX_FALL, TILE, Velocity, corner_shift, is_stuck, move_and_collide, overlaps, step,
@@ -32,7 +31,7 @@ use crate::{
     prints::Walk,
     pulley::Strain,
     rope::Swing,
-    settings::{GameKey, Settings},
+    second::{Feats, Orders, Second},
     shop::Dressed,
     smash::{Bump, Knocked, raise_dust, shatter},
     sound::Sfx,
@@ -141,7 +140,7 @@ fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
 }
 
 #[derive(Component, Clone)]
-#[require(Walk, Lungs, Watch, Dirt, Cuddle, Streak)]
+#[require(Walk, Lungs, Watch, Dirt, Cuddle, Streak, Orders, Dip)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,
@@ -398,6 +397,13 @@ impl Player {
         (self.chain, 1 << (self.chain - 1).min(3))
     }
 
+    /// Il apparait pres de l'autre : il lache tout, sauf ses pouvoirs.
+    pub fn arrive(&mut self) {
+        self.let_go();
+        (self.dash, self.pound, self.sliding) = (0.0, None, false);
+        (self.riding, self.grounded) = (None, false);
+    }
+
     /// Pose, accroche a une corde ou dans l'eau, il finit sa serie.
     pub fn end_chain(&mut self, swims: bool) {
         if self.grounded || self.is_hanging() || swims {
@@ -417,7 +423,7 @@ impl Player {
 /// Devant le decor et les ennemis.
 const DEPTH: f32 = 3.0;
 
-pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: bool) {
+pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: bool) -> Entity {
     commands
         .spawn((
             LevelEntity,
@@ -443,7 +449,8 @@ pub fn spawn_player(commands: &mut Commands, art: &Art, position: Vec2, bubble: 
             spawn_effect(player, art);
             spawn_moon(player, art);
             spawn_shows(player, art);
-        });
+        })
+        .id()
 }
 
 /// Ce que demande le joueur pendant une image.
@@ -1157,30 +1164,29 @@ fn hang(
     true
 }
 
-/// Les touches choisies dans les reglages. Clavier et manette marchent en meme
-/// temps.
-fn read_input(
-    keys: &ButtonInput<KeyCode>,
-    settings: &Settings,
-    pad: &Pad,
-    player: &Player,
-) -> Input {
-    let held = |key| keys.any_pressed(settings.keys(key));
-    let pressed = |key| keys.any_just_pressed(settings.keys(key));
-    let side = |more, less| f32::from(held(more)) - f32::from(held(less));
-    let low = pressed(GameKey::Pound);
+/// Ce que ses touches demandent, la ou il est.
+fn read_input(orders: &Orders, player: &Player) -> Input {
+    let free = !player.busy;
     Input {
-        direction: (side(GameKey::Right, GameKey::Left) + pad.direction).clamp(-1.0, 1.0),
-        jump_held: held(GameKey::Jump) || pad.jump_held,
-        jump_pressed: pressed(GameKey::Jump) || pad.jump_pressed,
-        dash_pressed: pressed(GameKey::Dash) || pad.dash_pressed,
+        direction: orders.direction,
+        jump_held: orders.jump_held,
+        jump_pressed: orders.jump,
+        dash_pressed: orders.dash,
         // A une corde, la touche du bas fait descendre : il saute pour lacher.
-        pound_pressed: !player.busy && (low && !player.is_hanging() || pad.pound_pressed),
-        grab_pressed: !player.busy && (low || pad.pound_pressed),
-        enter_pressed: pressed(GameKey::Enter) || pad.enter_pressed,
-        down: !player.busy && (low || pad.pound_pressed || pad.down),
-        climb: (side(GameKey::Enter, GameKey::Pound) + pad.climb).clamp(-1.0, 1.0),
+        pound_pressed: free && (orders.low && !player.is_hanging() || orders.pound),
+        grab_pressed: free && (orders.low || orders.pound),
+        enter_pressed: orders.enter,
+        down: free && (orders.low || orders.pound || orders.down),
+        climb: orders.climb,
     }
+}
+
+/// Un heros avant de bouger.
+struct Before {
+    grounded: bool,
+    fall: f32,
+    pounding: bool,
+    on_cloud: bool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1189,13 +1195,16 @@ pub fn player_movement(
     time: Res<Time>,
     level_time: Res<LevelTime>,
     art: Res<Art>,
-    mut breath: Local<f32>,
-    keys: Res<ButtonInput<KeyCode>>,
-    settings: Res<Settings>,
-    pad: Res<Pad>,
+    mut breath: Local<[f32; 2]>,
     mut game: ResMut<Game>,
     mut level: ResMut<Level>,
-    player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
+    mut heroes: Query<(
+        &mut Transform,
+        &mut Velocity,
+        &mut Player,
+        &Orders,
+        Has<Second>,
+    )>,
     mut sprites: Query<&mut Sprite>,
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
@@ -1209,216 +1218,250 @@ pub fn player_movement(
     if dt == 0.0 {
         return;
     }
-    let (mut transform, mut velocity, mut player) = player.into_inner();
-    if player.death.is_some() {
+    let mut crew: Vec<_> = heroes
+        .iter_mut()
+        .filter(|(_, _, player, ..)| player.death.is_none())
+        .collect();
+    if crew.is_empty() {
         return;
     }
+    // Toujours dans le meme ordre.
+    crew.sort_by_key(|hero| hero.4);
 
-    player.invincible = (player.invincible - dt).max(0.0);
-    player.star = (player.star - dt).max(0.0);
-
-    let input = read_input(&keys, &settings, &pad, &player);
-    let mut position = transform.translation.truncate();
-    let (was_grounded, fall) = (player.grounded, -velocity.0.y);
-    let pounding = player.is_pounding();
-    let was_on_cloud = on_cloud(&player, &level);
+    let mut places = Vec::new();
+    let mut before = Vec::new();
+    for (transform, velocity, player, ..) in &mut crew {
+        player.invincible = (player.invincible - dt).max(0.0);
+        player.star = (player.star - dt).max(0.0);
+        places.push(transform.translation.truncate());
+        before.push(Before {
+            grounded: player.grounded,
+            fall: -velocity.0.y,
+            pounding: player.is_pounding(),
+            on_cloud: on_cloud(player, &level),
+        });
+    }
+    let mut bodies: Vec<_> = crew
+        .iter_mut()
+        .zip(&mut places)
+        .map(|((_, velocity, player, orders, _), position)| Body {
+            input: read_input(orders, player),
+            player,
+            position,
+            velocity: &mut velocity.0,
+        })
+        .collect();
     let mut touched = std::mem::take(&mut level.touched);
-    let moved = advance(
-        &mut player,
-        &mut position,
-        &mut velocity.0,
-        input,
-        &level,
-        &mut touched,
-        level_time.seconds(),
-        dt,
-    );
+    let now = level_time.seconds();
+    let all = advance_all(&mut bodies, &level, &mut touched, now, dt);
     level.touched = touched;
-    // Un plongeon.
-    let before = transform.translation.truncate();
-    let crossed = (before.y > SEA_LEVEL) != (position.y > SEA_LEVEL);
-    let gentle = level.is_bathing(position.x) && fall.abs() < PLUNGE;
-    if crossed && !gentle && level.is_sea(position.x) {
-        splash(&mut commands, Vec2::new(position.x, SEA_LEVEL));
-        sfx.write(Sfx::Splash);
-    }
-    transform.translation.x = position.x;
-    transform.translation.y = position.y;
-    transform.translation.z = if player.trip.is_some() {
-        pipe::BEHIND
-    } else {
-        DEPTH
-    };
-    if moved.piped {
-        sfx.write(Sfx::Pipe);
-    }
 
-    let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
-    if level.swims(before) || level.swims(position) {
-        // Une bulle de temps en temps, trois a chaque brasse.
-        *breath += dt;
-        let count = if moved.jumped { 3 } else { 1 };
-        feats.write_batch(moved.jumped.then_some(Feat::Stroke));
-        if moved.jumped || *breath > 0.9 {
-            *breath = 0.0;
-            let side = if player.facing_left { -1.0 } else { 1.0 };
-            let mouth = position + Vec2::new(side * 18.0, 9.0);
-            blow_bubbles(&mut commands, &art, mouth, count);
-        }
-    } else {
-        feats.write_batch(moved.jumped.then_some(Feat::Jump));
-        let landing = player.grounded && !was_grounded && fall > 250.0;
-        if moved.jumped || (landing && !moved.landed) {
-            // Un petit bout de nuage, plutot que la poussiere du sol.
-            let theme = if was_on_cloud || on_cloud(&player, &level) {
-                Theme::Ice
-            } else {
-                level.theme
-            };
-            puff(&mut commands, feet, theme, landing);
-        }
-    }
-    // Il passe a travers.
-    if was_on_cloud && !player.grounded && !moved.jumped {
-        puff(&mut commands, feet, Theme::Ice, true);
-    }
-    if moved.off_wall {
-        feats.write(Feat::WallJump);
-    }
-    if moved.blown {
-        feats.write(Feat::Geyser);
-    }
-    if moved.bounced.is_some() {
-        feats.write(Feat::Spring);
-        sfx.write(Sfx::Boing);
-    } else if moved.boosted {
-        sfx.write(Sfx::Boing);
-    } else if moved.jumped {
-        sfx.write(Sfx::Jump);
-    }
-    if let Some(&spring) = moved.bounced.and_then(|cell| level.blocks.get(&cell)) {
-        commands.entity(spring).insert(Spring::default());
-    }
-    if moved.teleported {
-        let sound = match moved.opened {
-            true if level.theme.has_airlocks() => Sfx::Airlock,
-            true => Sfx::Door,
-            false => Sfx::Portal,
+    for (((mut transform, _, player, _, second), moved), (before, position)) in crew
+        .into_iter()
+        .zip(all)
+        .zip(before.into_iter().zip(places))
+    {
+        let mut feats = Feats {
+            out: &mut feats,
+            second,
         };
-        sfx.write_batch((!moved.piped).then_some(sound));
-        if level.has_doors() && !level.is_dark(position.x) {
-            // Le succes est pour la porte du fond, pas pour un demi-tour.
-            let crossed = level.portals.iter().any(|(_, exit)| *exit == position);
-            feats.write_batch(crossed.then_some(match level.theme {
-                Theme::Pirate => Feat::Hold,
-                _ => Feat::Night,
-            }));
+        let breath = &mut breath[usize::from(second)];
+        let (was_grounded, fall) = (before.grounded, before.fall);
+        let (pounding, was_on_cloud) = (before.pounding, before.on_cloud);
+        // Un plongeon.
+        let before = transform.translation.truncate();
+        let crossed = (before.y > SEA_LEVEL) != (position.y > SEA_LEVEL);
+        let gentle = level.is_bathing(position.x) && fall.abs() < PLUNGE;
+        if crossed && !gentle && level.is_sea(position.x) {
+            splash(&mut commands, Vec2::new(position.x, SEA_LEVEL));
+            sfx.write(Sfx::Splash);
         }
-        // L'ecran qui avance tout seul le suit.
-        if !level.is_dark(position.x)
-            && let Some(scroll) = &mut level.scroll
-        {
-            scroll.restart(position, level_time.seconds());
-        }
-    }
-    // Des feuilles, ou du chanvre.
-    let leafy = player.swing.is_some_and(|swing| swing.is_plant(&level));
-    if moved.grabbed {
-        sfx.write(if leafy { Sfx::Leaves } else { Sfx::Rope });
-    }
-    if moved.pulled {
-        sfx.write(Sfx::Pulley);
-    }
-    sfx.write_batch(moved.strained.map(|strain| match strain {
-        Strain::Creaks => Sfx::Pulley,
-        Strain::Snaps => Sfx::Snap,
-    }));
-    if moved.lifted {
-        sfx.write(Sfx::Rope);
-    }
-    if moved.clicked {
-        sfx.write(Sfx::Plate);
-    }
-    if moved.dropped || !moved.thuds.is_empty() {
-        sfx.write(Sfx::Crate);
-    }
-    for &place in &moved.thuds {
-        puff(&mut commands, place, level.theme, true);
-    }
-    for &place in &moved.returned {
-        puff(&mut commands, place, Theme::Ice, true);
-        sfx.write(Sfx::Bubble);
-    }
-    sfx.write_batch(
-        moved
-            .climbed
-            .map(if leafy { Sfx::Stem } else { Sfx::Climb }),
-    );
-    if moved.dashed {
-        feats.write(Feat::Dash);
-        sfx.write(Sfx::Dash);
-    }
-    if moved.glided {
-        feats.write(Feat::Slide);
-        sfx.write(Sfx::Slide);
-    }
-    if moved.landed {
-        feats.write(Feat::Pound);
-        sfx.write(Sfx::Stomp);
-        shake.0 = SHAKE_TIME;
-        raise_dust(&mut commands, feet);
-    }
-    for &cell in &moved.smashed {
-        tnt::light(&mut level, cell);
-        if let Some(brick) = level.break_brick(cell) {
-            commands.entity(brick).despawn();
-            let look = brick_sprite(&art, level.theme);
-            shatter(&mut commands, (cell.as_vec2() + 0.5) * TILE, &look);
-            sfx.write(Sfx::Smash);
-            feats.write(Feat::Brick);
-            knocked.write(Knocked(cell));
-            // L'attaque vers le bas secoue plus qu'un coup de tete ou que le loup.
-            shake.0 = shake.0.max(if pounding { 1.0 } else { 0.4 } * SHAKE_TIME);
-        }
-    }
-    // Un bloc "?" s'ouvre d'un coup de tete, ou frappe par dessus.
-    for cell in moved.ceiling.into_iter().chain(moved.smashed) {
-        if !level.open_block(cell) {
-            continue;
-        }
-        knocked.write(Knocked(cell));
-        let item = level.gifts.remove(&cell).unwrap_or(Item::Coin);
-        let path = gift::fall(&level, item, cell, player.facing_left);
-        // Une piece qui tomberait mal est gagnee tout de suite.
-        if item != Item::Coin || !path.is_empty() {
-            let block = (cell.as_vec2() + 0.5) * TILE;
-            spawn_gift(&mut commands, &art, item, block, path);
-            if item == Item::Egg {
-                // Apres une mort, il l'attend encore sur son bloc (voir `revive`).
-                level.items.push((item, block + Vec2::Y * TILE));
-            }
-            sfx.write(Sfx::Bubble);
+        transform.translation.x = position.x;
+        transform.translation.y = position.y;
+        transform.translation.z = if player.trip.is_some() {
+            pipe::BEHIND
         } else {
-            game.coins += 1;
-            let above = (cell.as_vec2() + Vec2::new(0.5, 1.4)) * TILE;
-            sparkle(&mut commands, above, Item::Coin);
-            sfx.write(Sfx::Coin);
+            DEPTH
+        };
+        if moved.piped {
+            sfx.write(Sfx::Pipe);
         }
-        if let Some(&bumped) = level.blocks.get(&cell) {
-            if let Ok(mut sprite) = sprites.get_mut(bumped)
-                && let Some(atlas) = &mut sprite.texture_atlas
-            {
-                atlas.index = match atlas.index / LOOP * LOOP {
-                    block::MYSTERY => block::USED_MYSTERY,
-                    _ => block::USED,
-                };
+
+        let feet = position - Vec2::Y * PLAYER_SIZE.y / 2.0;
+        if level.swims(before) || level.swims(position) {
+            // Une bulle de temps en temps, trois a chaque brasse.
+            *breath += dt;
+            let count = if moved.jumped { 3 } else { 1 };
+            feats.write_batch(moved.jumped.then_some(Feat::Stroke));
+            if moved.jumped || *breath > 0.9 {
+                *breath = 0.0;
+                let side = if player.facing_left { -1.0 } else { 1.0 };
+                let mouth = position + Vec2::new(side * 18.0, 9.0);
+                blow_bubbles(&mut commands, &art, mouth, count);
             }
-            let home = (cell.y as f32 + 0.5) * TILE;
-            commands
-                .entity(bumped)
-                .remove::<Animated>()
-                .insert(Bump::new(home));
+        } else {
+            feats.write_batch(moved.jumped.then_some(Feat::Jump));
+            let landing = player.grounded && !was_grounded && fall > 250.0;
+            if moved.jumped || (landing && !moved.landed) {
+                // Un petit bout de nuage, plutot que la poussiere du sol.
+                let theme = if was_on_cloud || on_cloud(&player, &level) {
+                    Theme::Ice
+                } else {
+                    level.theme
+                };
+                puff(&mut commands, feet, theme, landing);
+            }
         }
+        // Il passe a travers.
+        if was_on_cloud && !player.grounded && !moved.jumped {
+            puff(&mut commands, feet, Theme::Ice, true);
+        }
+        if moved.off_wall {
+            feats.write(Feat::WallJump);
+        }
+        if moved.blown {
+            feats.write(Feat::Geyser);
+        }
+        if moved.bounced.is_some() {
+            feats.write(Feat::Spring);
+            sfx.write(Sfx::Boing);
+        } else if moved.boosted {
+            sfx.write(Sfx::Boing);
+        } else if moved.jumped {
+            sfx.write(Sfx::Jump);
+        }
+        if let Some(&spring) = moved.bounced.and_then(|cell| level.blocks.get(&cell)) {
+            commands.entity(spring).insert(Spring::default());
+        }
+        if moved.teleported {
+            let sound = match moved.opened {
+                true if level.theme.has_airlocks() => Sfx::Airlock,
+                true => Sfx::Door,
+                false => Sfx::Portal,
+            };
+            sfx.write_batch((!moved.piped).then_some(sound));
+            if level.has_doors() && !level.is_dark(position.x) {
+                // Le succes est pour la porte du fond, pas pour un demi-tour.
+                let crossed = level.portals.iter().any(|(_, exit)| *exit == position);
+                feats.write_batch(crossed.then_some(match level.theme {
+                    Theme::Pirate => Feat::Hold,
+                    _ => Feat::Night,
+                }));
+            }
+            // L'ecran qui avance tout seul le suit.
+            if !level.is_dark(position.x)
+                && let Some(scroll) = &mut level.scroll
+            {
+                scroll.restart(position, now);
+            }
+        }
+        // Des feuilles, ou du chanvre.
+        let leafy = player.swing.is_some_and(|swing| swing.is_plant(&level));
+        if moved.grabbed {
+            sfx.write(if leafy { Sfx::Leaves } else { Sfx::Rope });
+        }
+        if moved.pulled {
+            sfx.write(Sfx::Pulley);
+        }
+        sfx.write_batch(moved.strained.map(|strain| match strain {
+            Strain::Creaks => Sfx::Pulley,
+            Strain::Snaps => Sfx::Snap,
+        }));
+        if moved.lifted {
+            sfx.write(Sfx::Rope);
+        }
+        if moved.clicked {
+            sfx.write(Sfx::Plate);
+        }
+        if moved.dropped || !moved.thuds.is_empty() {
+            sfx.write(Sfx::Crate);
+        }
+        for &place in &moved.thuds {
+            puff(&mut commands, place, level.theme, true);
+        }
+        for &place in &moved.returned {
+            puff(&mut commands, place, Theme::Ice, true);
+            sfx.write(Sfx::Bubble);
+        }
+        sfx.write_batch(
+            moved
+                .climbed
+                .map(if leafy { Sfx::Stem } else { Sfx::Climb }),
+        );
+        if moved.dashed {
+            feats.write(Feat::Dash);
+            sfx.write(Sfx::Dash);
+        }
+        if moved.glided {
+            feats.write(Feat::Slide);
+            sfx.write(Sfx::Slide);
+        }
+        if moved.landed {
+            feats.write(Feat::Pound);
+            sfx.write(Sfx::Stomp);
+            shake_near(&mut shake, second, SHAKE_TIME);
+            raise_dust(&mut commands, feet);
+        }
+        for &cell in &moved.smashed {
+            tnt::light(&mut level, cell);
+            if let Some(brick) = level.break_brick(cell) {
+                commands.entity(brick).despawn();
+                let look = brick_sprite(&art, level.theme);
+                shatter(&mut commands, (cell.as_vec2() + 0.5) * TILE, &look);
+                sfx.write(Sfx::Smash);
+                feats.write(Feat::Brick);
+                knocked.write(Knocked(cell));
+                // L'attaque vers le bas secoue plus qu'un coup de tete ou que le loup.
+                let force = if pounding { 1.0 } else { 0.4 };
+                shake_near(&mut shake, second, force * SHAKE_TIME);
+            }
+        }
+        // Un bloc "?" s'ouvre d'un coup de tete, ou frappe par dessus.
+        for cell in moved.ceiling.into_iter().chain(moved.smashed) {
+            if !level.open_block(cell) {
+                continue;
+            }
+            knocked.write(Knocked(cell));
+            let item = level.gifts.remove(&cell).unwrap_or(Item::Coin);
+            let path = gift::fall(&level, item, cell, player.facing_left);
+            // Une piece qui tomberait mal est gagnee tout de suite.
+            if item != Item::Coin || !path.is_empty() {
+                let block = (cell.as_vec2() + 0.5) * TILE;
+                spawn_gift(&mut commands, &art, item, block, path);
+                if item == Item::Egg {
+                    // Apres une mort, il l'attend encore sur son bloc (voir `revive`).
+                    level.items.push((item, block + Vec2::Y * TILE));
+                }
+                sfx.write(Sfx::Bubble);
+            } else {
+                game.coins += 1;
+                let above = (cell.as_vec2() + Vec2::new(0.5, 1.4)) * TILE;
+                sparkle(&mut commands, above, Item::Coin);
+                sfx.write(Sfx::Coin);
+            }
+            if let Some(&bumped) = level.blocks.get(&cell) {
+                if let Ok(mut sprite) = sprites.get_mut(bumped)
+                    && let Some(atlas) = &mut sprite.texture_atlas
+                {
+                    atlas.index = match atlas.index / LOOP * LOOP {
+                        block::MYSTERY => block::USED_MYSTERY,
+                        _ => block::USED,
+                    };
+                }
+                let home = (cell.y as f32 + 0.5) * TILE;
+                commands
+                    .entity(bumped)
+                    .remove::<Animated>()
+                    .insert(Bump::new(home));
+            }
+        }
+    }
+}
+
+/// L'ecran de l'hote ne tremble pas pour ce que fait l'invite, ailleurs.
+fn shake_near(shake: &mut Shake, second: bool, force: f32) {
+    if !second {
+        shake.0 = shake.0.max(force);
     }
 }
 
@@ -1426,6 +1469,7 @@ pub fn player_movement(
 mod tests {
     use super::*;
     use crate::level::{LevelFile, Levels, Theme};
+    use crate::{gamepad::Pad, settings::Settings};
 
     /// Au clavier, a une corde : la touche des portes monte, celle du bas
     /// descend sans lacher. En l'air, elle attaque toujours ; a la manette, son
@@ -1443,7 +1487,7 @@ mod tests {
         let read = |key, pad: &Pad, player: &Player| {
             let mut keys = ButtonInput::default();
             keys.press(key);
-            read_input(&keys, &settings, pad, player)
+            read_input(&Orders::read(&keys, &settings, pad), player)
         };
         let pad = Pad::default();
         assert_eq!(read(KeyCode::KeyW, &pad, &hanging).climb, 1.0);

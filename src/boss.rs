@@ -18,7 +18,7 @@ use crate::{
     level::{Level, LevelEntity},
     menu::AppState,
     particles::smoke,
-    physics::{TILE, overlaps, step},
+    physics::{TILE, Velocity, overlaps, step},
     player::{PLAYER_SIZE, Player, STOMP_BOUNCE},
     smash::raise_dust,
     sound::Sfx,
@@ -95,6 +95,21 @@ enum Mood {
     Hurt,
     Dying,
     Gone,
+}
+
+#[cfg(any(feature = "steam", test))]
+impl Mood {
+    const ALL: [Self; 9] = [
+        Self::Asleep,
+        Self::Intro,
+        Self::Idle,
+        Self::Warn,
+        Self::Attack,
+        Self::Stunned,
+        Self::Hurt,
+        Self::Dying,
+        Self::Gone,
+    ];
 }
 
 const INTRO: f32 = 1.5;
@@ -310,6 +325,20 @@ impl Boss {
             Mood::Dying | Mood::Gone => {}
             Mood::Asleep => self.enter(Mood::Gone),
             _ => self.enter(Mood::Dying),
+        }
+    }
+
+    /// Ce que l'invite doit savoir de lui (voir mirror.rs).
+    #[cfg(any(feature = "steam", test))]
+    pub fn pulse(&self) -> (u32, u8) {
+        (self.hp, self.state as u8)
+    }
+
+    #[cfg(any(feature = "steam", test))]
+    pub fn follow(&mut self, (hp, state): (u32, u8)) {
+        self.hp = hp.min(self.max_hp);
+        if let Some(&state) = Mood::ALL.get(usize::from(state)) {
+            self.state = state;
         }
     }
 
@@ -1242,20 +1271,30 @@ pub fn boss_fight(
     game: Res<Game>,
     art: Res<crate::art::Art>,
     mut level: ResMut<Level>,
-    player: Single<(&Transform, &Player)>,
-    items: Query<(&Transform, &Item)>,
+    mut heroes: Query<(&mut Transform, &mut Velocity, &mut Player)>,
+    items: Query<(&Transform, &Item), Without<Player>>,
     mut health: Local<u32>,
     mut tries: ResMut<Tries>,
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
 ) {
-    let (transform, player) = player.into_inner();
-    if game.status != Status::Playing || player.death.is_some() {
+    if game.status != Status::Playing {
         return;
     }
-    let hero = transform.translation.truncate();
     let Some(boss) = &mut level.boss else {
+        return;
+    };
+    let near = |left: f32, from: f32| {
+        let standing = heroes.iter().filter(|hero| hero.2.death.is_none());
+        let places = standing.map(|hero| (hero.0.translation.truncate(), hero.2.dashes));
+        // Dans l'arene d'abord, puis le plus proche de lui.
+        places.min_by(|(a, _), (b, _)| {
+            let outside = (a.x < left).cmp(&(b.x < left));
+            outside.then((a.x - from).abs().total_cmp(&(b.x - from).abs()))
+        })
+    };
+    let Some((hero, dashes)) = near(boss.left, boss.position.x) else {
         return;
     };
     // Revenu au point de passage.
@@ -1269,6 +1308,18 @@ pub fn boss_fight(
         Remains::of_boss(boss.kind).scatter(&mut commands, place, 7);
     }
     let cue = boss.act(hero, step(&time));
+    // Les grilles se sont fermees : l'autre n'est pas laisse dehors.
+    if boss.is_fighting() && hero.x >= boss.left {
+        for (mut transform, mut velocity, mut player) in &mut heroes {
+            let away = player.death.is_none() && player.trip.is_none();
+            if away && transform.translation.x < boss.left {
+                transform.translation.x = hero.x;
+                transform.translation.y = hero.y;
+                velocity.0 = Vec2::ZERO;
+                player.arrive();
+            }
+        }
+    }
     if cue.slam {
         shake.0 = 1.5 * SHAKE_TIME;
         sfx.write(Sfx::Smash);
@@ -1303,7 +1354,7 @@ pub fn boss_fight(
             spawn_item(&mut commands, &art, Item::Gem, place);
         }
     }
-    if player.dashes == 0
+    if dashes == 0
         && let Some(place) = boss.flame_place(hero)
         && !items.iter().any(|(item_place, item)| {
             *item == Item::Flame && (boss.left..boss.right).contains(&item_place.translation.x)
@@ -1679,7 +1730,8 @@ fn show_bar(
     mut pips: Query<(&Pip, &mut Node, &mut BackgroundColor), Without<BossHint>>,
 ) {
     let boss = level.boss.as_ref().filter(|boss| boss.is_fighting());
-    let playing = *state.get() == AppState::Playing && !on_title.0;
+    let playing = *state.get() == AppState::Playing || state.is_visiting();
+    let playing = playing && !on_title.0;
     let Some(boss) = boss.filter(|_| playing) else {
         bar.set_if_neq(Visibility::Hidden);
         return;

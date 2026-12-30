@@ -27,6 +27,7 @@ use crate::{
     player::{PLAYER_SIZE, Player, player_movement},
     power::{RING_TIME, SHOTS},
     save::{Save, erase_progress, unlock_everything},
+    second::Second,
     settings::{GameKey, Rebinding, Settings},
     times::LevelTime,
     title::OnTitle,
@@ -532,7 +533,9 @@ fn apply_order(
     levels: Res<Levels>,
     mut game: ResMut<Game>,
     level: Option<ResMut<Level>>,
-    hero: Option<Single<(&mut Transform, &mut Velocity, &mut Player), Without<Enemy>>>,
+    hero: Option<
+        Single<(&mut Transform, &mut Velocity, &mut Player), (Without<Enemy>, Without<Second>)>,
+    >,
     mut foes: Query<(Entity, &Look, &mut Sprite), With<Enemy>>,
 ) {
     // Partir ailleurs, ou fermer le panneau, vaut un non.
@@ -719,7 +722,7 @@ fn mark_debugged(debug: Res<Debug>, mut game: ResMut<Game>) {
     }
 }
 
-fn refill_dashes(debug: Res<Debug>, mut player: Single<&mut Player>) {
+fn refill_dashes(debug: Res<Debug>, mut player: Single<&mut Player, Without<Second>>) {
     if debug.dashes {
         player.refill_dashes();
     }
@@ -735,7 +738,7 @@ fn fly(
     pad: Res<Pad>,
     settings: Res<Settings>,
     level: Res<Level>,
-    hero: Single<(&mut Transform, &mut Velocity, &mut Player)>,
+    hero: Single<(&mut Transform, &mut Velocity, &mut Player), Without<Second>>,
 ) {
     let (mut transform, mut velocity, mut player) = hero.into_inner();
     if !debug.fly || game.status != Status::Playing || player.death.is_some() {
@@ -784,7 +787,7 @@ fn draw_panel(
     mut debug: ResMut<Debug>,
     art: Res<UiArt>,
     old: Query<Entity, With<Panel>>,
-    player: Option<Single<&Player>>,
+    player: Option<Single<&Player, Without<Second>>>,
     level: Option<Res<Level>>,
     levels: Res<Levels>,
     game: Res<Game>,
@@ -1063,7 +1066,7 @@ fn update_infos(
     game: Res<Game>,
     level: Option<Res<Level>>,
     level_time: Res<LevelTime>,
-    hero: Option<Single<(&Transform, &Velocity, &Player)>>,
+    hero: Option<Single<(&Transform, &Velocity, &Player), Without<Second>>>,
     foes: Query<(), With<Enemy>>,
     everything: Query<Entity>,
     infos: Single<(&mut Node, &mut Text), With<Infos>>,
@@ -1163,7 +1166,7 @@ fn draw_hitboxes(
     state: Res<State<AppState>>,
     level: Option<Res<Level>>,
     time: Res<LevelTime>,
-    hero: Option<Single<&Transform, With<Player>>>,
+    hero: Option<Single<&Transform, (With<Player>, Without<Second>)>>,
     items: Query<(&Transform, &Item)>,
     foes: Query<&Enemy>,
     mut gizmos: Gizmos,

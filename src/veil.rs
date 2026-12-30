@@ -10,6 +10,7 @@ use crate::{
     level::{Level, LevelEntity, LevelFile, SLOPES, SOLID, center, veil_sprite},
     physics::{TILE, step},
     player::Player,
+    second::Second,
     sound::Sfx,
 };
 
@@ -102,7 +103,7 @@ pub fn lift_veils(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, With<Player>>,
+    hero: Single<&Transform, (With<Player>, Without<Second>)>,
     mut inside: Local<Option<usize>>,
     mut clock: Local<f32>,
     mut curtains: Query<(&Curtain, &mut Sprite)>,

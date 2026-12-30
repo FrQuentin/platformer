@@ -10,9 +10,10 @@ use crate::{
     bits::{Bit, Toss, throw},
     lang::tr,
     level::{DEPTH, HEIGHT, Level, LevelEntity, LevelFile, center, ground_sprite},
-    menu::AppState,
+    menu::{AppState, is_visiting},
     physics::{TILE, step},
     player::Player,
+    second::Second,
     sound::Sfx,
     times::BestTimes,
     ui::{BIG, MEDIUM, label},
@@ -167,9 +168,12 @@ impl Plugin for DenPlugin {
         app.add_systems(Startup, spawn_slab)
             .add_systems(
                 Update,
-                (uncover, flicker, spark, read_slab).run_if(in_state(AppState::Playing)),
+                (uncover, flicker, spark, read_slab)
+                    .run_if(in_state(AppState::Playing).or_else(is_visiting)),
             )
             .add_systems(OnExit(AppState::Playing), hide_slab);
+        #[cfg(feature = "steam")]
+        app.add_systems(OnExit(AppState::Visiting), hide_slab);
     }
 }
 
@@ -177,7 +181,7 @@ impl Plugin for DenPlugin {
 fn uncover(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, With<Player>>,
+    hero: Single<&Transform, (With<Player>, Without<Second>)>,
     mut seen: Local<f32>,
     mut inside: Local<bool>,
     mut veneers: Query<&mut Sprite, With<Veneer>>,
@@ -213,7 +217,7 @@ fn spark(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, With<Player>>,
+    hero: Single<&Transform, (With<Player>, Without<Second>)>,
     mut clock: Local<f32>,
 ) {
     let Some(den) = level.den else {
@@ -306,7 +310,7 @@ fn read_slab(
     time: Res<Time>,
     level: Res<Level>,
     best: Res<BestTimes>,
-    hero: Single<&Transform, With<Player>>,
+    hero: Single<&Transform, (With<Player>, Without<Second>)>,
     mut clock: Local<f32>,
     mut slab: Single<&mut Node, (With<Slab>, Without<Postscript>)>,
     mut carved: Single<&mut Text, (With<Carved>, Without<Postscript>)>,

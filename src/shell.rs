@@ -9,12 +9,11 @@ use crate::{
     art::Art,
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
-    gamepad::Pad,
     level::{Level, brick_sprite},
     particles::float_gain,
     physics::{TILE, overlaps},
     player::{PLAYER_SIZE, Player},
-    settings::{GameKey, Settings},
+    second::{Cast, Orders, Spot},
     smash::{Knocked, shatter},
     sound::Sfx,
     times::HitStop,
@@ -49,82 +48,100 @@ pub fn in_paws(level: &Level, hero: Vec2, size: Vec2, side: f32) -> Vec2 {
 /// Avant les mouvements du heros : la touche ne sert alors qu'a ca.
 pub fn grab_shell(
     game: Res<Game>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pad: Res<Pad>,
-    settings: Res<Settings>,
-    hero: Single<(&Transform, &mut Player)>,
+    mut heroes: Query<(&Transform, &mut Player, &Orders)>,
     mut enemies: Query<&mut Enemy>,
     mut sfx: MessageWriter<Sfx>,
 ) {
-    let (place, mut player) = hero.into_inner();
-    (player.busy, player.near_shell) = (false, false);
-    if game.status != Status::Playing || player.death.is_some() || player.wolf || player.mount {
-        return;
-    }
-    let touch = settings.keys(GameKey::Pound);
-    let pressed = keys.any_just_pressed(touch) || pad.pound_pressed;
-    let held = keys.any_pressed(touch) || pad.pound_held;
-    if player.lifts.is_some() {
-        return; // ses pattes sont prises (voir boxes.rs)
-    }
-    if player.carries {
-        if pressed && let Some(mut shell) = enemies.iter_mut().find(|enemy| enemy.is_held()) {
-            shell.throw(if player.facing_left { -1.0 } else { 1.0 });
-            (player.carries, player.busy) = (false, true);
-            sfx.write(Sfx::Shell);
+    for (place, mut player, orders) in &mut heroes {
+        (player.busy, player.near_shell) = (false, false);
+        if game.status != Status::Playing || player.death.is_some() || player.wolf || player.mount {
+            continue;
         }
-        return;
+        let (pressed, held) = (orders.low || orders.pound, orders.pound_held);
+        if player.lifts.is_some() {
+            continue; // ses pattes sont prises (voir boxes.rs)
+        }
+        if player.carries {
+            let hero = place.translation.truncate();
+            let own = enemies
+                .iter_mut()
+                .filter(|enemy| enemy.is_held())
+                .min_by(|a, b| nearer(hero, a, b));
+            if pressed && let Some(mut shell) = own {
+                shell.throw(if player.facing_left { -1.0 } else { 1.0 });
+                (player.carries, player.busy) = (false, true);
+                sfx.write(Sfx::Shell);
+            }
+            continue;
+        }
+        if !player.grounded || player.pound.is_some() {
+            continue;
+        }
+        let hero = place.translation.truncate();
+        // L'espace entre eux deux.
+        let gap = |enemy: &Enemy| {
+            let gap = (enemy.position - hero).abs() - (enemy.size() + PLAYER_SIZE) / 2.0;
+            (gap.y < 0.0).then_some(gap.x)
+        };
+        let near = enemies
+            .iter_mut()
+            .filter(|enemy| enemy.is_still())
+            .filter_map(|enemy| gap(&enemy).map(|gap| (gap, enemy)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((gap, mut shell)) = near.filter(|near| near.0 < REACH) else {
+            continue;
+        };
+        player.near_shell = true;
+        if pressed || (held && gap < TOUCH) {
+            shell.pick_up();
+            (player.carries, player.busy) = (true, true);
+            sfx.write(Sfx::Rope);
+        }
     }
-    if !player.grounded || player.pound.is_some() {
-        return;
-    }
-    let hero = place.translation.truncate();
-    // L'espace entre eux deux.
-    let gap = |enemy: &Enemy| {
-        let gap = (enemy.position - hero).abs() - (enemy.size() + PLAYER_SIZE) / 2.0;
-        (gap.y < 0.0).then_some(gap.x)
-    };
-    let near = enemies
-        .iter_mut()
-        .filter(|enemy| enemy.is_still())
-        .filter_map(|enemy| gap(&enemy).map(|gap| (gap, enemy)))
-        .min_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((gap, mut shell)) = near.filter(|near| near.0 < REACH) else {
-        return;
-    };
-    player.near_shell = true;
-    if pressed || (held && gap < TOUCH) {
-        shell.pick_up();
-        (player.carries, player.busy) = (true, true);
-        sfx.write(Sfx::Rope);
-    }
+}
+
+/// A deux, chacun porte la sienne : la plus proche de lui.
+fn nearer(hero: Vec2, a: &Enemy, b: &Enemy) -> std::cmp::Ordering {
+    let gap = |enemy: &Enemy| enemy.position.distance_squared(hero);
+    gap(a).total_cmp(&gap(b))
 }
 
 /// Apres les mouvements du heros et des ennemis : elle le suit. Il la lache s'il
 /// est touche, s'accroche a une corde, ou devient loup.
 pub fn hold_shell(
     level: Res<Level>,
-    hero: Single<(&Transform, &mut Player), Without<Enemy>>,
+    mut heroes: Query<(&Transform, &mut Player), Without<Enemy>>,
     mut enemies: Query<(&mut Enemy, &mut Transform)>,
 ) {
-    let (place, mut player) = hero.into_inner();
-    let mut shells = enemies.iter_mut().filter(|(enemy, _)| enemy.is_held());
-    let Some((mut shell, mut transform)) = shells.next() else {
-        if player.carries {
-            player.carries = false; // quelque chose l'a cassee
+    let mut shells: Vec<_> = enemies
+        .iter_mut()
+        .filter(|(enemy, _)| enemy.is_held())
+        .collect();
+    for (place, mut player) in &mut heroes {
+        if !player.carries {
+            continue;
         }
-        return;
-    };
-    let side = if player.facing_left { -1.0 } else { 1.0 };
-    shell.position = in_paws(&level, place.translation.truncate(), shell.size(), side);
-    let lost = player.death.is_some() || player.finale.is_some();
-    if lost || player.is_hanging() || player.wolf {
-        shell.drop_shell();
-        player.carries = false;
+        let hero = place.translation.truncate();
+        let own = (0..shells.len()).min_by(|&a, &b| nearer(hero, &shells[a].0, &shells[b].0));
+        let Some((mut shell, mut transform)) = own.map(|index| shells.swap_remove(index)) else {
+            player.carries = false; // quelque chose l'a cassee
+            continue;
+        };
+        let side = if player.facing_left { -1.0 } else { 1.0 };
+        shell.position = in_paws(&level, place.translation.truncate(), shell.size(), side);
+        let lost = player.death.is_some() || player.finale.is_some();
+        if lost || player.is_hanging() || player.wolf {
+            shell.drop_shell();
+            player.carries = false;
+        }
+        // Devant le heros tant qu'il la porte.
+        let depth = if player.carries { 3.4 } else { 2.0 };
+        transform.translation = shell.position.extend(depth);
     }
-    // Devant le heros tant qu'il la porte.
-    let depth = if player.carries { 3.4 } else { 2.0 };
-    transform.translation = shell.position.extend(depth);
+    // Celui qui la portait est parti.
+    for (mut shell, _) in shells {
+        shell.drop_shell();
+    }
 }
 
 /// Juste apres les mouvements des ennemis.
@@ -134,7 +151,7 @@ pub fn roll_shells(
     art: Res<Art>,
     mut game: ResMut<Game>,
     mut level: ResMut<Level>,
-    hero: Single<&Transform, With<Player>>,
+    heroes: Query<Spot>,
     mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite)>,
     mut knocked: MessageWriter<Knocked>,
     mut stop: ResMut<HitStop>,
@@ -144,10 +161,12 @@ pub fn roll_shells(
     if game.status != Status::Playing {
         return;
     }
-    let hero = hero.translation.truncate();
+    let Some(cast) = Cast::of(&heroes) else {
+        return;
+    };
     let mut shells = Vec::new();
     for (entity, enemy, ..) in &enemies {
-        if enemy.is_lost(hero) {
+        if enemy.is_lost(cast.near(enemy.position)) {
             commands.entity(entity).despawn();
         } else if enemy.is_spinning() {
             shells.push((entity, enemy.position, enemy.size()));
@@ -176,7 +195,7 @@ pub fn roll_shells(
         let shell = shells.iter().find(|(entity, place, size)| {
             *entity != victim && overlaps(*place, *size, enemy.position, enemy.size())
         });
-        let Some(&(shell, ..)) = shell.filter(|_| !enemy.is_lost(hero)) else {
+        let Some(&(shell, ..)) = shell.filter(|_| !enemy.is_lost(cast.near(enemy.position))) else {
             continue;
         };
         hits.push((shell, enemy.position));

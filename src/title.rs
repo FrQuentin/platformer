@@ -130,7 +130,7 @@ fn track_title(state: Res<State<AppState>>, mut on_title: ResMut<OnTitle>) {
         | AppState::Podium
         | AppState::Stats
         | AppState::MyLevels => on_title.0 = true,
-        #[cfg(feature = "steam")]
+        #[cfg(any(feature = "steam", test))]
         AppState::Duo => on_title.0 = true,
         // Les reglages et le carnet gardent le fond de l'ecran d'ou l'on vient.
         AppState::Settings | AppState::Memoir => {}

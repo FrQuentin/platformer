@@ -18,6 +18,7 @@ use crate::{
     menu::AppState,
     physics::{TILE, step},
     player::Player,
+    second::Second,
     wolf,
 };
 
@@ -143,7 +144,7 @@ fn nearest(veil: &HashSet<IVec2>, eyes: Vec2) -> Option<Vec2> {
 fn watch(
     time: Res<Time>,
     level: Res<Level>,
-    hero: Option<Single<(&Transform, &Player, &mut Watch)>>,
+    hero: Option<Single<(&Transform, &Player, &mut Watch), Without<Second>>>,
     enemies: Query<(Entity, &Enemy)>,
     items: Query<(Entity, &Transform, &Item)>,
 ) {

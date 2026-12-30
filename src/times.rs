@@ -38,6 +38,12 @@ impl LevelTime {
         self.seconds
     }
 
+    /// L'invite suit celui de l'hote (voir mirror.rs).
+    #[cfg(any(feature = "steam", test))]
+    pub fn follow(&mut self, seconds: f32) {
+        self.seconds = seconds;
+    }
+
     /// En dixiemes de seconde, comme a l'affichage.
     pub fn tenths(&self) -> u32 {
         (self.seconds * 10.0) as u32

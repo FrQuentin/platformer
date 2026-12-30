@@ -97,6 +97,14 @@ pub struct Pose {
 }
 
 impl Hazard {
+    /// Du decor : il ne bouge ni ne disparait jamais.
+    pub fn is_still(&self) -> bool {
+        matches!(
+            self.trap,
+            Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin
+        )
+    }
+
     /// Tue aussi pendant l'invincibilite.
     pub fn always(&self) -> bool {
         self.trap == Trap::Lava
@@ -909,17 +917,20 @@ pub fn cloud_movement(
     time: Res<LevelTime>,
     clock: Res<Time>,
     level: Res<crate::level::Level>,
-    hero: Single<(&Transform, &crate::player::Player), Without<CloudPuff>>,
+    heroes: Query<(&Transform, &crate::player::Player), Without<CloudPuff>>,
     mut puffs: Query<(&CloudPuff, &mut Transform, &mut Sprite)>,
 ) {
-    let (hero, player) = hero.into_inner();
     let now = time.seconds();
     for (puff, mut transform, mut sprite) in &mut puffs {
         let top = level.platforms[puff.index].top(now);
-        let ridden = player.riding == Some(puff.index);
+        let rider = heroes
+            .iter()
+            .filter(|(_, player)| player.riding == Some(puff.index))
+            .max_by(|a, b| a.1.sunk.total_cmp(&b.1.sunk));
+        let sunk = rider.map(|(_, player)| player.sunk);
         let x = top.x + puff.offset;
         let mut dent = (now * 1.8 + top.x / TILE).sin() * 1.5;
-        if ridden {
+        if let Some((hero, player)) = rider {
             let near = (-((x - hero.translation.x) / 46.0).powi(2)).exp();
             dent += near * (5.0 + 0.3 * player.sunk);
         }
@@ -938,10 +949,10 @@ pub fn cloud_movement(
         {
             // Ils ne clignent pas tous des yeux en meme temps.
             let blinks = (now + top.x / TILE * 0.7) % 3.3 < 0.13;
-            let mood = match ridden {
-                true if player.sunk > 9.0 => 3,
-                true => 2,
-                false => usize::from(blinks),
+            let mood = match sunk {
+                Some(sunk) if sunk > 9.0 => 3,
+                Some(_) => 2,
+                None => usize::from(blinks),
             };
             atlas.index = CLOUD_FACE + mood;
         }

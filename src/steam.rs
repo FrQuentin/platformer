@@ -14,7 +14,11 @@ use steamworks::{
     CallbackHandle, Client, FriendFlags, GameLobbyJoinRequested, LobbyId, LobbyType, SteamId,
 };
 
-use crate::net::{NetPlugin, VERSION};
+use crate::{
+    mirror::MirrorPlugin,
+    net::{NetPlugin, VERSION},
+    second::SecondPlugin,
+};
 
 /// Le jeu d'exemple de Valve, en attendant le numero de Kitsu. Une version avec
 /// celui-ci n'est pas a mettre en ligne : Steam y voit un autre jeu.
@@ -70,7 +74,7 @@ impl Plugin for SteamPlugin {
                 info!("Steam est ouvert");
                 app.insert_resource(SteamworksSockets::Client(client.clone()))
                     .insert_resource(Steam::new(client))
-                    .add_plugins(NetPlugin)
+                    .add_plugins((NetPlugin, SecondPlugin, MirrorPlugin))
                     .add_systems(First, listen);
             }
             Err(error) => info!("Sans Steam, le jeu est en solo : {error}"),

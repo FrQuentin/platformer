@@ -17,7 +17,8 @@ use crate::{
     physics::{GRAVITY, TILE, Velocity, step},
     pipe,
     player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES, on_cloud},
-    shop::Wardrobe,
+    second::{Friend, Second},
+    shop::{Outfit, Wardrobe},
     sound::Sfx,
     tanuki,
     times::LevelTime,
@@ -129,6 +130,14 @@ impl Death {
         Self {
             burning,
             elapsed: 0.0,
+        }
+    }
+
+    /// Au fond d'un trou, il n'y a rien a montrer : il ne fait qu'attendre.
+    pub fn over() -> Self {
+        Self {
+            burning: false,
+            elapsed: DEATH_TIME,
         }
     }
 }
@@ -393,45 +402,92 @@ pub fn play_death(
     level_time: Res<LevelTime>,
     mut level: ResMut<Level>,
     mut game: ResMut<Game>,
-    hero: Single<(&mut Transform, &mut Velocity, &mut Player)>,
+    mut heroes: Query<(&mut Transform, &mut Velocity, &mut Player)>,
 ) {
-    let (mut transform, mut velocity, mut player) = hero.into_inner();
-    let Some(death) = &mut player.death else {
-        return;
-    };
-    let dt = step(&time);
-    if death.elapsed == 0.0 {
-        velocity.0 = Vec2::new(0.0, DEATH_JUMP);
-    }
-    death.elapsed += dt;
-    velocity.0.y -= GRAVITY * 0.75 * dt;
-    transform.translation.y += velocity.0.y * dt;
-    if death.elapsed < DEATH_TIME {
-        return;
-    }
-    if game.lives == 0 {
-        game.status = Status::Lost;
-    } else {
-        let now = level_time.seconds();
-        respawn(&mut level, now, &mut transform, &mut velocity, &mut player);
-        player.bubble = game.difficulty.gives_bubble();
+    let friend = heroes
+        .iter()
+        .find_map(|(place, _, player)| friend(&level, place, player));
+    for (mut transform, mut velocity, mut player) in &mut heroes {
+        let Some(death) = &mut player.death else {
+            continue;
+        };
+        let dt = step(&time);
+        if death.elapsed == 0.0 {
+            velocity.0 = Vec2::new(0.0, DEATH_JUMP);
+        }
+        death.elapsed += dt;
+        velocity.0.y -= GRAVITY * 0.75 * dt;
+        transform.translation.y += velocity.0.y * dt;
+        if death.elapsed < DEATH_TIME {
+            continue;
+        }
+        if game.lives == 0 {
+            game.status = Status::Lost;
+        } else if let Some(place) = way_back(&level, friend) {
+            let now = level_time.seconds();
+            let back = (place, friend.is_none());
+            respawn(
+                &mut level,
+                now,
+                back,
+                &mut transform,
+                &mut velocity,
+                &mut player,
+            );
+            player.bubble = game.difficulty.gives_bubble();
+            if friend.is_none() {
+                // Le monde vient de repartir : l'autre l'y rejoindra.
+                break;
+            }
+        }
     }
 }
 
+/// Celui que l'autre peut rejoindre, s'il est encore debout.
+pub fn friend(level: &Level, place: &Transform, player: &Player) -> Option<Friend> {
+    let place = place.translation.truncate();
+    player.death.is_none().then(|| match player.trip {
+        // La ou il va sortir : sa place est au milieu d'un tuyau.
+        Some(trip) => Friend {
+            place: trip.end(),
+            steady: false,
+        },
+        None => Friend {
+            place,
+            steady: player.grounded || level.swims(place),
+        },
+    })
+}
+
+/// Ou revient celui qui a perdu une vie : au point de passage. Mais l'ecran qui
+/// avance seul, ou les grilles d'un boss, le couperaient de l'autre : il revient
+/// alors pres de lui. Rien : il doit encore attendre.
+pub fn way_back(level: &Level, friend: Option<Friend>) -> Option<Vec2> {
+    let fights = level.boss.as_ref().is_some_and(|boss| boss.is_fighting());
+    match friend {
+        Some(friend) if fights || level.scroll.is_some() => friend.steady.then_some(friend.place),
+        _ => Some(level.spawn),
+    }
+}
+
+/// `alone` : personne n'est encore dans le niveau, qui repart donc du point de
+/// passage. Sinon, rien ne change sous les pieds de l'autre.
 pub fn respawn(
     level: &mut Level,
     time: f32,
+    (place, alone): (Vec2, bool),
     transform: &mut Transform,
     velocity: &mut Velocity,
     player: &mut Player,
 ) {
-    transform.translation = level.spawn.extend(3.0);
-    let spawn = level.spawn;
-    level.revive = true;
-    level.return_boxes();
-    level.rest_plates();
-    if let Some(scroll) = &mut level.scroll {
-        scroll.restart(spawn, time);
+    transform.translation = place.extend(3.0);
+    if alone {
+        level.revive = true;
+        level.return_boxes();
+        level.rest_plates();
+        if let Some(scroll) = &mut level.scroll {
+            scroll.restart(place, time);
+        }
     }
     velocity.0 = Vec2::ZERO;
     // Les bonus sont perdus, sauf les charges de dash.
@@ -451,8 +507,9 @@ pub fn animate_hero(
     level: Res<Level>,
     art: Res<Art>,
     wardrobe: Res<Wardrobe>,
-    hero: Single<
+    mut heroes: Query<
         (
+            Entity,
             &Player,
             &Velocity,
             &mut Acting,
@@ -463,12 +520,14 @@ pub fn animate_hero(
             &Watch,
             &mut Dirt,
             &Cuddle,
+            Option<&Outfit>,
         ),
         Without<Effect>,
     >,
-    effect: Single<(&mut Sprite, &mut Transform, &mut Visibility), With<Effect>>,
+    mut effects: Query<(&ChildOf, &mut Sprite, &mut Transform, &mut Visibility), With<Effect>>,
 ) {
-    let (
+    for (
+        entity,
         player,
         velocity,
         mut acting,
@@ -479,353 +538,364 @@ pub fn animate_hero(
         watch,
         mut dirt,
         cuddle,
-    ) = hero.into_inner();
-    let velocity = velocity.0;
-    let dt = step(&time);
-
-    if player.grounded && !acting.grounded && acting.velocity.y < -HARD_LANDING {
-        acting.landing = LAND_TIME;
-    }
-    acting.landing -= dt;
-    // Dans la mer, meme celle ou il a perdu une vie. Un niveau tout sous l'eau
-    // n'a pas de terre ferme.
-    let place = transform.translation.truncate();
-    let soaked = !level.water && place.y < SEA_LEVEL && level.is_sea(place.x);
-    let dry_land = player.grounded && player.death.is_none();
-    // Trop sale, il s'ebroue aussi.
-    let itches = dry_land && acting.shake <= 0.0 && dirt.itches(acting.idle);
-    if itches {
-        acting.shake = SHAKE_TIME;
-        dirt.shake();
-    }
-    if acting.dry(soaked, dry_land, dt) || itches {
-        let mut ears = if player.looks_wolf() { WOLF_EARS } else { EARS };
-        ears.x *= if sprite.flip_x { -1.0 } else { 1.0 };
-        match dirt.flies(level.theme) {
-            Some(color) => dust_off(&mut commands, place + ears, color),
-            None => shake_off(&mut commands, place + ears),
-        }
-    }
-    acting.deform(player, velocity, dt);
-    let still = player.grounded && velocity.x.abs() < 10.0;
-    let landed = player.grounded && !acting.grounded && acting.velocity.y < -SOFT_LANDING;
-    let firm = !player.mount && player.downhill == 0.0 && !level.water;
-    let steady = still && firm;
-    let edge = || {
-        brink(
-            &level,
-            transform.translation.truncate(),
-            level_time.seconds(),
-        )
-    };
-    let teetering = acting.teeter > 0.0;
-    acting.balance(landed, steady, edge, dt);
-    // Des cailloux tombent du bord, meme s'il ne fait qu'y passer en courant.
-    if landed {
-        acting.crumbled = false;
-    }
-    let caught = !teetering && acting.teeter > 0.0;
-    if (landed || caught)
-        && firm
-        && !acting.crumbled
-        && let Some(side) = edge()
+        outfit,
+    ) in &mut heroes
     {
-        acting.crumbled = true;
-        let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
-        let cloud = on_cloud(player, &level);
-        let edge = feet + Vec2::X * side * EDGE;
-        // Sous le pied qui touche encore.
-        let under = feet - Vec2::X * side * (PLAYER_SIZE.x / 2.0 - 1.0);
-        crumble(&mut commands, (edge, under), side, level.theme, cloud);
-        // Des flocons ne font pas de bruit.
-        sfx.write_batch((!cloud).then_some(Sfx::Pebbles));
-    }
-    // La corde de sa poulie va casser.
-    let panics = player.grounded
-        && level
-            .ridden(&level.touched, player)
-            .is_some_and(|index| level.creaks(&level.touched, index));
-    // Un pouvoir le reveille, et la peur aussi.
-    acting.idle = if still && player.boost.is_none() && !panics && !cuddle.is_on() {
-        acting.idle + dt
-    } else {
-        0.0
-    };
-    // Il ralentit : on freine, ou on repart dans l'autre sens.
-    let braking = velocity.x.abs() > 60.0 && velocity.x.abs() < acting.velocity.x.abs() - 0.01;
-    acting.grounded = player.grounded;
-    acting.velocity = velocity;
+        let wardrobe = outfit.map_or(&*wardrobe, |outfit| &outfit.0);
+        let velocity = velocity.0;
+        let dt = step(&time);
 
-    let mut shown = None;
-    // Dans un tuyau, la place qu'il a est celle du bord.
-    let position = match player.trip {
-        Some(trip) => trip.end(),
-        None => transform.translation.truncate(),
-    };
-    let is_wolf = player.looks_wolf();
-    let reached = player.swing.and_then(|swing| swing.reached());
-    let hauls = acting.climb(reached, dt);
-    let (first, frames, fps) = if let Some(morph) = player.morph {
-        if morph.grows {
-            (pose::WIN, 4, 7.0)
-        } else {
-            (pose::HURT, 2, 10.0)
+        if player.grounded && !acting.grounded && acting.velocity.y < -HARD_LANDING {
+            acting.landing = LAND_TIME;
         }
-    } else if player.is_losing() {
-        (pose::HURT, 2, 10.0)
-    } else if player.boost.is_some() {
-        (pose::WIN, 4, 9.0)
-    } else if let Some(death) = player.death {
-        if death.burning {
-            shown = Some(effect::FIRE);
-            (pose::BURN, 4, 14.0)
-        } else {
-            shown = Some(effect::STARS);
-            (pose::HURT, 2, 8.0)
+        acting.landing -= dt;
+        // Dans la mer, meme celle ou il a perdu une vie. Un niveau tout sous l'eau
+        // n'a pas de terre ferme.
+        let place = transform.translation.truncate();
+        let soaked = !level.water && place.y < SEA_LEVEL && level.is_sea(place.x);
+        let dry_land = player.grounded && player.death.is_none();
+        // Trop sale, il s'ebroue aussi.
+        let itches = dry_land && acting.shake <= 0.0 && dirt.itches(acting.idle);
+        if itches {
+            acting.shake = SHAKE_TIME;
+            dirt.shake();
         }
-    } else if let Some(stage) = player.finale.map(|finale| finale.stage) {
-        match stage {
-            Stage::Leap => (pose::JUMP, 2, 14.0),
-            Stage::Hop => (pose::APEX, 2, 8.0),
-            Stage::Slide => (pose::WALL, 2, 8.0),
-            Stage::Cheer | Stage::Done => (pose::WIN, 4, 8.0),
+        if acting.dry(soaked, dry_land, dt) || itches {
+            let mut ears = if player.looks_wolf() { WOLF_EARS } else { EARS };
+            ears.x *= if sprite.flip_x { -1.0 } else { 1.0 };
+            match dirt.flies(level.theme) {
+                Some(color) => dust_off(&mut commands, place + ears, color),
+                None => shake_off(&mut commands, place + ears),
+            }
         }
-    } else if player.mount && !player.is_hanging() {
-        (pose::SIT, 4, 4.0) // sur le dos du tanuki
-    } else if player.is_dashing() {
-        (pose::DASH, 2, 20.0)
-    } else if let Some(pound) = player.pound {
-        if pound < POUND_SPIN {
-            (pose::CURL, 1, 1.0)
-        } else {
-            (pose::DIVE, 2, 16.0)
-        }
-    } else if let Some(image) = hauls {
-        (image, 1, 1.0)
-    } else if player.sliding || player.is_hanging() {
-        (pose::WALL, 2, 8.0)
-    } else if player.gliding {
-        (pose::SIT, 4, 14.0)
-    } else if !player.grounded && level.swims(transform.translation.truncate()) {
-        shown = Some(effect::BUBBLES);
-        // Il brasse plus vite en remontant.
-        (pose::SWIM, 4, if velocity.y > 0.0 { 12.0 } else { 6.0 })
-    } else if !player.grounded {
-        if velocity.y > APEX_SPEED {
-            (pose::JUMP, 2, 10.0)
-        } else if velocity.y > -APEX_SPEED {
-            (pose::APEX, 2, 8.0)
-        } else {
-            (pose::FALL, 2, 10.0)
-        }
-    } else if acting.landing > 0.0 {
-        (pose::LAND, 2, 2.0 / LAND_TIME)
-    } else if braking {
-        (pose::SKID, 2, 12.0)
-    } else if !still {
-        shown = panics.then_some(effect::SWEAT);
-        // Ses pattes suivent sa vitesse.
-        (pose::RUN, pose::RUN_FRAMES, 8.0 + velocity.x.abs() / 18.0)
-    } else if panics {
-        shown = Some(effect::SWEAT);
-        (pose::PANIC, 4, 11.0)
-    } else if cuddle.is_on() {
-        (pose::STROKE, 4, 6.0)
-    } else if acting.teeter > 0.0 {
-        (pose::TEETER, 4, 16.0)
-    } else if acting.shake > 0.0 {
-        (pose::SHAKE, 4, 20.0)
-    } else {
-        if acting.idle > SLEEP_AFTER {
-            shown = Some(effect::SNORE);
-        }
-        let back = watch.behind(sprite.flip_x);
-        curious(resting(acting.idle), acting.idle, back)
-    };
-    let free = if is_wolf && player.death.is_none() && player.finale.is_none() {
-        wolf::headroom(&level, position, wolf::SIDES)
-    } else {
-        f32::INFINITY
-    };
-    // En sautant sous un bloc, il ne s'abaisse pas : il le cogne.
-    acting.low = free < wolf::TALL && (player.grounded || acting.low) && player.morph.is_none();
-    let creeping = acting.low && player.grounded && !player.gliding;
-    let (first, frames, fps) = match (creeping, still) {
-        (false, _) => (first, frames, fps),
-        (true, true) => wolf::CROUCH,
-        (true, false) => wolf::CREEP,
-    };
-    let bite = player.bite.filter(|_| is_wolf && player.finale.is_none());
-    let image = match bite {
-        // Il gobe : la gueule suit son propre temps (voir wolf.rs).
-        Some(bite) if player.pound.is_none() && player.death.is_none() => {
-            let body = if creeping {
-                wolf::Stance::Flat
-            } else if still {
-                wolf::Stance::Standing
-            } else {
-                wolf::Stance::Running
-            };
-            bite.image(body)
-        }
-        _ => match acting.play(first, frames, fps, dt) {
-            // En courant aussi, sans perdre le pas.
-            step if first == pose::RUN && acting.shake > 0.0 => step - pose::RUN + pose::SHAKE_RUN,
-            image => image,
-        },
-    };
-    (animation.first, animation.frames, animation.fps) = (image, 1, 1.0);
-    // Il s'etire et s'ecrase, les pieds toujours au meme endroit.
-    let (sheet, cell) = if is_wolf {
-        (&art.wolf, wolf::SIZE)
-    } else {
-        (&art.hero, SIZE)
-    };
-    if sprite.image != sheet.image {
-        sprite.image = sheet.image.clone();
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.layout = sheet.layout.clone();
-        }
-    }
-    let wanted = if acting.low {
-        let tall = if creeping { wolf::FLAT } else { wolf::TALL };
-        (free / tall).clamp(0.45, 1.0)
-    } else {
-        1.0
-    };
-    // Une valeur nulle : sa toute premiere image.
-    acting.shrink = if acting.shrink == 0.0 || !is_wolf {
-        wanted
-    } else {
-        acting.shrink + (wanted - acting.shrink) * (1.0 - (-24.0 * dt).exp())
-    };
-    // Les oreilles du renard n'entrent pas dans le plafond : il se fait petit
-    // d'un coup, et se redresse en douceur.
-    let tuck = if is_wolf || player.death.is_some() || player.finale.is_some() {
-        0.0
-    } else {
-        let free = wolf::headroom(&level, position, PLAYER_SIZE.x / 2.0 - 1.0);
-        1.0 - (free / TALL).clamp(0.7, 1.0)
-    };
-    acting.tuck = if tuck > acting.tuck {
-        tuck
-    } else {
-        acting.tuck + (tuck - acting.tuck) * (1.0 - (-16.0 * dt).exp())
-    };
-    acting.swell = if player.boost.is_some() {
-        let (tall, sides) = if is_wolf {
-            (wolf::TALL, wolf::SIDES)
-        } else {
-            (TALL, PLAYER_SIZE.x / 2.0)
+        acting.deform(player, velocity, dt);
+        let still = player.grounded && velocity.x.abs() < 10.0;
+        let landed = player.grounded && !acting.grounded && acting.velocity.y < -SOFT_LANDING;
+        let firm = !player.mount && player.downhill == 0.0 && !level.water;
+        let steady = still && firm;
+        let edge = || {
+            brink(
+                &level,
+                transform.translation.truncate(),
+                level_time.seconds(),
+            )
         };
-        player.swell(wolf::headroom(&level, position, sides), tall)
-    } else {
-        0.0
-    };
-    let size = acting.shape() * cell.as_vec2() * 2.0 * acting.shrink;
-    sprite.custom_size = Some(size);
-    // Tout ce qu'il porte s'amincit avec lui.
-    let squeeze = player.trip.map_or(0.0, |trip| trip.squeeze());
-    let thin = match (is_wolf, wardrobe.is_wide()) {
-        (true, wide) => wolf::thin(wide),
-        (false, true) => Vec2::new(pipe::INSIDE / WIDE, 1.0),
-        (false, false) => Vec2::new(pipe::INSIDE / TAIL, 1.0),
-    };
-    let thin = Vec2::ONE.lerp(thin, squeeze);
-    transform.scale = thin.extend(1.0);
-    anchor.0.y = FEET / (size.y * thin.y) - 0.5;
+        let teetering = acting.teeter > 0.0;
+        acting.balance(landed, steady, edge, dt);
+        // Des cailloux tombent du bord, meme s'il ne fait qu'y passer en courant.
+        if landed {
+            acting.crumbled = false;
+        }
+        let caught = !teetering && acting.teeter > 0.0;
+        if (landed || caught)
+            && firm
+            && !acting.crumbled
+            && let Some(side) = edge()
+        {
+            acting.crumbled = true;
+            let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
+            let cloud = on_cloud(player, &level);
+            let edge = feet + Vec2::X * side * EDGE;
+            // Sous le pied qui touche encore.
+            let under = feet - Vec2::X * side * (PLAYER_SIZE.x / 2.0 - 1.0);
+            crumble(&mut commands, (edge, under), side, level.theme, cloud);
+            // Des flocons ne font pas de bruit.
+            sfx.write_batch((!cloud).then_some(Sfx::Pebbles));
+        }
+        // La corde de sa poulie va casser.
+        let panics = player.grounded
+            && level
+                .ridden(&level.touched, player)
+                .is_some_and(|index| level.creaks(&level.touched, index));
+        // Un pouvoir le reveille, et la peur aussi.
+        acting.idle = if still && player.boost.is_none() && !panics && !cuddle.is_on() {
+            acting.idle + dt
+        } else {
+            0.0
+        };
+        // Il ralentit : on freine, ou on repart dans l'autre sens.
+        let braking = velocity.x.abs() > 60.0 && velocity.x.abs() < acting.velocity.x.abs() - 0.01;
+        acting.grounded = player.grounded;
+        acting.velocity = velocity;
 
-    let flipped = sprite.flip_x;
-    if player.finale.is_some() {
-        sprite.flip_x = false; // le mat est a sa droite
-    } else if player.sliding || player.is_hanging() || cuddle.is_on() {
-        sprite.flip_x = player.facing_left;
-    } else if velocity.x.abs() > 1.0 {
-        sprite.flip_x = velocity.x < 0.0;
-    }
-    let side = if sprite.flip_x { -1.0 } else { 1.0 };
-    // Son museau n'entre pas dans les murs : son image recule.
-    let too_far = match player.finale.map(|finale| finale.stage) {
-        // Ni celui du tanuki : ils reculent ensemble.
-        None if player.mount && !player.is_hanging() => {
-            let gap = wolf::wall_ahead(&level, position, side, player.rampage);
-            let muzzle = if is_wolf { wolf::MUZZLE } else { MUZZLE };
-            (tanuki::reach(is_wolf).max(muzzle * acting.shrink) - gap).max(0.0)
+        let mut shown = None;
+        // Dans un tuyau, la place qu'il a est celle du bord.
+        let position = match player.trip {
+            Some(trip) => trip.end(),
+            None => transform.translation.truncate(),
+        };
+        let is_wolf = player.looks_wolf();
+        let reached = player.swing.and_then(|swing| swing.reached());
+        let hauls = acting.climb(reached, dt);
+        let (first, frames, fps) = if let Some(morph) = player.morph {
+            if morph.grows {
+                (pose::WIN, 4, 7.0)
+            } else {
+                (pose::HURT, 2, 10.0)
+            }
+        } else if player.is_losing() {
+            (pose::HURT, 2, 10.0)
+        } else if player.boost.is_some() {
+            (pose::WIN, 4, 9.0)
+        } else if let Some(death) = player.death {
+            if death.burning {
+                shown = Some(effect::FIRE);
+                (pose::BURN, 4, 14.0)
+            } else {
+                shown = Some(effect::STARS);
+                (pose::HURT, 2, 8.0)
+            }
+        } else if let Some(stage) = player.finale.map(|finale| finale.stage) {
+            match stage {
+                Stage::Leap => (pose::JUMP, 2, 14.0),
+                Stage::Hop => (pose::APEX, 2, 8.0),
+                Stage::Slide => (pose::WALL, 2, 8.0),
+                Stage::Cheer | Stage::Done => (pose::WIN, 4, 8.0),
+            }
+        } else if player.mount && !player.is_hanging() {
+            (pose::SIT, 4, 4.0) // sur le dos du tanuki
+        } else if player.is_dashing() {
+            (pose::DASH, 2, 20.0)
+        } else if let Some(pound) = player.pound {
+            if pound < POUND_SPIN {
+                (pose::CURL, 1, 1.0)
+            } else {
+                (pose::DIVE, 2, 16.0)
+            }
+        } else if let Some(image) = hauls {
+            (image, 1, 1.0)
+        } else if player.sliding || player.is_hanging() {
+            (pose::WALL, 2, 8.0)
+        } else if player.gliding {
+            (pose::SIT, 4, 14.0)
+        } else if !player.grounded && level.swims(transform.translation.truncate()) {
+            shown = Some(effect::BUBBLES);
+            // Il brasse plus vite en remontant.
+            (pose::SWIM, 4, if velocity.y > 0.0 { 12.0 } else { 6.0 })
+        } else if !player.grounded {
+            if velocity.y > APEX_SPEED {
+                (pose::JUMP, 2, 10.0)
+            } else if velocity.y > -APEX_SPEED {
+                (pose::APEX, 2, 8.0)
+            } else {
+                (pose::FALL, 2, 10.0)
+            }
+        } else if acting.landing > 0.0 {
+            (pose::LAND, 2, 2.0 / LAND_TIME)
+        } else if braking {
+            (pose::SKID, 2, 12.0)
+        } else if !still {
+            shown = panics.then_some(effect::SWEAT);
+            // Ses pattes suivent sa vitesse.
+            (pose::RUN, pose::RUN_FRAMES, 8.0 + velocity.x.abs() / 18.0)
+        } else if panics {
+            shown = Some(effect::SWEAT);
+            (pose::PANIC, 4, 11.0)
+        } else if cuddle.is_on() {
+            (pose::STROKE, 4, 6.0)
+        } else if acting.teeter > 0.0 {
+            (pose::TEETER, 4, 16.0)
+        } else if acting.shake > 0.0 {
+            (pose::SHAKE, 4, 20.0)
+        } else {
+            if acting.idle > SLEEP_AFTER {
+                shown = Some(effect::SNORE);
+            }
+            let back = watch.behind(sprite.flip_x);
+            curious(resting(acting.idle), acting.idle, back)
+        };
+        let free = if is_wolf && player.death.is_none() && player.finale.is_none() {
+            wolf::headroom(&level, position, wolf::SIDES)
+        } else {
+            f32::INFINITY
+        };
+        // En sautant sous un bloc, il ne s'abaisse pas : il le cogne.
+        acting.low = free < wolf::TALL && (player.grounded || acting.low) && player.morph.is_none();
+        let creeping = acting.low && player.grounded && !player.gliding;
+        let (first, frames, fps) = match (creeping, still) {
+            (false, _) => (first, frames, fps),
+            (true, true) => wolf::CROUCH,
+            (true, false) => wolf::CREEP,
+        };
+        let bite = player.bite.filter(|_| is_wolf && player.finale.is_none());
+        let image = match bite {
+            // Il gobe : la gueule suit son propre temps (voir wolf.rs).
+            Some(bite) if player.pound.is_none() && player.death.is_none() => {
+                let body = if creeping {
+                    wolf::Stance::Flat
+                } else if still {
+                    wolf::Stance::Standing
+                } else {
+                    wolf::Stance::Running
+                };
+                bite.image(body)
+            }
+            _ => match acting.play(first, frames, fps, dt) {
+                // En courant aussi, sans perdre le pas.
+                step if first == pose::RUN && acting.shake > 0.0 => {
+                    step - pose::RUN + pose::SHAKE_RUN
+                }
+                image => image,
+            },
+        };
+        (animation.first, animation.frames, animation.fps) = (image, 1, 1.0);
+        // Il s'etire et s'ecrase, les pieds toujours au meme endroit.
+        let (sheet, cell) = if is_wolf {
+            (&art.wolf, wolf::SIZE)
+        } else {
+            (&art.hero, SIZE)
+        };
+        if sprite.image != sheet.image {
+            sprite.image = sheet.image.clone();
+            if let Some(atlas) = &mut sprite.texture_atlas {
+                atlas.layout = sheet.layout.clone();
+            }
         }
-        Some(Stage::Slide) if !is_wolf => MUZZLE - PLAYER_SIZE.x / 2.0,
-        None if !is_wolf && !player.is_hanging() => {
-            let gap = wolf::wall_ahead(&level, position, side, false);
-            (MUZZLE * (1.0 - acting.tuck) - gap).max(0.0)
-        }
-        _ if !is_wolf => 0.0,
-        Some(Stage::Slide) => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
-        Some(_) => 0.0,
-        None if player.sliding => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
-        None if player.is_hanging() => wolf::CLAWS,
-        None => {
-            let gap = wolf::wall_ahead(&level, position, side, player.rampage);
-            (wolf::MUZZLE * acting.shrink - gap).max(0.0)
-        }
-    };
-    acting.retreat(too_far, sprite.flip_x != flipped, dt);
-    // Son corps est dessine un pixel derriere le milieu de l'image.
-    let ahead = match is_wolf {
-        true => 2.0 - acting.back,
-        // La corde passe entre ses pattes de devant.
-        false if player.is_hanging() => -PAWS,
-        false => -acting.back,
-    };
-    anchor.0.x = -side * ahead * (1.0 - squeeze) / size.x;
-    acting.shift = if player.is_hanging() && !is_wolf {
-        0.0
-    } else {
-        -side * acting.back * (1.0 - squeeze)
-    };
-    // Assis, il est couche contre la pente ; debout, il se penche un peu.
-    let steep = if player.gliding { 0.7 } else { 0.25 };
-    let lean = -player.downhill * steep;
-    acting.lean += (lean - acting.lean) * (1.0 - (-18.0 * dt).exp());
-    // Les vetements et les effets, ses enfants, penchent avec lui.
-    let tilt = match player.death {
-        Some(death) if !death.burning => side * death.elapsed * 3.0,
-        // Il brandit son bonus bien droit.
-        None if player.boost.is_some() => 0.0,
-        None if player.mount && !player.is_hanging() => acting.lean,
-        None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
-            -side * (0.45 - velocity.y / 900.0)
-        }
-        None if first == pose::TEETER => acting.sway(),
-        None if player.is_dashing() => -side * if is_wolf { 0.08 } else { 0.3 },
-        // Un tour complet avant de foncer vers le bas.
-        None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
-            -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
-        }
-        None if player.is_hanging() => player
-            .swing
-            .map_or(0.0, |swing| swing.angle + swing.wiggle()),
-        _ => acting.lean,
-    };
-    transform.rotation = Quat::from_rotation_z(tilt);
-    sprite.color = tint(player, time.elapsed_secs());
+        let wanted = if acting.low {
+            let tall = if creeping { wolf::FLAT } else { wolf::TALL };
+            (free / tall).clamp(0.45, 1.0)
+        } else {
+            1.0
+        };
+        // Une valeur nulle : sa toute premiere image.
+        acting.shrink = if acting.shrink == 0.0 || !is_wolf {
+            wanted
+        } else {
+            acting.shrink + (wanted - acting.shrink) * (1.0 - (-24.0 * dt).exp())
+        };
+        // Les oreilles du renard n'entrent pas dans le plafond : il se fait petit
+        // d'un coup, et se redresse en douceur.
+        let tuck = if is_wolf || player.death.is_some() || player.finale.is_some() {
+            0.0
+        } else {
+            let free = wolf::headroom(&level, position, PLAYER_SIZE.x / 2.0 - 1.0);
+            1.0 - (free / TALL).clamp(0.7, 1.0)
+        };
+        acting.tuck = if tuck > acting.tuck {
+            tuck
+        } else {
+            acting.tuck + (tuck - acting.tuck) * (1.0 - (-16.0 * dt).exp())
+        };
+        acting.swell = if player.boost.is_some() {
+            let (tall, sides) = if is_wolf {
+                (wolf::TALL, wolf::SIDES)
+            } else {
+                (TALL, PLAYER_SIZE.x / 2.0)
+            };
+            player.swell(wolf::headroom(&level, position, sides), tall)
+        } else {
+            0.0
+        };
+        let size = acting.shape() * cell.as_vec2() * 2.0 * acting.shrink;
+        sprite.custom_size = Some(size);
+        // Tout ce qu'il porte s'amincit avec lui.
+        let squeeze = player.trip.map_or(0.0, |trip| trip.squeeze());
+        let thin = match (is_wolf, wardrobe.is_wide()) {
+            (true, wide) => wolf::thin(wide),
+            (false, true) => Vec2::new(pipe::INSIDE / WIDE, 1.0),
+            (false, false) => Vec2::new(pipe::INSIDE / TAIL, 1.0),
+        };
+        let thin = Vec2::ONE.lerp(thin, squeeze);
+        transform.scale = thin.extend(1.0);
+        anchor.0.y = FEET / (size.y * thin.y) - 0.5;
 
-    let (mut image, mut place, mut visibility) = effect.into_inner();
-    let Some((first, frames, fps)) = shown else {
-        visibility.set_if_neq(Visibility::Hidden);
-        return;
-    };
-    visibility.set_if_neq(Visibility::Inherited);
-    // Les flammes couvrent tout le loup ; le reste est pres de sa tete.
-    let (x, scale) = match (is_wolf, first == effect::FIRE.0) {
-        (false, _) => (0.0, 1.35),
-        (true, true) => (0.0, 2.0),
-        (true, false) => (side * 26.0, 1.5),
-    };
-    place.translation.x = x + acting.shift;
-    place.translation.y = EFFECT_SIZE.y as f32 * scale - FEET;
-    place.scale = Vec3::splat(scale);
-    image.flip_x = sprite.flip_x;
-    if let Some(atlas) = &mut image.texture_atlas {
-        atlas.index = first + (time.elapsed_secs() * fps) as usize % frames;
+        let flipped = sprite.flip_x;
+        if player.finale.is_some() {
+            sprite.flip_x = false; // le mat est a sa droite
+        } else if player.sliding || player.is_hanging() || cuddle.is_on() {
+            sprite.flip_x = player.facing_left;
+        } else if velocity.x.abs() > 1.0 {
+            sprite.flip_x = velocity.x < 0.0;
+        }
+        let side = if sprite.flip_x { -1.0 } else { 1.0 };
+        // Son museau n'entre pas dans les murs : son image recule.
+        let too_far = match player.finale.map(|finale| finale.stage) {
+            // Ni celui du tanuki : ils reculent ensemble.
+            None if player.mount && !player.is_hanging() => {
+                let gap = wolf::wall_ahead(&level, position, side, player.rampage);
+                let muzzle = if is_wolf { wolf::MUZZLE } else { MUZZLE };
+                (tanuki::reach(is_wolf).max(muzzle * acting.shrink) - gap).max(0.0)
+            }
+            Some(Stage::Slide) if !is_wolf => MUZZLE - PLAYER_SIZE.x / 2.0,
+            None if !is_wolf && !player.is_hanging() => {
+                let gap = wolf::wall_ahead(&level, position, side, false);
+                (MUZZLE * (1.0 - acting.tuck) - gap).max(0.0)
+            }
+            _ if !is_wolf => 0.0,
+            Some(Stage::Slide) => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
+            Some(_) => 0.0,
+            None if player.sliding => wolf::CLAWS - PLAYER_SIZE.x / 2.0,
+            None if player.is_hanging() => wolf::CLAWS,
+            None => {
+                let gap = wolf::wall_ahead(&level, position, side, player.rampage);
+                (wolf::MUZZLE * acting.shrink - gap).max(0.0)
+            }
+        };
+        acting.retreat(too_far, sprite.flip_x != flipped, dt);
+        // Son corps est dessine un pixel derriere le milieu de l'image.
+        let ahead = match is_wolf {
+            true => 2.0 - acting.back,
+            // La corde passe entre ses pattes de devant.
+            false if player.is_hanging() => -PAWS,
+            false => -acting.back,
+        };
+        anchor.0.x = -side * ahead * (1.0 - squeeze) / size.x;
+        acting.shift = if player.is_hanging() && !is_wolf {
+            0.0
+        } else {
+            -side * acting.back * (1.0 - squeeze)
+        };
+        // Assis, il est couche contre la pente ; debout, il se penche un peu.
+        let steep = if player.gliding { 0.7 } else { 0.25 };
+        let lean = -player.downhill * steep;
+        acting.lean += (lean - acting.lean) * (1.0 - (-18.0 * dt).exp());
+        // Les vetements et les effets, ses enfants, penchent avec lui.
+        let tilt = match player.death {
+            Some(death) if !death.burning => side * death.elapsed * 3.0,
+            // Il brandit son bonus bien droit.
+            None if player.boost.is_some() => 0.0,
+            None if player.mount && !player.is_hanging() => acting.lean,
+            None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
+                -side * (0.45 - velocity.y / 900.0)
+            }
+            None if first == pose::TEETER => acting.sway(),
+            None if player.is_dashing() => -side * if is_wolf { 0.08 } else { 0.3 },
+            // Un tour complet avant de foncer vers le bas.
+            None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
+                -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
+            }
+            None if player.is_hanging() => player
+                .swing
+                .map_or(0.0, |swing| swing.angle + swing.wiggle()),
+            _ => acting.lean,
+        };
+        transform.rotation = Quat::from_rotation_z(tilt);
+        sprite.color = tint(player, time.elapsed_secs());
+
+        let own = effects
+            .iter_mut()
+            .find(|effect| effect.0.parent() == entity);
+        let Some((_, mut image, mut place, mut visibility)) = own else {
+            continue;
+        };
+        let Some((first, frames, fps)) = shown else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        visibility.set_if_neq(Visibility::Inherited);
+        // Les flammes couvrent tout le loup ; le reste est pres de sa tete.
+        let (x, scale) = match (is_wolf, first == effect::FIRE.0) {
+            (false, _) => (0.0, 1.35),
+            (true, true) => (0.0, 2.0),
+            (true, false) => (side * 26.0, 1.5),
+        };
+        place.translation.x = x + acting.shift;
+        place.translation.y = EFFECT_SIZE.y as f32 * scale - FEET;
+        place.scale = Vec3::splat(scale);
+        image.flip_x = sprite.flip_x;
+        if let Some(atlas) = &mut image.texture_atlas {
+            atlas.index = first + (time.elapsed_secs() * fps) as usize % frames;
+        }
     }
 }
 
@@ -842,9 +912,8 @@ pub fn dash_trail(
     mut commands: Commands,
     time: Res<Time>,
     game: Res<Game>,
-    dip: Res<Dip>,
-    mut wait: Local<f32>,
-    hero: Single<(&Player, &Sprite, &Anchor, &Transform), Without<Trail>>,
+    mut wait: Local<[f32; 2]>,
+    heroes: Query<(&Player, &Sprite, &Anchor, &Transform, &Dip, Has<Second>), Without<Trail>>,
     mut trails: Query<(Entity, &mut Trail, &mut Sprite)>,
 ) {
     let dt = step(&time);
@@ -860,18 +929,20 @@ pub fn dash_trail(
         }
     }
 
-    let (player, sprite, anchor, transform) = hero.into_inner();
-    *wait -= dt;
-    if player.is_dashing() && game.status == Status::Playing && *wait <= 0.0 {
-        *wait = TRAIL_EVERY;
-        let mut place = *transform;
-        place.translation.z -= 0.1;
-        place.translation.y += dip.seat;
-        let sprite = Sprite {
-            color: Color::NONE, // colore des l'image suivante
-            ..sprite.clone()
-        };
-        commands.spawn((LevelEntity, Trail { age: 0.0 }, sprite, *anchor, place));
+    for (player, sprite, anchor, transform, dip, second) in &heroes {
+        let wait = &mut wait[usize::from(second)];
+        *wait -= dt;
+        if player.is_dashing() && game.status == Status::Playing && *wait <= 0.0 {
+            *wait = TRAIL_EVERY;
+            let mut place = *transform;
+            place.translation.z -= 0.1;
+            place.translation.y += dip.seat;
+            let sprite = Sprite {
+                color: Color::NONE, // colore des l'image suivante
+                ..sprite.clone()
+            };
+            commands.spawn((LevelEntity, Trail { age: 0.0 }, sprite, *anchor, place));
+        }
     }
 }
 

@@ -12,6 +12,7 @@ use crate::{
     pet::Pet,
     physics::{Velocity, step},
     player::Player,
+    second::Second,
     settings::{GameKey, Settings},
     sound::Sfx,
 };
@@ -94,7 +95,7 @@ pub fn cuddle(
     keys: Res<ButtonInput<KeyCode>>,
     settings: Res<Settings>,
     pad: Res<Pad>,
-    hero: Option<Single<(&Transform, &Velocity, &mut Player, &mut Cuddle)>>,
+    hero: Option<Single<(&Transform, &Velocity, &mut Player, &mut Cuddle), Without<Second>>>,
     pets: Query<(&Pet, &Transform), Without<Player>>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -129,6 +130,7 @@ mod tests {
         game::Game,
         level::Levels,
         physics::TILE,
+        second::take_orders,
         shell::{grab_shell, hold_shell},
     };
 
@@ -195,7 +197,10 @@ mod tests {
                 .init_resource::<Settings>()
                 .init_resource::<ButtonInput<KeyCode>>()
                 .add_message::<Sfx>()
-                .add_systems(Update, (grab_shell, hold_shell, cuddle).chain());
+                .add_systems(
+                    Update,
+                    (take_orders, grab_shell, hold_shell, cuddle).chain(),
+                );
             let place = Transform::from_translation(hero.extend(0.0));
             let hero = app.world_mut().spawn((player, place, Velocity(Vec2::ZERO)));
             let hero = hero.id();
@@ -251,7 +256,10 @@ mod tests {
             .init_resource::<Settings>()
             .init_resource::<ButtonInput<KeyCode>>()
             .add_message::<Sfx>()
-            .add_systems(Update, (grab_shell, hold_shell, cuddle).chain());
+            .add_systems(
+                Update,
+                (take_orders, grab_shell, hold_shell, cuddle).chain(),
+            );
         let place = Transform::from_translation(spot.extend(0.0));
         let hero = app.world_mut().spawn((player, place, Velocity(Vec2::ZERO)));
         let hero = hero.id();

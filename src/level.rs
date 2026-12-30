@@ -1422,6 +1422,27 @@ pub fn center(cell: IVec2) -> Vec2 {
 #[derive(Component)]
 pub struct LevelEntity;
 
+/// Du decor qui ne bouge pas, ou qui bouge pareil pour chacun : l'invite l'a
+/// deja chez lui (voir mirror.rs).
+#[derive(Component)]
+pub struct Fixture;
+
+/// Une case du decor qui peut changer : une brique, un bloc "?", un canon...
+#[derive(Component)]
+struct Restless;
+
+/// Tout ce qui est pose jusqu'ici, sauf ces cases, est du decor.
+#[cfg(any(feature = "steam", test))]
+#[allow(clippy::type_complexity)]
+fn settle(
+    mut commands: Commands,
+    decor: Query<Entity, (With<LevelEntity>, Without<Restless>, Without<Fixture>)>,
+) {
+    for entity in &decor {
+        commands.entity(entity).insert(Fixture);
+    }
+}
+
 /// Construit le niveau en cours, a la place du precedent.
 pub fn spawn_level(
     mut commands: Commands,
@@ -1445,15 +1466,6 @@ pub fn spawn_level(
     if let Some(cell) = levels.custom_start.filter(|_| game.level == CUSTOM) {
         level.begin_at(cell);
     }
-    if let Some(boss) = &level.boss {
-        let gates: Vec<_> = file
-            .cells()
-            .filter(|(_, c)| matches!(c, '(' | ')'))
-            .map(|(cell, c)| (center(cell), c == ')'))
-            .collect();
-        spawn_boss(&mut commands, &boss_art, boss.kind, &gates);
-    }
-
     let notes = file.cells().filter(|(_, symbol)| *symbol == NOTE);
     let mut notes = note::keys(notes.map(|(cell, _)| cell));
     for (cell, symbol) in file.cells().filter(|(_, c)| {
@@ -1469,6 +1481,9 @@ pub fn spawn_level(
         // Le sol et les tuyaux ne changent jamais d'image.
         let still = "#T".contains(symbol) || SLOPES.contains(symbol);
         crown(&mut entity, tile_top(&art, file, cell, symbol), still);
+        if level.solid(cell) == '?' || matches!(symbol, 'B' | '\'' | NOTE | 'S' | 'Q' | 'q') {
+            entity.insert(Restless);
+        }
         match symbol {
             _ if level.solid(cell) == '?' => {
                 entity.insert(Animated {
@@ -1524,7 +1539,50 @@ pub fn spawn_level(
     spawn_tufts(&mut commands, &art, file);
     spawn_butterflies(&mut commands, &art, file);
     spawn_den(&mut commands, &art, &assets, file);
-    for hazard in &level.hazards {
+    let (still, moving): (Vec<_>, Vec<_>) =
+        level.hazards.iter().partition(|hazard| hazard.is_still());
+    for hazard in still {
+        spawn_hazard(&mut commands, &art, file, hazard);
+    }
+    for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
+        spawn_scenery(&mut commands, &art, &level, cell);
+    }
+    spawn_veils(&mut commands, &art, file, &level);
+    for (one, other) in &level.doors {
+        for place in [one, other] {
+            spawn_door(&mut commands, &art, level.theme, *place);
+        }
+    }
+    for (entrance, exit) in &level.portals {
+        if level.has_doors() {
+            spawn_door(&mut commands, &art, file.theme, *entrance);
+            // Dehors, il ressort a cote de la premiere porte.
+            if level.is_dark(exit.x) {
+                spawn_door(&mut commands, &art, file.theme, *exit);
+            }
+            continue;
+        }
+        for (position, row) in [(entrance, trap::PORTAL_IN), (exit, trap::PORTAL_OUT)] {
+            commands.spawn((
+                LevelEntity,
+                art.traps.looped(row),
+                Animated::looped(row, 10.0),
+                Transform::from_translation(position.extend(0.5)),
+            ));
+        }
+    }
+    spawn_weather(&mut commands, &art, file.theme);
+    #[cfg(any(feature = "steam", test))]
+    commands.run_system_cached(settle);
+    if let Some(boss) = &level.boss {
+        let gates: Vec<_> = file
+            .cells()
+            .filter(|(_, c)| matches!(c, '(' | ')'))
+            .map(|(cell, c)| (center(cell), c == ')'))
+            .collect();
+        spawn_boss(&mut commands, &boss_art, boss.kind, &gates);
+    }
+    for hazard in moving {
         spawn_hazard(&mut commands, &art, file, hazard);
     }
     spawn_geysers(&mut commands, &art, &level);
@@ -1533,14 +1591,10 @@ pub fn spawn_level(
     spawn_pulleys(&mut commands, &art, &level);
     spawn_boxes(&mut commands, &art, &level);
     spawn_plates(&mut commands, &art, &level);
-    spawn_veils(&mut commands, &art, file, &level);
     spawn_icicles(&mut commands, &art, &level);
     spawn_plants(&mut commands, &art, &level);
     spawn_ghosts(&mut commands, &art, &level);
     spawn_mines(&mut commands, &art, &level);
-    for (cell, _) in file.cells().filter(|(_, c)| *c == '!') {
-        spawn_scenery(&mut commands, &art, &level, cell);
-    }
     for (index, platform) in level.platforms.iter().enumerate() {
         if platform.kind == Kind::Whale {
             commands.spawn((
@@ -1581,29 +1635,6 @@ pub fn spawn_level(
             ));
         }
     }
-    for (one, other) in &level.doors {
-        for place in [one, other] {
-            spawn_door(&mut commands, &art, level.theme, *place);
-        }
-    }
-    for (entrance, exit) in &level.portals {
-        if level.has_doors() {
-            spawn_door(&mut commands, &art, file.theme, *entrance);
-            // Dehors, il ressort a cote de la premiere porte.
-            if level.is_dark(exit.x) {
-                spawn_door(&mut commands, &art, file.theme, *exit);
-            }
-            continue;
-        }
-        for (position, row) in [(entrance, trap::PORTAL_IN), (exit, trap::PORTAL_OUT)] {
-            commands.spawn((
-                LevelEntity,
-                art.traps.looped(row),
-                Animated::looped(row, 10.0),
-                Transform::from_translation(position.extend(0.5)),
-            ));
-        }
-    }
     for (item, position) in &level.items {
         let entity = spawn_item(&mut commands, &art, *item, *position);
         if *item == Item::Checkpoint {
@@ -1638,7 +1669,6 @@ pub fn spawn_level(
     spawn_flag(&mut commands, &art, file.theme, level.flag);
     let bubble = game.difficulty.gives_bubble();
     spawn_player(&mut commands, &art, level.spawn, bubble);
-    spawn_weather(&mut commands, &art, file.theme);
 
     commands.insert_resource(LevelTime::default());
     commands.insert_resource(level);

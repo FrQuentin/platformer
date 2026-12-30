@@ -18,6 +18,7 @@ use crate::{
     player::Player,
     results::{CREAM, Clock, FAINT, GOLD, How, SCREEN, add_ribbon, at, enter, loud, sized},
     scene::{self, Look, add_tip, add_track, percent},
+    second::Second,
     settings::Settings,
     shop::{Doll, OutfitArt, spawn_doll},
     sound::Sfx,
@@ -113,7 +114,7 @@ fn spawn_defeat(
     assets: Res<AssetServer>,
     (art, ui, outfits): (Res<Art>, Res<UiArt>, Res<OutfitArt>),
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
-    hero: Single<&Transform, With<Player>>,
+    hero: Single<&Transform, (With<Player>, Without<Second>)>,
 ) {
     commands.insert_resource(Selection::after(PATIENCE));
     let mut strip = |name: &str, size: UVec2, count: usize| {

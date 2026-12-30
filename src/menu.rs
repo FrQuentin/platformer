@@ -46,7 +46,7 @@ pub enum AppState {
     Difficulty,
     LevelSelect,
     /// Jouer avec un ami (voir duo.rs).
-    #[cfg(feature = "steam")]
+    #[cfg(any(feature = "steam", test))]
     Duo,
     Shop,
     Achievements,
@@ -57,6 +57,9 @@ pub enum AppState {
     MyLevels,
     Editor,
     Playing,
+    /// L'invite regarde et joue le niveau de l'hote (voir mirror.rs).
+    #[cfg(any(feature = "steam", test))]
+    Visiting,
     /// Les images de l'histoire et le generique (voir story.rs).
     Story,
     /// Fondu vers la carte, le niveau fini (voir transition.rs).
@@ -68,6 +71,20 @@ pub enum AppState {
     Won,
     Lost,
     Settings,
+}
+
+/// Est-ce l'ecran de l'invite ?
+pub fn is_visiting(state: Res<State<AppState>>) -> bool {
+    state.is_visiting()
+}
+
+impl AppState {
+    pub fn is_visiting(&self) -> bool {
+        #[cfg(any(feature = "steam", test))]
+        return *self == Self::Visiting;
+        #[cfg(not(any(feature = "steam", test)))]
+        false
+    }
 }
 
 /// La souris survole le bouton de ce numero.
@@ -540,7 +557,7 @@ fn menu_navigation(
             AppState::Players => {
                 actions.write(Action::Players(players::Choice::Back));
             }
-            #[cfg(feature = "steam")]
+            #[cfg(any(feature = "steam", test))]
             AppState::Duo => {
                 actions.write(Action::Home);
             }

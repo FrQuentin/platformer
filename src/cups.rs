@@ -17,6 +17,7 @@ use crate::{
     player::{Player, player_movement},
     players::player_path,
     save::write_json,
+    second::Second,
     sound::Sfx,
 };
 
@@ -177,7 +178,7 @@ fn win_cups(
     level: Res<Level>,
     levels: Res<Levels>,
     game: Res<Game>,
-    hero: Single<(&Transform, &Player)>,
+    hero: Single<(&Transform, &Player), Without<Second>>,
     items: Query<(&Item, &Transform), Without<Player>>,
     mut run: Local<Option<Run>>,
     mut cups: ResMut<Cups>,

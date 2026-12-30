@@ -10,7 +10,7 @@ use crate::{
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
-    gamepad::{Pad, PadIcon, ShownWithPad, icon_index, pad_icon},
+    gamepad::{PadIcon, ShownWithPad, icon_index, pad_icon},
     ghost,
     hazard::{Hazard, Trap},
     hero::Acting,
@@ -21,6 +21,7 @@ use crate::{
     particles::{float_gain, ice_shards, jelly_bits, leaves, violet_bits},
     physics::{TILE, overlaps, step},
     player::Player,
+    second::{Orders, Second},
     settings::{GameKey, Settings},
     sound::Sfx,
     times::LevelTime,
@@ -361,17 +362,17 @@ pub fn use_powers(
     time: Res<Time>,
     game: Res<Game>,
     art: Res<Art>,
-    keys: Res<ButtonInput<KeyCode>>,
-    pad: Res<Pad>,
-    settings: Res<Settings>,
     mut prey: Prey,
-    hero: Single<(&Transform, &mut Player, &Acting), (Without<FoxFire>, Without<Bolt>)>,
+    mut heroes: Query<
+        (&Transform, &mut Player, &Acting, &Orders, Has<Second>),
+        (Without<FoxFire>, Without<Bolt>),
+    >,
     mut fires: Query<
         (Entity, &mut FoxFire, &mut Transform, &mut Sprite),
         (Without<Enemy>, Without<Bolt>),
     >,
     mut bolts: Query<(Entity, &mut Bolt, &mut Sprite), (Without<Enemy>, Without<FoxFire>)>,
-    mut wait: Local<f32>,
+    mut wait: Local<[f32; 2]>,
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -393,35 +394,42 @@ pub fn use_powers(
         }
         return;
     }
-    let (transform, mut player, acting) = hero.into_inner();
     // Un pouvoir a peine pris attend la fin de sa mise en scene.
-    if player.death.is_some() || player.boost.is_some() || dt == 0.0 {
+    let mut crew: Vec<_> = heroes
+        .iter_mut()
+        .filter(|(_, player, ..)| player.death.is_none() && player.boost.is_none())
+        .collect();
+    if crew.is_empty() || dt == 0.0 {
         return;
     }
-    let place = transform.translation.truncate();
     let clock = time.elapsed_secs();
-    player.ring = (player.ring - dt).max(0.0);
-    *wait -= dt;
+    let mut alight = fires.iter().len();
+    for (transform, player, _, orders, second) in &mut crew {
+        let place = transform.translation.truncate();
+        let wait = &mut wait[usize::from(*second)];
+        player.ring = (player.ring - dt).max(0.0);
+        *wait -= dt;
 
-    let pressed = keys.any_just_pressed(settings.keys(GameKey::Throw)) || pad.throw_pressed;
-    if pressed && player.shots > 0 && *wait <= 0.0 && fires.iter().len() < MOST {
-        *wait = WAIT;
-        player.shots -= 1;
-        // Contre un mur, il tire vers le vide.
-        let side = if player.facing_left != player.sliding {
-            -1.0
-        } else {
-            1.0
-        };
-        let height = if player.wolf { 12.0 } else { 2.0 };
-        let start = place + Vec2::new(side * 12.0, height);
-        prey.commands.spawn((
-            LevelEntity,
-            FoxFire::new(side),
-            art.power.sprite(power::FIRE),
-            Transform::from_translation(start.extend(3.2)),
-        ));
-        sfx.write(Sfx::Fire);
+        if orders.throw && player.shots > 0 && *wait <= 0.0 && alight < MOST {
+            *wait = WAIT;
+            alight += 1;
+            player.shots -= 1;
+            // Contre un mur, il tire vers le vide.
+            let side = if player.facing_left != player.sliding {
+                -1.0
+            } else {
+                1.0
+            };
+            let height = if player.wolf { 12.0 } else { 2.0 };
+            let start = place + Vec2::new(side * 12.0, height);
+            prey.commands.spawn((
+                LevelEntity,
+                FoxFire::new(side),
+                art.power.sprite(power::FIRE),
+                Transform::from_translation(start.extend(3.2)),
+            ));
+            sfx.write(Sfx::Fire);
+        }
     }
 
     // Ce qui frappe pendant cette image : les feux d'abord, dans l'ordre.
@@ -457,26 +465,32 @@ pub fn use_powers(
         zones.push((position, FIRE_SIZE));
         thrown.push(entity);
     }
-    if player.ring > 0.0 {
-        // La ou on la voit : devant un mur, elle recule avec lui.
-        let center = place + Vec2::X * acting.shift;
-        let flames = (0..RING_FLAMES).map(|index| center + ring_place(index, clock, player.wolf));
-        zones.extend(flames.map(|flame| (flame, RING_SIZE)));
-    }
-    let storm = std::mem::take(&mut player.thunder).then_some(zones.len());
-    if storm.is_some() {
-        zones.push((place, STORM));
-        sfx.write(Sfx::Thunder);
-        shake.0 = shake.0.max(1.5 * SHAKE_TIME);
-        prey.commands.spawn((
-            LevelEntity,
-            Bolt {
-                age: 0.0,
-                flash: true,
-            },
-            Sprite::from_color(Color::srgba(1.0, 1.0, 0.85, 0.35), Vec2::splat(4000.0)),
-            Transform::from_translation(place.extend(6.0)),
-        ));
+    let mut storm = None;
+    for (transform, player, acting, ..) in &mut crew {
+        let place = transform.translation.truncate();
+        if player.ring > 0.0 {
+            // La ou on la voit : devant un mur, elle recule avec lui.
+            let center = place + Vec2::X * acting.shift;
+            let flames =
+                (0..RING_FLAMES).map(|index| center + ring_place(index, clock, player.wolf));
+            zones.extend(flames.map(|flame| (flame, RING_SIZE)));
+        }
+        // Un seul orage a la fois : celui de l'autre attend l'image suivante.
+        if storm.is_none() && std::mem::take(&mut player.thunder) {
+            storm = Some(zones.len());
+            zones.push((place, STORM));
+            sfx.write(Sfx::Thunder);
+            shake.0 = shake.0.max(1.5 * SHAKE_TIME);
+            prey.commands.spawn((
+                LevelEntity,
+                Bolt {
+                    age: 0.0,
+                    flash: true,
+                },
+                Sprite::from_color(Color::srgba(1.0, 1.0, 0.85, 0.35), Vec2::splat(4000.0)),
+                Transform::from_translation(place.extend(6.0)),
+            ));
+        }
     }
 
     let hits = prey.strike(&zones, true);
@@ -512,12 +526,20 @@ pub fn use_powers(
 
 pub fn update_glows(
     time: Res<Time>,
-    hero: Single<(&Player, &Acting)>,
-    mut glows: Query<(&Glow, &mut Transform, &mut Sprite, &mut Visibility)>,
+    heroes: Query<(&Player, &Acting)>,
+    mut glows: Query<(
+        &ChildOf,
+        &Glow,
+        &mut Transform,
+        &mut Sprite,
+        &mut Visibility,
+    )>,
 ) {
-    let (player, acting) = *hero;
     let clock = time.elapsed_secs();
-    for (glow, mut transform, mut sprite, mut visibility) in &mut glows {
+    for (parent, glow, mut transform, mut sprite, mut visibility) in &mut glows {
+        let Ok((player, acting)) = heroes.get(parent.parent()) else {
+            continue;
+        };
         let (shown, place) = match glow {
             Glow::Tail => {
                 let side = if player.facing_left { 1.0 } else { -1.0 };
@@ -619,7 +641,7 @@ pub fn spawn_power_tag(mut commands: Commands, ui: Res<UiArt>, art: Res<Art>) {
 
 pub fn update_power_tag(
     settings: Res<Settings>,
-    player: Single<&Player>,
+    player: Single<&Player, Without<Second>>,
     mut tag: Single<&mut Node, With<PowerTag>>,
     mut key: Single<&mut KeyCap, With<PowerKey>>,
     mut count: Single<&mut Text, With<PowerCount>>,

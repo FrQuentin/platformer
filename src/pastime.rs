@@ -13,6 +13,7 @@ use crate::{
     level::{LESSON, Level, LevelEntity},
     physics::{GRAVITY, TILE, step},
     player::Player,
+    second::Second,
 };
 
 /// Ils le voient a cette distance ; un dormeur, de plus pres.
@@ -250,7 +251,7 @@ pub fn have_fun(
     mut commands: Commands,
     time: Res<Time>,
     level: Res<Level>,
-    hero: Single<&Transform, (With<Player>, Without<Ball>)>,
+    hero: Single<&Transform, (With<Player>, Without<Ball>, Without<Second>)>,
     mut foes: Query<(Entity, &mut Enemy, &mut Pastime)>,
     mut balls: Query<(Entity, &Ball, &mut Transform, &mut Sprite)>,
 ) {
