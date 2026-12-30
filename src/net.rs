@@ -17,7 +17,7 @@ use crate::{
 };
 
 /// Change avec les messages : deux versions du jeu differentes ne se parlent pas.
-pub const VERSION: &str = "4";
+pub const VERSION: &str = "5";
 /// Steam peut annoncer l'arrivee d'un ami un peu apres sa connexion.
 const PATIENCE: f32 = 5.0;
 

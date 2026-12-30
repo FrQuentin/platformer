@@ -2,7 +2,9 @@
 //! les invitations sont dans steam.rs, les messages dans net.rs.
 
 use bevy::prelude::*;
-use lightyear::prelude::{PeerId, UnlinkReason, Unlinked, client::Connected, server::Server};
+use lightyear::prelude::{
+    Linked, Linking, PeerId, UnlinkReason, Unlinked, client::Connected, server::Server,
+};
 use steamworks::{LobbyId, SteamId};
 
 use crate::{
@@ -45,6 +47,10 @@ pub enum Choice {
 const REACH: f32 = 45.0;
 /// Entre deux essais.
 const REST: f32 = 1.0;
+/// Au-dela, un essai n'aboutira plus.
+const STUCK: f32 = 13.0;
+/// Le nombre d'essais de l'hote pour ouvrir sa porte.
+const TRIES: u32 = 4;
 /// Entre deux regards sur les parties des amis.
 const LOOK: f32 = 2.0;
 /// Les parties d'amis montrees.
@@ -160,6 +166,7 @@ impl Plugin for DuoPlugin {
                         (read_news, answer_call),
                         press,
                         follow,
+                        keep_journal,
                         look_for_parties.run_if(in_state(AppState::Duo)),
                     )
                         .chain()
@@ -387,6 +394,82 @@ fn press(
     }
 }
 
+/// Les essais pour se rejoindre.
+#[derive(Default)]
+struct Trial {
+    /// Depuis le debut de celui-ci, et depuis son echec.
+    age: f32,
+    rest: f32,
+    count: u32,
+    /// La derniere raison donnee par Steam.
+    why: String,
+}
+
+impl Trial {
+    /// Faut-il recommencer ? `why` : la raison de son echec.
+    fn fails(&mut self, why: Option<String>, dt: f32) -> bool {
+        // Steam n'a rien dit, mais il devrait avoir fini depuis longtemps.
+        let why = why.or_else(|| (self.age > STUCK).then(|| "sans reponse".into()));
+        let Some(why) = why else {
+            return false;
+        };
+        if self.rest == 0.0 {
+            steam::note(&format!("essai rate : {why}"));
+            self.why = why;
+        }
+        self.rest += dt.max(f32::EPSILON);
+        if self.rest < REST {
+            return false;
+        }
+        (self.age, self.rest) = (0.0, 0.0);
+        self.count += 1;
+        true
+    }
+}
+
+fn failure(link: &Unlinked) -> Option<String> {
+    let why = match &link.reason {
+        UnlinkReason::Initial => return None,
+        UnlinkReason::ByPeer(why) | UnlinkReason::TransportError(why) => why.trim().to_string(),
+        other => format!("{other:?}"),
+    };
+    Some(why)
+}
+
+/// Note chaque changement dans le journal.
+fn keep_journal(
+    party: Res<Party>,
+    steam: Res<Steam>,
+    sessions: Query<(Has<Linked>, Has<Linking>), With<Session>>,
+    guests: Query<Has<Welcomed>, Guest>,
+    mut last: Local<String>,
+) {
+    let stage = match party.stage {
+        Stage::Alone => "seul",
+        Stage::Opening => "ouvre un salon",
+        Stage::Hosting(_) => "hote",
+        Stage::Entering(_) => "entre dans un salon",
+        Stage::Joining { .. } => "invite",
+    };
+    let links: Vec<_> = sessions
+        .iter()
+        .map(|link| match link {
+            (true, _) => "ouvert",
+            (_, true) => "en cours",
+            _ => "ferme",
+        })
+        .collect();
+    let guests: Vec<_> = guests.iter().collect();
+    let mut now = format!("{stage}, lien {links:?}, invites {guests:?}");
+    if party.stage != Stage::Alone {
+        now += &format!(", relais {}", steam.network());
+    }
+    if *last != now {
+        steam::note(&now);
+        *last = now;
+    }
+}
+
 /// Le salon dit qui est la ; le lien, s'il est au bout du fil.
 #[allow(clippy::too_many_arguments)]
 fn follow(
@@ -398,8 +481,8 @@ fn follow(
     (sessions, guests): (Sessions, Guests),
     welcomed: Query<(), (Guest, With<Welcomed>)>,
     linked: Query<(), (With<Session>, With<Connected>)>,
-    broken: Query<&Unlinked, With<Session>>,
-    (mut rest, mut reason): (Local<f32>, Local<String>),
+    broken: Query<(&Unlinked, Has<Server>), With<Session>>,
+    mut trial: Local<Trial>,
     screen: Res<Screen>,
 ) {
     if party.open != screen.is_open() {
@@ -412,6 +495,24 @@ fn follow(
             let id = friend.map(|friend| PeerId::Steam(friend.raw()));
             if expected.0 != id {
                 expected.0 = id;
+            }
+            // Sa porte ne s'ouvre pas : personne ne pourrait entrer.
+            let mut doors = broken.iter().filter(|(_, door)| *door);
+            let why = doors.find_map(|(link, _)| failure(link));
+            if why.is_some() && trial.fails(why, time.delta_secs()) {
+                net::close(&mut commands, &sessions, &guests);
+                if trial.count < TRIES {
+                    net::host(&mut commands, steam::door());
+                    return;
+                }
+                let detail = format!("({} / {})", steam.network(), trial.why);
+                end(&mut party, &steam, &mut commands, (&sessions, &guests));
+                party.problem = Some(tr(
+                    "Ta partie ne s'ouvre pas.\nRelance le jeu et réessaie.",
+                    "Your game cannot be opened.\nRestart Kitsu and try again.",
+                ));
+                party.detail = Some(detail);
+                return;
             }
             let friend = friend.filter(|_| !welcomed.is_empty());
             let name = friend.map(|friend| steam.name_of(friend));
@@ -427,21 +528,11 @@ fn follow(
         } => {
             let here = !linked.is_empty();
             waited += time.delta_secs();
-            // Steam a abandonne cet essai.
-            let failed = broken.iter().find_map(|broken| match &broken.reason {
-                UnlinkReason::ByPeer(why) | UnlinkReason::TransportError(why) => Some(why),
-                _ => None,
-            });
-            *rest = match failed {
-                Some(_) if !reached => *rest + time.delta_secs(),
-                _ => 0.0,
-            };
-            if let Some(why) = failed.filter(|why| **why != *reason) {
-                warn!("Essai rate apres {waited:.0} s : {why}");
-                reason.clone_from(why);
-            }
-            if *rest > REST && waited < REACH {
-                *rest = 0.0;
+            trial.age += time.delta_secs();
+            let why = broken.iter().find_map(|(link, _)| failure(link));
+            // Steam a abandonne cet essai, ou il n'avance plus.
+            let trying = !here && !reached && waited < REACH;
+            if trying && trial.fails(why, time.delta_secs()) {
                 net::close(&mut commands, &sessions, &guests);
                 net::join(&mut commands, steam::link_to(host));
             }
@@ -452,7 +543,7 @@ fn follow(
                 tr("La connexion est perdue.", "The connection was lost.")
             } else if !here && waited > REACH {
                 let network = steam.network();
-                detail = Some(format!("({network} / {})", *reason));
+                detail = Some(format!("({network} / {})", trial.why));
                 tr(
                     "Impossible de joindre ton ami.",
                     "Your friend cannot be reached.",
@@ -474,7 +565,7 @@ fn follow(
             party.problem = Some(problem);
             party.detail = detail;
         }
-        Stage::Alone | Stage::Opening | Stage::Entering(_) => {}
+        Stage::Alone | Stage::Opening | Stage::Entering(_) => *trial = Trial::default(),
     }
 }
 
@@ -722,6 +813,21 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un essai qui echoue, ou qui reste sans reponse, est recommence.
+    #[test]
+    fn a_stuck_trial_starts_again() {
+        let mut trial = Trial::default();
+        assert!(!trial.fails(None, 0.1));
+        assert!(!trial.fails(Some("perdu".into()), 0.5));
+        assert!(trial.fails(Some("perdu".into()), 0.6));
+        assert_eq!((trial.count, trial.why.as_str()), (1, "perdu"));
+        trial.age = STUCK + 1.0;
+        assert!(trial.fails(None, REST));
+        assert_eq!((trial.count, trial.why.as_str()), (2, "sans reponse"));
+        assert!(!trial.fails(None, REST));
+        assert_eq!(failure(&Unlinked::default()), None);
+    }
 
     fn party(stage: Stage, friend: Option<&str>) -> Party {
         Party {

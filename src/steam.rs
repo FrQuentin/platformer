@@ -2,7 +2,13 @@
 //! invitations, et le lien entre les deux joueurs. Il est facultatif : sans
 //! lui, le jeu demarre quand meme, seulement en solo.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use aeronet_steam::{server::SteamNetServerClient, session::SteamNetIo};
 use bevy::prelude::*;
@@ -19,6 +25,7 @@ use crate::{
     mirror::MirrorPlugin,
     net::{NetPlugin, VERSION},
     second::SecondPlugin,
+    settings::data_path,
 };
 
 /// Le jeu d'exemple de Valve, en attendant le numero de Kitsu. Une version avec
@@ -72,7 +79,8 @@ impl Plugin for SteamPlugin {
     fn build(&self, app: &mut App) {
         match Client::init_app(APP_ID) {
             Ok(client) => {
-                info!("Steam est ouvert");
+                start_journal();
+                note("Steam est ouvert");
                 // Trouver ses relais prend quelques secondes, et un essai de
                 // connexion n'en dure que dix : on n'attend pas le premier.
                 client.networking_utils().init_relay_network_access();
@@ -95,6 +103,30 @@ fn listen(steam: Res<Steam>) {
     steam.client.run_callbacks();
 }
 
+/// Ce qui se passe entre les deux joueurs, a cote des sauvegardes : quand ils
+/// n'arrivent pas a se rejoindre, c'est a nous envoyer. Aucun nom dedans.
+fn journal() -> PathBuf {
+    data_path("a_deux.txt")
+}
+
+fn start_journal() {
+    let path = journal();
+    if let Some(folder) = path.parent() {
+        let _ = fs::create_dir_all(folder);
+    }
+    let _ = fs::write(path, format!("Version {VERSION}\n"));
+}
+
+pub fn note(line: &str) {
+    info!("{line}");
+    if let Ok(mut file) = OpenOptions::new().append(true).open(journal()) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let seconds = now.map_or(0, |now| now.as_secs() % 86_400);
+        let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+        let _ = writeln!(file, "{hours:02}:{minutes:02}:{:02} {line}", seconds % 60);
+    }
+}
+
 /// Il a frappe a la porte, mais n'est pas encore entre.
 #[derive(Component)]
 struct Knocking(f32);
@@ -107,16 +139,20 @@ const KNOCK: f32 = 5.0;
 fn forget_lost_callers(
     time: Res<Time<Real>>,
     mut commands: Commands,
-    mut callers: Query<(Entity, &SteamNetServerClient, Option<&mut Knocking>), Without<SteamNetIo>>,
+    mut callers: Query<
+        (Entity, Option<&mut Knocking>),
+        (With<SteamNetServerClient>, Without<SteamNetIo>),
+    >,
 ) {
-    for (entity, caller, knocking) in &mut callers {
+    for (entity, knocking) in &mut callers {
         let Some(mut knocking) = knocking else {
+            note("quelqu'un frappe a la porte");
             commands.entity(entity).insert(Knocking(0.0));
             continue;
         };
         knocking.0 += time.delta_secs();
         if knocking.0 > KNOCK {
-            info!("{:?} n'est jamais arrive", caller.steam_id());
+            note("il n'est jamais entre : on l'oublie");
             commands.entity(entity).despawn();
         }
     }
