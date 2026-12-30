@@ -100,7 +100,10 @@ def particle(rows):
     colors = {"W": rgb("ffffff"), "B": rgb("a8e4ff"), "b": rgb("6cc0ec"),
               "Y": rgb("ffe08a"), "O": rgb("ff9a3c"), "R": rgb("e0482a"),
               "S": rgb("fff0c0"), "s": rgb("b07a3c"),
-              "G": rgb("b4e04a"), "g": rgb("5c9a2c"), "A": rgb("ffb43c"), "a": rgb("d8702a")}
+              "G": rgb("b4e04a"), "g": rgb("5c9a2c"), "A": rgb("ffb43c"), "a": rgb("d8702a"),
+              "w": rgb("c8d2e6"), "P": rgb("ff8cb4"), "p": rgb("dc5a8c"),
+              # Une trainee qui s'efface.
+              **{str(i): (255, 255, 255, 28 * i) for i in range(1, 9)}}
     for y, row in enumerate(rows):
         for x, c in enumerate(row):
             if c != ".":
@@ -119,6 +122,26 @@ particles = [
     particle(["sSSSS"]),
     particle(["..GG", ".GGg", "gGg.", "g..."]),
     particle(["...AA.", "..AAAa", ".AAaa.", "AAaa..", "a....."]),
+    # Un grain, un eclat, une graine de pissenlit, une plume, un petale, un
+    # vermicelle, un pixel, une trainee, une goutte.
+    particle(["W"]),
+    particle(["W5", "55"]),
+    particle([".4.", "4W4", ".4."]),
+    particle(["..4..", "..W..", "4WWW4", "..W..", "..4.."]),
+    particle(["W.W.W", ".WWW.", "..w..", "..s.."]),
+    particle(["W..W..W", ".W.W.W.", "..WWW..", "...w...", "...w...", "...s..."]),
+    particle(["...WW", ".WWWw", "WWWw.", "sw..."]),
+    particle([".....WW", "...WWWw", "..WWWWw", ".WWWww.", "WWww...", "s......"]),
+    particle(["PP.", "PPp", ".pp"]),
+    particle([".PP..", "PPPP.", "PPPPp", ".PPpp", "..pp."]),
+    particle(["WWw"]),
+    particle(["WWWW", "wwww"]),
+    particle(["WW", "WW"]),
+    particle(["WWWW", "W..W", "W..W", "WWWW"]),
+    particle(["W8765432"]),
+    particle(["WW765432", "WW765432"]),
+    particle([".W", "W5"]),
+    particle(["..WW", ".WW6", "WW6."]),
 ]
 sheet = Image.new("RGBA", (10 * len(particles), 10))
 for i, frame in enumerate(particles):

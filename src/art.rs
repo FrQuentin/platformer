@@ -109,7 +109,7 @@ pub struct Art {
     pub pets: Sheet,
     /// Le geyser de sable, et celui des baleines (voir geyser.rs).
     pub geyser: Sheet,
-    /// Flocons, bulles, braises, sable et feuilles (voir particles.rs).
+    /// Flocons, feuilles, plumes... (voir particles.rs et weather.rs).
     pub particles: Sheet,
     /// Les morceaux, nuages et eclairs (voir bits.rs).
     pub bits: Sheet,
@@ -643,7 +643,7 @@ pub fn load_art(
         image: assets.load("particles.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
             UVec2::splat(8),
-            10,
+            crate::particles::image::COUNT as u32,
             1,
             Some(UVec2::splat(2)),
             Some(UVec2::splat(1)),

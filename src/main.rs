@@ -108,6 +108,7 @@ mod transition;
 mod ui;
 mod veil;
 mod victory;
+mod weather;
 mod wolf;
 mod workshop;
 
@@ -168,7 +169,6 @@ use crate::{
     mine::{load_alarms, mine_movement},
     note::{Dip, dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
-    particles::drift,
     pastime::{have_fun, start_pastimes},
     pause::PausePlugin,
     pet::{pet_movement, update_title_pet},
@@ -202,6 +202,7 @@ use crate::{
     transition::TransitionPlugin,
     ui::FontPlugin,
     veil::lift_veils,
+    weather::{WeatherPlugin, drift, roll_mist},
     wolf::{bite, is_morphing, play_morph, swallow},
     workshop::WorkshopPlugin,
 };
@@ -272,7 +273,13 @@ fn main() {
             (GamepadPlugin, KeycapPlugin),
             SelectPlugin,
             (ShopPlugin, AchievementsPlugin, StatsPlugin, CupsPlugin),
-            (SettingsPlugin, OptionsPlugin, GraphicsPlugin, GleamPlugin),
+            (
+                SettingsPlugin,
+                OptionsPlugin,
+                GraphicsPlugin,
+                GleamPlugin,
+                WeatherPlugin,
+            ),
             (SoundPlugin, AmbiencePlugin),
             (SplashPlugin, TitlePlugin, LessonPlugin),
             (
@@ -414,7 +421,7 @@ fn main() {
                 // Ceux-ci tournent tout le temps.
                 camera_follow.run_if(not(in_state(AppState::Editor))),
                 (update_darkness, update_eyes, twinkle, fade_glows),
-                drift.run_if(not(in_state(AppState::Paused))),
+                (drift, roll_mist).run_if(not(in_state(AppState::Paused))),
                 update_title_pet,
                 (scroll_background, breathe, set_speed),
                 (update_hud, beat_last_heart, draw_veil, draw_welcome),

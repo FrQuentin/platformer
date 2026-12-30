@@ -42,7 +42,6 @@ use crate::{
     medal::{Medals, PER_LEVEL},
     mine::{self, Mine, spawn_mines},
     note::{self, NOTE, score},
-    particles::spawn_weather,
     physics::{TILE, overlaps},
     pipe,
     plant::{self, Plant, Species, spawn_plants},
@@ -55,6 +54,7 @@ use crate::{
     tnt::Fuse,
     tops::{crown, liquid_top, platform_top, top_of},
     veil::{self, VEIL, spawn_veils},
+    weather::spawn_weather,
 };
 
 /// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
@@ -1643,7 +1643,7 @@ pub fn spawn_level(
     spawn_flag(&mut commands, &art, file.theme, level.flag);
     let bubble = game.difficulty.gives_bubble();
     spawn_player(&mut commands, &art, level.spawn, bubble);
-    spawn_weather(&mut commands, &art, file.theme);
+    spawn_weather(&mut commands, &art, &level);
 
     commands.insert_resource(LevelTime::default());
     commands.insert_resource(level);
