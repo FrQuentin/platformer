@@ -1,6 +1,7 @@
 """Dessine Tentaclor, le calmar geant des abysses (pip install pillow) :
-- assets/kraken.png : 28 images de 96x96, dans l'ordre de `pose` (src/boss.rs),
-  avec a la fin les quatre ou il a mal en pleine eau ;
+- assets/kraken.png : 40 images de 96x96, dans l'ordre de `pose` (src/boss.rs),
+  avec a la fin celles que lui seul a : il a mal en pleine eau, il dirige ses
+  tentacules, il gonfle et crache son encre, il est furieux ;
 - assets/kraken_arm.png : un tentacule, en 48x104 : huit images ou il fouette,
   puis quatre ou il est coince, epuise.
 Apres un changement, relancer aussi generate_achievements.py."""
@@ -65,10 +66,11 @@ def curve(start, end, bend, wave, turn, steps=26):
         out.append((x0 + (x1 - x0) * s + side[0] * off, y0 + (y1 - y0) * s + side[1] * off))
     return out
 
-def kraken(turn, mood="calme", jaw=0, slumped=False, tight=0.0, flung=False):
+def kraken(turn, mood="calme", jaw=0, slumped=False, tight=0.0, flung=False, wide=None, puff=0):
     """`turn` : l'ondulation, en radians ; `slumped` : affale sur le sol ;
     `tight` : les bras serres, quand il fonce ; `flung` : les bras jetes de
-    tous les cotes, l'un d'eux tout meurtri."""
+    tous les cotes, l'un d'eux tout meurtri ; `wide` : ou vont ses trois paires
+    de bras, et de combien elles battent ; `puff` : gonfle d'encre."""
     layers = Layers()
     low = 36 if slumped else 0
     breath = round(math.sin(turn))
@@ -98,6 +100,14 @@ def kraken(turn, mood="calme", jaw=0, slumped=False, tight=0.0, flung=False):
             if sore:
                 tip = end
             continue
+        if wide:
+            ex, ey, beat = wide[k // 2]
+            # Un cote monte pendant que l'autre descend.
+            swing = beat * math.sin(turn + (math.pi if side > 0 else 0))
+            start = (48 + side * near * 0.75, 54 + y)
+            end = (48 + side * ex, ey + swing)
+            limb(layers, curve(start, end, side * (12 if ey < 50 else 6), 3, phase), 5.5, 1.8, DARK if k < 2 else SKIN, side)
+            continue
         spread = near * 0.75 + (far - near * 0.75) * (1 - tight)
         points = curve((48 + side * near * 0.75, 54 + y), (48 + side * spread, 90 - 3 * (k % 3) + 2 * math.cos(phase)),
                        -side * 5 * (1 - tight), 4.5, phase)
@@ -111,10 +121,10 @@ def kraken(turn, mood="calme", jaw=0, slumped=False, tight=0.0, flung=False):
     def mantle(d):
         for row in range(3, 47):
             s = (row - 3) / 43
-            half = 23 * math.sin(math.pi / 2 * min(1, s * 1.25)) ** 0.75 - 3.5 * max(0, s - 0.75) * 4 * 0.5
+            half = 23 * math.sin(math.pi / 2 * min(1, s * 1.25)) ** 0.75 - 3.5 * max(0, s - 0.75) * 4 * 0.5 + puff * math.sin(math.pi * s)
             d.line((round(48 - half), row + y, round(48 + half), row + y), SKIN)
     layers.add(mantle)
-    layers.add(lambda d: d.rounded_rectangle((25, 38 + y, 71, 59 + y), 9, SKIN))
+    layers.add(lambda d: d.rounded_rectangle((25 - puff // 2, 38 + y, 71 + puff // 2, 59 + y), 9, SKIN))
     def details(d):
         d.polygon([(36, 14 + y), (41, 9 + y), (38, 24 + y), (33, 30 + y)], LIGHT)
         for x, at, r in ((56, 14, 2), (62, 22, 3), (52, 24, 2), (58, 32, 2), (43, 31, 1), (65, 31, 1), (48, 13, 1)):
@@ -126,6 +136,15 @@ def kraken(turn, mood="calme", jaw=0, slumped=False, tight=0.0, flung=False):
         for x in (30, 31, 65, 66):
             d.line((x, 54 + y, x + 1, 54 + y), LIGHT)
     layers.over(details)
+    if puff:  # l'encre se voit a travers sa peau
+        def ink(d):
+            for row in range(-6, 7):
+                half = round((9 + puff) * math.sqrt(1 - (row / 7) ** 2))
+                for x in range(48 - half, 49 + half):
+                    if abs(x - 48) < half - 2 or (x + row) % 2:  # le bord se fond
+                        d.point((x, 31 + row + y), rgb("6e2858"))
+            dot(d, 43, 28 + y, 1, rgb("a05082"))
+        layers.over(ink)
     # Ses gros yeux jaunes.
     for x, side in ((37, -1), (59, 1)):
         if flung:
@@ -158,6 +177,14 @@ def kraken(turn, mood="calme", jaw=0, slumped=False, tight=0.0, flung=False):
         layers.over(lambda d: d.line([(43, 55 + y), (45, 53 + y), (48, 55 + y), (51, 53 + y), (53, 55 + y)], INK))
     else:
         layers.over(lambda d: d.polygon([(45, 53 + y), (51, 53 + y), (48, 57 + y)], BEAK))
+    if wide and jaw >= 7:  # l'encre jaillit de son bec
+        def spit(d):
+            dot(d, 48, 60 + y, 5, rgb("3c2864"))
+            dot(d, 46, 58 + y, 1, rgb("a082e6"))
+            for i in range(5):
+                a = turn + i * 1.26
+                dot(d, 48 + 12 * math.cos(a), 62 + y + 8 * math.sin(a), 2, rgb("3c2864"))
+        layers.add(spit)
     if flung:
         def pain(d):
             tx, ty = map(round, tip)
@@ -204,6 +231,10 @@ IMAGES += [kraken(TURN * i / 4, "sonne", slumped=True) for i in range(4)]
 IMAGES += [kraken(TURN * i / 2, "touche", 3, slumped=True) for i in range(2)]
 IMAGES += [kraken(TURN * i / 2, "fache", 5) for i in range(2)]  # il crie, ou crache
 IMAGES += [kraken(TURN * i / 4, "touche", 3 + i % 2, flung=True) for i in range(4)]  # il a mal, en pleine eau
+IMAGES += [kraken(TURN * i / 4, "fache", wide=((41, 22, 13), (38, 66, 7), (9, 88, 2))) for i in range(4)]  # il dirige
+IMAGES += [kraken(TURN * i / 2, "fache", tight=1.0, puff=5 + 2 * i) for i in range(2)]  # il gonfle
+IMAGES += [kraken(TURN * i / 2 + 1, "fache", 7, wide=((43, 44, 3), (40, 74, 3), (18, 91, 2))) for i in range(2)]  # il crache
+IMAGES += [kraken(TURN * i / 4, "fache", 5 + i % 2, wide=((42, 14 + 3 * (i % 2), 4), (43, 50, 5), (25, 88, 3))) for i in range(4)]  # furieux
 
 def strip(path, frames):
     """Un pixel transparent autour de chaque image."""
