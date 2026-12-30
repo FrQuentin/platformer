@@ -430,10 +430,12 @@ fn sit(
         return;
     };
     visibility.set_if_neq(Visibility::Inherited);
-    let up = pet::height(kind, now) * PET / 32.0;
+    // Il joue, puis s'endort avec lui.
+    let (pose, up) = pet::rest(kind, now, now - moved.1);
+    let up = up * PET / 32.0;
     node.top = Val::Px((FRIEND.y - PET - up) * ZOOM);
     if let Some(atlas) = &mut image.texture_atlas {
-        atlas.index = pet::stand(kind, now);
+        atlas.index = pose;
     }
 }
 

@@ -194,7 +194,7 @@ fn add_friends(screen: &mut ChildSpawnerCommands, art: &Art) {
         screen.spawn((
             Hopping(kind as f32),
             Moving {
-                first: kind * pet::FRAMES + pet::image::TRICK,
+                first: kind * pet::FRAMES + pet::image::JOY,
                 count: 4,
                 fps: 6.0,
             },

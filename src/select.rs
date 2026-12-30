@@ -1209,8 +1209,13 @@ fn show_travelers(
     wardrobe: Res<Wardrobe>,
     hero: Single<(&mut Node, &mut Doll), (With<Traveler>, Without<Follower>)>,
     pet: Single<(&mut Node, &mut ImageNode, &mut Visibility), With<Follower>>,
+    opened: Query<(), Added<Follower>>,
+    mut arrived: Local<f32>,
 ) {
     let clock = time.elapsed_secs();
+    if journey.moving() || !opened.is_empty() {
+        *arrived = clock;
+    }
     let trail = trails.of(journey.world);
     let (mut node, mut doll) = hero.into_inner();
     let place = trail.at(journey.spot);
@@ -1229,7 +1234,13 @@ fn show_travelers(
     };
     visibility.set_if_neq(Visibility::Inherited);
     let at = trail.at(journey.pet);
-    let up = pet::height(kind, clock) * PET / 32.0;
+    // Arrive, il joue, puis s'endort.
+    let (pose, up) = if journey.moving() {
+        (pet::walk(kind, clock), pet::height(kind, clock))
+    } else {
+        pet::rest(kind, clock, clock - *arrived)
+    };
+    let up = up * PET / 32.0;
     node.left = Val::Px(at.x * ZOOM - PET / 2.0);
     node.top = Val::Px(at.y * ZOOM - PET * 15.0 / 16.0 - up);
     image.flip_x = if journey.moving() {
@@ -1238,11 +1249,7 @@ fn show_travelers(
         at.x > place.x
     };
     if let Some(atlas) = &mut image.texture_atlas {
-        atlas.index = if journey.moving() {
-            pet::walk(kind, clock)
-        } else {
-            pet::stand(kind, clock)
-        };
+        atlas.index = pose;
     }
 }
 

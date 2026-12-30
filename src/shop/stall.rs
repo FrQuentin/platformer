@@ -830,7 +830,7 @@ fn update_preview(
             }
             Some(PETS) => shown(PETS).is_some_and(|article| {
                 let kind = article - PETS * COLUMNS;
-                set_image(&mut image, pet::walk(kind, seconds));
+                set_image(&mut image, pet::show_off(kind, seconds));
                 // Les images du jeu sont deux fois plus grandes que les pixels.
                 wanted.bottom = Val::Px(pet::height(kind, seconds) * ZOOM / 2.0);
                 true

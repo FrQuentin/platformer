@@ -71,15 +71,17 @@ BUBBLES = [["Z"], ["zZ", "ZZ"], [".ZZ.", "ZzZZ", "ZZZZ", ".ZZ."], ["Z..Z", "....
 SMALL = [["Z"], ["zZ", "ZZ"], ["zZ", "ZZ"], ["Z"]]
 
 # Les images d'une ligne, dans l'ordre de `image` dans src/pet.rs : course x6,
-# debout x4, clignement, assis x2, tour x4, sieste x4, saut, chute, reception.
-COUNT = 24
+# debout x4, clignement, assis x2, tour x4, sieste x4, saut, chute, reception,
+# jeu x8, joie x4, baillement x4.
+COUNT = 40
 
 # Tous (sauf ceux qui volent) ont un collier rouge : on ne les confond pas avec
 # les animaux des niveaux.
-def four_legs(head, trunk, tails, tricks, **colors):
+def four_legs(head, trunk, tails, tricks, yawn, play, **colors):
     """Chien, chat, renardeau : `b` le poil, `B` son ombre, `w` le poitrail,
     `d` les pattes. `tails` : basse, milieu, haute, chacune (x, y, lignes).
-    `tricks` : quatre (hauteur de la tete, tete, queue, morceaux en plus)."""
+    `tricks` : quatre (hauteur de la tete, tete, queue, morceaux en plus).
+    `yawn` : la gueule grande ouverte. `play` : son jeu, huit noms de `poses`."""
     low, middle, high = tails
     closed = shut(head)
     collar = ["rrrR"]
@@ -99,7 +101,28 @@ def four_legs(head, trunk, tails, tricks, **colors):
         return stack((0, 10 - breath, mound), (0, 12, ["....bbbbbbbbbb", "....BBbbbbbbbb"]),
                      (1, 14 - len(head), silhouette(head, "B")), (0, 14 - len(head), closed),
                      (7, 13, ["dddwww"]), (0, 7 - size, BUBBLES[step]))
+    def bow(tail, face=head, y=7):
+        """Les coudes par terre, l'arriere en l'air."""
+        tx, ty, rows = tails[tail]
+        return stack((tx, ty - 3, rows), (0, 6, [
+            "........bbbb..", "......bbbbbbb.", "....bbbbbbbbb.", "...bbbbbbbbbb.", "..wwbbbbb.bbb.",
+            "..wwbbb...BBb.", "..........BBb.", "ddddd.....ddd."]), (0, y, face))
+    def dive(tail):
+        """Le museau dans le sol : on ne voit plus que ses oreilles."""
+        tx, ty, rows = tails[tail]
+        return stack((tx, ty - 4, rows), (0, 5, [
+            "........bbbb..", "......bbbbbbb.", ".....bbbbbbbb.", "....bbbbbbbbb.", "...bbbbbb.bbb.",
+            "..wwbbbb..BBb.", "..wwbbb...BBb.", "..........BBb.", "..........ddd."]), (0, 11, head[:3]))
     still = ["..bbBB..BBbb..", "..ddBB..BBdd.."]
+    fore = ["..bbBB..BBbb..", "..dd....BBdd.."]
+    back = ["..bbBB..BBbb..", "....BB..BBdd.."]
+    poses = {
+        "bow": lambda: bow(0), "wag": lambda: bow(2), "dive": lambda: dive(0), "dig": lambda: dive(2),
+        "hop": lambda: stand([".bbBB....BBbb.", "..dd......dd.."], high, up=2),
+        "leap": lambda: stand(["bbBB......BBbb", "d............d"], low, -1, up=2),
+        "land": lambda: stand(["..bbBB..BBbb..", ".dddBB..BBddd."], high, 2),
+        "bark": lambda: stand(still, high, -1, yawn), "look": lambda: stand(still, middle),
+        "lurk": lambda: bow(1, y=8), "sit": lambda: sit(high)}
     images = [
         # Le galop : ramasse, pousse, vole, se recoit.
         stand(["...bbBBBBbb...", "....dd..dd...."], middle),
@@ -116,7 +139,13 @@ def four_legs(head, trunk, tails, tricks, **colors):
         *[sleep(step) for step in range(4)],
         stand([".bbBB.....BBbb", "dd..........dd"], low, -1),
         stand(["..bbBB....BBb.", "..dd.......dd."], high),
-        stand(["..bbBB..BBbb..", ".dddBB..BBddd."], high, 2)]
+        stand(["..bbBB..BBbb..", ".dddBB..BBddd."], high, 2),
+        *[poses[name]() for name in play],
+        # La joie : il trepigne, les yeux fermes.
+        stand(fore, middle, 0, closed), stand(still, high, -1, closed, up=1),
+        stand(back, middle, 0, closed), stand(still, high, -1, closed, up=1),
+        # Il baille, puis s'etire.
+        sit(low, closed), sit(middle, shut(yawn), -1), sit(middle, shut(yawn), -1), bow(1, closed)]
     return [animal(image, colors, "bdw") for image in images]
 
 def rabbit(**colors):
@@ -143,6 +172,10 @@ def rabbit(**colors):
     crouch = pose("down", ["..wwccCccccc..", ".ccc.ccccccc.."], nod=2)
     # Un petit bond de joie.
     joy = [crouch, leap(2, ["..wccccccccc..", "..cc....cccc.."], "up"), leap(2, [".cwcccccccccc.", "cc.........ccc"]), crouch]
+    # Il se debarbouille a deux pattes, puis une oreille.
+    def wash(y, ear="flop", nod=0, x=0):
+        return stack((0, 0, pose(ear, still, asleep, nod)), (x, y, ["ww", "wC"]))
+    gape = asleep[:3] + ["kpccCc."]
     images = [
         pose("up", ["...wccCccccc..", "...cc.ccccc..."], nod=1),
         leap(1, ["..wccCcccccc..", ".cc......cccc."]),
@@ -156,7 +189,12 @@ def rabbit(**colors):
         *[sleep(step) for step in range(4)],
         leap(2, [".cwcccccccccc.", "cc.........ccc"]),
         leap(1, ["..wccccccccc..", ".cc.....ccc..."], "up"),
-        crouch]
+        crouch,
+        wash(8, nod=1), wash(5), wash(8, nod=1), wash(5), wash(2, x=1), wash(6, "down", 1, 1), wash(2, x=1), pose("up", still),
+        pose("flop", still, asleep, 1), pose("up", ["..wccccccccc..", "..cc....cccc.."], asleep, up=1),
+        pose("flop", still, asleep, 1), pose("up", ["..wccccccccc..", "..cc....cccc.."], asleep, up=2),
+        pose("flop", still, asleep), pose("down", still, gape), pose("down", still, gape),
+        pose("down", ["..wwccCccccc..", "cccc.ccccccc.."], asleep, nod=2)]
     return [animal(image, colors, "cw") for image in images]
 
 def penguin(**colors):
@@ -175,6 +213,12 @@ def penguin(**colors):
     def sleep(step):
         sink, size = [2, 1, 1, 2][step], len(BUBBLES[step])
         return stack((0, 0, bird(0, "down", ".yyyllyyy.", asleep, sink)), (10, 8 - size, BUBBLES[step]))
+    def slide(flipper, y=0):
+        """Il glisse sur le ventre."""
+        return stack((0, 7 + y, ["..ddddd.......", ".ddwwdddddd...", ".dkwddddddddd.", "yywwrdddddddd.",
+                                 "YYwwrwwwwwwdyy", "..wwwwwwwww.yy"]), (6, 5 + y if flipper else 9 + y,
+                                 ["...d", "..dd", ".dd."] if flipper else ["dddd", ".lll"]))
+    gape = asleep[:3] + ["dwkYYkwd", ".wwYYww."]
     images = [
         bird(-1, "out", "..yy......"), bird(-1, "down", ".yyy..yy.."), bird(0, "down", "..yy..yy.."),
         bird(1, "out", "......yy.."), bird(1, "down", "..yy..yyy."), bird(0, "down", "..yy..yy.."),
@@ -185,13 +229,19 @@ def penguin(**colors):
         bird(0, "out", face=happy, up=2), bird(0, "up", face=happy),
         *[sleep(step) for step in range(4)],
         bird(0, "up", "...yy.yy..", up=1), bird(0, "out", "..yy..yy..", up=1),
-        bird(0, "out", ".yyy..yyy.", sink=2)]
+        bird(0, "out", ".yyy..yyy.", sink=2),
+        bird(-1, "up", up=1), slide(True), slide(False, 1), slide(True, 1), slide(False, 1), slide(True, 1),
+        bird(0, "out", ".yyy..yyy.", sink=2), bird(0, "up", face=happy),
+        bird(-1, "up", "..yy......", happy, up=1), bird(-1, "out", face=happy),
+        bird(1, "up", "......yy..", happy, up=1), bird(1, "out", face=happy),
+        bird(0, "down", face=asleep, sink=1), bird(0, "out", face=gape), bird(0, "up", face=gape),
+        bird(0, "down", face=asleep, sink=1)]
     return [animal(image, colors, "dwy") for image in images]
 
-def flying(wings, blink, trick, asleep, colors, soft):
+def flying(wings, blink, trick, asleep, play, joy, yawn, colors, soft):
     """Ils volent toujours, sauf pour dormir : six battements d'ailes."""
     a, b, c, d, e, f = wings
-    images = [a, b, c, d, e, f, a, b, c, d, blink, a, c, *trick, *asleep, d, a, d]
+    images = [a, b, c, d, e, f, a, b, c, d, blink, a, c, *trick, *asleep, d, a, d, *play, *joy, *yawn]
     return [animal(image, colors, soft) for image in images]
 
 def owl(**colors):
@@ -212,9 +262,21 @@ def owl(**colors):
         breath, size = [0, 1, 1, 0][step], len(SMALL[step])
         sides = both([(2, 10, ["b", "b", "B"])])
         return stack(*sides, (3, 4, asleep), (3, 4 - breath, asleep[:7]), (0, 5 - size, SMALL[step]))
+    hoot = asleep[:5] + ["bbbOObbb", "bbbOObbb"] + body[7:]
+    def preen(step, fallen=None):
+        """Il se lisse les plumes, et en perd une."""
+        feather = [] if fallen is None else [(12 + fallen // 2 % 2, 5 + fallen, ["c"])]
+        return stack(*both([(1, 8, [".b", "bb", "b."])]), (3, 11, body[7:]), (2 - step, 5 + step, asleep[:7]), *feather)
+    def ruffle(step):
+        """Il s'ebouriffe : tout rond."""
+        fluff = ["b.b.bb.b.b", "bbbbbbbbbb", "cbbcbbcbbB", "bcbbcbbcbB", ".bcbbcbbB.", "...o..o..."]
+        return stack((2 - step, 8, fluff), (4 - step, 3, asleep[:7]))
     return flying([bird(0, 4), bird(1, 4), bird(2, 3), bird(3, 2), bird(4, 3), bird(5, 3)],
                   bird(0, 4, asleep), [bird(1, 4, left), bird(3, 3, behind), bird(1, 4, right), bird(3, 3)],
-                  [sleep(step) for step in range(4)], colors, "bc")
+                  [sleep(step) for step in range(4)],
+                  [preen(0), preen(1), preen(0, 1), preen(1, 3), preen(0, 5), preen(1, 7), ruffle(0), ruffle(1)],
+                  [bird(0, 4, asleep), bird(2, 2, asleep), bird(0, 3, asleep), bird(2, 1, asleep)],
+                  [bird(5, 4, asleep), bird(0, 4, hoot), bird(0, 4, hoot), bird(4, 4, asleep)], colors, "bc")
 
 def ghost(**colors):
     head = ["..mmmmm...", ".mmmmmmm..", "mmmmmmmmm.", "mmkmmkmmm.", "mmkmmkmmmM",
@@ -231,15 +293,28 @@ def ghost(**colors):
     def sleep(step):
         y, size = [3, 2, 2, 3][step], len(SMALL[step])
         return stack((2, y, asleep), (2, y + 9, hems[step][:2]), (0, 4 - size, SMALL[step]))
+    gape = closed[:5] + ["mmmkkmmmmM", "mmkppkmmMM", "mmmkkmmMMM", "mmmmmmMMMM"]
+    def melt(rows):
+        """Il fond, la tete la derniere."""
+        return stack((2, 13 - rows, head[:rows]), (1, 12, [".mmmmmmmmmM.", "mmmmmmmmmmMM"]))
+    def puddle(peeks):
+        eyes = "mmkmmkmmmmMM" if peeks else "mmmmmmmmmmMM"
+        return stack((1, 11, ["..mmmmmmmM..", eyes, eyes]))
     return flying([spook(i, y=[2, 2, 1, 1, 1, 2][i]) for i in range(6)], spook(0, closed),
                   [spook(0, closed, 0, 3), spook(1, boo, 2, 1), spook(2, boo, 2, 0), spook(3, boo, 1, 1)],
-                  [sleep(step) for step in range(4)], colors, "mM")
+                  [sleep(step) for step in range(4)],
+                  [spook(0, closed, 0, 3), melt(5), melt(3), puddle(False), puddle(True), puddle(False),
+                   spook(1, boo, 2, 0), spook(2, boo, 2, 1)],
+                  [spook(0, closed, 1, 2), spook(2, closed, 2, 0), spook(3, closed, 1, 1), spook(5, closed, 2, 0)],
+                  [spook(0, closed, 0, 3), spook(1, gape, 1, 2), spook(2, gape, 2, 1), spook(3, closed, 0, 3)],
+                  colors, "mM")
 
 def dragon(**colors):
     body = ["..h.h.....", ".ttttt....", ".tkttt....", "ttktttt...", "nttttttt..", ".yyttttttt", "...yyttttt",
             "...yyytttT", "....yyttT.", "....tt.TT."]
     asleep = shut(body)
     roar = body[:4] + ["ntttttt...", ".rrttttt..", "yy.ytttttt"] + body[7:]
+    gape = shut(roar)
     tails = [(9, 9, ["t....", ".tt.h", "..ttt"]), (9, 8, ["...h.", ".tttt", "tt..."]), (9, 7, ["....h", "...tt", "tttt."]),
              (9, 8, ["....h", ".tttt", "tt..."])]
     wings = [(6, 1, ["P...PP.", "PpPppP.", ".PppppP", ".PpppP.", ".PppP..", ".PpP...", ".PP....", ".P....."]), (6, 2, ["..PPPPP", ".PppppP", ".Pppp..", ".PppP..", ".PpP...", ".PP...."]),
@@ -260,7 +335,12 @@ def dragon(**colors):
              fly(4, roar, 3, flame=[(0, 7, ["F..", ".Ff", "Fff", "FFf", "F.."])]),
              fly(5, body, 1, flame=[(0, 6, ["s"]), (1, 4, ["s"])])]
     return flying([fly(i, y=[4, 4, 3, 3, 3, 4][i]) for i in range(6)], fly(0, asleep), trick,
-                  [sleep(step) for step in range(4)], colors, "tpy")
+                  [sleep(step) for step in range(4)],
+                  # Un looping (voir `Pet` dans src/pet.rs), puis il en souffle encore.
+                  [fly(0), fly(1), fly(2, y=3), fly(3, y=3), fly(4, y=3), fly(5), fly(0, asleep), fly(1, roar, 1)],
+                  [fly(1, asleep), fly(3, asleep, y=3), fly(5, asleep, y=2), fly(3, asleep, y=3)],
+                  [fly(5, asleep, 1), fly(0, gape, 2, flame=[(0, 8, ["s"])]),
+                   fly(1, gape, 2, flame=[(1, 6, ["s"]), (0, 4, ["s"])]), fly(4, asleep, 1)], colors, "tpy")
 
 DOG = ["..bbbb.", ".bwwbbB", ".wkwbBB", "nwkwbBB", "wwwwwBB", ".www..B"]
 PANT = DOG[:5] + [".pwww.B"]
@@ -273,6 +353,8 @@ PETS = [
     four_legs(DOG, ["....bbbbbbb...", "..wwbbbbbbbb..", "..wwwbbBBbbb.."],
               [(11, 8, ["..b", "bb."]), (11, 6, [".b", "bb", "b."]), (10, 5, [".w", ".b", "bb", "b."])],
               [(0, PANT, 1, ()), (1, PANT, 2, ()), (0, PANT, 1, ()), (1, PANT, 0, ())],
+              # Il invite a jouer, saute sur place et aboie.
+              PANT, ["bow", "wag", "bow", "wag", "hop", "land", "bark", "look"],
               b="cd8746", B="8c5230", w="fff8e8", n="50384a", d="ebbe82", p="ff7896"),
     # Il se leche la patte.
     four_legs(CAT, ["....bBbBbBb...", "..wwbBbBbBbb..", "..wwbbbbbbbb.."],
@@ -280,6 +362,8 @@ PETS = [
                (11, 4, ["bb.", "b..", "b..", "bb.", ".b."])],
               [(nod, shut(CAT), tail, ((0, y, ["ww", "wB", "bB"]),))
                for nod, tail, y in ((0, 0, 9), (0, 1, 8), (1, 2, 8), (0, 1, 9))],
+              # Il se tapit, remue l'arriere-train et bondit.
+              CAT[:4] + ["bwppwb.", ".wppwb."], ["lurk", "wag", "lurk", "wag", "leap", "leap", "land", "sit"],
               b="96a0b9", B="6e7896", w="f0f5ff", p="ff96aa", d="dce4f0"),
     rabbit(c="f5dcb4", C="d2aa7d", p="ff96aa", w="ffffff"),
     # Il glapit, le museau en l'air.
@@ -287,6 +371,8 @@ PETS = [
               [(10, 8, ["..ww", ".bbw", "bbb."]), (10, 6, [".w.", "www", "bww", "bb."]),
                (9, 5, [".w..", "www.", "wwb.", ".bb.", ".bb."])],
               [(0, shut(FOX), 1, ()), (-1, YIP, 2, ()), (0, FOX, 1, ()), (-1, YIP, 2, ())],
+              # Il mulote : un bond, et le museau dans le sol.
+              YIP, ["bow", "lurk", "hop", "leap", "dive", "dig", "dive", "dig"],
               b="ffa046", B="cd6e32", w="fff8e8", n="50384a", d="78463c", p="e65a6e"),
     penguin(d="46508c", w="ffffff", y="ffa62e", Y="d2553c", l="c8d2eb"),
     owl(b="aa7346", B="78482d", c="f0d7aa", y="ffe15a", o="ff963c", O="d2691e"),
