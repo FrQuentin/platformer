@@ -194,7 +194,7 @@ pub fn splash(commands: &mut Commands, place: Vec2, force: f32) {
                     let luck = (i as f32 * 0.618_034 + 0.3).fract();
                     let shift = Vec2::new((luck - 0.5) * 44.0, -14.0 - 60.0 * force * luck);
                     // Il les entraine vers le fond, puis elles remontent.
-                    release(world, place + shift, -90.0 * force * luck, i, 6.0);
+                    release(world, place + shift, fan(i, -90.0 * force * luck), i, 6.0);
                 }
             });
         }
@@ -310,24 +310,24 @@ fn fall(
 }
 
 /// Une bulle qui remonte, et eclate a la surface.
-#[derive(Component)]
-struct Rising {
+#[derive(Component, Default)]
+pub struct Rising {
     /// Vitesse : elle accelere jusqu'a la sienne.
-    velocity: Vec2,
+    pub velocity: Vec2,
     top: f32,
     seed: f32,
     age: f32,
     life: f32,
 }
 
-fn release(world: &mut World, place: Vec2, up: f32, i: usize, life: f32) {
+fn release(world: &mut World, place: Vec2, velocity: Vec2, i: usize, life: f32) {
     let Some(art) = world.get_resource::<Art>() else {
         return;
     };
     let big = usize::from(i % 3 == 1);
     let sprite = picture(art, image::BUBBLE + big);
     let rising = Rising {
-        velocity: Vec2::new(((i % 5) as f32 - 2.0) * 12.0, up),
+        velocity,
         top: 58.0 + 26.0 * big as f32 + 5.0 * (i % 4) as f32,
         seed: i as f32 * 2.4 + place.x,
         age: 0.0,
@@ -337,12 +337,28 @@ fn release(world: &mut World, place: Vec2, up: f32, i: usize, life: f32) {
     world.spawn((LevelEntity, rising, sprite, place));
 }
 
+/// Elles partent vers le haut, un peu en eventail.
+fn fan(i: usize, up: f32) -> Vec2 {
+    Vec2::new(((i % 5) as f32 - 2.0) * 12.0, up)
+}
+
+/// Une explosion en projette de tous les cotes ; l'eau les freine aussitot.
+pub fn burst_bubbles(commands: &mut Commands, center: Vec2, count: usize) {
+    commands.queue(move |world: &mut World| {
+        for i in 0..count {
+            let way = Vec2::from_angle(i as f32 * 2.4);
+            let speed = 150.0 + 60.0 * (i % 4) as f32;
+            release(world, center + way * 14.0, way * speed, i, 2.4);
+        }
+    });
+}
+
 /// Les bulles que souffle le heros sous l'eau.
 pub fn blow_bubbles(commands: &mut Commands, mouth: Vec2, count: usize) {
     commands.queue(move |world: &mut World| {
         for i in 0..count {
             let shift = i as f32 - (count as f32 - 1.0) / 2.0;
-            release(world, mouth + Vec2::X * shift * 9.0, 40.0, i, 2.4);
+            release(world, mouth + Vec2::X * shift * 9.0, fan(i, 40.0), i, 2.4);
         }
     });
 }
@@ -415,7 +431,7 @@ fn seep(
     commands.queue(move |world: &mut World| {
         for i in 0..count {
             let place = floor + Vec2::new(0.0, 10.0 + 9.0 * i as f32);
-            release(world, place, 10.0, first + i, 8.0);
+            release(world, place, fan(first + i, 10.0), first + i, 8.0);
         }
     });
 }

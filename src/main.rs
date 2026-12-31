@@ -92,6 +92,7 @@ mod select;
 mod settings;
 mod share;
 mod shell;
+mod shock;
 mod shop;
 mod single;
 mod smash;
@@ -191,6 +192,7 @@ use crate::{
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
     shell::{grab_shell, hold_shell, roll_shells},
+    shock::ShockPlugin,
     shop::{ShopPlugin, update_head},
     single::SinglePlugin,
     smash::{Knocked, adjust_debris, bump_blocks, move_debris},
@@ -285,7 +287,7 @@ fn main() {
                 GraphicsPlugin,
                 GleamPlugin,
                 WeatherPlugin,
-                WaterPlugin,
+                (WaterPlugin, ShockPlugin),
             ),
             (SoundPlugin, AmbiencePlugin, AccessPlugin, LetteringPlugin),
             (SplashPlugin, TitlePlugin, LessonPlugin),

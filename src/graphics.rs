@@ -1,8 +1,8 @@
 //! Les options graphiques : definition du rendu et FSR, anticrenelage, lueurs,
 //! effets d'image, limite de FPS.
 //!
-//! Sans effet ni agrandissement, la camera du jeu dessine droit dans la
-//! fenetre. Sinon elle dessine dans une image, qu'une seconde camera affiche
+//! Sans effet, ni agrandissement, ni mine qui trouble l'eau (voir shock.rs), la
+//! camera du jeu dessine droit dans la fenetre. Sinon elle dessine dans une image, qu'une seconde camera affiche
 //! avec assets/shaders/screen.wgsl ; l'interface, elle, reste toujours nette.
 
 use std::{
@@ -26,7 +26,14 @@ use bevy::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{camera::GameCamera, lang::tr, settings::Settings};
+use crate::{
+    access::is_calm,
+    camera::GameCamera,
+    lang::tr,
+    level::{Level, SEA_LEVEL},
+    settings::Settings,
+    shock::{MOST, Shock},
+};
 
 /// Un reglage a plusieurs valeurs, qu'on parcourt en boucle.
 pub trait Choice: Copy + PartialEq + 'static {
@@ -346,6 +353,13 @@ struct Look {
     grain: f32,
     crt: f32,
     time: f32,
+    /// Un pixel des images du jeu, en pixels de l'ecran.
+    dot: f32,
+    /// La hauteur de la surface de l'eau, et l'eclat des ondes.
+    surface: f32,
+    glint: f32,
+    /// Leur centre, leur rayon, et leur force : 0, il n'y en a pas.
+    waves: [Vec4; MOST],
 }
 
 impl Look {
@@ -373,7 +387,46 @@ impl Look {
             crt: f32::from(u8::from(settings.crt)),
             // Sans grain, rien ne bouge : inutile de changer a chaque image.
             time: if settings.grain > 0 { time } else { 0.0 },
+            dot: 1.0,
+            surface: 0.0,
+            glint: 0.0,
+            waves: [Vec4::ZERO; MOST],
         }
+    }
+
+    /// Les ondes de choc, vues par une camera a cette place qui montre `area`.
+    fn add_waves<'a>(
+        &mut self,
+        level: &Level,
+        camera: Vec2,
+        area: Rect,
+        shocks: impl Iterator<Item = (&'a Shock, Vec2)>,
+    ) {
+        let zoom = self.output.y / area.height().max(1.0);
+        let corner = camera + Vec2::new(area.min.x, area.max.y);
+        let seen = |place: Vec2| (place - corner) * Vec2::new(zoom, -zoom);
+        let mut waves: Vec<_> = shocks
+            .flat_map(|(shock, center)| {
+                let at = seen(center);
+                let ring = move |(radius, force)| Vec4::new(at.x, at.y, radius * zoom, force);
+                shock.fronts().map(ring)
+            })
+            .collect();
+        if waves.is_empty() {
+            return;
+        }
+        // S'il y en a trop, on garde les plus fortes.
+        waves.sort_by(|a, b| b.w.total_cmp(&a.w));
+        for (slot, wave) in self.waves.iter_mut().zip(waves) {
+            *slot = wave;
+        }
+        self.dot = 2.0 * zoom;
+        // Rien ne se deforme hors de l'eau.
+        self.surface = match level.water {
+            true => -1.0e6,
+            false => seen(Vec2::Y * SEA_LEVEL).y,
+        };
+        self.glint = if is_calm() { 0.3 } else { 1.0 };
     }
 
     /// Faut-il passer par le shader ?
@@ -472,22 +525,31 @@ fn route_cameras(
     time: Res<Time<Real>>,
     settings: Res<Settings>,
     window: Single<&Window, With<PrimaryWindow>>,
-    game: Single<(Entity, &mut RenderTarget, &mut Projection), With<GameCamera>>,
+    level: Res<Level>,
+    shocks: Query<(&Shock, &Transform)>,
+    game: Single<(Entity, &mut RenderTarget, &mut Projection, &Transform), With<GameCamera>>,
     screen: Single<(Entity, &mut Camera), (With<ScreenCamera>, Without<GameCamera>)>,
     quad: Single<(Entity, Option<&MeshMaterial2d<ScreenMaterial>>), With<ScreenQuad>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<ScreenMaterial>>,
     mut routed: Local<Option<bool>>,
 ) {
-    let (game, mut target, mut projection) = game.into_inner();
+    let (game, mut target, mut projection, camera) = game.into_inner();
     let (screen, mut screen_camera) = screen.into_inner();
     let (quad, material) = quad.into_inner();
-    let look = Look::new(
+    let mut look = Look::new(
         &settings,
         window.physical_size(),
         time.elapsed_secs_wrapped(),
     );
-    let needed = look.is_needed(&settings);
+    if let Projection::Orthographic(ortho) = &*projection {
+        let shocks = shocks
+            .iter()
+            .map(|(shock, place)| (shock, place.translation.truncate()));
+        look.add_waves(&level, camera.translation.truncate(), ortho.area, shocks);
+    }
+    // Des le debut du niveau : changer de camera en pleine explosion se verrait.
+    let needed = look.is_needed(&settings) || !level.mines.is_empty();
 
     if *routed != Some(needed) {
         *routed = Some(needed);

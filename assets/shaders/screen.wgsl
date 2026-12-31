@@ -41,6 +41,13 @@ struct Look {
     grain: f32,
     crt: f32,
     time: f32,
+    // Un pixel des images du jeu, la hauteur de la surface de l'eau, et l'eclat
+    // des ondes de choc.
+    dot: f32,
+    surface: f32,
+    glint: f32,
+    // Leur centre, leur rayon et leur force. Voir src/shock.rs.
+    waves: array<vec4<f32>, 8>,
 }
 
 @group(2) @binding(0) var<uniform> look: Look;
@@ -204,16 +211,49 @@ fn noise(place: vec2<f32>) -> f32 {
     return fract((q.x + q.y) * q.z);
 }
 
+// L'eau comprimee devie la lumiere : de combien l'image est deplacee ici, et ce
+// que l'onde l'eclaircit. En pixels des images du jeu, comme tout le reste.
+fn shock(pixel: vec2<f32>) -> vec3<f32> {
+    let place = (floor(pixel / look.dot) + 0.5) * look.dot;
+    var bent = vec3(0.0);
+    if place.y < look.surface {
+        return bent;
+    }
+    for (var i = 0; i < 8; i++) {
+        let wave = look.waves[i];
+        if wave.w <= 0.0 {
+            continue;
+        }
+        let away = place - wave.xy;
+        let far = max(length(away), 0.001);
+        // Devant le front, l'eau n'a pas encore bouge ; derriere, elle ondule.
+        let behind = (wave.z - far) / look.dot;
+        if behind < -1.0 || behind > 16.0 {
+            continue;
+        }
+        let swell = sin(saturate((behind + 1.0) / 17.0) * 6.2831853);
+        bent += vec3(-away / far * swell * 7.0 * wave.w, 0.0);
+        // Un trait fin et clair, puis un creux a peine plus sombre.
+        let crest = 1.0 - smoothstep(0.4, 1.5, abs(behind));
+        let trough = 1.0 - smoothstep(0.0, 3.0, abs(behind - 5.0));
+        bent.z += (0.55 * crest - 0.10 * trough) * wave.w;
+    }
+    return vec3(round(bent.xy) * look.dot, bent.z * look.glint);
+}
+
 @fragment
 fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let pixel = position.xy;
-    let from_center = pixel / look.output - 0.5;
+    let wave = shock(position.xy);
+    let pixel = position.xy + wave.xy;
+    let from_center = position.xy / look.output - 0.5;
     var color = scene(pixel);
     if look.aberration > 0.0 {
         let shift = from_center * look.aberration * 0.006 * look.output;
         color.r = scene(pixel + shift).r;
         color.b = scene(pixel - shift).b;
     }
+
+    color += vec3(0.6, 0.92, 1.0) * wave.z;
 
     color = (color - 0.5) * look.contrast + 0.5;
     let gray = dot(color, vec3(0.299, 0.587, 0.114));
@@ -225,9 +265,9 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     }
     if look.crt > 0.0 {
         // 240 lignes, comme une vieille tele, et des colonnes rouge, vert, bleu.
-        let line = 0.5 + 0.5 * cos(pixel.y / look.output.y * 240.0 * 6.2831853);
+        let line = 0.5 + 0.5 * cos(position.y / look.output.y * 240.0 * 6.2831853);
         color *= 1.12 - 0.34 * line;
-        let column = u32(pixel.x / max(look.output.y / 1080.0, 1.0)) % 3u;
+        let column = u32(position.x / max(look.output.y / 1080.0, 1.0)) % 3u;
         var mask = vec3(0.92);
         mask[column] = 1.08;
         color *= mask;
@@ -239,7 +279,7 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if look.grain > 0.0 {
         // Des grains de la meme taille sur tous les ecrans.
         let size = max(look.output.y / 720.0, 1.0);
-        color += (noise(floor(pixel / size)) - 0.5) * 0.18 * look.grain;
+        color += (noise(floor(position.xy / size)) - 0.5) * 0.18 * look.grain;
     }
     return vec4(to_linear(saturate(color)), 1.0);
 }

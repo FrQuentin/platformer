@@ -16,9 +16,9 @@ use crate::{
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
+    shock::shock,
     sound::volume,
     times::LevelTime,
-    water::blow_bubbles,
 };
 
 /// A cette distance du heros, elle s'arme.
@@ -249,7 +249,7 @@ pub fn mine_movement(
         let loud = nearness(place.distance(center), 16.0);
         near[event as usize] = near[event as usize].max(loud);
         if event == Event::Blast {
-            blow_bubbles(&mut commands, center, 12);
+            shock(&mut commands, center);
             shake.0 = shake.0.max(1.3 * loud * SHAKE_TIME);
             for (entity, enemy, look, mut sprite) in &mut enemies {
                 if enemy.position.distance(center) < CATCH {
