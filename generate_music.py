@@ -6,6 +6,10 @@ Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A. Celles
 des niveaux et des boss ont aussi un theme C : voir FORMS.
 Une melodie est ecrite en degres de la gamme : 0 = la tonique, 7 = la meme a
 l'octave, "-" prolonge la note, "." est un silence. Un symbole = une croche.
+
+La musique d'un niveau ou d'un boss a aussi deux couches, que le jeu ajoute par-dessus
+(voir src/tension.rs) : N_danger.ogg et N_rush.ogg. Pour ne refaire qu'elles :
+python3 generate_music.py layers, puis les numeros voulus, ou rien pour toutes.
 """
 import os, subprocess, sys, tempfile, wave
 import numpy as np
@@ -265,7 +269,8 @@ def loudness(song):
     heard = np.fft.rfft(song) * f / (f + 60**2) * (1 + 0.58 * f / (f + 1500**2))
     return np.sqrt(np.mean(np.fft.irfft(heard, len(song)) ** 2))
 
-def compose(number):
+def form_of(number):
+    """Les themes d'une musique, et leur ordre."""
     tempo, root, scale, lead, bass, drums, echo, chords_a, a, chords_b, b = SONGS[number]
     beats = len(DRUMS[drums].split())
     eighth = 60 / tempo / 2
@@ -278,7 +283,13 @@ def compose(number):
         check(number, *themes["C"], beats)
         lasts = lambda form: len(form.split()) * 4 * beats * eighth
         form = next((form for form in FORMS if lasts(form) >= LONG), FORMS[-1])
-    parts = form.split()
+    return themes, form.split()
+
+def compose(number):
+    tempo, root, scale, lead, bass, drums, echo, *_ = SONGS[number]
+    beats = len(DRUMS[drums].split())
+    eighth = 60 / tempo / 2
+    themes, parts = form_of(number)
     size = int(RATE * eighth * beats * 4 * len(parts))
     melody, backing = np.zeros(size), np.zeros(size)
     # Ramene chaque partie dans une octave agreable a l'oreille.
@@ -317,6 +328,87 @@ def compose(number):
     song = melody + backing
     song *= LOUDNESS / loudness(song)
     return np.tanh(song * 1.1) / 1.1  # arrondit les cretes
+
+# Les couches. Celles qui n'en ont pas : aucun danger n'y guette.
+QUIET = ["map", "stars", "story", "credits"]
+LAYERS = ["danger", "rush"]
+# Leur force, a cote de la musique.
+LAYER_LOUDNESS = {"danger": 0.62, "rush": 0.5}
+# En croches. T un tambour, t un plus aigu ; X un accord de cuivres.
+TOMS = {8: "T . . T . . T t", 6: "T . t T . t"}
+STABS = {8: "X . . X . . X .", 6: "X . . X . ."}
+
+def strings(track, start, seconds, midi, volume, tremble=0):
+    """Des cordes : une scie sans ses aigus, qui tremble tant de fois par seconde."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    f = 440 * 2 ** ((midi - 69) / 12)
+    sound = sum(np.sin(2 * np.pi * f * k * t) / k / (1 + (f * k / 1500) ** 2)
+                for k in range(1, 13) if f * k < RATE / 2)
+    if tremble:
+        sound *= 0.55 + 0.45 * np.cos(2 * np.pi * tremble * t)
+        sound *= np.minimum(1, t / 0.08)
+    else:
+        sound *= np.minimum(1, t / 0.006) * np.exp(-t / 0.16)
+    add(track, start, sound * np.minimum(1, (seconds - t) / min(0.05, seconds / 3)) * volume)
+
+def tom(pitch):
+    t = np.arange(int(RATE * 0.26)) / RATE
+    return np.sin(2 * np.pi * (pitch * t + 2.5 * (1 - np.exp(-t * 26)))) * np.exp(-t * 13) * np.minimum(1, t / 0.002)
+
+def rattle(rng, seconds, fade, volume):
+    """Un tambourin, ou une caisse claire, selon la duree."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    return np.diff(rng.uniform(-1, 1, len(t) + 1)) * np.exp(-t * fade) * volume
+
+def layer(number, kind):
+    """La couche "danger" : des tambours, des cordes graves qui pressent, et d'autres,
+    aigues, qui tremblent. La couche "rush" : des clochettes et un tambourin pour une serie
+    d'ennemis battus ; contre un boss furieux, des cuivres et un roulement."""
+    tempo, root, scale, *_ , drums, _, _, _, _, _ = SONGS[number]
+    beats = len(DRUMS[drums].split())
+    eighth = 60 / tempo / 2
+    themes, parts = form_of(number)
+    size = int(RATE * eighth * beats * 4 * len(parts))
+    track = np.zeros(size)
+    rng = np.random.default_rng(7)  # a part : les musiques ne changent pas
+    # La tonique, dans l'octave de chaque instrument.
+    low, middle, high = (base + (root - base) % 12 for base in (36, 50, 66))
+    # Les croches paires sont fortes ; les triples d'une musique lente seulement.
+    fast = 1 if tempo > 120 else 2
+    boss = number in ("boss", "captain")
+    chords = [chord for part in parts for chord in themes[part[0]][0]]
+    for bar, chord in enumerate(chords):
+        first = bar * beats * eighth
+        when = lambda i: first + i * eighth
+        pitch_of = lambda base, step: note(scale, base, chord + step)
+        if kind == "danger":
+            for i, symbol in enumerate(TOMS[beats].split()):
+                if symbol != ".":
+                    add(track, when(i), tom(62 if symbol == "T" else 96) * (0.6 if i else 0.8))
+            for i in range(beats):
+                step = 4 if i == beats - 1 else 0
+                strings(track, when(i), eighth * 0.8, pitch_of(low, step), 0.3 if i % 2 else 0.42)
+                strings(track, when(i), eighth * 0.8, pitch_of(low + 12, step), 0.16)
+            for step in (0, 4):
+                strings(track, first, beats * eighth, pitch_of(middle + 12, step), 0.09, 2 / eighth / 2)
+        elif boss:
+            for i, symbol in enumerate(STABS[beats].split()):
+                if symbol == "X":
+                    for step in (0, 2, 4, 7):
+                        strings(track, when(i), eighth * 1.4, pitch_of(middle, step), 0.24)
+            for i in range(beats * 2):
+                swell = 0.5 + 0.5 * (bar % 2 * beats * 2 + i) / (beats * 4)
+                add(track, when(i / 2), rattle(rng, 0.07, 45, 0.16 * swell))
+        else:
+            steps = [0, 2, 4, 7, 4, 2]
+            for i in range(beats * fast):
+                play(track, when(i / fast), eighth * 1.2 / fast, pitch_of(high, steps[i % len(steps)] if beats == 6
+                     else [0, 2, 4, 7][i % 4]), VOICES["cloche"], 0.16)
+            for i in range(beats):
+                accent = i % 4 == 2 if beats == 8 else i % 3 == 2
+                add(track, when(i), rattle(rng, 0.09, 40, 0.16 if accent else 0.06))
+    track *= LOUDNESS * LAYER_LOUDNESS[kind] / loudness(track)
+    return np.tanh(track * 1.1) / 1.1
 
 # L'accueil : une musique calme, a part. Un piano electrique, une basse ronde, une
 # batterie aux balais et une flute, qui reprend au ralenti l'ancien air du jeu.
@@ -427,7 +519,7 @@ def lounge():
 def folder_of(number):
     return "assets/sounds" if number == "music" else OUT
 
-def save(number, song):
+def save(number, song, quality=3):
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "s.wav")
         with wave.open(path, "wb") as f:
@@ -436,7 +528,7 @@ def save(number, song):
             f.setframerate(RATE)
             f.writeframes((song * 32767).astype("<i2").tobytes())
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
-                        "-c:a", "libvorbis", f"{folder_of(number)}/{number}.ogg"], check=True)
+                        "-c:a", "libvorbis", "-q:a", str(quality), f"{folder_of(number)}/{number}.ogg"], check=True)
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
@@ -444,5 +536,9 @@ if __name__ == "__main__":
     everything = [*SONGS, "music"]
     wanted = [n for n in everything if str(n) in sys.argv[1:]] or everything
     for number in wanted:
-        save(number, lounge() if number == "music" else compose(number))
+        if "layers" not in sys.argv:
+            save(number, lounge() if number == "music" else compose(number))
+        if number in SONGS and number not in QUIET:
+            for kind in LAYERS:
+                save(f"{number}_{kind}", layer(number, kind), quality=0)
     print(f"{len(wanted)} musiques generees")

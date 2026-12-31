@@ -43,6 +43,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   jouent au ballon.
 - **Des ennemis qui prennent peur** : bats-en deux coup sur coup, et ceux qui te voient reculent ou
   tremblent sur place, le temps que ta série s'arrête. Les plus coriaces, eux, ne bronchent pas.
+- **Une musique qui réagit** : des tambours et des cordes s'ajoutent quand le danger approche ou face
+  à un boss, des cuivres quand il devient furieux, et des clochettes pendant une série d'ennemis battus.
 - **Des petites phrases** : de temps en temps, Kitsu et les 39 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **3 difficultés**, à changer quand tu veux.

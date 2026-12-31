@@ -31,6 +31,12 @@ pub struct Streak {
 }
 
 impl Streak {
+    /// Elle est assez longue pour faire peur, et la musique s'emballe (voir
+    /// tension.rs).
+    pub fn is_on(&self) -> bool {
+        self.count >= SCARY
+    }
+
     /// `beaten` : ceux qu'il vient de battre. Le temps qu'ils auront peur.
     fn advance(&mut self, beaten: u32, dt: f32) -> Option<f32> {
         self.left -= dt;
@@ -41,7 +47,7 @@ impl Streak {
             self.count += beaten;
             self.left = WINDOW;
         }
-        (self.count >= SCARY).then_some(self.left)
+        self.is_on().then_some(self.left)
     }
 }
 

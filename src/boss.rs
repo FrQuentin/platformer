@@ -380,6 +380,11 @@ impl Boss {
         !matches!(self.state, Mood::Asleep | Mood::Gone)
     }
 
+    /// Il n'a plus que la moitie de sa vie, et il se bat encore.
+    pub fn is_furious(&self) -> bool {
+        self.furious && self.is_fighting() && self.state != Mood::Dying
+    }
+
     pub fn is_beaten(&self) -> bool {
         self.state == Mood::Gone
     }

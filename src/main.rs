@@ -112,6 +112,7 @@ mod steam;
 mod story;
 mod switch;
 mod tanuki;
+mod tension;
 mod times;
 mod title;
 mod tnt;
@@ -216,6 +217,7 @@ use crate::{
     story::StoryPlugin,
     switch::show_plates,
     tanuki::{mount, tanuki_look, tanuki_movement},
+    tension::TensionPlugin,
     times::{BestTimes, HitStop, LevelTime, set_speed, tick_hit_stop, tick_time},
     title::TitlePlugin,
     tnt::{blow_tnt, show_blasts},
@@ -313,7 +315,13 @@ fn main() {
                 WeatherPlugin,
                 (WaterPlugin, CurrentPlugin, ShockPlugin),
             ),
-            (SoundPlugin, AmbiencePlugin, AccessPlugin, LetteringPlugin),
+            (
+                SoundPlugin,
+                TensionPlugin,
+                AmbiencePlugin,
+                AccessPlugin,
+                LetteringPlugin,
+            ),
             (SplashPlugin, TitlePlugin, LessonPlugin),
             (
                 TransitionPlugin,

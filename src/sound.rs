@@ -577,7 +577,7 @@ fn update_music(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{hero::Death, item::STAR_TIME, physics::TILE};
+    use crate::{hero::Death, item::STAR_TIME, muffle::Layer, physics::TILE};
     use bevy::ecs::system::RunSystemOnce;
 
     /// Un nouveau niveau sans musique : l'ajouter dans generate_music.py.
@@ -589,6 +589,23 @@ mod tests {
         }
         for number in levels.secrets() {
             assert!(SPECIAL.contains(&number.to_string().as_str()));
+        }
+    }
+
+    /// Sans ses couches, une musique ne reagirait a rien (voir tension.rs).
+    #[test]
+    fn every_level_song_has_its_layers() {
+        let levels = Levels::load();
+        let songs = levels.all().map(|(number, _)| level_song(number).unwrap());
+        let calm = ["map", "story", "credits", "stars"];
+        let special = SPECIAL.iter().filter(|name| !calm.contains(name));
+        let special = special.map(|name| format!("sounds/levels/{name}.ogg"));
+        let assets = FileAssetReader::get_base_path().join("assets");
+        for song in songs.chain(special) {
+            for layer in Layer::ALL {
+                let file = layer.file(&song);
+                assert!(assets.join(&file).exists(), "{file}");
+            }
         }
     }
 
