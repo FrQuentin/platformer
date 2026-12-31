@@ -39,6 +39,7 @@ mod display;
 mod draft;
 #[cfg(any(windows, test))]
 mod dualsense;
+mod echo;
 mod editor;
 mod enemy;
 mod fade;
@@ -152,6 +153,7 @@ use crate::{
     difficulty::GatesPlugin,
     dirt::DirtPlugin,
     display::DisplayPlugin,
+    echo::EchoPlugin,
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
     fade::FadePlugin,
@@ -318,6 +320,7 @@ fn main() {
             (
                 SoundPlugin,
                 TensionPlugin,
+                EchoPlugin,
                 AmbiencePlugin,
                 AccessPlugin,
                 LetteringPlugin,

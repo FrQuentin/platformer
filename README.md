@@ -45,6 +45,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   tremblent sur place, le temps que ta série s'arrête. Les plus coriaces, eux, ne bronchent pas.
 - **Une musique qui réagit** : des tambours et des cordes s'ajoutent quand le danger approche ou face
   à un boss, des cuivres quand il devient furieux, et des clochettes pendant une série d'ennemis battus.
+- **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.
 - **Des petites phrases** : de temps en temps, Kitsu et les 39 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **3 difficultés**, à changer quand tu veux.
