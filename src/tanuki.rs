@@ -9,6 +9,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
+    access::blink,
     achievements::Feat,
     art::Art,
     game::{Game, Status},
@@ -448,7 +449,7 @@ pub fn tanuki_look(
         };
         transform.scale = Vec3::new(1.0, flat, 1.0);
         let blinks = matches!(tanuki.mood, Mood::Flees(age)
-            if age > FLEE_TIME - BLINK && (age * 10.0) as u32 % 2 == 0);
+            if age > FLEE_TIME - BLINK && blink(age, 5.0));
         visibility.set_if_neq(if blinks {
             Visibility::Hidden
         } else {

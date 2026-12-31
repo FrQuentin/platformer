@@ -7,6 +7,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::is_calm,
     art::Art,
     gamepad::Pad,
     hero::Acting,
@@ -56,7 +57,7 @@ impl Boost {
 
     /// Un a-coup sur deux, il s'illumine de la couleur du bonus.
     pub fn tint(&self) -> Color {
-        if self.beat() % 2 == 1 {
+        if self.beat() % 2 == 1 && !is_calm() {
             return Color::WHITE;
         }
         let tone = tone(self.item).to_linear();
@@ -66,7 +67,7 @@ impl Boost {
 
     /// Le pouvoir perdu clignote, d'abord sur lui, puis en s'en allant.
     fn blinks(&self) -> bool {
-        self.lost && self.beat() % 2 == 1
+        self.lost && self.beat() % 2 == 1 && !is_calm()
     }
 
     /// La hauteur et la taille du bonus brandi.

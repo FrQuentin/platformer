@@ -213,6 +213,7 @@ pub fn interactions(
     mut game: ResMut<Game>,
     time: Res<LevelTime>,
     debug: Res<Debug>,
+    settings: Res<Settings>,
     mut level: ResMut<Level>,
     player: Single<(&mut Transform, &mut Velocity, &mut Player)>,
     mut items: Query<
@@ -442,7 +443,9 @@ pub fn interactions(
         }
     }
 
-    if debug.is_untouchable() {
+    // L'aide compte comme un coup recu : il n'a pas fini sans etre touche.
+    game.unhurt &= !settings.shield;
+    if debug.is_untouchable() || settings.shield {
         (hurt, dead) = (false, false);
         if fell || player.crushed {
             player.crushed = false;

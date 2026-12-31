@@ -17,6 +17,7 @@ use crate::{
     player::{Player, player_movement},
     players::player_path,
     save::write_json,
+    settings::Settings,
     sound::Sfx,
 };
 
@@ -177,6 +178,7 @@ fn win_cups(
     level: Res<Level>,
     levels: Res<Levels>,
     game: Res<Game>,
+    settings: Res<Settings>,
     hero: Single<(&Transform, &Player)>,
     items: Query<(&Item, &Transform), Without<Player>>,
     mut run: Local<Option<Run>>,
@@ -185,6 +187,9 @@ fn win_cups(
     mut sfx: MessageWriter<Sfx>,
 ) {
     let (place, player) = hero.into_inner();
+    if let Some(run) = &mut *run {
+        run.hit |= settings.shield;
+    }
     if !follow(&mut run, &level, place.translation.x, player) {
         return;
     }

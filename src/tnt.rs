@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::is_calm,
     achievements::Feat,
     art::{Art, block},
     camera::{SHAKE_TIME, Shake},
@@ -131,7 +132,7 @@ pub fn show_blasts(
         if let Some(mut sprite) = entity.and_then(|&entity| blocks.get_mut(entity).ok())
             && let Some(atlas) = &mut sprite.texture_atlas
         {
-            let lit = (fuse.left / BLINK) as i32 % 2 == 0;
+            let lit = is_calm() || (fuse.left / BLINK) as i32 % 2 == 0;
             atlas.index = if lit { block::TNT_LIT } else { block::TNT };
         }
     }

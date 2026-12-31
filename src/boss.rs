@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    access::{blink, is_calm},
     achievements::Feat,
     bits::{Bit, Remains, Toss, blow_up, cloud, throw},
     camera::{SHAKE_TIME, Shake},
@@ -1725,7 +1726,8 @@ fn show_boss(
     };
     let (mut transform, mut sprite, mut visibility) = sprite.into_inner();
     let clock = time.elapsed_secs();
-    let blink = (clock * 16.0) as usize % 2 == 0;
+    // Sans flashs, il garde la couleur qui previent.
+    let blink = is_calm() || blink(clock, 8.0);
     let image = boss.image(clock);
     if let Some(atlas) = &mut sprite.texture_atlas {
         atlas.index = first_image(boss.kind) + image;

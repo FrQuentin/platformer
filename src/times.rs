@@ -113,7 +113,7 @@ pub fn tick_time(
     mut level_time: ResMut<LevelTime>,
 ) {
     if game.status == Status::Playing {
-        level_time.slowed |= settings.game_speed < 100;
+        level_time.slowed |= settings.eases();
         level_time.seconds += step(&time);
     }
 }

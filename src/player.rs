@@ -147,6 +147,11 @@ pub struct Player {
     pub grounded: bool,
     coyote: f32,
     jump_buffer: f32,
+    /// Ce qui multiplie ces deux delais (voir l'onglet Aides).
+    grace: f32,
+    /// La course automatique : de quel cote, et la direction tenue avant.
+    cruise: f32,
+    steer: f32,
     /// Il vient de retomber sur un bloc de note : le temps pour en profiter.
     note: f32,
     /// Lance par un ressort : relacher le saut ne freine pas.
@@ -249,6 +254,9 @@ impl Default for Player {
             grounded: false,
             coyote: 0.0,
             jump_buffer: 0.0,
+            grace: 1.0,
+            cruise: 0.0,
+            steer: 0.0,
             note: 0.0,
             launched: false,
             jump_held: false,
@@ -307,7 +315,40 @@ impl Default for Player {
 impl Player {
     /// Un saut demande pendant que le jeu etait fige.
     pub fn remember_jump(&mut self) {
-        self.jump_buffer = JUMP_BUFFER;
+        self.jump_buffer = JUMP_BUFFER * self.grace;
+    }
+
+    /// Un appui le fait courir, un autre l'arrete ; de l'autre cote, il se
+    /// retourne.
+    fn cruise(&mut self, wanted: f32) -> f32 {
+        let side = if wanted.abs() > 0.3 {
+            wanted.signum()
+        } else {
+            0.0
+        };
+        // A une corde, il se balance comme d'habitude.
+        if self.is_hanging() {
+            self.steer = side;
+            return wanted;
+        }
+        if side != 0.0 && side != self.steer {
+            self.cruise = if self.cruise == side { 0.0 } else { side };
+        }
+        self.steer = side;
+        self.cruise
+    }
+
+    /// Les aides choisies dans les reglages.
+    fn assist(&mut self, settings: &Settings, input: &mut Input, rise: f32) {
+        self.grace = if settings.gentle { 2.0 } else { 1.0 };
+        if settings.auto_run {
+            input.direction = self.cruise(input.direction);
+        } else {
+            (self.cruise, self.steer) = (0.0, 0.0);
+        }
+        if settings.full_jump {
+            input.jump_held |= rise > 0.0 || self.jump_buffer > 0.0;
+        }
     }
 
     /// Les ennemis et les pieges ne peuvent rien contre lui. Mais seule l'etoile
@@ -668,14 +709,14 @@ fn go(
         player.air_dash = true;
     }
     if player.grounded {
-        player.coyote = COYOTE_TIME;
+        player.coyote = COYOTE_TIME * player.grace;
         player.air_jump = true;
         player.air_dash = true;
     } else {
         player.coyote -= dt;
     }
     if input.jump_pressed {
-        player.jump_buffer = JUMP_BUFFER;
+        player.jump_buffer = JUMP_BUFFER * player.grace;
     } else {
         player.jump_buffer -= dt;
     }
@@ -689,7 +730,7 @@ fn go(
     }
     if beside.is_some() {
         player.wall = beside;
-        player.wall_coyote = COYOTE_TIME;
+        player.wall_coyote = COYOTE_TIME * player.grace;
     } else {
         player.wall_coyote -= dt;
     }
@@ -1152,7 +1193,8 @@ pub fn player_movement(
     player.invincible = (player.invincible - dt).max(0.0);
     player.star = (player.star - dt).max(0.0);
 
-    let input = read_input(&keys, &settings, &pad, &player);
+    let mut input = read_input(&keys, &settings, &pad, &player);
+    player.assist(&settings, &mut input, velocity.0.y);
     let mut position = transform.translation.truncate();
     let (was_grounded, fall) = (player.grounded, -velocity.0.y);
     let pounding = player.is_pounding();
@@ -1432,6 +1474,81 @@ mod tests {
         assert!(height(true, None) > 3.4);
         assert!(height(false, Some(4)) > 3.4);
         assert!(height(false, Some(20)) < 2.2);
+    }
+
+    /// Course automatique : un appui part, un autre arrete, l'autre cote le
+    /// retourne. Garder la touche ne change rien.
+    #[test]
+    fn one_press_is_enough_to_run() {
+        let mut settings = Settings::default();
+        settings.auto_run = true;
+        let mut player = Player::default();
+        let mut hold = |direction: f32| {
+            let mut input = Input {
+                direction,
+                ..default()
+            };
+            player.assist(&settings, &mut input, 0.0);
+            input.direction
+        };
+        let shown = [1.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 1.0, 0.0].map(&mut hold);
+        assert_eq!(shown, [1.0, 1.0, 1.0, 0.0, 0.0, -1.0, -1.0, 1.0, 1.0]);
+    }
+
+    /// Un seul appui bref, avec et sans l'aide ; et un saut demande `late`
+    /// images apres le bord, trop haut pour toucher le sol ensuite.
+    #[test]
+    fn jumps_can_be_easier() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        let jump = |settings: Settings, late: usize| {
+            let mut player = Player::default();
+            player.grounded = true;
+            let start = Vec2::new(level.spawn.x, 380.0);
+            let (mut position, mut velocity) = (start, Vec2::ZERO);
+            let mut jumped = None;
+            let mut top = 0.0_f32;
+            for frame in 0..90 {
+                let mut input = Input {
+                    jump_held: frame == late,
+                    jump_pressed: frame == late,
+                    ..default()
+                };
+                player.assist(&settings, &mut input, velocity.y);
+                if frame == 0 {
+                    player.coyote = COYOTE_TIME * player.grace;
+                    player.grounded = false;
+                }
+                let mut touched = level.touched.clone();
+                let moved = advance(
+                    &mut player,
+                    &mut position,
+                    &mut velocity,
+                    input,
+                    &level,
+                    &mut touched,
+                    0.0,
+                    1.0 / 60.0,
+                );
+                if moved.jumped {
+                    jumped = Some(position.y);
+                }
+                if let Some(from) = jumped {
+                    top = top.max(position.y - from);
+                }
+            }
+            jumped.map(|_| top / TILE)
+        };
+        let with = |full, gentle| {
+            let mut settings = Settings::default();
+            (settings.full_jump, settings.gentle) = (full, gentle);
+            settings
+        };
+        let small = jump(default(), 1).unwrap();
+        assert!(jump(with(true, false), 1).unwrap() > 1.5 * small);
+        // 9 images : 0,15 s apres le bord.
+        assert!(jump(default(), 9).is_none());
+        assert!(jump(with(false, true), 9).is_some());
+        assert!(jump(with(false, true), 14).is_none());
     }
 
     #[test]

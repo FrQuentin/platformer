@@ -4,6 +4,7 @@
 use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 
 use crate::{
+    access::is_calm,
     achievements::Feat,
     art::{Animated, Art, LOOP, bonus, power},
     bits::{Bit, Toss, throw},
@@ -471,15 +472,17 @@ pub fn use_powers(
         zones.push((place, STORM));
         sfx.write(Sfx::Thunder);
         shake.0 = shake.0.max(1.5 * SHAKE_TIME);
-        prey.commands.spawn((
-            LevelEntity,
-            Bolt {
-                age: 0.0,
-                flash: true,
-            },
-            Sprite::from_color(Color::srgba(1.0, 1.0, 0.85, 0.35), Vec2::splat(4000.0)),
-            Transform::from_translation(place.extend(6.0)),
-        ));
+        if !is_calm() {
+            prey.commands.spawn((
+                LevelEntity,
+                Bolt {
+                    age: 0.0,
+                    flash: true,
+                },
+                Sprite::from_color(Color::srgba(1.0, 1.0, 0.85, 0.35), Vec2::splat(4000.0)),
+                Transform::from_translation(place.extend(6.0)),
+            ));
+        }
     }
 
     let hits = prey.strike(&zones, true);

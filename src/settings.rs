@@ -23,6 +23,7 @@ use crate::{
     },
     keycap::Cap,
     lang::Language,
+    lettering::TextSize,
     options::Field,
     players,
 };
@@ -213,6 +214,19 @@ pub struct Settings {
     pub vibration: u8,
     pub color_filter: ColorFilter,
     pub color_strength: u8,
+    /// Voir access.rs : moins de flashs, un decor estompe, des reperes, et les
+    /// bruits par ecrit.
+    pub calm: bool,
+    pub text_size: TextSize,
+    pub backdrop: u8,
+    pub marks: bool,
+    pub captions: bool,
+    /// Un appui suffit pour courir ; ou pour sauter au plus haut.
+    pub auto_run: bool,
+    pub full_jump: bool,
+    /// Plus de temps pour sauter au bord du vide.
+    pub gentle: bool,
+    pub shield: bool,
     /// Volumes, de 0 a 100 %.
     #[serde(rename = "general_volume")]
     pub general: u8,
@@ -278,6 +292,15 @@ impl Default for Settings {
             vibration: 100,
             color_filter: ColorFilter::default(),
             color_strength: 100,
+            calm: false,
+            text_size: TextSize::default(),
+            backdrop: 0,
+            marks: false,
+            captions: false,
+            auto_run: false,
+            full_jump: false,
+            gentle: false,
+            shield: false,
             general: 100,
             music: 40,
             sfx: 70,
@@ -455,6 +478,7 @@ impl Settings {
             Field::Shake => &mut self.shake,
             Field::Vibration => &mut self.vibration,
             Field::ColorStrength => &mut self.color_strength,
+            Field::Backdrop => &mut self.backdrop,
             _ => return None,
         })
     }
@@ -474,6 +498,7 @@ impl Settings {
             Field::Shake => self.shake,
             Field::Vibration => self.vibration,
             Field::ColorStrength => self.color_strength,
+            Field::Backdrop => self.backdrop,
             _ => 0,
         }
     }
@@ -501,6 +526,7 @@ impl Settings {
             &mut self.shake,
             &mut self.vibration,
             &mut self.color_strength,
+            &mut self.backdrop,
         ] {
             *percent = (*percent).min(100);
         }
@@ -562,6 +588,14 @@ impl Settings {
                 self.game_speed = SLOWEST + 10 * turn as u8;
             }
             Field::ColorFilter => self.color_filter = self.color_filter.turned(step),
+            Field::TextSize => self.text_size = self.text_size.turned(step),
+            Field::Calm => self.calm = !self.calm,
+            Field::Marks => self.marks = !self.marks,
+            Field::Captions => self.captions = !self.captions,
+            Field::AutoRun => self.auto_run = !self.auto_run,
+            Field::FullJump => self.full_jump = !self.full_jump,
+            Field::Gentle => self.gentle = !self.gentle,
+            Field::Shield => self.shield = !self.shield,
             _ => {
                 if let Some(value) = self.slider_mut(field) {
                     *value = value.saturating_add_signed(step).min(100);
@@ -586,6 +620,12 @@ impl Settings {
         self.difficulties[self.player] = self.difficulty;
         self.player = player;
         self.difficulty = self.difficulties[player];
+    }
+
+    /// Une aide qui rend le jeu plus facile : le temps ne compte pas pour les
+    /// records.
+    pub fn eases(&self) -> bool {
+        self.game_speed < 100 || self.shield
     }
 
     pub fn window_mode(&self) -> WindowMode {

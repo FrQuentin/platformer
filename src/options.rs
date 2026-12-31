@@ -62,8 +62,17 @@ pub enum Field {
     Sfx,
     MuteAway,
     GameSpeed,
+    AutoRun,
+    FullJump,
+    Gentle,
+    Shield,
     Shake,
     Vibration,
+    TextSize,
+    Calm,
+    Backdrop,
+    Marks,
+    Captions,
     ColorFilter,
     ColorStrength,
 }
@@ -79,7 +88,10 @@ pub enum Page {
     Sound,
     Keyboard,
     Gamepad,
+    /// Pour voir, entendre et sentir le jeu autrement.
     Comfort,
+    /// Pour y jouer plus facilement.
+    Help,
 }
 
 impl Choice for Page {
@@ -92,6 +104,7 @@ impl Choice for Page {
         Self::Keyboard,
         Self::Gamepad,
         Self::Comfort,
+        Self::Help,
     ];
 }
 
@@ -106,6 +119,7 @@ impl Page {
             Self::Keyboard => tr("Clavier", "Keyboard"),
             Self::Gamepad => tr("Manette", "Controller"),
             Self::Comfort => tr("Confort", "Comfort"),
+            Self::Help => tr("Aides", "Assists"),
         }
     }
 
@@ -119,6 +133,7 @@ impl Page {
             Self::Keyboard => KEYBOARD,
             Self::Gamepad => GAMEPAD,
             Self::Comfort => editor::CHECK,
+            Self::Help => HEART,
         }
     }
 
@@ -144,7 +159,18 @@ impl Page {
             ],
             Self::Sound => &[General, Music, Sfx, MuteAway],
             Self::Keyboard | Self::Gamepad => &[],
-            Self::Comfort => &[GameSpeed, Shake, Vibration, ColorFilter, ColorStrength],
+            Self::Comfort => &[
+                TextSize,
+                Calm,
+                Backdrop,
+                Marks,
+                Captions,
+                ColorFilter,
+                ColorStrength,
+                Shake,
+                Vibration,
+            ],
+            Self::Help => &[GameSpeed, AutoRun, FullJump, Gentle, Shield],
         }
     }
 
@@ -157,6 +183,8 @@ impl Page {
     }
 }
 
+/// Celui des vies.
+const HEART: usize = 21;
 // Les places de leurs icones dans editor_icons.png, apres celles des menus.
 pub const KEYBOARD: usize = 46;
 const GAMEPAD: usize = 47;
@@ -198,6 +226,9 @@ impl Field {
             Self::Sfx => BELL,
             Self::PauseAway => PAUSE,
             Self::Vibration => GAMEPAD,
+            Self::Captions | Self::TextSize => BUBBLE,
+            Self::AutoRun => RIGHT,
+            Self::FullJump | Self::Gentle => JUMP,
             _ => Page::ALL
                 .iter()
                 .find(|page| page.fields().contains(&self))
@@ -242,6 +273,15 @@ impl Field {
             Self::Vibration => tr("Vibrations", "Vibration"),
             Self::ColorFilter => tr("Filtre daltonien", "Color-blind filter"),
             Self::ColorStrength => tr("Force du filtre", "Filter strength"),
+            Self::TextSize => tr("Taille des textes", "Text size"),
+            Self::Calm => tr("Réduire les flashs", "Reduce flashes"),
+            Self::Backdrop => tr("Estomper le décor", "Fade the background"),
+            Self::Marks => tr("Repères visuels", "Visual markers"),
+            Self::Captions => tr("Bruits par écrit", "Sound captions"),
+            Self::AutoRun => tr("Course automatique", "Auto-run"),
+            Self::FullJump => tr("Saut en un appui", "One-tap jump"),
+            Self::Gentle => tr("Sauts indulgents", "Forgiving jumps"),
+            Self::Shield => tr("Invincible", "Invincible"),
         }
     }
 
@@ -377,6 +417,42 @@ impl Field {
                 "Décale les couleurs difficiles à distinguer. Protanopie et deutéranopie : rouge et vert. Tritanopie : bleu et jaune.",
                 "Shifts colors that are hard to tell apart. Protanopia and deuteranopia: red and green. Tritanopia: blue and yellow.",
             ),
+            Self::TextSize => tr(
+                "Agrandit les textes des menus, des dialogues et du jeu, autant que la place le permet.",
+                "Enlarges the text in menus, dialogues and the game, as far as there is room.",
+            ),
+            Self::Calm => tr(
+                "Rien ne clignote vite, et la foudre n'éclaire plus tout l'écran. Conseillé si les flashs te gênent.",
+                "Nothing blinks fast, and lightning no longer lights up the whole screen. Recommended if flashes bother you.",
+            ),
+            Self::Backdrop => tr(
+                "Couvre le paysage du fond d'un voile sombre, pour mieux voir le chemin et les ennemis.",
+                "Covers the scenery with a dark veil, so the path and the enemies stand out.",
+            ),
+            Self::Marks => tr(
+                "Un cercle bleu entoure Kitsu, et un losange rouge les ennemis et la plupart des pièges.",
+                "A blue circle surrounds Kitsu, and a red diamond the enemies and most traps.",
+            ),
+            Self::Captions => tr(
+                "Écrit les bruits importants en bas à gauche : ce qui craque, ce qui tire, ce qui explose.",
+                "Writes the important sounds in the bottom left corner: cracks, shots, explosions.",
+            ),
+            Self::AutoRun => tr(
+                "Appuie une fois sur une direction pour courir, et encore une fois pour t'arrêter. Pas besoin de rester appuyé.",
+                "Press a direction once to run, and once more to stop. No need to hold it.",
+            ),
+            Self::FullJump => tr(
+                "Un petit appui suffit pour sauter au plus haut. Tu ne peux plus faire de petits sauts.",
+                "A quick tap is enough for the highest jump. Small jumps are no longer possible.",
+            ),
+            Self::Gentle => tr(
+                "Tu as deux fois plus de temps pour sauter après un rebord, ou juste avant de toucher le sol.",
+                "You get twice as long to jump after leaving a ledge, or just before landing.",
+            ),
+            Self::Shield => tr(
+                "Rien ne te blesse, et tu ressors des trous. Tu avances dans l'histoire, mais ton temps ne compte pas pour les records, ni le succès sans être touché.",
+                "Nothing hurts you, and you bounce out of pits. The story goes on, but your time is not a record, and the run does not count as unhurt.",
+            ),
             Self::ColorStrength => tr(
                 "À quel point le filtre change les couleurs.",
                 "How much the filter changes colors.",
@@ -397,6 +473,13 @@ impl Field {
             Self::Fps => settings.show_fps,
             Self::Crt => settings.crt,
             Self::MuteAway => settings.mute_away,
+            Self::Calm => settings.calm,
+            Self::Marks => settings.marks,
+            Self::Captions => settings.captions,
+            Self::AutoRun => settings.auto_run,
+            Self::FullJump => settings.full_jump,
+            Self::Gentle => settings.gentle,
+            Self::Shield => settings.shield,
             _ => return None,
         })
     }
@@ -442,6 +525,7 @@ impl Field {
             Self::Particles => settings.particles.name().into(),
             Self::GameSpeed => format!("{}%", settings.game_speed),
             Self::ColorFilter => settings.color_filter.name().into(),
+            Self::TextSize => settings.text_size.name().into(),
             _ => format!("{}%", settings.slider(self)),
         }
     }

@@ -407,7 +407,8 @@ fn listen(
                 Sfx::Mumble
             });
         }
-        open_bubble(&mut commands, &art, bubble, tone);
+        let zoom = settings.text_size.zoom();
+        open_bubble(&mut commands, &art, bubble, tone, zoom);
     };
     if let Some(Answer { who, words }) = chatter.answer.take() {
         let there = who.is_none_or(|entity| foes.contains(entity) || tanukis.contains(entity));
@@ -623,9 +624,9 @@ fn wrap(text: &str) -> String {
         .join("\n")
 }
 
-fn open_bubble(commands: &mut Commands, art: &TalkArt, bubble: Bubble, tone: Tone) {
+fn open_bubble(commands: &mut Commands, art: &TalkArt, bubble: Bubble, tone: Tone, zoom: f32) {
     let font = || TextFont {
-        font_size: FontSize::Px(LARGE),
+        font_size: FontSize::Px(LARGE * zoom),
         ..default()
     };
     let column = tone as usize as f32;

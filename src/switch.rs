@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::{blink, is_calm},
     art::{Art, switches as image},
     gleam::{GOLD, Gleam},
     hazard::{INTACT, Kind, platform_part},
@@ -184,7 +185,12 @@ pub fn show_plates(
     }
     for (slab, mut sprite, mut gleam) in &mut slabs {
         let left = level.touched[slab.0];
-        let blinks = left < WARNING && clock.seconds() % 0.24 < 0.1;
+        let blinks = left < WARNING
+            && if is_calm() {
+                !blink(clock.seconds(), 1.0)
+            } else {
+                clock.seconds() % 0.24 < 0.1
+            };
         let lit = is_summoned(left) && !blinks;
         gleam.force = if lit { 0.3 } else { 0.0 };
         show(

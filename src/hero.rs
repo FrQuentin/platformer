@@ -5,6 +5,7 @@ use std::f32::consts::TAU;
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
+    access::{blink, is_calm},
     art::{Animated, Art},
     cuddle::Cuddle,
     dirt::Dirt,
@@ -889,15 +890,21 @@ fn tint(player: &Player, time: f32) -> Color {
         return boost.tint();
     }
     // L'etoile le fait changer de couleur, puis clignoter vers la fin.
-    let shining = player.star > 1.5 || player.star % 0.2 > 0.1;
+    let calm = is_calm();
+    let shining = player.star > 1.5 || player.star > 0.0 && blink(player.star, 5.0);
     let color = if shining {
-        Color::hsl(time * 500.0 % 360.0, 1.0, 0.7)
+        Color::hsl(time * if calm { 60.0 } else { 500.0 } % 360.0, 1.0, 0.7)
     } else {
         Color::WHITE
     };
     // Clignote tant qu'il est invincible.
-    let faded = player.morph.is_none() && player.invincible % 0.2 > 0.1;
-    color.with_alpha(if faded { 0.3 } else { 1.0 })
+    let hurt = player.morph.is_none() && player.invincible > 0.0;
+    color.with_alpha(match hurt {
+        // Sans flashs, il reste un peu transparent.
+        true if calm => 0.55,
+        true if !blink(player.invincible, 5.0) => 0.3,
+        _ => 1.0,
+    })
 }
 
 #[cfg(test)]

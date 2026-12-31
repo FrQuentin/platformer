@@ -4,6 +4,7 @@
 // Sur Windows, pas de console derriere le jeu fini.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod access;
 mod achievements;
 mod ambience;
 mod areas;
@@ -59,6 +60,7 @@ mod item;
 mod keycap;
 mod lang;
 mod lesson;
+mod lettering;
 mod level;
 mod medal;
 mod memoir;
@@ -116,6 +118,7 @@ mod workshop;
 use bevy::prelude::*;
 
 use crate::{
+    access::AccessPlugin,
     achievements::AchievementsPlugin,
     ambience::{AmbiencePlugin, cannon_shots, crusher_impacts},
     art::{animate, load_art, sway},
@@ -164,6 +167,7 @@ use crate::{
     item::update_auras,
     keycap::KeycapPlugin,
     lesson::LessonPlugin,
+    lettering::LetteringPlugin,
     level::{Levels, spawn_level},
     medal::{Medals, show_rescued, update_medals},
     menu::{AppState, MenuPlugin},
@@ -283,7 +287,7 @@ fn main() {
                 WeatherPlugin,
                 WaterPlugin,
             ),
-            (SoundPlugin, AmbiencePlugin),
+            (SoundPlugin, AmbiencePlugin, AccessPlugin, LetteringPlugin),
             (SplashPlugin, TitlePlugin, LessonPlugin),
             (
                 TransitionPlugin,
