@@ -45,6 +45,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   tremblent sur place, le temps que ta série s'arrête. Les plus coriaces, eux, ne bronchent pas.
 - **Une musique qui réagit** : des tambours et des cordes s'ajoutent quand le danger approche ou face
   à un boss, des cuivres quand il devient furieux, et des clochettes pendant une série d'ennemis battus.
+- **Une ambiance par monde** : les oiseaux de la prairie, les gouttes de la grotte, les machines de l'usine,
+  les vagues et les mouettes de l'île…
 - **Des pas qui changent avec le sol** : l'herbe, la pierre, le sable, la neige, la glace, le métal, le bois et les
   nuages ont chacun leur bruit.
 - **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.

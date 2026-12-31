@@ -11,6 +11,7 @@ mod achievements;
 mod ambience;
 mod areas;
 mod art;
+mod backdrop;
 mod background;
 mod bits;
 mod bomb;
@@ -135,6 +136,7 @@ use crate::{
     achievements::AchievementsPlugin,
     ambience::{AmbiencePlugin, cannon_shots, crusher_impacts},
     art::{animate, load_art, sway},
+    backdrop::BackdropPlugin,
     background::{Stroll, breathe, scroll_background, spawn_background},
     bomb::{Boom, blow_bombs, hit_with_bombs, show_bombs},
     boost::{is_boosted, play_boost},
@@ -325,6 +327,7 @@ fn main() {
                 EchoPlugin,
                 StepsPlugin,
                 AmbiencePlugin,
+                BackdropPlugin,
                 AccessPlugin,
                 LetteringPlugin,
             ),

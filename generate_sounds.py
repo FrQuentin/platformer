@@ -78,6 +78,10 @@ LOUDNESS = {
                      "achievement"], -11.5),
     # En boucle, derriere tout le reste.
     **dict.fromkeys(["ambience/portal", "ambience/laser", "ambience/bonus", "ambience/star"], -21),
+    # Le fond de chaque monde : on le remarque surtout quand la musique se calme.
+    **dict.fromkeys(["ambience/" + world for world in ("meadow", "cave", "desert", "ice", "haunted", "clouds", "factory",
+                                                       "space", "candy", "ocean", "neon", "castle", "island", "pirate",
+                                                       "cellar")], -25),
 }
 CEILING = 0.89
 
@@ -1128,3 +1132,168 @@ def footstep(floor):
 
 for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft"):
     save("step_" + floor, footstep(floor))
+
+# --- Le fond de chaque monde (voir backdrop.rs) ---
+# Vingt secondes en boucle. Tout ce qui depasse la fin revient au debut, et le bruit
+# est calcule en rond : on n'entend pas le raccord.
+SPAN = 20
+LENGTH = RATE * SPAN
+clock = np.arange(LENGTH) / RATE
+
+def air(dice, low, high):
+    """Un souffle entre ces deux frequences."""
+    f = np.fft.rfftfreq(LENGTH, 1 / RATE)
+    band = 1 / (1 + (low / np.maximum(f, 0.01)) ** 4) / (1 + (f / high) ** 4)
+    sound = np.fft.irfft(np.fft.rfft(dice.normal(0, 1, LENGTH)) * band, LENGTH)
+    return sound / np.sqrt(np.mean(sound ** 2))
+
+def swell(dice, least, waves=(1, 2, 3, 5)):
+    """Une force qui va et vient sans se presser, de `least` a 1."""
+    total = sum(np.sin(2 * np.pi * (k * clock / SPAN + dice.uniform())) / k ** 0.5 for k in waves)
+    return least + (1 - least) * (total - total.min()) / (total.max() - total.min())
+
+def scatter(dice, count, sound, gap=0.0):
+    """`sound(i)` a `count` moments au hasard, bien repartis ; `gap` : un echo a ce delai."""
+    out = np.zeros(LENGTH)
+    for i in range(count):
+        start = int(LENGTH * (i + dice.uniform(0.1, 0.9)) / count)
+        piece = sound(i)
+        for back in range(4 if gap else 1):
+            where = (start + int(RATE * gap * back) + np.arange(len(piece))) % LENGTH
+            np.add.at(out, where, piece * 0.42 ** back)
+    return out
+
+def sung(duration, pitch, force, harmonics=(1.0,)):
+    """Une voix : `pitch(x)` en Hz et `force(x)`, avec x de 0 a 1."""
+    x = np.linspace(0, 1, int(RATE * duration), endpoint=False)
+    turn = 2 * np.pi * np.cumsum(pitch(x) * np.ones(len(x))) / RATE
+    ends = np.clip(np.minimum(x, 1 - x) * duration / 0.008, 0, 1)
+    return sum(v * np.sin(turn * (k + 1)) for k, v in enumerate(harmonics)) * force(x) * ends
+
+hill = lambda x: np.sin(np.pi * x) ** 2
+fades = lambda speed: lambda x: np.exp(-x * speed)
+quiet = lambda seconds: np.zeros(int(RATE * seconds))
+
+def bird(dice):
+    """Quelques notes qui glissent, jamais tout a fait les memes."""
+    base, song = dice.uniform(2600, 4200), []
+    for _ in range(dice.integers(2, 6)):
+        start, bend = base * dice.uniform(0.85, 1.2), dice.uniform(-0.25, 0.3)
+        song += [sung(dice.uniform(0.06, 0.14), lambda x: start * (1 + bend * x + 0.05 * np.sin(12 * x)), hill, (1, 0.12)),
+                 quiet(dice.uniform(0.03, 0.09))]
+    return np.concatenate(song) * dice.uniform(0.35, 1)
+
+def drip(dice):
+    f = dice.uniform(900, 1900)
+    return sung(0.09, lambda x: f * (1 + 0.5 * x), fades(5)) * dice.uniform(0.4, 1)
+
+def blub(dice, low, high):
+    f = dice.uniform(low, high)
+    return sung(dice.uniform(0.07, 0.16), lambda x: f * (1 + 1.1 * x * x), hill, (1, 0.2)) * dice.uniform(0.4, 1)
+
+def bubbles(dice):
+    """Un chapelet de bulles qui remontent."""
+    return np.concatenate([piece for _ in range(dice.integers(3, 8))
+                           for piece in (blub(dice, 300, 900), quiet(dice.uniform(0.02, 0.1)))])
+
+def gull(dice):
+    f = dice.uniform(950, 1250)
+    cry = lambda: sung(dice.uniform(0.25, 0.4), lambda x: f * (1 + 0.5 * np.sin(np.pi * x ** 0.6)), hill, (1, 0.6, 0.35, 0.15))
+    return np.concatenate([piece for _ in range(dice.integers(2, 5)) for piece in (cry(), quiet(0.07))]) * dice.uniform(0.4, 1)
+
+def chime(dice, scale, duration=1.6):
+    f = freq(int(dice.choice(scale)))
+    return sung(duration, lambda x: f, fades(6), (1, 0.3, 0.1)) * dice.uniform(0.4, 1)
+
+def crackle(dice, count):
+    """Un feu : des petits claquements secs."""
+    pop = lambda i: dice.uniform(-1, 1, 260) * np.exp(-np.arange(260) / 45) * dice.uniform(0.1, 1) ** 2
+    return scatter(dice, count, pop)
+
+def surf(dice, count):
+    """Des vagues : elles montent vite, et se retirent longtemps."""
+    x = (clock * count / SPAN) % 1.0
+    wave = np.where(x < 0.3, np.sin(np.pi * x / 0.6) ** 2, np.cos(np.pi * (x - 0.3) / 1.4) ** 2)
+    return air(dice, 200, 1500) * (0.12 + 0.88 * wave) + 0.35 * air(dice, 2000, 6000) * wave ** 3
+
+def creak(dice):
+    """Du bois qui travaille : des petits a-coups de plus en plus lents."""
+    f, rate = dice.uniform(260, 420), dice.uniform(28, 45)
+    x = np.linspace(0, 1, int(RATE * dice.uniform(0.5, 0.9)))
+    beats = (np.cumsum(rate * (1.3 - 0.7 * x)) / RATE) % 1.0
+    return np.exp(-beats * 5) * np.sin(2 * np.pi * f * clock[:len(x)] * (1 + 0.1 * x)) * hill(x) * dice.uniform(0.5, 1)
+
+def drone(tones):
+    """Des notes tenues ; chacune fait un nombre entier de tours."""
+    return sum(v * np.sin(2 * np.pi * round(f * SPAN) / SPAN * clock) for f, v in tones)
+
+def whistle(dice, f, width):
+    """Le vent siffle dans une fente."""
+    return air(dice, f * (1 - width), f * (1 + width)) * swell(dice, 0) ** 3
+
+def backdrop(world):
+    dice = np.random.default_rng(sum(map(ord, world)))
+    if world == "meadow":
+        return 0.12 * air(dice, 300, 1800) * swell(dice, 0.3) + scatter(dice, 11, lambda i: bird(dice)) * 0.35
+    if world == "cave":
+        return (0.16 * air(dice, 35, 130) * swell(dice, 0.5) + 0.4 * scatter(dice, 9, lambda i: drip(dice), 0.21)
+                + 0.5 * scatter(dice, 16, lambda i: blub(dice, 80, 150)))
+    if world == "desert":
+        return (0.3 * air(dice, 200, 900) * swell(dice, 0.15) + 0.09 * whistle(dice, 620, 0.06)
+                + 0.07 * air(dice, 3000, 8000) * swell(dice, 0) ** 2)
+    if world == "ice":
+        crack = lambda i: sung(0.25, lambda x: 2300 * (1 - 0.6 * x ** 0.3), fades(14), (1, 0.5)) * dice.uniform(0.3, 1)
+        return (0.22 * air(dice, 350, 1300) * swell(dice, 0.15) + 0.12 * whistle(dice, 1050, 0.04)
+                + 0.09 * whistle(dice, 780, 0.04) + 0.22 * scatter(dice, 5, crack, 0.17))
+    if world == "haunted":
+        # Des grillons, un hibou, et le vent dans les branches.
+        chirps = np.maximum(0, np.sin(2 * np.pi * 21 * clock)) ** 2 * (np.sin(2 * np.pi * 0.75 * clock) > 0.1)
+        crickets = drone([(4100, 1), (4180, 0.6)]) * chirps * swell(dice, 0.1)
+        hoot = lambda i: np.concatenate([sung(0.22, lambda x: 370, hill, (1, 0.15)), quiet(0.12),
+                                         sung(0.55, lambda x: 385 - 45 * x, hill, (1, 0.15))]) * (1 - 0.4 * (i % 2))
+        return 0.045 * crickets + 0.3 * scatter(dice, 3, hoot, 0.3) + 0.14 * air(dice, 120, 600) * swell(dice, 0.1)
+    if world == "clouds":
+        return (0.2 * air(dice, 500, 2600) * swell(dice, 0.25)
+                + 0.1 * scatter(dice, 9, lambda i: chime(dice, [82, 84, 87, 89, 94]), 0.3))
+    if world == "factory":
+        # Un marteau a chaque seconde, des engrenages et des jets de vapeur.
+        thump = np.exp(-(clock % 1.0) * 14) * np.sin(2 * np.pi * 58 * (clock % 1.0))
+        gears = np.exp(-(clock % 0.25) * 90) * np.sin(2 * np.pi * 1300 * (clock % 0.25))
+        steam = lambda i: rustle(dice, 2500, 9000, lambda t: np.minimum(1, t / 0.05) * np.exp(-t * 3.5), 1.2)
+        return (0.5 * thump + 0.06 * gears + 0.05 * drone([(100, 1), (200, 0.5), (300, 0.3)])
+                + 0.1 * air(dice, 50, 220) + 0.3 * scatter(dice, 3, steam))
+    if world == "space":
+        # Presque rien : une nappe, et un signal tres loin.
+        ping = lambda i: sung(0.9, lambda x: (1320, 990, 1480)[i % 3], fades(7))
+        return (0.12 * drone([(55, 1), (55.15, 0.9), (82.5, 0.5), (110.1, 0.3)]) * swell(dice, 0.4)
+                + 0.05 * air(dice, 90, 350) * swell(dice, 0) + 0.1 * scatter(dice, 3, ping, 0.45))
+    if world == "candy":
+        # Des clochettes de sucre, dans le ton de sa musique, et des bulles qui petillent.
+        return (0.12 * scatter(dice, 14, lambda i: chime(dice, [81, 83, 85, 88, 90, 93], 0.9))
+                + 0.14 * scatter(dice, 26, lambda i: blub(dice, 900, 1700)) + 0.05 * air(dice, 500, 2000) * swell(dice, 0.3))
+    if world == "ocean":
+        whale = lambda i: sung(2.6, lambda x: (170, 210)[i % 2] * (1 + 0.55 * np.sin(np.pi * x) + 0.02 * np.sin(60 * x)), hill, (1, 0.3, 0.1))
+        return (0.3 * air(dice, 40, 260) * swell(dice, 0.5) + 0.22 * scatter(dice, 7, lambda i: bubbles(dice))
+                + 0.2 * scatter(dice, 2, whale, 0.6))
+    if world == "neon":
+        # Le courant dans les tubes, des vehicules au loin, des donnees qui passent.
+        flicker = 1 - 0.8 * (np.sin(2 * np.pi * 13 * clock) > 0.6) * (swell(dice, 0) > 0.85)
+        car = lambda i: rustle(dice, 200, 1100, lambda t: np.sin(np.pi * t / 2.4) ** 4, 2.4)
+        data = lambda i: np.concatenate([sung(0.045, lambda x, f=f: f, hill) for f in dice.choice([1760, 2093, 2637, 3136], 6)])
+        return (0.05 * drone([(120 * k, 1 / k) for k in range(1, 8)]) * flicker + 0.5 * scatter(dice, 4, car)
+                + 0.09 * scatter(dice, 6, data, 0.25))
+    if world == "castle":
+        clank = lambda i: sum(v * sung(0.5, lambda x, f=f: f, fades(11)) for f, v in ((410, 1), (1130, 0.6), (1870, 0.3)))
+        return (0.24 * air(dice, 60, 300) * swell(dice, 0.2) + 0.08 * whistle(dice, 430, 0.07) + 0.45 * crackle(dice, 130)
+                + 0.12 * scatter(dice, 3, clank, 0.28))
+    if world == "island":
+        return 0.2 * surf(dice, 4) + 0.2 * scatter(dice, 4, lambda i: gull(dice))
+    if world == "pirate":
+        return (0.2 * surf(dice, 5) + 0.35 * scatter(dice, 6, lambda i: creak(dice)) + 0.12 * air(dice, 250, 1000) * swell(dice, 0.1)
+                + 0.1 * scatter(dice, 2, lambda i: gull(dice)))
+    # Un souterrain.
+    return 0.1 * air(dice, 60, 260) * swell(dice, 0.4) + 0.4 * scatter(dice, 7, lambda i: drip(dice), 0.27)
+
+for world in ("meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle",
+              "island", "pirate", "cellar"):
+    save("ambience/" + world, backdrop(world).tolist())
