@@ -29,7 +29,7 @@ use crate::{
     camera::{GameCamera, camera_follow},
     climber::CLIMBER,
     clip::{self, Area, Clip},
-    draft,
+    current, draft,
     finish::POLE,
     game::Game,
     gamepad::{Icon, Pad, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_entry},
@@ -256,6 +256,26 @@ const TABS: [Tab; 12] = [
                 "Mine: chained to the bottom",
             ),
             ('O', "Baleine et son jet", "Whale and its spout"),
+            (
+                current::LEFT,
+                "Courant vers la gauche : on ne peut pas le remonter",
+                "Left current: nobody can swim against it",
+            ),
+            (
+                current::RIGHT,
+                "Courant vers la droite : on ne peut pas le remonter",
+                "Right current: nobody can swim against it",
+            ),
+            (
+                current::UP,
+                "Courant qui monte : il emporte vers la surface",
+                "Rising current: it carries you up",
+            ),
+            (
+                current::DOWN,
+                "Courant qui descend : il entraîne vers le fond",
+                "Sinking current: it drags you down",
+            ),
         ],
     ),
     (
@@ -486,7 +506,9 @@ fn exists(symbol: char, level: &LevelFile) -> bool {
         '!' if level.dark.is_some() => true,
         _ if is_way(symbol) => level.hidden.is_some(),
         ',' => theme.has_sea(),
-        'u' => level.water || theme == Theme::Island,
+        'u' | current::LEFT | current::RIGHT | current::UP | current::DOWN => {
+            level.water || theme == Theme::Island
+        }
         '!' => matches!(theme, Theme::Island | Theme::Pirate | Theme::Haunted),
         _ => true,
     }
@@ -2245,8 +2267,34 @@ fn pair_number(symbol: char) -> Option<&'static str> {
 
 /// Les images de tool_icons.png, dans l'ordre (generate_tool_icons.py).
 const TOOL_ICONS: [char; crate::ui::TOOL_ICONS as usize] = [
-    'm', 'w', '1', '2', '~', '%', ';', PULLEY, '<', '>', 'Q', 'q', 'l', 'Y', 'f', 'F', '"', '\\',
-    'A', 'a', TOWER, RAZE, WAYS.0, WAYS.1,
+    'm',
+    'w',
+    '1',
+    '2',
+    '~',
+    '%',
+    ';',
+    PULLEY,
+    '<',
+    '>',
+    'Q',
+    'q',
+    'l',
+    'Y',
+    'f',
+    'F',
+    '"',
+    '\\',
+    'A',
+    'a',
+    TOWER,
+    RAZE,
+    WAYS.0,
+    WAYS.1,
+    current::LEFT,
+    current::RIGHT,
+    current::UP,
+    current::DOWN,
 ];
 
 /// L'image d'un outil dans son bouton.

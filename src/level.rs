@@ -20,6 +20,7 @@ use crate::{
     butterfly::spawn_butterflies,
     checkpoint,
     climber::{self, CLIMBER, spawn_climbers},
+    current::{self, Currents, spawn_currents},
     dark::{door_sprite, glint, spawn_door, spawn_light},
     den::spawn_den,
     difficulty::Difficulty,
@@ -145,7 +146,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -169,6 +170,8 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// ¥ plante ou grimper : une colonne de cases en fait une seule (voir climber.rs)
 ///
 /// µ dalle : elle fait apparaitre les plateformes ¬ les plus proches (voir switch.rs)
+///
+/// ← → ↑ ↓ courant : il emporte le heros, dans l'eau (voir current.rs)
 ///
 /// ¦ faux mur : on dirait du sol, mais on passe a travers (voir veil.rs)
 ///
@@ -768,6 +771,7 @@ pub struct Level {
     slopes: HashMap<IVec2, bool>,
     pub geysers: Vec<Geyser>,
     pub ropes: Vec<Rope>,
+    pub currents: Currents,
     pub pulleys: Vec<Pulley>,
     pub crates: Vec<Crate>,
     /// Le milieu de la case de chaque dalle.
@@ -884,6 +888,7 @@ impl Level {
             slopes: HashMap::default(),
             geysers: Vec::new(),
             ropes: Vec::new(),
+            currents: Currents::default(),
             pulleys: Vec::new(),
             crates: Vec::new(),
             plates: Vec::new(),
@@ -926,6 +931,7 @@ impl Level {
         for (cell, symbol) in file.cells() {
             level.place(file, cell, symbol);
         }
+        level.currents.extend(current::through_items(file));
         let mut medals: Vec<_> = level
             .items
             .iter_mut()
@@ -1107,6 +1113,10 @@ impl Level {
                 // Il peut manquer dans l'editeur.
                 self.portals
                     .extend(exit.map(|(exit, _)| (home, center(exit))));
+            }
+            current::LEFT | current::RIGHT | current::UP | current::DOWN => {
+                self.currents
+                    .extend(current::flow(symbol).map(|flow| (cell, flow)));
             }
             _ => {
                 let enemy = enemy::Kind::from_symbol(symbol);
@@ -1554,6 +1564,7 @@ pub fn spawn_level(
     spawn_geysers(&mut commands, &art, &level);
     spawn_ropes(&mut commands, &art, &level);
     spawn_climbers(&mut commands, &art, &level);
+    spawn_currents(&mut commands, &level);
     spawn_pulleys(&mut commands, &art, &level);
     spawn_boxes(&mut commands, &art, &level);
     spawn_plates(&mut commands, &art, &level);
@@ -1949,6 +1960,9 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
             ..ground_sprite(art, theme, IVec2::ZERO, ground::TOP)
         },
         CLIMBER => climber::sprite(art, theme),
+        current::LEFT | current::RIGHT | current::UP | current::DOWN => {
+            current::sprite(art, symbol)
+        }
         ';' => art.ropes.sprite(rigging::first(theme) + rigging::TIP),
         'O' => Sprite {
             custom_size: Some(WHALE),

@@ -16,12 +16,8 @@ use std::{
 
 use bevy::prelude::*;
 
-#[cfg(test)]
 use crate::{
-    difficulty::Difficulty,
-    level::{Levels, SECRET},
-};
-use crate::{
+    current,
     enemy::{Contact, Enemy},
     ghost::{Gaze, Ghost},
     icicle::Icicle,
@@ -32,6 +28,11 @@ use crate::{
     pipe,
     plant::Plant,
     player::{Input, MAX_DASHES, PLAYER_SIZE, Player, advance},
+};
+#[cfg(test)]
+use crate::{
+    difficulty::Difficulty,
+    level::{Levels, SECRET},
 };
 
 const DT: f32 = 1.0 / 60.0;
@@ -232,26 +233,27 @@ fn index(level: &Level, cell: IVec2) -> usize {
     ((cell.y + DEPTH) * level.width + cell.x) as usize
 }
 
-/// Nombre de cases a parcourir jusqu'au but, en volant et par les portails.
+/// Nombre de cases a parcourir jusqu'au but, en volant et par les portails, sans
+/// remonter un courant.
 fn distances(level: &Level, goal: Vec2) -> Vec<u32> {
     let cell = |position: Vec2| (position / TILE).floor().as_ivec2();
     let index = |cell: IVec2| index(level, cell);
     let mut distances = vec![u32::MAX; (level.width * (level.height + DEPTH)) as usize];
     let mut queue = VecDeque::from([cell(goal)]);
     distances[index(cell(goal))] = 0;
-    while let Some(current) = queue.pop_front() {
-        let next = distances[index(current)] + 1;
-        let around = [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y].map(|side| current + side);
+    while let Some(here) = queue.pop_front() {
+        let next = distances[index(here)] + 1;
+        let around = [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y].map(|side| here + side);
         // A l'envers : de la sortie vers l'entree.
-        let portals = level
-            .portals
-            .iter()
-            .filter(|(_, exit)| cell(*exit) == current);
+        let portals = level.portals.iter().filter(|(_, exit)| cell(*exit) == here);
         let doors = level.doors.iter().chain(&level.pipes);
         let doors = doors.flat_map(|&(a, b)| [(a, b), (b, a)]);
-        let doors = doors.filter(|(_, exit)| cell(*exit) == current);
+        let doors = doors.filter(|(_, exit)| cell(*exit) == here);
         let entrances = portals.copied().chain(doors).map(|(a, _)| cell(a));
-        for neighbor in around.into_iter().chain(entrances) {
+        let around = around
+            .into_iter()
+            .filter(|&from| current::lets_through(level, from, here));
+        for neighbor in around.chain(entrances) {
             if neighbor.y >= -DEPTH
                 && !level.is_solid(neighbor)
                 && distances[index(neighbor)] == u32::MAX
@@ -1385,4 +1387,55 @@ fn climbing_plants_lead_to_a_treasure() {
         jobs.into_iter().map(|job| job.join().unwrap()).count()
     });
     assert!(count >= 8);
+}
+
+/// Des cachettes des abysses ne s'ouvrent qu'a ceux qui prennent un courant : en
+/// eau calme, aucun chemin n'y mene. Et si on la rate, on peut y revenir.
+#[test]
+fn some_secrets_need_a_current() {
+    let levels = Levels::load();
+    let file = levels.get(11).unwrap();
+    let level = Level::new(file);
+    let mut walls = Level::new(file);
+    let dead = |level: &Level, from: IVec2, to: IVec2| {
+        level.is_solid(to)
+            || [from, to]
+                .iter()
+                .any(|cell| level.currents.contains_key(cell))
+    };
+    break_all(&mut walls);
+    // Du depart, de chaque point de passage et de l'arrivee.
+    let stops = level.items.iter();
+    let stops = stops.filter(|(item, _)| *item == Item::Checkpoint);
+    let mut next: Vec<_> = stops.map(|(_, place)| cell(*place)).collect();
+    next.extend([cell(level.spawn), cell(level.flag)]);
+    let mut calm: HashSet<_> = next.iter().copied().collect();
+    while let Some(here) = next.pop() {
+        for side in [IVec2::X, -IVec2::X, IVec2::Y, -IVec2::Y] {
+            let there = here + side;
+            let inside =
+                (0..level.width).contains(&there.x) && (-DEPTH..level.height).contains(&there.y);
+            if inside && !dead(&walls, here, there) && calm.insert(there) {
+                next.push(there);
+            }
+        }
+    }
+    let gems = level.items.iter().filter(|(item, place)| {
+        *item == Item::Gem && level.veils.iter().any(|veil| veil.contains(&cell(*place)))
+    });
+    let secrets: Vec<_> = gems
+        .filter(|(_, place)| !calm.contains(&cell(*place)))
+        .collect();
+    assert_eq!(secrets.len(), 2);
+    std::thread::scope(|scope| {
+        for &&(item, gem) in &secrets {
+            let level = &level;
+            scope.spawn(move || {
+                // Juste apres : il refait un tour de manege.
+                let after = Vec2::new(gem.x + 6.0 * TILE, 3.5 * TILE);
+                let from = start(level, after, false);
+                assert!(reach(level, &from, Some((item, gem))).is_ok(), "{gem}");
+            });
+        }
+    });
 }

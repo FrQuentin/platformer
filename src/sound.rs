@@ -31,6 +31,8 @@ pub enum Sfx {
     Dash,
     /// Il tombe dans la mer.
     Splash,
+    /// Un courant l'emporte (voir current.rs).
+    Current,
     /// Le canon d'un boss.
     Cannon,
     /// Un bloc de glace casse.
@@ -137,9 +139,10 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 81] = [
+    const ALL: [(Self, &str); 82] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
+        (Self::Current, "current"),
         (Self::Cannon, "cannon"),
         (Self::Shatter, "shatter"),
         (Self::Splash, "splash"),

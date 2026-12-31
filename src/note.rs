@@ -8,6 +8,7 @@ use crate::{
     art::{Art, block},
     boxes::BOX,
     climber::CLIMBER,
+    current,
     level::{Level, center},
     physics::{TILE, step},
     pipe::WAYS,
@@ -26,7 +27,7 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 11] = [
+const WRITTEN: [(char, char); 15] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
@@ -38,6 +39,10 @@ const WRITTEN: [(char, char); 11] = [
     (PLATE, 'µ'),
     (SUMMONED, '¬'),
     (VEIL, '¦'),
+    (current::LEFT, '←'),
+    (current::RIGHT, '→'),
+    (current::UP, '↑'),
+    (current::DOWN, '↓'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

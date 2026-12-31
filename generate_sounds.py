@@ -853,6 +853,22 @@ def chime(midi=72, duration=0.9):
 
 save("note", chime())
 
+# Un courant emporte le heros (voir current.rs).
+def rush(duration=0.8):
+    """L'eau file : un souffle grave qui enfle, passe, et s'eloigne."""
+    dice = random.Random(21)
+    n, low, deep, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        way, t = i / n, i / RATE
+        swell = math.sin(math.pi * way ** 0.6)
+        low += (dice.uniform(-1, 1) - low) * (0.02 + 0.09 * swell)
+        deep += (low - deep) * 0.02
+        gurgle = 0.1 * math.sin(2 * math.pi * (230 + 70 * math.sin(2 * math.pi * 7 * t)) * t)
+        out.append((2.2 * (low - deep) + gurgle) * swell ** 1.4)
+    return out
+
+save("current", rush())
+
 # Le tanuki (voir tanuki.rs).
 def yip(notes, wobble=0.05, volume=0.42):
     """Une petite voix ronde : chaque note (de, a, duree) glisse et s'ouvre."""

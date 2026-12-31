@@ -23,6 +23,7 @@ mod climber;
 mod clip;
 mod cuddle;
 mod cups;
+mod current;
 mod dark;
 mod debug;
 mod defeat;
@@ -133,6 +134,7 @@ use crate::{
     climber::climber_movement,
     cuddle::cuddle,
     cups::CupsPlugin,
+    current::{CurrentPlugin, current_movement},
     dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     defeat::DefeatPlugin,
@@ -287,7 +289,7 @@ fn main() {
                 GraphicsPlugin,
                 GleamPlugin,
                 WeatherPlugin,
-                (WaterPlugin, ShockPlugin),
+                (WaterPlugin, CurrentPlugin, ShockPlugin),
             ),
             (SoundPlugin, AmbiencePlugin, AccessPlugin, LetteringPlugin),
             (SplashPlugin, TitlePlugin, LessonPlugin),
@@ -374,6 +376,7 @@ fn main() {
                         whale_movement,
                         rope_movement,
                         climber_movement,
+                        current_movement,
                         show_plates,
                         lift_veils,
                         pulley_movement,

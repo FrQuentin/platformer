@@ -122,6 +122,9 @@ pub struct Art {
     pub ropes: Sheet,
     pub switches: Sheet,
     pub climbers: Sheet,
+    /// Voir current.rs.
+    pub currents: Handle<Image>,
+    pub flow: Handle<Image>,
     pub pulleys: Sheet,
     /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
     pub whale: Sheet,
@@ -811,6 +814,8 @@ pub fn load_art(
         ropes,
         switches,
         climbers,
+        currents: assets.load("currents.png"),
+        flow: assets.load("flow.png"),
         pulleys,
         blocks,
         platforms,

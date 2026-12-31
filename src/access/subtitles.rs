@@ -249,6 +249,8 @@ pub enum What {
     /// Un objet sort d'un bloc.
     Gift,
     Finds(Item),
+    /// Un courant l'emporte, dans ce sens.
+    Current(IVec2),
 
     Explosion,
     /// Une mine va sauter.
@@ -321,7 +323,7 @@ impl What {
             | BossRain | BossStunned | BossBeaten => Topic::Boss,
             Lava | Fireball | Meteor | Laser | Crusher | Cannon | IceCannon | Piranha | Icicle
             | Crumbles | RopeSnaps => Topic::Dangers,
-            Secret | Door | Portal | Pipe | Plate | Gift | Finds(_) => Topic::World,
+            Secret | Door | Portal | Pipe | Plate | Gift | Finds(_) | Current(_) => Topic::World,
             Explosion | Alarm | Geyser => Topic::Sounds,
         }
     }
@@ -381,6 +383,7 @@ impl What {
             Self::Explosion => &["explosion", "tnt"],
             Self::Alarm => &["beep"],
             Self::Geyser => &["geyser"],
+            Self::Current(_) => &["current"],
             _ => &[],
         }
     }
@@ -452,6 +455,12 @@ impl What {
                 "Mécanisme : une dalle s'enfonce",
                 "Mechanism: a plate clicks",
             ),
+            Self::Current(way) => match (way.x, way.y) {
+                (1, _) => tr("Un courant t'emporte à droite", "A current pulls you right"),
+                (-1, _) => tr("Un courant t'emporte à gauche", "A current pulls you left"),
+                (_, 1) => tr("Un courant te fait monter", "A current lifts you up"),
+                _ => tr("Un courant t'entraîne au fond", "A current drags you down"),
+            },
             Self::Gift => tr("Un objet sort du bloc", "An item comes out of the block"),
             Self::Finds(item) => match item {
                 Item::Coin => tr("Pièce", "Coin"),
@@ -623,6 +632,7 @@ fn caption(sound: &str) -> Option<&'static str> {
         "explosion" | "tnt" => tr("Explosion !", "Explosion!"),
         "beep" => tr("Bip d'alerte !", "Warning beep!"),
         "laser" => tr("Tir de laser", "Laser shot"),
+        "current" => tr("L'eau gronde", "The water rushes"),
         "geyser" => tr("Un geyser gronde", "A geyser roars"),
         "crusher" => tr("Une presse s'écrase", "A crusher slams down"),
         "cannon" => tr("Coup de canon", "Cannon shot"),
@@ -1162,6 +1172,7 @@ mod tests {
             What::Explosion,
             What::Alarm,
             What::Geyser,
+            What::Current(IVec2::X),
         ];
         all.extend(kinds.map(What::Attacks));
         for what in all {

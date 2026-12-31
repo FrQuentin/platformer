@@ -10,6 +10,7 @@ use crate::{
     breath::Lungs,
     camera::{SHAKE_TIME, Shake},
     cuddle::Cuddle,
+    current,
     dirt::Dirt,
     fear::Streak,
     finish::Finale,
@@ -203,6 +204,8 @@ pub struct Player {
     impact: f32,
     /// La derniere corde ou il s'est balance.
     pub swing: Option<Swing>,
+    /// Le courant qui l'emporte (voir current.rs).
+    pub drift: Vec2,
     /// Lance par elle : il garde son elan jusqu'au sol.
     flung: bool,
     /// Faux pour verifier que les niveaux sont faisables sans (solver.rs).
@@ -300,6 +303,7 @@ impl Default for Player {
             pound: None,
             impact: 0.0,
             swing: None,
+            drift: Vec2::ZERO,
             flung: false,
             wall_jumps: true,
             riding: None,
@@ -925,6 +929,7 @@ fn go(
         *velocity = Vec2::new(0.0, down);
     }
 
+    player.drift = current::carry(player.drift, current::at(level, *position), dt);
     // Ce qui l'emporte : un tapis roulant ou sa plateforme.
     let mut carry = match floor {
         '>' => BELT_SPEED,
@@ -943,8 +948,8 @@ fn go(
         position.y += shifts[index].y;
     }
 
-    let falling = velocity.y <= 0.0;
-    let mut motion = Vec2::new(velocity.x + carry, velocity.y);
+    let mut motion = Vec2::new(velocity.x + carry, velocity.y) + player.drift;
+    let falling = motion.y <= 0.0;
     // Du nuage ou il s'enfonce, il remonte sur le sol d'a cote en marchant.
     if player.riding.is_some() && player.sunk > 0.0 {
         let ahead = *position + Vec2::X * motion.x * dt;
@@ -957,7 +962,12 @@ fn go(
     let old_feet = position.y - feet;
     position.x += corner_shift(*position, motion, PLAYER_SIZE, level, dt);
     let hits = move_and_collide(position, &mut motion, PLAYER_SIZE, level, dt);
-    velocity.y = motion.y;
+    // Le courant n'est pas son elan ; mais le sol ou un plafond l'arrete.
+    velocity.y = if motion.y == 0.0 {
+        0.0
+    } else {
+        motion.y - player.drift.y
+    };
     player.rampage = player.wolf && !pounding && velocity.x.abs() > wolf::RAMPAGE * speed;
     let mut cleared = false;
     if player.rampage {

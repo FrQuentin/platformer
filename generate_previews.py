@@ -5,7 +5,7 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 176, 2: 401, 3: 328, 4: 62, 5: 47, 6: 223, 7: 246, 8: 266, 9: 438, 10: 379, 11: 150, 12: 138, 13: 332, 14: 142, 15: 375, 101: 41, 102: 50, 103: 88, 104: 178}
+PLACES = {1: 176, 2: 401, 3: 328, 4: 62, 5: 47, 6: 223, 7: 246, 8: 266, 9: 438, 10: 379, 11: 198, 12: 138, 13: 332, 14: 142, 15: 375, 101: 41, 102: 50, 103: 88, 104: 178}
 # Les lignes a sauter en bas, quand le sol y est haut.
 LIFTS = {}
 COLUMNS, ROWS, FIRST = 19, 10, 5

@@ -252,10 +252,21 @@ def tower(raze):
     return img
 
 
+def current(way):
+    """De l'eau qui file, et une grosse fleche."""
+    img = new()
+    pen = ImageDraw.Draw(img)
+    for lane, (start, end) in ((3, (3, 15)), (8, (8, 21)), (15, (2, 14)), (20, (7, 20))):
+        pen.line((start, lane, end, lane) if way in ("left", "right") else (lane, start, lane, end), fill=BLUE)
+    tips = {"left": (4, 12), "right": (19, 12), "up": (12, 4), "down": (12, 19)}
+    img.alpha_composite(arrow(way, *tips[way], W, 11))
+    return img
+
 # Dans l'ordre de TOOL_ICONS (src/editor.rs).
 ICONS = [slide(False), slide(True), blink(False), blink(True), crumble(), cloud(), rope(), pulley(), belt(True), belt(False),
          cannon(True), cannon(False), laser(), geyser(), fire_lava(), finish(), pipe(False), pipe(True),
-         portal(False), portal(True), tower(False), tower(True), way(False), way(True)]
+         portal(False), portal(True), tower(False), tower(True), way(False), way(True),
+         *(current(side) for side in ("left", "right", "up", "down"))]
 
 if __name__ == "__main__":
     # Un pixel transparent autour de chaque image.

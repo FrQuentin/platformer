@@ -20,6 +20,7 @@ use crate::{
     art::{Art, liquid},
     bits::{Bit, Toss, throw},
     camera::GameCamera,
+    current,
     enemy::Enemy,
     gleam::add_light,
     graphics::{Amount, Glow},
@@ -377,7 +378,10 @@ fn rise(
         let change = (goal - bubble.velocity) * ease;
         bubble.velocity += change;
         let sway = 14.0 * (bubble.age * 5.0 + bubble.seed).sin();
-        transform.translation += ((bubble.velocity + Vec2::X * sway) * dt).extend(0.0);
+        // Les courants les emportent aussi.
+        let flow = current::at(&level, transform.translation.truncate());
+        let speed = bubble.velocity + Vec2::X * sway + flow;
+        transform.translation += (speed * dt).extend(0.0);
         let place = transform.translation.truncate();
         if !level.swims(place) {
             // Deux gouttelettes, la ou elle a eclate.
