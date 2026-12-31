@@ -29,6 +29,7 @@ use crate::{
     boss::BossArt,
     boxes::{self, BOX},
     camera::{GameCamera, camera_follow},
+    chameleon::CHAMELEON,
     climber::CLIMBER,
     clip::{self, Area, Clip},
     current, draft,
@@ -73,7 +74,7 @@ type Tab = (&'static str, &'static str, &'static [Tool]);
 
 const ERASER: char = '.';
 
-const TABS: [Tab; 12] = [
+const TABS: [Tab; 13] = [
     (
         "Terrain",
         "Ground",
@@ -219,6 +220,12 @@ const TABS: [Tab; 12] = [
             ('N', "Cracheur", "Spitter"),
             ('K', "Fonceur", "Charger"),
             ('V', "Volant", "Flyer"),
+        ],
+    ),
+    (
+        "Filous",
+        "Tricksters",
+        &[
             (
                 '-',
                 "Tortue : sa carapace se pousse, se ramasse et se lance",
@@ -239,6 +246,11 @@ const TABS: [Tab; 12] = [
                 MOLE,
                 "Taupinouille : cachée sous terre, elle te saute dessus",
                 "Diggadoodle: it hides underground, then pops out",
+            ),
+            (
+                CHAMELEON,
+                "Caméléon : contre un mur, il vole ; rattrape-le",
+                "Chameleon: on a wall, it steals; catch it",
             ),
             (
                 'G',
@@ -566,7 +578,7 @@ pub fn world_name(theme: Theme) -> &'static str {
 
 /// Ce qui vit dans le niveau, plantes et poissons compris.
 pub fn is_foe(symbol: char) -> bool {
-    [BOMBER, MOLE].contains(&symbol) || "EHRNKV-j`u,xyz".contains(symbol)
+    [BOMBER, MOLE, CHAMELEON].contains(&symbol) || "EHRNKV-j`u,xyz".contains(symbol)
 }
 
 /// Ce qui se pose sur un tuyau : les passages secrets et les plantes.
@@ -1740,6 +1752,7 @@ const TAB_COLORS: [Color; TABS.len()] = [
     Color::srgb(0.12, 0.56, 0.42),
     Color::srgb(0.20, 0.50, 0.74),
     Color::srgb(0.78, 0.26, 0.26),
+    Color::srgb(0.36, 0.62, 0.36),
     Color::srgb(0.16, 0.42, 0.80),
     Color::srgb(0.44, 0.47, 0.60),
     Color::srgb(0.80, 0.58, 0.10),
@@ -1750,7 +1763,9 @@ const TAB_COLORS: [Color; TABS.len()] = [
     Color::srgb(0.86, 0.44, 0.14),
 ];
 /// Leurs icones, dans editor_icons.png.
-const TAB_ICONS: [usize; TABS.len()] = [16, PIPE, 17, 18, 81, 19, COIN, 21, 20, 23, SKULL, FLAG];
+const TAB_ICONS: [usize; TABS.len()] = [
+    16, PIPE, 17, 18, MASK, 81, 19, COIN, 21, 20, 23, SKULL, FLAG,
+];
 
 /// Un bouton en relief : clair en haut, sombre en bas.
 fn relief(color: Color) -> BorderColor {
@@ -2321,6 +2336,7 @@ const FLAG: usize = 22;
 const PIPE: usize = 80;
 const SAVE: usize = 84;
 const PIPETTE: usize = 85;
+const MASK: usize = 86;
 
 /// La place de son icone dans editor_icons.png (generate_editor_icons.py).
 fn icon(order: Order) -> Option<usize> {
@@ -5382,9 +5398,19 @@ mod tests {
                 LOCK + 1,
                 UNLOCK + 1,
                 SAVE + 1,
-                PIPETTE + 1
+                PIPETTE + 1,
+                MASK + 1
             ],
-            [BLOCKS, DOTS, LOCK, UNLOCK, SAVE, PIPETTE, count as usize]
+            [
+                BLOCKS,
+                DOTS,
+                LOCK,
+                UNLOCK,
+                SAVE,
+                PIPETTE,
+                MASK,
+                count as usize
+            ]
         );
         // Les suivantes sont celles des reglages : voir le test de options.rs.
         let last = crate::options::KEYBOARD;

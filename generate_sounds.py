@@ -776,6 +776,22 @@ def dig(duration=0.95, burst=0.55):
     return out
 
 save("dig", dig())
+
+# Le cameleon (voir chameleon.rs) : sa langue file, claque, puis revient.
+def slurp(duration=0.36):
+    dice = random.Random(23)
+    n, phase, low, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        t, way = i / RATE, i / n
+        low += (dice.uniform(-1, 1) - low) * 0.3
+        pitch = 260 + 900 * math.sin(math.pi * way) ** 2 + 60 * math.sin(2 * math.pi * 34 * t)
+        phase += pitch / RATE
+        snap = math.exp(-((way - 0.5) / 0.03) ** 2)
+        v = 0.5 * math.sin(2 * math.pi * phase) * (0.4 + 0.6 * way) + 0.35 * low * way + 1.2 * low * snap
+        out.append(v * min(1.0, i / 200, (n - i) / (RATE * 0.05)))
+    return out
+
+save("slurp", slurp())
 save("boulder", thud())
 
 # L'editeur de niveaux (voir editor.rs). On les entend sans arret : courts et

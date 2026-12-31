@@ -162,6 +162,8 @@ pub struct Art {
     pub bomb: Sheet,
     /// Voir `mole`.
     pub mole: Sheet,
+    /// Voir `chameleon`.
+    pub chameleon: Sheet,
     pub boulder: Sheet,
     pub night_eyes: Sheet,
     /// Voir tanuki.rs.
@@ -540,6 +542,21 @@ pub mod mole {
     pub const COUNT: usize = 16;
 }
 
+/// chameleon.png, dans l'ordre de generate_chameleon.py.
+pub mod chameleon {
+    /// Il vise puis tire la langue, au mur ; puis les memes, sur ses pattes.
+    pub const AIM: usize = 0;
+    pub const RUN: usize = 4;
+    pub const STEPS: usize = 6;
+    pub const CLIMB: usize = 10; // deux images
+    pub const FLAT: usize = 12;
+    /// Camoufle, aux couleurs de chaque monde (voir `Theme::row`) : accroche au
+    /// mur, puis sur ses pattes, trois regards chacun, et enfin ecrase.
+    pub const HIDDEN: usize = 13;
+    pub const LOOKS: usize = 7;
+    pub const COUNT: usize = HIDDEN + 14 * LOOKS;
+}
+
 /// night.png : une ligne par animal, dans l'ordre de generate_night.py.
 /// D'abord huit images pour bouger.
 pub mod night {
@@ -800,6 +817,7 @@ pub fn load_art(
     let turtle = strip("turtle.png", UVec2::new(24, 20), turtle::COUNT);
     let golem = strip("golem.png", UVec2::new(40, 48), golem::COUNT);
     let bomber = strip("bomber.png", UVec2::new(32, 44), bomber::COUNT);
+    let chameleon = strip("chameleon.png", UVec2::new(36, 30), chameleon::COUNT);
     let mole = strip("mole.png", UVec2::splat(28), mole::COUNT);
     let bomb = strip("bomb.png", UVec2::splat(18), 2 * SPARKS);
     let boulder = strip("boulder.png", UVec2::splat(18), TURNS);
@@ -927,6 +945,7 @@ pub fn load_art(
         bomber,
         bomb,
         mole,
+        chameleon,
         tanuki,
         boulder,
         night_eyes,
@@ -1017,6 +1036,7 @@ mod tests {
             ("bomber", 34 * bomber::COUNT, 46),
             ("bomb", 20 * 2 * SPARKS, 20),
             ("mole", 30 * mole::COUNT, 30),
+            ("chameleon", 38 * chameleon::COUNT, 32),
             ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
             ("tanuki", 50 * tanuki::image::COUNT, 48 * tanuki::COATS),

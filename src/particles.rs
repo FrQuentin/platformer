@@ -270,13 +270,23 @@ const GAIN_LIFE: f32 = 0.9;
 /// "+2" : plus le gain est gros, plus il se voit, et plus il part de haut pour
 /// ne pas cacher le precedent.
 pub fn float_gain(commands: &mut Commands, hero: Vec2, coins: u32) {
-    let rank = coins.min(4) as f32;
+    let color = Color::srgb_u8(255, 214, 64);
+    float_text(commands, hero, format!("+{coins}"), coins, color);
+}
+
+/// En rouge : on vient de le voler.
+pub fn float_loss(commands: &mut Commands, hero: Vec2, words: &str) {
+    float_text(commands, hero, words.into(), 2, Color::srgb_u8(255, 96, 88));
+}
+
+fn float_text(commands: &mut Commands, hero: Vec2, words: String, rank: u32, color: Color) {
+    let rank = rank.min(4) as f32;
     let place = hero + Vec2::Y * (6.0 + 30.0 * rank);
     // Une grande police reduite : nette malgre le zoom de la camera.
     let scale = Vec2::splat(0.5 + 0.08 * rank);
     let text = |color| {
         (
-            Text2d::new(format!("+{coins}")),
+            Text2d::new(words.clone()),
             TextFont {
                 font_size: FontSize::Px(LARGE),
                 ..default()
@@ -287,7 +297,7 @@ pub fn float_gain(commands: &mut Commands, hero: Vec2, coins: u32) {
     commands.spawn((
         LevelEntity,
         Gain(0.0),
-        text(Color::srgb_u8(255, 214, 64)),
+        text(color),
         Transform::from_translation(place.extend(5.0)).with_scale(scale.extend(1.0)),
         // `Text2dShadow` passerait devant les chiffres.
         children![(

@@ -54,7 +54,7 @@ const TILE_GAP: f32 = 5.0;
 #[cfg(test)]
 const MOST: usize = 12;
 /// La colonne des familles.
-const FAMILY: Vec2 = Vec2::new(82.0, 44.0);
+const FAMILY: Vec2 = Vec2::new(82.0, 40.0);
 
 #[derive(Component)]
 pub struct Root(Panel);

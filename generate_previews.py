@@ -144,6 +144,8 @@ def preview(number):
             return load("turtle").crop((1, -3, 25, 21)).resize((16, 16), Image.NEAREST)
         if c == "`":
             return load("golem").crop((1, 9, 41, 49)).resize((28, 28), Image.NEAREST)
+        if c == "¶":
+            return load("chameleon").crop((1, 1, 37, 31)).resize((36, 30), Image.NEAREST).crop((8, 2, 32, 30))
         if c == "£":
             return load("mole").crop((181, 1, 209, 29)).resize((24, 24), Image.NEAREST)
         if c == "¢":

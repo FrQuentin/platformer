@@ -101,6 +101,8 @@ pub enum Sfx {
     Fuse,
     /// Une taupe creuse, puis jaillit (voir mole.rs).
     Dig,
+    /// La langue du cameleon (voir chameleon.rs).
+    Slurp,
     /// Des cailloux tombent du bord (voir hero.rs).
     Pebbles,
     /// Il caresse son compagnon (voir cuddle.rs).
@@ -143,7 +145,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 84] = [
+    const ALL: [(Self, &str); 85] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Current, "current"),
@@ -193,6 +195,7 @@ impl Sfx {
         (Self::Boulder, "boulder"),
         (Self::Fuse, "fuse"),
         (Self::Dig, "dig"),
+        (Self::Slurp, "slurp"),
         (Self::Pebbles, "pebbles"),
         (Self::Cuddle, "cuddle"),
         (Self::Boo, "boo"),

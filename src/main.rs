@@ -18,6 +18,7 @@ mod boxes;
 mod breath;
 mod butterfly;
 mod camera;
+mod chameleon;
 mod chatter;
 mod checkpoint;
 mod climber;
@@ -134,6 +135,7 @@ use crate::{
     breath::BreathPlugin,
     butterfly::ButterflyPlugin,
     camera::{Shake, camera_follow, spawn_camera},
+    chameleon::{return_loot, show_loot, show_tongues},
     climber::climber_movement,
     cuddle::cuddle,
     cups::CupsPlugin,
@@ -399,6 +401,7 @@ fn main() {
                     )
                         .chain(),
                     (blow_tnt, blow_bombs, show_blasts, play_notes).chain(),
+                    (return_loot, show_loot, show_tongues).chain(),
                     (spread_fear, enemy_look).chain(),
                     (play_death, play_finale),
                     (revive, remove_dying),

@@ -5,14 +5,16 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     access::{Notice, What},
     achievements::Feat,
-    art::{Animated, Art, bomber, foe, golem, mole, night, rover, turtle},
+    art::{Animated, Art, bomber, chameleon, foe, golem, mole, night, rover, turtle},
     bits::{Remains, cloud},
     bomb::{BOMBER, Bomb},
     breath::Lungs,
+    chameleon::CHAMELEON,
     dark::eyes,
     dirt::Dirt,
     game::{Game, Status},
     golem::{Boulder, End},
+    hazard::Trap,
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     mole::MOLE,
@@ -191,6 +193,27 @@ const MOLE_CHASE: Vec2 = Vec2::new(10.0 * TILE, 4.0 * TILE);
 /// Emportee par son elan, elle ne se retourne pas plus souvent que ca.
 const MOLE_TURN: f32 = 0.55;
 
+/// Le cameleon, camoufle contre un mur, guette le heros. Il vise, tire la
+/// langue, et detale avec ce qu'il a pris (voir chameleon.rs).
+const CHAMELEON_IMAGE: Vec2 = Vec2::new(72.0, 60.0);
+const CHAMELEON_BLINK: f32 = 0.2;
+const TONGUE_REACH: f32 = 4.6 * TILE;
+/// Ce qui vole : le bout de sa langue.
+const TONGUE_TIP: Vec2 = Vec2::splat(16.0);
+const TONGUE_AIM: f32 = 0.5;
+const TONGUE_TIME: f32 = 0.4;
+/// Il a rate : il attend avant de recommencer.
+const TONGUE_REST: f32 = 2.0;
+/// Moins vite que le heros : on peut le rattraper.
+const FLEE_SPEED: f32 = 185.0;
+/// Un mur ne l'arrete pas, s'il n'est pas trop haut.
+const FLEE_CLIMB: f32 = 200.0;
+const FLEE_HEIGHT: f32 = 5.5 * TILE;
+/// Plus loin que ca, il se croit a l'abri et se camoufle de nouveau ; plus
+/// pres que ca, il repart avec son butin.
+const FLEE_FAR: f32 = 9.0 * TILE;
+const FLEE_NEAR: f32 = 3.5 * TILE;
+
 /// Un comportement. L'animal, lui, depend du monde (voir generate_foes.py).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -225,6 +248,8 @@ pub enum Kind {
     Bomber,
     /// Cachee sous terre, elle jaillit et court apres le heros.
     Mole,
+    /// Camoufle, il vole une piece ou un pouvoir, et s'enfuit avec.
+    Chameleon,
 }
 
 impl Kind {
@@ -245,6 +270,7 @@ impl Kind {
             '`' => Self::Golem,
             BOMBER => Self::Bomber,
             MOLE => Self::Mole,
+            CHAMELEON => Self::Chameleon,
             _ => return None,
         })
     }
@@ -307,6 +333,11 @@ impl Kind {
                 custom_size: Some(MOLE_IMAGE),
                 ..art.mole.sprite(first + mole::LEAP)
             }
+        } else if self == Self::Chameleon {
+            Sprite {
+                custom_size: Some(CHAMELEON_IMAGE),
+                ..art.chameleon.sprite(chameleon::AIM + 2)
+            }
         } else if self.night_row().is_some() {
             Sprite {
                 custom_size: Some(NIGHT_IMAGE),
@@ -323,6 +354,10 @@ impl Kind {
             Self::Rover | Self::Shark | Self::Turtle | Self::Golem | Self::Bomber | Self::Mole
         ) {
             return 0;
+        }
+        if self == Self::Chameleon {
+            // Ses couleurs de camouflage : celles du monde.
+            return chameleon::HIDDEN + theme.row() * chameleon::LOOKS;
         }
         if let Some(row) = self.night_row() {
             return row * night::COLUMNS;
@@ -345,6 +380,15 @@ enum Shell {
     /// Dans les pattes du heros (voir shell.rs).
     Held,
     Spinning,
+}
+
+/// Ce que fait le cameleon.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Ruse {
+    Hidden,
+    Aiming,
+    Licking,
+    Fleeing,
 }
 
 /// Ce qu'il fait tant qu'il n'a pas vu le heros (voir pastime.rs).
@@ -410,6 +454,10 @@ pub struct Enemy {
     pub bomb: Option<Bomb>,
     /// Taupe : elle est sortie de terre.
     out: bool,
+    /// Cameleon : sa ruse, et s'il a deja vole quelque chose. `dive` est ou il
+    /// regarde, puis ou va sa langue ; `from`, le pied du mur qu'il grimpe.
+    ruse: Ruse,
+    loaded: bool,
     /// Rover, golem, blaireau : deja abime, et encore sonne pour ce temps.
     hurt: bool,
     stun: f32,
@@ -444,6 +492,10 @@ pub enum Contact {
     Boulder,
     /// Une bombe qui explose.
     Blast,
+    /// La langue du cameleon.
+    Tongue,
+    /// Il attrape le cameleon, qui ne blesse jamais.
+    Catch,
 }
 
 impl Kind {
@@ -471,6 +523,8 @@ impl Enemy {
             crash: Vec::new(),
             bomb: None,
             out: false,
+            ruse: Ruse::Hidden,
+            loaded: false,
             hurt: false,
             stun: 0.0,
             dive: Vec2::ZERO,
@@ -540,6 +594,7 @@ impl Enemy {
         let (x, y) = match self.kind {
             Kind::Turtle if self.shell != Shell::Out => return None,
             Kind::Mole if self.is_buried() => return None,
+            Kind::Chameleon if self.is_camouflaged() => return None,
             Kind::Spitter | Kind::Rover | Kind::Golem | Kind::Shark => return None,
             // La chauve-souris dort.
             Kind::Bat if self.is_dozing() => return None,
@@ -555,12 +610,53 @@ impl Enemy {
             Kind::Stag => (32.0, 38.0),
             Kind::Bomber => (20.0, 28.0),
             Kind::Mole => (22.0, 12.0),
+            Kind::Chameleon => (28.0, 16.0),
         };
         Some(Vec2::new(x, y))
     }
 
     pub fn faces_left(&self) -> bool {
         self.direction <= 0.0
+    }
+
+    /// Un cameleon qui n'a pas encore montre ses couleurs.
+    pub fn is_camouflaged(&self) -> bool {
+        self.kind == Kind::Chameleon && self.ruse == Ruse::Hidden
+    }
+
+    /// Il s'enfuit avec ce qu'il a pris.
+    pub fn snatch(&mut self) {
+        (self.ruse, self.clock, self.loaded) = (Ruse::Fleeing, 0.0, true);
+        self.from = self.position;
+    }
+
+    /// Le heros n'avait rien sur lui.
+    pub fn miss(&mut self) {
+        (self.ruse, self.clock) = (Ruse::Hidden, TONGUE_REST);
+    }
+
+    /// Le mur auquel il s'accroche : -1 a gauche, 1 a droite.
+    fn wall(&self, level: &Level) -> Option<f32> {
+        let side = |side: f32| self.position + Vec2::X * side * (self.size().x / 2.0 + 6.0);
+        [1.0, -1.0]
+            .into_iter()
+            .find(|&at| level.is_ground(side(at)))
+    }
+
+    /// Sa langue : d'ou elle part, et ou est son bout.
+    pub fn tongue(&self) -> Option<(Vec2, Vec2)> {
+        if self.kind != Kind::Chameleon || self.ruse != Ruse::Licking {
+            return None;
+        }
+        // Accroche au mur, sa tete est plus haute.
+        let jaw = if self.out {
+            Vec2::new(10.0, 18.0)
+        } else {
+            Vec2::new(26.0, 6.0)
+        };
+        let root = self.position + jaw * Vec2::new(self.direction, 1.0);
+        let part = (std::f32::consts::PI * self.clock / TONGUE_TIME).sin();
+        Some((root, root + self.dive * part.max(0.0)))
     }
 
     /// Une taupe sous sa motte : rien ne la touche, et elle ne touche rien.
@@ -608,6 +704,7 @@ impl Enemy {
             Kind::Bat => self.clock <= 0.0,
             Kind::Turtle => self.is_still() && self.clock < SHELL_NAP - SHELL_WAKE,
             Kind::Mole => self.is_buried(),
+            Kind::Chameleon => self.is_camouflaged(),
             _ => self.naps(),
         }
     }
@@ -726,7 +823,7 @@ impl Enemy {
     /// la tortue ne voit rien.
     pub fn can_fear(&self) -> bool {
         match self.kind {
-            Kind::Rover | Kind::Golem | Kind::Shark | Kind::Bat => false,
+            Kind::Rover | Kind::Golem | Kind::Shark | Kind::Bat | Kind::Chameleon => false,
             Kind::Charger | Kind::Snake | Kind::Stag => !self.is_charging(),
             Kind::Turtle => self.shell == Shell::Out,
             Kind::Mole => self.out && self.stun <= 0.0,
@@ -807,6 +904,7 @@ impl Enemy {
             Kind::Rover => self.drive(gap, level, dt),
             Kind::Turtle => self.roll(level, dt),
             Kind::Mole => self.tunnel(gap, level, dt),
+            Kind::Chameleon => self.pilfer(gap, level, dt),
             Kind::Golem | Kind::Bomber => self.lob(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
@@ -871,6 +969,22 @@ impl Enemy {
         // Une pente qui descend compte aussi.
         let slope = level.slope(point);
         level.is_ground(point) || slope.is_some_and(|slope| point.y - slope.top < 0.75 * TILE)
+    }
+
+    /// Du sol en dessous, meme quelques cases plus bas : il ose sauter. Jamais
+    /// dans la lave.
+    fn can_drop(&self, ahead: f32, level: &Level) -> bool {
+        let lava = |point: Vec2| {
+            level.hazards.iter().any(|hazard| {
+                hazard.trap == Trap::Lava && (hazard.home - point).abs().max_element() <= TILE / 2.0
+            })
+        };
+        let foot = self.position + Vec2::new(ahead, 0.0);
+        self.ground_at(ahead, level)
+            || (1..=7)
+                .map(|down| foot - Vec2::Y * down as f32 * TILE)
+                .take_while(|&point| !lava(point))
+                .any(|point| level.is_ground(point))
     }
 
     /// Marche, et fait demi-tour contre un mur ou au bord d'un trou.
@@ -1098,6 +1212,113 @@ impl Enemy {
         self.fall(level, dt);
     }
 
+    fn pilfer(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        if self.ruse == Ruse::Fleeing {
+            self.flee(gap, level, dt);
+            return;
+        }
+        // `out` : accroche a un mur, il ne tombe pas.
+        let wall = self.wall(level);
+        self.out = wall.is_some();
+        if let Some(side) = wall {
+            self.velocity = Vec2::ZERO;
+            self.direction = -side;
+        } else {
+            self.velocity.x = 0.0;
+            self.fall(level, dt);
+            if self.ruse != Ruse::Licking && gap.x.abs() > 4.0 {
+                self.direction = gap.x.signum();
+            }
+        }
+        match self.ruse {
+            Ruse::Hidden => {
+                self.dive = gap;
+                self.clock = (self.clock - dt).max(0.0);
+                let far = gap.length();
+                if self.loaded && far < FLEE_NEAR {
+                    self.snatch();
+                } else if !self.loaded
+                    && self.clock == 0.0
+                    && far < TONGUE_REACH - 0.4 * TILE
+                    && gap.x * self.direction > 0.0
+                    && self.sees(gap, level)
+                {
+                    self.ruse = Ruse::Aiming;
+                }
+            }
+            Ruse::Aiming => {
+                self.clock += dt;
+                if self.clock >= TONGUE_AIM {
+                    (self.ruse, self.clock) = (Ruse::Licking, 0.0);
+                    self.dive = Vec2::ZERO;
+                    // Ensuite, elle ne corrige plus sa course.
+                    let (root, _) = self.tongue().unwrap_or_default();
+                    let aim = self.position + gap - root;
+                    self.dive = aim.normalize_or_zero() * TONGUE_REACH;
+                }
+            }
+            _ => {
+                self.clock += dt;
+                let blocked = self
+                    .tongue()
+                    .is_some_and(|(root, tip)| !level.is_clear(root, tip));
+                if self.clock >= TONGUE_TIME || blocked {
+                    self.miss();
+                }
+            }
+        }
+    }
+
+    /// Il detale loin du heros, et grimpe aux murs.
+    fn flee(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        self.clock += dt;
+        if self.grounded || self.clock <= dt {
+            self.from = self.position;
+            if gap.x.abs() > 8.0 {
+                self.direction = -gap.x.signum();
+            }
+        }
+        if gap.length() > FLEE_FAR && self.clock > 1.0 && self.grounded {
+            (self.ruse, self.clock) = (Ruse::Hidden, 0.0);
+            return;
+        }
+        // Il descend d'un mur, mais au bord d'un trou, il est coince.
+        let edge = self.direction * (self.size().x / 2.0 + 2.0);
+        let free = !self.grounded || self.can_drop(edge, level);
+        self.velocity.x = if free {
+            self.direction * FLEE_SPEED
+        } else {
+            0.0
+        };
+        self.out = self.fall(level, dt);
+        if self.out && self.position.y - self.from.y < FLEE_HEIGHT {
+            self.velocity.y = FLEE_CLIMB;
+        }
+    }
+
+    /// `hidden` : la premiere de ses images camouflees dans ce monde.
+    fn chameleon_look(&self, hidden: usize) -> (usize, usize, f32) {
+        // Accroche au mur, ou sur ses pattes.
+        let sits = usize::from(!self.out);
+        // Ses vraies couleurs reviennent en clignotant.
+        let blinks = self.clock < CHAMELEON_BLINK && (self.clock * 20.0) as u32 % 2 == 1;
+        match self.ruse {
+            Ruse::Aiming if blinks => (hidden + 3 * sits, 1, 1.0),
+            Ruse::Hidden => {
+                let look = match self.dive.y {
+                    y if y > TILE => 1,
+                    y if y < -TILE => 2,
+                    _ => 0,
+                };
+                (hidden + 3 * sits + look, 1, 1.0)
+            }
+            Ruse::Aiming => (chameleon::AIM + 2 * sits, 1, 1.0),
+            Ruse::Licking => (chameleon::AIM + 2 * sits + 1, 1, 1.0),
+            Ruse::Fleeing if self.out => (chameleon::CLIMB, 2, 12.0),
+            Ruse::Fleeing => (chameleon::RUN, chameleon::STEPS, 18.0),
+        }
+    }
+
     fn mole_look(&self) -> (usize, usize, f32) {
         if self.stirs() {
             (mole::STIR, 2, 16.0)
@@ -1129,6 +1350,10 @@ impl Enemy {
             }
             Kind::Bomber => return starts.then_some(Sfx::Fuse),
             Kind::Mole => return (starts && self.stirs()).then_some(Sfx::Dig),
+            Kind::Chameleon => {
+                let licks = self.tongue().is_some() && before.tongue().is_none();
+                return licks.then_some(Sfx::Slurp);
+            }
             Kind::Shark => {
                 let bites = self.is_charging() && !before.is_charging();
                 return bites.then_some(Sfx::Bite);
@@ -1166,6 +1391,10 @@ impl Enemy {
                 | Kind::Golem
                 | Kind::Bomber
         );
+        if self.kind == Kind::Chameleon {
+            let aims = self.ruse == Ruse::Aiming && before.ruse != Ruse::Aiming;
+            return aims.then_some(What::Attacks(self.kind));
+        }
         if self.kind == Kind::Mole {
             let digs = self.stirs() && !before.stirs();
             return digs.then_some(What::Attacks(self.kind));
@@ -1454,12 +1683,18 @@ impl Enemy {
             } else if self.stun <= 0.0 {
                 return Some(if self.shell == Shell::Still {
                     Contact::Kick
+                } else if self.kind == Kind::Chameleon {
+                    Contact::Catch
                 } else {
                     Contact::Body
                 });
             }
         }
         let touches = |(center, size)| overlaps(hero, PLAYER_SIZE, center, size);
+        let licks = |(_, tip)| touches((tip, TONGUE_TIP));
+        if self.tongue().is_some_and(licks) {
+            return Some(Contact::Tongue);
+        }
         if self.seed_area().is_some_and(touches) {
             return Some(Contact::Seed);
         }
@@ -1529,24 +1764,30 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         enemy.clone(),
         Look {
             first,
-            flat: first
-                + if is_rover {
-                    rover::WRECK
-                } else if enemy.kind == Kind::Turtle {
-                    turtle::FLAT
-                } else if enemy.kind == Kind::Golem {
-                    golem::FLAT
-                } else if enemy.kind == Kind::Bomber {
-                    bomber::FLAT
-                } else if enemy.kind == Kind::Mole {
-                    mole::FLAT
-                } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
-                    night::FLAT
-                } else {
-                    foe::FLAT
-                },
+            flat: if enemy.kind == Kind::Chameleon {
+                chameleon::FLAT
+            } else {
+                first
+                    + if is_rover {
+                        rover::WRECK
+                    } else if enemy.kind == Kind::Turtle {
+                        turtle::FLAT
+                    } else if enemy.kind == Kind::Golem {
+                        golem::FLAT
+                    } else if enemy.kind == Kind::Bomber {
+                        bomber::FLAT
+                    } else if enemy.kind == Kind::Mole {
+                        mole::FLAT
+                    } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
+                        night::FLAT
+                    } else {
+                        foe::FLAT
+                    }
+            },
             charge: enemy.kind.charge_image(theme),
             remains: Remains::of(enemy.kind, theme),
+            masked: (enemy.kind == Kind::Chameleon)
+                .then(|| (first + chameleon::LOOKS - 1, Remains::of_camouflage(theme))),
         },
         body,
         Dirt::settled(enemy, theme),
@@ -1575,6 +1816,18 @@ pub struct Look {
     flat: usize,
     charge: Option<usize>,
     remains: Remains,
+    /// Cameleon camoufle : ecrase, et ses morceaux, aux couleurs du monde.
+    masked: Option<(usize, Remains)>,
+}
+
+impl Look {
+    /// Ecrase, et ses morceaux : de la couleur qu'il a sur cette image.
+    fn dead(&self, image: usize) -> (usize, &Remains) {
+        match &self.masked {
+            Some((flat, remains)) if image >= chameleon::HIDDEN => (*flat, remains),
+            _ => (self.flat, &self.remains),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1585,6 +1838,7 @@ impl Look {
             flat: 0,
             charge: None,
             remains: Remains::of(Kind::Walker, Theme::Meadow),
+            masked: None,
         }
     }
 }
@@ -1631,11 +1885,13 @@ pub fn revive(
 }
 
 pub fn squash(commands: &mut Commands, entity: Entity, look: &Look, sprite: &mut Sprite) {
+    let image = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
+    let (flat, remains) = look.dead(image);
     if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = look.flat;
+        atlas.index = flat;
     }
     sprite.color = Color::WHITE;
-    look.remains.scatter_from(commands, entity);
+    remains.scatter_from(commands, entity);
     commands
         .entity(entity)
         .remove::<(Enemy, Animated)>()
@@ -1656,11 +1912,15 @@ pub fn knock_off(
         let Some(cell) = cells.iter().find(|&&cell| enemy.stands_on(cell)) else {
             continue;
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
+        let image = sprite.texture_atlas.as_ref().map_or(0, |atlas| atlas.index);
+        // Le cameleon garde son image, et donc sa couleur.
+        if let Some(atlas) = &mut sprite.texture_atlas
+            && look.masked.is_none()
+        {
             atlas.index = look.first;
         }
         sprite.color = Color::WHITE;
-        look.remains.scatter_from(&mut commands, entity);
+        look.dead(image).1.scatter_from(&mut commands, entity);
         let side = (enemy.position.x - (cell.x as f32 + 0.5) * TILE).signum();
         commands
             .entity(entity)
@@ -1780,6 +2040,7 @@ pub fn enemy_look(
             Kind::Golem => enemy.golem_look(),
             Kind::Bomber => enemy.bomber_look(),
             Kind::Mole => enemy.mole_look(),
+            Kind::Chameleon => enemy.chameleon_look(look.first),
             Kind::Turtle => match enemy.shell {
                 Shell::Out => (look.first, turtle::STEPS, 8.0),
                 // Ses pattes ressortent : elle va se reveiller.
@@ -1858,6 +2119,25 @@ mod tests {
     use crate::level::Levels;
 
     const DT: f32 = 1.0 / 60.0;
+
+    /// Ecrase, il garde la couleur qu'il avait : camoufle dans ce monde, ou vert.
+    #[test]
+    fn a_dead_chameleon_keeps_its_color() {
+        let themes = Theme::DIMENSIONS.map(|(theme, _)| theme);
+        for theme in [Theme::Meadow, Theme::Cave].into_iter().chain(themes) {
+            let first = Kind::Chameleon.first_image(theme);
+            let flat = first + chameleon::LOOKS - 1;
+            let look = Look {
+                first,
+                flat: chameleon::FLAT,
+                masked: Some((flat, Remains::of_camouflage(theme))),
+                ..Look::plain()
+            };
+            assert!(flat < chameleon::COUNT);
+            assert!((first..flat).all(|image| look.dead(image).0 == flat));
+            assert!((0..chameleon::HIDDEN).all(|image| look.dead(image).0 == chameleon::FLAT));
+        }
+    }
 
     /// Dans tous les niveaux : rien ne vole dans un mur, et rien ne tombe
     /// dans un trou, que le heros soit a gauche ou a droite.

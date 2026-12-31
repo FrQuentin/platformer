@@ -7,6 +7,7 @@ use crate::{
     achievements::Feat,
     art::Art,
     bits::Remains,
+    chameleon::Loot,
     checkpoint::Banner,
     debug::Debug,
     difficulty::Difficulty,
@@ -19,7 +20,7 @@ use crate::{
     level::{BOTTOM, CUSTOM, Level, spawn_level},
     medal::{self, Fresh, Taken},
     memoir::Manner,
-    particles::{egg_shell, float_gain, ice_shards, leaves, sparkle},
+    particles::{egg_shell, float_gain, float_loss, ice_shards, leaves, sparkle},
     physics::{TILE, Velocity, overlaps},
     plant::spit_burns,
     player::{INVINCIBLE_TIME, MAX_DASHES, PLAYER_SIZE, Player, SPRING_SPEED},
@@ -143,6 +144,23 @@ impl Game {
     pub fn add_bonus(&mut self, coins: u32) {
         self.coins += coins;
         self.bonus += coins;
+    }
+
+    /// Une piece de moins, si on en a gagne dans ce niveau. Dit si c'etait un
+    /// bonus, pour la rendre telle quelle.
+    pub fn lose_coin(&mut self) -> Option<bool> {
+        if self.level_coins() == 0 {
+            return None;
+        }
+        let bonus = self.bonus > 0;
+        self.coins -= 1;
+        self.bonus -= u32::from(bonus);
+        Some(bonus)
+    }
+
+    pub fn regain_coin(&mut self, bonus: bool) {
+        self.coins += 1;
+        self.bonus += u32::from(bonus);
     }
 
     /// Les pieces du niveau trouvees, sans celles gagnees en battant des ennemis.
@@ -321,6 +339,28 @@ pub fn interactions(
         if contact == Contact::Kick {
             enemy.kick(position);
             sfx.write(Sfx::Shell);
+            continue;
+        }
+        if contact == Contact::Tongue {
+            // Ni l'etoile, ni un heros qui vient d'etre touche.
+            if player.is_safe() {
+                continue;
+            }
+            let Some(loot) = Loot::steal(&mut game, &mut player) else {
+                enemy.miss();
+                continue;
+            };
+            enemy.snatch();
+            commands.entity(entity).insert(loot);
+            notices.write(Notice::new(What::Robbed));
+            float_loss(&mut commands, position, loot.loss());
+            continue;
+        }
+        if contact == Contact::Catch {
+            squash(&mut commands, entity, look, &mut sprite);
+            feats.write(Feat::Enemy);
+            sfx.write(Sfx::Stomp);
+            stop.hit();
             continue;
         }
         let charging = player.is_charging();

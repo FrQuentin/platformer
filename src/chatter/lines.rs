@@ -102,6 +102,7 @@ pub enum Animal {
     Golem,
     Badger,
     Mole,
+    Chameleon,
 }
 
 impl Animal {
@@ -149,6 +150,7 @@ impl Animal {
             (Kind::Golem, _) => Self::Golem,
             (Kind::Bomber, _) => Self::Badger,
             (Kind::Mole, _) => Self::Mole,
+            (Kind::Chameleon, _) => Self::Chameleon,
         }
     }
 
@@ -175,7 +177,7 @@ const fn voice(animal: Animal, meet: Line, greet: [Line; 3]) -> Voice {
 }
 
 /// Dans l'ordre d'`Animal`.
-pub const VOICES: [Voice; 41] = [
+pub const VOICES: [Voice; 42] = [
     voice(
         Animal::Jelly,
         duo(
@@ -858,6 +860,21 @@ pub const VOICES: [Voice; 41] = [
                 ("Pardon, madame.", "Sorry, ma'am."),
             ),
             say("Je te vois ! Enfin… presque.", "I see you! Well… almost."),
+        ],
+    ),
+    voice(
+        Animal::Chameleon,
+        say(
+            "Hé ! Rends-moi ça, chapardeur !",
+            "Hey! Give that back, thief!",
+        ),
+        [
+            say("Merci pour le cadeau !", "Thanks for the gift!"),
+            say("Tu ne m'as jamais vu.", "You never saw me."),
+            duo(
+                ("C'était à toi ? Ah bon ?", "Was that yours? Really?"),
+                ("Oui, à moi !", "Yes, mine!"),
+            ),
         ],
     ),
 ];

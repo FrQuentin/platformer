@@ -216,6 +216,9 @@ pub enum What {
     /// Une graine, un laser, une pierre, une flamme, un boulet...
     Shoots,
     Beaten,
+    /// Le cameleon lui a pris quelque chose ; il le lui a repris.
+    Robbed,
+    Recovers,
 
     BossEnters,
     BossPrepares(Style),
@@ -318,7 +321,8 @@ impl What {
         use What::*;
         match self {
             Jump | Dash | Dies | Burns | Falls | Unshielded | TanukiFlees => Topic::Player,
-            Returns | PlantRises | GhostWakes | Attacks(_) | Shoots | Beaten => Topic::Enemies,
+            Returns | PlantRises | GhostWakes | Attacks(_) | Shoots | Beaten | Robbed
+            | Recovers => Topic::Enemies,
             BossEnters | BossPrepares(_) | BossOmen(_) | BossTrick | BossShoots | BossRages
             | BossRain | BossStunned | BossBeaten => Topic::Boss,
             Lava | Fireball | Meteor | Laser | Crusher | Cannon | IceCannon | Piranha | Icicle
@@ -332,7 +336,7 @@ impl What {
         use What::*;
         match self {
             Jump | Dash | Beaten => Rank::Info,
-            Returns | BossStunned | Geyser => Rank::Notable,
+            Returns | Recovers | BossStunned | Geyser => Rank::Notable,
             _ if self.topic() == Topic::World => Rank::Notable,
             _ => Rank::Danger,
         }
@@ -368,6 +372,7 @@ impl What {
             Self::Attacks(Kind::Golem) => &["golem"],
             Self::Attacks(Kind::Bomber) => &["fuse"],
             Self::Attacks(Kind::Mole) => &["dig"],
+            Self::Attacks(Kind::Chameleon) => &["slurp"],
             Self::Shoots => &["laser", "spit"],
             Self::BossShoots => &["cannon"],
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
@@ -403,6 +408,8 @@ impl What {
             Self::Unshielded => tr("Touché : protection perdue", "Hit: protection lost"),
             Self::TanukiFlees => tr("Touché : le tanuki s'enfuit", "Hit: the tanuki runs away"),
 
+            Self::Robbed => tr("Le caméléon t'a volé !", "The chameleon robbed you!"),
+            Self::Recovers => tr("Butin récupéré", "Loot recovered"),
             Self::Returns => tr("Des ennemis reviennent", "Some enemies are back"),
             Self::PlantRises => tr("Une plante surgit", "A plant pops out"),
             Self::GhostWakes => tr("Un fantôme te poursuit", "A ghost is chasing you"),
@@ -414,6 +421,10 @@ impl What {
                 Kind::Shark => tr("Un requin fonce", "A shark charges"),
                 Kind::Golem => tr("Un golem arrache une pierre", "A golem rips out a rock"),
                 Kind::Bomber => tr("Un blaireau allume une bombe", "A badger lights a bomb"),
+                Kind::Chameleon => tr(
+                    "Un caméléon vise tes poches",
+                    "A chameleon eyes your pockets",
+                ),
                 Kind::Mole => tr("Une taupe va jaillir du sol", "A mole is about to pop out"),
                 _ => tr("Un ennemi charge", "An enemy charges"),
             },
@@ -642,6 +653,7 @@ fn caption(sound: &str) -> Option<&'static str> {
         "cannon" => tr("Coup de canon", "Cannon shot"),
         "ice_shot" => tr("Un canon à glace tire", "An ice cannon fires"),
         "splash" => tr("Plouf !", "Splash!"),
+        "slurp" => tr("Une langue claque", "A tongue snaps"),
         "dig" => tr("Ça creuse sous terre", "Digging underground"),
         "fuse" => tr("Une mèche crépite", "A fuse crackles"),
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
@@ -1162,6 +1174,7 @@ mod tests {
             Kind::Golem,
             Kind::Bomber,
             Kind::Mole,
+            Kind::Chameleon,
         ];
         let mut all = vec![
             What::Dies,

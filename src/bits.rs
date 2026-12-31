@@ -250,6 +250,7 @@ impl Remains {
             Kind::Golem => (Bit::Shard, 0xa47062),
             Kind::Bomber => (Bit::Fur, 0x707490),
             Kind::Mole => (Bit::Fur, 0x5c689e),
+            Kind::Chameleon => (Bit::Shard, 0x4abe78),
             foe => FOES[theme as usize][foe as usize],
         };
         let second = match (bit, kind) {
@@ -264,6 +265,17 @@ impl Remains {
             _ => (bit, paler(main)),
         };
         Self([(bit, main), second])
+    }
+
+    /// Le cameleon camoufle : les couleurs de generate_chameleon.py, dans
+    /// l'ordre de `Theme::row`.
+    pub fn of_camouflage(theme: Theme) -> Self {
+        const SKINS: [u32; 14] = [
+            0xa06c40, 0x6a6088, 0xd8a058, 0x7cb0dc, 0x4c4064, 0xc0b0ec, 0x68707e, 0x8084a0,
+            0xf4a8cc, 0xc4b074, 0x3a2470, 0x70424e, 0xe8cc8c, 0x925e38,
+        ];
+        let skin = SKINS[theme.row()];
+        Self([(Bit::Shard, skin), (Bit::Shard, paler(skin))])
     }
 
     /// Les ecailles et les dents d'un piranha.

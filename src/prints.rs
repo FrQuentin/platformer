@@ -74,6 +74,7 @@ impl Beast {
             Kind::Flyer | Kind::Bat | Kind::Shark | Kind::Spitter => return None,
             Kind::Turtle if enemy.is_held() => return None,
             Kind::Mole if enemy.is_buried() => return None,
+            Kind::Chameleon if enemy.is_camouflaged() => return None,
             Kind::Turtle if enemy.is_still() || enemy.is_spinning() => Self::Belly,
             Kind::Walker if sand => Self::Claws,
             // Le phoque.
@@ -93,7 +94,8 @@ impl Beast {
             | Kind::Stag
             | Kind::Turtle
             | Kind::Bomber
-            | Kind::Mole => Self::Small,
+            | Kind::Mole
+            | Kind::Chameleon => Self::Small,
         })
     }
 

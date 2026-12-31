@@ -148,6 +148,13 @@ impl State {
                 enemy.boulder = None;
                 return true;
             }
+            if contact == Some(Contact::Catch) {
+                return false;
+            }
+            if contact == Some(Contact::Tongue) {
+                enemy.snatch();
+                return true;
+            }
             if contact == Some(Contact::Kick) {
                 enemy.kick(hero);
                 return true;
