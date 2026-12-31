@@ -160,7 +160,8 @@ def pose(**more):
     """`head` : le decalage de la tete, `body` : celui du corps, `fat` : sa
     largeur et sa hauteur ; `near`, `far` : ses mains, depuis l'epaule ; `foot`,
     `other` : ses pieds, (avance, hauteur) ; `tail` : (angle, courbure) ; `flap` :
-    pareil pour le bout de l'echarpe ; `kind` : debout, assis, couche, en boule."""
+    pareil pour le bout de l'echarpe ; `kind` : debout, assis, couche, a plat (fonce,
+    nage), en boule."""
     base = dict(head=(0, 0), ears="up", eyes="open", turned=False, body=(0, 0), fat=(1, 1), near=(-0.4, 3),
                 far=(1.2, 3.4), foot=(0, 0), other=(0, 0), tail=(195, -38), flap=(205, 25), kind="debout")
     return SimpleNamespace(**{**base, **more})
@@ -187,6 +188,35 @@ def swim(i):
     return pose(head=(1, 0), near=(3.6 * math.cos(turn), 1.2 + 2 * math.sin(turn)), far=(3.6 * math.cos(turn + 2.4), 1 + 2 * math.sin(turn + 2.4)),
                 foot=(-1.5 + 2.6 * math.sin(turn), 0.6), other=(1.2 - 2.6 * math.sin(turn), 0.6),
                 tail=(184 + wave(i, 4, 14), wave(i, 4, 16, 0.25)), flap=(165 + wave(i, 4, 16), wave(i, 4, 30, 0.3)))
+
+# Il avance dans l'eau, couche sur le ventre : une patte tire vers l'arriere
+# pendant que l'autre revient devant, et ses pieds battent deux fois plus vite.
+def paddle(i):
+    turn = 2 * math.pi * i / 8
+    hand = lambda a: (3 + 5 * math.cos(a), 2 + 2.6 * math.sin(a))
+    kick = 1.7 * math.sin(2 * turn)
+    return pose(kind="nage", head=(2, 0.6 + 0.5 * math.sin(2 * turn)), ears="back" if i % 4 == 1 else "half", near=hand(turn), far=hand(turn + math.pi),
+                foot=(-6, 2.2 + kick), other=(-4.2, 2.2 - kick), tail=(166 + wave(i, 8, 13), wave(i, 8, 17, 0.25)),
+                flap=(170 + wave(i, 8, 14), wave(i, 8, 32, 0.3)))
+
+# Une brassee vers le haut : les pattes en l'air et les pieds ramasses, il
+# pousse l'eau vers le bas, puis file, les bras le long du corps.
+def surge(i):
+    near = [(-3.2, -5.4), (-5.4, -2.6), (-5, 1.2), (-2.6, 3.6), (-1.4, 3.8), (-1.2, 3.8)][i]
+    far = [(5.6, -5.4), (6.6, -2.4), (5.8, 1.4), (3, 3.6), (2, 3.8), (1.8, 3.8)][i]
+    lift, wide = [(3.6, 1.8), (2.6, 2.4), (0.4, 1.6), (0, 0.4), (0, -0.4), (0.4, -0.6)][i]
+    rise = (0.8, 0.4, -0.2, -0.6, -0.6, -0.4)[i]
+    return pose(head=(0.6, rise), ears=("half", "half", "back", "back", "back", "half")[i], body=(0, rise * 0.6),
+                fat=((1.08, 0.94), (1.04, 0.97), (0.96, 1.04), (0.92, 1.08), (0.92, 1.08), (0.95, 1.05))[i], near=near, far=far,
+                foot=(-0.8 - wide, lift), other=(-0.4 + wide, lift * 0.8), tail=((190, 196, 206, 212, 212, 204)[i], (-20, -16, -10, -8, -4, -10)[i]),
+                flap=((190, 200, 218, 230, 232, 224)[i], (24, 14, 6, -8, 8, 16)[i]))
+
+# Il se laisse couler : tout ce qui est leger flotte au-dessus de lui.
+def sink(i):
+    return pose(head=(0.4, 0.4 + 0.4 * (i % 2)), ears=("up", "half", "up", "twitch")[i], near=(-4.6 + wave(i, 4, 0.6), -3.4 + wave(i, 4, 1.3)),
+                far=(6.4 - wave(i, 4, 0.6), -2.6 + wave(i, 4, 1.3, 0.25)), foot=(-1.8 + wave(i, 4, 1.4), 1 + wave(i, 4, 0.9)),
+                other=(1.8 + wave(i, 4, 1.4), 1 - wave(i, 4, 0.9)), tail=(156 + wave(i, 4, 8), -10 + wave(i, 4, 9, 0.25)),
+                flap=(122 + wave(i, 4, 16), wave(i, 4, 30, 0.3)))
 
 def burn(i):
     side = 1 if i % 2 else -1
@@ -314,6 +344,10 @@ ANIMATIONS = [
     ("panique", [panic(i) for i in range(4)]),
     ("grimpe", [climb(i) for i in range(4)]),
     ("caresse", [stroke(i) for i in range(4)]),
+    # Sous l'eau, en plus de "nage" : a plat, vers le haut, vers le bas.
+    ("nage a plat", [paddle(i) for i in range(8)]),
+    ("remonte", [surge(i) for i in range(6)]),
+    ("coule", [sink(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -402,6 +436,18 @@ def layout(index):
         c.limb([(6, 18.5), (5.6, 20.4), (10, 20.6), (14, 20.8), (17, 20.8)], [1.6, 2, 2.3, 2.1, 1.1], "T", tip=(0.7, "W"))
         flap(13.6, 16.5)
         c.limb([(13.8, 15.8), (16, 18.8), (18, 20.6)], 1.3, "t")
+        face(c, *skull, p)
+        return c.pixels, skull + (False,), c.outline()
+    if p.kind == "nage":  # plus haut que pour foncer : ses pattes brassent dessous
+        c.limb(chain(11.6, 15.6, p.tail[0], p.tail[1], 4, 2.4), [1.5, 2.4, 2.9, 2.5, 1.2], "T", tip=(0.62, "W"))
+        flap(13.4, 13.2)
+        arm(c, 19, 16.2, p.far, 1)
+        leg(c, 13, 16.8, 13 + p.other[0], p.other[1], 1)
+        c.limb([(12.6, 15.8), (19.4, 15.4)], [2.9, 3.5], "b")
+        c.limb([(14, 17.4), (19.6, 17.2)], [1, 1.6], "v", edge=False)
+        leg(c, 12.4, 17, 13 + p.foot[0], p.foot[1])
+        c.limb([(14.6, 12.4), (16.6, 14.8), (19, 16.4)], 1.3, "t")
+        arm(c, 17.6, 15.8, p.near)
         face(c, *skull, p)
         return c.pixels, skull + (False,), c.outline()
     if p.kind == "fonce":

@@ -338,6 +338,29 @@ def swim(k):
     return pose([paw(0), paw(math.pi), paw(math.pi), paw(0)], 4 + 0.8 * math.sin(beat), 0.1, (1, 0), 0.08, ears=0.3,
                 wag=(0.1 + 0.3 * math.sin(beat), 0.5 * math.cos(beat)), scarf=k / 4, flow=0.85)
 
+def paddle(k):
+    """Il avance dans l'eau, allonge : ses pattes tirent l'une apres l'autre."""
+    beat = math.tau * k / 8
+    paw = lambda late, x, y: (x + 8.5 * math.cos(beat - late), y + 4.2 * math.sin(beat - late))
+    return pose([paw(0, 3, 8), paw(math.pi, 4, 9), paw(math.pi * 0.75, -4, 7), paw(math.pi * 1.75, -3, 8)], 4 + 0.7 * math.sin(2 * beat), 0.04,
+                (2.2, -1.6 + 0.4 * math.sin(2 * beat)), 0.06, ears=0.55 + 0.15 * math.sin(beat),
+                wag=(0.05 + 0.28 * math.sin(beat), 0.5 * math.cos(beat)), scarf=k / 8, flow=0.95)
+
+def surge(k):
+    """Une brassee vers le haut : il ramasse ses pattes, pousse, puis file."""
+    front, hind = [((9, 15), (0, 10)), ((11, 11), (-2, 8)), ((7, 5), (-5, 4)), ((0, 3), (-8, 1)), ((-3, 4), (-9, 1)), ((-1, 6), (-7, 3))][k]
+    pitch = (0.3, 0.38, 0.48, 0.54, 0.52, 0.44)[k]
+    return pose([front, (front[0] + 2.5, front[1] + 1.5), hind, (hind[0] + 2.5, hind[1] + 1.5)], 5, pitch, (1, 0), 0.1, ears=(0.3, 0.45, 0.7, 0.8, 0.75, 0.5)[k],
+                wag=((-0.1, -0.2, -0.4, -0.55, -0.55, -0.4)[k], (0.4, 0.3, 0.1, -0.1, 0.1, 0.3)[k]), scarf=k / 6, flow=0.6)
+
+def sink(k):
+    """Il se laisse couler, les pattes molles et la queue en l'air."""
+    beat = math.tau * k / 4
+    sway = lambda late: (3 * math.cos(beat - late), 1.6 * math.sin(beat - late))
+    feet = [(x + a, y + b) for (x, y), (a, b) in zip([(5, 7), (8, 9), (-3, 6), (0, 8)], map(sway, (0, 1.6, 3.1, 4.7)))]
+    return pose(feet, 5, -0.12 + 0.04 * math.sin(beat), (0.5, 0.5), 0.14, ears=0.1 + 0.1 * (k % 2),
+                wag=(0.8 + 0.16 * math.sin(beat), 0.4 + 0.2 * math.cos(beat)), scarf=k / 4, flow=1.6)
+
 LYING = [(8, 0.0), (10, 0.0), (6.5, 0.0), (8.5, 0.0)]
 SITTING = dict(lift=-1.5, pitch=0.5, squat=1.5)
 SEAT = [(1.5, 0), (4, 0), (6.5, 0), (8.5, 0)]
@@ -404,6 +427,9 @@ ANIMATIONS = {
     # Trop grand pour une main : il baisse la tete et se frotte du museau.
     "caresse": [pose([(6, 0), (8.5, 0), (-1.0, 0), (2.4, 0)], -3.4, -0.16, (2.5 + 1.2 * way, -8.5 - 0.6 * abs(way)), -0.12 + 0.07 * way, "joie",
                      ears=0.45 + 0.2 * way, wag=(0.55 + 0.4 * (-1) ** k, 0.5), scarf=k / 4, flow=0.15) for k, way in enumerate((-1, 0, 1, 0))],
+    "nage a plat": [paddle(k) for k in range(8)],
+    "remonte": [surge(k) for k in range(6)],
+    "coule": [sink(k) for k in range(4)],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.

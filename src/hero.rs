@@ -28,7 +28,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 90;
+    pub const COUNT: usize = 108;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -58,6 +58,10 @@ pub mod pose {
     pub const PANIC: usize = 78; // 4 images
     pub const CLIMB: usize = 82; // 4 images
     pub const STROKE: usize = 86; // 4 images
+    pub const PADDLE: usize = 90; // PADDLE_FRAMES images
+    pub const PADDLE_FRAMES: usize = 8;
+    pub const SURGE: usize = 98; // 6 images
+    pub const SINK: usize = 104; // 4 images
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -107,6 +111,13 @@ const EARS: Vec2 = Vec2::new(3.0, 22.0);
 const WOLF_EARS: Vec2 = Vec2::new(40.0, 58.0);
 /// En l'air sous cette vitesse, il est au sommet de son saut.
 const APEX_SPEED: f32 = 90.0;
+/// Dans l'eau, il s'allonge pour avancer au-dela de cette vitesse, et ne se
+/// redresse qu'en dessous de l'autre. Il monte ou coule au-dela de la derniere.
+const CRUISE: f32 = 70.0;
+const UPRIGHT: f32 = 35.0;
+const DRIFT: f32 = 70.0;
+/// Une impulsion le fait accelerer d'au moins ca d'un coup.
+const PUSH: f32 = 60.0;
 /// Il s'etire d'autant en sautant, puis reprend sa forme a cette vitesse.
 const STRETCH: f32 = 0.2;
 const REBOUND: f32 = 12.0;
@@ -285,7 +296,7 @@ impl Acting {
         let step = self.played as usize;
         self.played += fps * dt;
         // Celles-la ne tournent pas en boucle.
-        let once = [pose::JUMP, pose::LAND, pose::YAWN].contains(&first);
+        let once = [pose::JUMP, pose::LAND, pose::YAWN, pose::SURGE].contains(&first);
         first
             + if once {
                 step.min(frames - 1)
@@ -293,6 +304,32 @@ impl Acting {
                 step % frames
             }
     }
+}
+
+/// Sous l'eau : (premiere image, nombre, par seconde). `before` : l'animation
+/// d'avant, pour qu'il n'hesite pas entre deux.
+fn swimming(before: usize, velocity: Vec2) -> (usize, usize, f32) {
+    let flat = if before == pose::PADDLE {
+        UPRIGHT
+    } else {
+        CRUISE
+    };
+    if velocity.x.abs() > flat {
+        // Il brasse plus vite en remontant.
+        let fps = if velocity.y > 0.0 { 17.0 } else { 11.0 };
+        (pose::PADDLE, pose::PADDLE_FRAMES, fps)
+    } else if velocity.y > DRIFT {
+        (pose::SURGE, 6, 15.0)
+    } else if velocity.y < -DRIFT {
+        (pose::SINK, 4, 5.0)
+    } else {
+        (pose::SWIM, 4, 10.0)
+    }
+}
+
+/// A plat, il pointe le museau vers ou il va : l'angle, tourne vers la droite.
+fn heading(velocity: Vec2) -> f32 {
+    (velocity.y / 500.0).clamp(-0.3, 0.45)
 }
 
 /// Immobile depuis `idle` secondes : (premiere image, nombre, par seconde).
@@ -554,6 +591,7 @@ pub fn animate_hero(
     };
     // Il ralentit : on freine, ou on repart dans l'autre sens.
     let braking = velocity.x.abs() > 60.0 && velocity.x.abs() < acting.velocity.x.abs() - 0.01;
+    let pushes = velocity.y > 0.0 && velocity.y - acting.velocity.y > PUSH;
     acting.grounded = player.grounded;
     acting.velocity = velocity;
 
@@ -609,8 +647,10 @@ pub fn animate_hero(
         (pose::SIT, 4, 14.0)
     } else if !player.grounded && level.swims(transform.translation.truncate()) {
         shown = Some(effect::BUBBLES);
-        // Il brasse plus vite en remontant.
-        (pose::SWIM, 4, if velocity.y > 0.0 { 12.0 } else { 6.0 })
+        if pushes && acting.first == pose::SURGE {
+            acting.played = 0.0; // une brassee par impulsion
+        }
+        swimming(acting.first, velocity)
     } else if !player.grounded {
         if velocity.y > APEX_SPEED {
             (pose::JUMP, 2, 10.0)
@@ -784,7 +824,11 @@ pub fn animate_hero(
     };
     // Assis, il est couche contre la pente ; debout, il se penche un peu.
     let steep = if player.gliding { 0.7 } else { 0.25 };
-    let lean = -player.downhill * steep;
+    let lean = if first == pose::PADDLE {
+        side * heading(velocity)
+    } else {
+        -player.downhill * steep
+    };
     acting.lean += (lean - acting.lean) * (1.0 - (-18.0 * dt).exp());
     // Les vetements et les effets, ses enfants, penchent avec lui.
     let tilt = match player.death {
@@ -792,9 +836,6 @@ pub fn animate_hero(
         // Il brandit son bonus bien droit.
         None if player.boost.is_some() => 0.0,
         None if player.mount && !player.is_hanging() => acting.lean,
-        None if first == pose::SWIM && velocity.x.abs() > 30.0 => {
-            -side * (0.45 - velocity.y / 900.0)
-        }
         None if first == pose::TEETER => acting.sway(),
         None if player.is_dashing() => -side * if is_wolf { 0.08 } else { 0.3 },
         // Un tour complet avant de foncer vers le bas.
@@ -1024,6 +1065,36 @@ mod tests {
         assert!(see(Some(4.4)).is_some());
         assert_eq!((0..10).filter_map(|_| see(Some(4.4))).count(), 6);
         assert_eq!(see(None), None);
+    }
+
+    /// Il s'allonge pour avancer, pousse pour monter, se laisse couler, et
+    /// n'hesite pas entre deux nages.
+    #[test]
+    fn each_way_of_swimming_has_its_own_pose() {
+        let at = |before, x, y| swimming(before, Vec2::new(x, y)).0;
+        for side in [-1.0, 1.0] {
+            assert_eq!(at(pose::SWIM, side * 190.0, 270.0), pose::PADDLE);
+            assert_eq!(at(pose::SINK, side * 190.0, -160.0), pose::PADDLE);
+            assert_eq!(at(pose::PADDLE, side * 50.0, -160.0), pose::PADDLE);
+            assert_eq!(at(pose::SINK, side * 50.0, -160.0), pose::SINK);
+        }
+        assert_eq!(at(pose::SINK, 0.0, 270.0), pose::SURGE);
+        assert_eq!(at(pose::SURGE, 0.0, 0.0), pose::SWIM);
+        assert_eq!(at(pose::SWIM, 0.0, -160.0), pose::SINK);
+        assert!(heading(Vec2::new(190.0, 270.0)) > 0.3);
+        assert!(heading(Vec2::new(190.0, -160.0)) < -0.2);
+    }
+
+    /// La poussee ne se joue qu'une fois : il file ensuite sur son elan.
+    #[test]
+    fn a_push_upwards_ends_in_a_glide() {
+        let mut acting = Acting::default();
+        let (first, frames, fps) = swimming(0, Vec2::Y * 270.0);
+        let images: Vec<_> = (0..60)
+            .map(|_| acting.play(first, frames, fps, 1.0 / 60.0) - first)
+            .collect();
+        assert_eq!((images[0], images[59]), (0, 5));
+        assert!(images.is_sorted());
     }
 
     /// Une image par pose, pour le renard comme pour ses vetements.

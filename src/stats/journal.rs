@@ -913,7 +913,7 @@ fn posed(movement: usize, age: f32) -> (usize, f32) {
             ),
         },
         4 => (
-            pose::SWIM + (age * 7.0) as usize % 4,
+            pose::PADDLE + (age * 11.0) as usize % pose::PADDLE_FRAMES,
             50.0 + 12.0 * (age * 3.5).sin(),
         ),
         _ => (run, 0.0),
