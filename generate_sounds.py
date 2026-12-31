@@ -67,6 +67,9 @@ LOUDNESS = {
     "tick": -24,
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
+    # Ce que prepare un boss : par-dessus la musique du combat.
+    **dict.fromkeys(["omen_" + trick for trick in ("burrow", "dung", "swarm", "ring", "candy", "blobs", "blink", "tails",
+                                                   "hook", "kegs", "wave", "spiral")], -12.5),
     "cuddle": -20,
     # Forts : les grands chocs, et les grands moments.
     **dict.fromkeys(["tnt", "explosion", "cannon", "crusher", "thunder", "hurt", "bellow", "howl", "win", "lose", "medal",
@@ -930,3 +933,84 @@ def cuddle(duration=0.75):
     return mix(out, bells([76, 83], 0.13, 0.6, 0.22))
 
 save("cuddle", cuddle())
+
+# --- Les ruses des boss : chacune a son annonce, d'un peu plus d'une demi-seconde ---
+# (voir boss/tricks.rs). On doit les reconnaitre sans regarder.
+
+def voice(duration, pitch, loud, shape="triangle"):
+    """Une note dont la hauteur (en Hz) et la force dependent du temps."""
+    n, phase, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        phase = (phase + pitch(t) / RATE) % 1.0
+        v = 4 * abs(phase - 0.5) - 1 if shape == "triangle" else (1.0 if phase < 0.5 else -1.0)
+        out.append(v * loud(t) * min(1.0, i / 200, (n - i) / 800))
+    return out
+
+def breath(duration, dark, loud):
+    """Du souffle ; `dark(t)` : de 0 (clair) a presque 1 (sourd)."""
+    n, low, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        low += (1 - dark(t)) * (random.uniform(-1, 1) - low)
+        out.append(low * loud(t) * min(1.0, i / 200, (n - i) / 800))
+    return out
+
+def after(delay, samples):
+    return [0.0] * int(RATE * delay) + samples
+
+def layers(*sounds):
+    out = []
+    for sound in sounds:
+        out = mix(out, sound)
+    return out
+
+def repeat(count, step, sound):
+    """`sound(i)`, a chaque pas."""
+    return layers(*[after(step * i, sound(i)) for i in range(count)])
+
+# Le sol gronde, et ca gratte de plus en plus.
+save("omen_burrow", layers(
+    voice(0.7, lambda t: 62 + 30 * t, lambda t: 0.5 * (0.6 + 0.4 * math.sin(2 * math.pi * 14 * t))),
+    repeat(7, 0.09, lambda i: breath(0.05, lambda t: 0.75, lambda t: 0.5 + 0.12 * i))))
+# Une grosse boule qui se met a rouler : des coups de plus en plus presses.
+save("omen_dung", layers(*[
+    after(at, mix(tone(150 + 12 * i, 70, 0.1, "triangle", 0.6), breath(0.05, lambda t: 0.9, lambda t: 0.8)))
+    for i, at in enumerate((0, 0.18, 0.33, 0.45, 0.54, 0.61))]))
+# L'essaim approche : un bourdonnement qui monte.
+save("omen_swarm", layers(*[
+    voice(0.75, lambda t, f=f: f * (1 + 0.35 * t) * (1 + 0.04 * math.sin(2 * math.pi * 23 * t)),
+          lambda t: 0.06 + 0.2 * t, "square") for f in (196, 203, 294)]))
+# La reine tourne : un sifflement en spirale, de plus en plus vite.
+save("omen_ring", voice(0.7, lambda t: 900 + 700 * t + 260 * math.sin(2 * math.pi * (6 * t + 9 * t * t)),
+                        lambda t: 0.4))
+# Une boite a musique qui descend : ca va tomber du ciel.
+save("omen_candy", bells([96, 91, 88, 84, 79], 0.1, 0.35, 0.3))
+# Trois gargouillis qui gonflent.
+save("omen_blobs", repeat(3, 0.2, lambda i: voice(
+    0.17, lambda t: (150 + 45 * i) * (1 + 7 * t * t * 9) * (1 + 0.25 * math.sin(2 * math.pi * 28 * t)), lambda t: 0.5)))
+# Un souffle a l'envers, coupe net : il s'efface.
+save("omen_blink", mix(
+    breath(0.6, lambda t: 0.93 - 0.9 * t, lambda t: 0.9 * (t / 0.6) ** 2),
+    voice(0.6, lambda t: 300 + 1500 * (t / 0.6) ** 3, lambda t: 0.4 * (t / 0.6) ** 2)))
+# Cinq flammes s'allument, l'une apres l'autre, sur une gamme inquiete.
+save("omen_tails", repeat(5, 0.13, lambda i: mix(
+    breath(0.12, lambda t: 0.6, lambda t: 0.5 * math.exp(-t * 20)),
+    voice(0.22, lambda t: freq((57, 60, 63, 66, 69)[i]), lambda t: 0.4 * math.exp(-t * 9)))))
+# La chaine tourne au-dessus de sa tete : des cliquetis de metal.
+def clink(midi):
+    parts = ((1, 0.3), (2.76, 0.22), (5.4, 0.14))
+    return [sum(v * math.sin(2 * math.pi * freq(midi) * k * i / RATE) for k, v in parts) * math.exp(-i / RATE * 32)
+            for i in range(int(RATE * 0.14))]
+save("omen_hook", repeat(8, 0.08, lambda i: clink(86 + 5 * (i % 2))))
+# La meche : ca gresille, avec deux coups sourds sur le bois.
+save("omen_kegs", layers(
+    breath(0.7, lambda t: 0.15, lambda t: 0.1 + (0.35 if random.random() < 0.012 else 0.0) + 0.15 * t),
+    tone(210, 120, 0.09, "triangle", 0.6), after(0.16, tone(210, 120, 0.09, "triangle", 0.6))))
+# Des ventouses qui remontent du fond, de plus en plus haut.
+save("omen_wave", repeat(6, 0.11, lambda i: voice(
+    0.1, lambda t: 110 * 1.22 ** i * (1 + 9 * t), lambda t: 0.6 * math.exp(-t * 14))))
+# Il aspire l'eau, et gonfle : une note grave qui ondule en montant.
+save("omen_spiral", mix(
+    voice(0.75, lambda t: 95 + 150 * t * t * 1.8 + 14 * math.sin(2 * math.pi * 9 * t), lambda t: 0.2 + 0.5 * t),
+    breath(0.75, lambda t: 0.95 - 0.25 * t, lambda t: 0.3 + 0.6 * t)))

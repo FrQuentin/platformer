@@ -6,6 +6,9 @@
 
 mod tricks;
 
+use tricks::TRICKS;
+pub use tricks::Trick;
+
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
@@ -260,6 +263,8 @@ pub struct Cue {
     blasts: Vec<Vec2>,
     /// Il hurle.
     roar: bool,
+    /// Il annonce cette ruse.
+    omen: Option<Trick>,
 }
 
 #[derive(Clone)]
@@ -1136,6 +1141,9 @@ const LINKS: usize = 24;
 /// Ce qu'il laisse derriere lui quand il file.
 const ECHOES: usize = 3;
 
+/// Le cote d'un medaillon d'omens.png, affiche deux fois plus grand.
+const OMEN: u32 = 28;
+
 /// Une image de kraken.png, et une de kraken_arm.png.
 const KRAKEN: u32 = 96;
 const KRAKEN_POSES: usize = pose::FURY + 4;
@@ -1160,6 +1168,8 @@ pub struct BossArt {
     kraken_layout: Handle<TextureAtlasLayout>,
     arm: Handle<Image>,
     arm_layout: Handle<TextureAtlasLayout>,
+    omen: Handle<Image>,
+    omen_layout: Handle<TextureAtlasLayout>,
 }
 
 impl FromWorld for BossArt {
@@ -1180,6 +1190,7 @@ impl FromWorld for BossArt {
         let shot_layout = grid(UVec2::splat(16), CELLS as u32, 1);
         let kraken_layout = grid(UVec2::splat(KRAKEN), KRAKEN_POSES as u32, 1);
         let arm_layout = grid(TENTACLE, (WHIPS + STUCKS) as u32, 1);
+        let omen_layout = grid(UVec2::splat(OMEN), TRICKS as u32, 2);
         let assets = world.resource::<AssetServer>();
         Self {
             bosses: assets.load("bosses.png"),
@@ -1192,6 +1203,8 @@ impl FromWorld for BossArt {
             kraken_layout,
             arm: assets.load("kraken_arm.png"),
             arm_layout,
+            omen: assets.load("omens.png"),
+            omen_layout,
         }
     }
 }
@@ -1244,6 +1257,10 @@ struct BossSprite;
 /// Son image d'il y a un instant, ou le double de Kuro.
 #[derive(Component)]
 struct Echo(usize);
+
+/// Le medaillon qui annonce sa ruse (voir `Boss::omen`).
+#[derive(Component)]
+struct OmenSprite;
 
 /// Ce qui le salit, par-dessus lui.
 #[derive(Component)]
@@ -1314,6 +1331,7 @@ impl Plugin for BossPlugin {
                         (show_boss, (show_dirt, show_echoes)).chain(),
                         show_arms,
                         show_shots,
+                        show_omen,
                         show_gates,
                     )
                         .run_if(resource_equals(OnTitle(false))),
@@ -1385,6 +1403,22 @@ pub fn spawn_boss(commands: &mut Commands, art: &BossArt, kind: Kind, gates: &[(
             Visibility::Hidden,
         ));
     }
+    let atlas = TextureAtlas {
+        layout: art.omen_layout.clone(),
+        index: 0,
+    };
+    commands.spawn((
+        LevelEntity,
+        OmenSprite,
+        Gleam::calm(FIRE, 3.0 * TILE, 0.0),
+        Sprite {
+            custom_size: Some(Vec2::splat(2.0 * OMEN as f32)),
+            ..Sprite::from_atlas_image(art.omen.clone(), atlas)
+        },
+        // Devant tout : lui, ses tirs, et le sol ou il s'enfouit.
+        Transform::from_xyz(0.0, 0.0, 3.6),
+        Visibility::Hidden,
+    ));
     for &(place, exit) in gates {
         commands.spawn((
             LevelEntity,
@@ -1452,6 +1486,9 @@ pub fn boss_fight(
     }
     if cue.shoot {
         sfx.write(Sfx::Dash);
+    }
+    if let Some(trick) = cue.omen {
+        sfx.write(Sfx::Omen(trick));
     }
     if cue.roar {
         shake.0 = 1.5 * SHAKE_TIME;
@@ -1652,8 +1689,7 @@ impl Boss {
                 }
             }
             Mood::Ready => {
-                let ready = (self.clock / 0.3).min(1.0);
-                shape.scale = stretch((-0.08 + 0.03 * (time * 30.0).sin()) * ready);
+                shape = self.gesture(time, (self.clock / 0.3).min(1.0));
             }
             Mood::Trick if self.velocity.y != 0.0 => shape.scale = flight,
             Mood::Trick => shape.scale = stretch(0.04 * (time * 14.0).sin()),
@@ -1737,8 +1773,8 @@ fn show_boss(
         Mood::Asleep => Color::srgb(0.65, 0.62, 0.75),
         Mood::Warn if blink => Color::srgb(1.0, 0.5, 0.45),
         Mood::Hurt | Mood::Dying if blink => Color::srgba(1.0, 1.0, 1.0, 0.35),
-        // Une autre couleur : c'est autre chose qui se prepare.
-        Mood::Ready if blink => Color::srgb(1.0, 0.85, 0.4),
+        // La couleur de sa ruse : c'est autre chose qui se prepare.
+        Mood::Ready if blink => boss.trick().color().mix(&Color::WHITE, 0.3),
         Mood::Rage if blink => Color::srgb(1.0, 0.35, 0.3),
         _ if boss.furious => {
             let pulse = 0.08 * (clock * 6.0).sin();
@@ -1984,6 +2020,38 @@ fn show_shots(
         transform.rotation = Quat::from_rotation_z(angle);
         transform.scale = Vec3::splat(scale);
     }
+}
+
+/// Son bord s'allume, en rythme.
+fn show_omen(
+    time: Res<Time>,
+    level: Res<Level>,
+    badge: Option<
+        Single<(&mut Transform, &mut Sprite, &mut Visibility, &mut Gleam), With<OmenSprite>>,
+    >,
+) {
+    let (Some(boss), Some(badge)) = (&level.boss, badge) else {
+        return;
+    };
+    let (mut transform, mut sprite, mut visibility, mut gleam) = badge.into_inner();
+    let Some(omen) = boss.omen() else {
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    };
+    visibility.set_if_neq(Visibility::Inherited);
+    gleam.set_if_neq(Gleam::calm(
+        omen.trick.color(),
+        3.0 * TILE,
+        0.5 * omen.alpha,
+    ));
+    let lit = usize::from(blink(time.elapsed_secs(), 6.0));
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = lit * TRICKS + omen.trick as usize;
+    }
+    sprite.color.set_alpha(omen.alpha);
+    transform.translation.x = omen.place.x;
+    transform.translation.y = omen.place.y;
+    transform.scale = Vec3::splat(omen.scale);
 }
 
 fn show_gates(level: Res<Level>, mut gates: Query<(&Gate, &mut Visibility)>) {

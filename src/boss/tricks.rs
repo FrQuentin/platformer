@@ -7,8 +7,9 @@ use std::f32::consts::TAU;
 
 use super::*;
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Trick {
+/// Dans l'ordre des medaillons d'omens.png (voir generate_omens.py).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Trick {
     /// Le scarabee s'enfouit, suit le heros, et jaillit du sol.
     Burrow,
     /// Il pousse une boule qui rebondit contre le mur.
@@ -35,8 +36,14 @@ pub(super) enum Trick {
     Wave,
 }
 
-/// Il l'annonce, puis il la fait.
-const READY: f32 = 0.75;
+/// Combien il y en a : une colonne chacune dans omens.png.
+pub(super) const TRICKS: usize = Trick::Wave as usize + 1;
+
+/// Il l'annonce, puis il la fait. Le temps d'entendre son bruit en entier.
+const READY: f32 = 0.9;
+/// Le medaillon arrive, puis s'envole quand l'attaque part.
+const OMEN_IN: f32 = 0.16;
+const OMEN_OUT: f32 = 0.22;
 /// Sa colere.
 pub(super) const RAGE: f32 = 1.2;
 
@@ -70,8 +77,114 @@ const WAVE_UP: f32 = 0.75;
 /// Les flammes de Kuro tournent autour de lui avant de partir.
 const ORBIT: f32 = 66.0;
 
+impl Trick {
+    /// Celle de son medaillon : le boss clignote de la meme.
+    pub(super) fn color(self) -> Color {
+        let [red, green, blue] = match self {
+            Self::Burrow => [240, 190, 90],
+            Self::Dung => [180, 120, 70],
+            Self::Swarm => [255, 220, 50],
+            Self::Ring => [255, 140, 40],
+            Self::Candy => [90, 200, 255],
+            Self::Blobs => [255, 120, 180],
+            Self::Blink => [170, 140, 255],
+            Self::Tails => [200, 60, 255],
+            Self::Hook => [180, 210, 240],
+            Self::Kegs => [255, 90, 50],
+            Self::Spiral => [130, 120, 230],
+            Self::Wave => [255, 120, 150],
+        };
+        Color::srgb_u8(red, green, blue)
+    }
+}
+
+/// Le medaillon d'une ruse, a cet instant.
+pub(super) struct Omen {
+    pub trick: Trick,
+    pub place: Vec2,
+    pub scale: f32,
+    pub alpha: f32,
+}
+
 impl Boss {
-    fn trick(&self) -> Trick {
+    /// Ce qui annonce sa ruse, au-dessus de lui. Le scarabee enfoui previent une
+    /// deuxieme fois, la ou il va jaillir.
+    pub(super) fn omen(&self) -> Option<Omen> {
+        let trick = self.trick();
+        // Depuis quand il est la, et dans combien de temps l'attaque part.
+        let (since, left) = match self.state {
+            Mood::Ready => (self.clock, READY - self.clock),
+            Mood::Trick if trick == Trick::Burrow && self.clock > TRACK => {
+                (self.clock - TRACK, BURST - self.clock)
+            }
+            Mood::Trick => (READY, -self.clock),
+            _ => return None,
+        };
+        let gone = (-left / OMEN_OUT).max(0.0);
+        if gone >= 1.0 {
+            return None;
+        }
+        let mut place = self.position;
+        if self.kind == Kind::Kraken {
+            // Il flotte tout en haut : a cote de lui, du cote du heros.
+            place += Vec2::new(if self.facing_left { -112.0 } else { 112.0 }, 30.0);
+        } else if self.is_low() {
+            place.y = self.floor + 62.0;
+        } else {
+            place.y += image_size(self.kind) - size(self.kind).y / 2.0 + 24.0;
+        }
+        // Il depasse un peu sa taille en arrivant, puis bat de plus en plus vite.
+        let t = (since / OMEN_IN).min(1.0);
+        let pop = t * (1.0 + 0.9 * (1.0 - t));
+        let beat = 0.07 * (since * (10.0 + 14.0 * since)).sin();
+        Some(Omen {
+            trick,
+            place,
+            scale: pop * (1.0 + beat) + 0.7 * gone,
+            alpha: 1.0 - gone,
+        })
+    }
+
+    /// Comment il prepare chaque ruse : a chacune son geste. `ready` va de 0 a 1.
+    pub(super) fn gesture(&self, time: f32, ready: f32) -> Shape {
+        let wave = |speed: f32| (time * speed).sin();
+        // Voir `shape` : etire si c'est positif, tasse sinon.
+        let (tall, lean, back) = match self.trick() {
+            // Il gratte le sol, et s'y enfonce deja.
+            Trick::Burrow => (-0.24 + 0.04 * wave(45.0), 0.08 * wave(30.0), 0.0),
+            // Il recule, arc-boute contre sa boule.
+            Trick::Dung => (-0.06, 0.16, 14.0),
+            // Elle danse, comme une abeille qui montre le chemin.
+            Trick::Swarm => (0.04, 0.26 * wave(16.0), 10.0 * wave(16.0)),
+            // Elle se ramasse, et vibre.
+            Trick::Ring => (-0.18 + 0.08 * wave(50.0), 0.0, 0.0),
+            // Il sautille sur place.
+            Trick::Candy => (0.18 * wave(20.0), 0.0, 0.0),
+            // Il se gonfle, la tete en arriere.
+            Trick::Blobs => (0.2 + 0.03 * wave(30.0), -0.18, 6.0),
+            // Il s'amincit : il n'est deja plus tout a fait la.
+            Trick::Blink => (0.3 + 0.03 * wave(60.0), 0.0, 0.0),
+            // Il se dresse, tout droit.
+            Trick::Tails => (0.14 + 0.03 * wave(12.0), 0.0, 0.0),
+            // Le bras loin derriere.
+            Trick::Hook => (-0.04, -0.28, 16.0),
+            // Il souleve son baril : d'un pied sur l'autre.
+            Trick::Kegs => (-0.1, 0.14 * wave(13.0), 0.0),
+            // Il se dresse et ondule.
+            Trick::Wave => (0.1 + 0.05 * wave(9.0), 0.14 * wave(9.0), 0.0),
+            // Il aspire l'eau, de plus en plus gros.
+            Trick::Spiral => (0.16 * ready + 0.03 * wave(34.0), 0.0, 0.0),
+        };
+        let swells = matches!(self.trick(), Trick::Blobs | Trick::Spiral);
+        let wide = if swells { tall } else { -0.8 * tall };
+        Shape {
+            scale: Vec2::new(1.0 + wide * ready, 1.0 + tall * ready),
+            lean: lean * ready,
+            back: back * ready,
+        }
+    }
+
+    pub(super) fn trick(&self) -> Trick {
         let pair = match self.kind {
             Kind::Scarab => [Trick::Burrow, Trick::Dung],
             Kind::Queen => [Trick::Swarm, Trick::Ring],
@@ -191,6 +304,9 @@ impl Boss {
                 }
             }
             Mood::Ready => {
+                if old_clock == 0.0 {
+                    cue.omen = Some(trick);
+                }
                 self.facing_left = hero.x < self.position.x;
                 if self.kind == Kind::Queen {
                     let middle = Vec2::new(self.center(), self.floor + FLIGHT);
@@ -241,6 +357,9 @@ impl Boss {
         match trick {
             Trick::Burrow => {
                 if self.clock < BURST {
+                    if crossed(TRACK) {
+                        cue.omen = Some(trick);
+                    }
                     let deep = (self.clock / SINK).min(1.0);
                     self.position.y = ground - DEEP * deep;
                     if (SINK..TRACK).contains(&self.clock) {
@@ -607,7 +726,7 @@ impl Boss {
 
 /// Quand part la flamme de cette queue, depuis qu'elles sont allumees.
 fn tail_leaves(i: usize) -> f32 {
-    1.0 + 0.42 * i as f32
+    READY + 0.25 + 0.42 * i as f32
 }
 
 #[cfg(test)]
@@ -655,6 +774,51 @@ mod tests {
             assert!(seen.windows(2).all(|pair| pair[0] != pair[1]), "{seen:?}");
             assert!(most <= SHOTS, "{kind:?} {most}");
         }
+    }
+
+    /// Chaque ruse s'annonce : son bruit une fois, au debut, et son medaillon
+    /// tout du long, dans l'arene. Le scarabee previent encore avant de jaillir.
+    #[test]
+    fn every_trick_gives_a_warning() {
+        let mut seen = std::collections::HashSet::new();
+        for kind in KINDS {
+            for tricks in 0..2 {
+                let mut boss = Boss::new(kind, 0.0, 768.0, 64.0, 400.0);
+                (boss.tricks, boss.mess) = (tricks, 1);
+                boss.enter(Mood::Ready);
+                let trick = boss.trick();
+                assert!(seen.insert(trick));
+                let (mut calls, mut shown) = (Vec::new(), 0.0);
+                while matches!(boss.state, Mood::Ready | Mood::Trick) {
+                    let ready = boss.state == Mood::Ready;
+                    let cue = boss.act(Vec2::new(150.0, 80.0), DT);
+                    if let Some(omen) = cue.omen {
+                        assert_eq!(omen, trick);
+                        calls.push(ready);
+                    }
+                    if ready && boss.state == Mood::Ready {
+                        shown += DT;
+                        let omen = boss.omen().unwrap();
+                        assert_eq!((omen.trick, omen.alpha), (trick, 1.0));
+                        assert!((boss.floor..boss.roof).contains(&omen.place.y));
+                    }
+                }
+                let burrows = trick == Trick::Burrow;
+                let wanted: &[bool] = if burrows { &[true, false] } else { &[true] };
+                assert_eq!(calls, wanted, "{trick:?}");
+                assert!(shown > 0.8, "{trick:?} {shown}");
+                assert!(boss.omen().is_none());
+            }
+        }
+        assert_eq!(seen.len(), TRICKS);
+    }
+
+    /// Un medaillon par ruse, en deux images.
+    #[test]
+    fn every_trick_has_its_badge() {
+        let png = std::fs::read("assets/omens.png").unwrap();
+        let size = [16, 20].map(|at| u32::from_be_bytes(png[at..at + 4].try_into().unwrap()));
+        assert_eq!(size, [(OMEN + 2) * TRICKS as u32, 2 * (OMEN + 2)]);
     }
 
     /// Enfoui, ou dans la fumee, il ne touche personne ; et Kuro ne revient pas

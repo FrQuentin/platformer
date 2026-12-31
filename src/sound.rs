@@ -11,7 +11,7 @@ use bevy::{
 };
 
 use crate::{
-    boss::Kind,
+    boss::{Kind, Trick},
     game::{Game, Status},
     item::Item,
     level::{Level, Levels, Theme},
@@ -114,6 +114,8 @@ pub enum Sfx {
     Squeak,
     Hiss,
     Bellow,
+    /// Un boss prepare une ruse : a chacune son bruit (voir boss/tricks.rs).
+    Omen(Trick),
     Win,
     /// Dans l'editeur de niveaux (voir editor.rs).
     Place,
@@ -135,7 +137,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 69] = [
+    const ALL: [(Self, &str); 81] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Cannon, "cannon"),
@@ -194,6 +196,18 @@ impl Sfx {
         (Self::Squeak, "squeak"),
         (Self::Hiss, "hiss"),
         (Self::Bellow, "bellow"),
+        (Self::Omen(Trick::Burrow), "omen_burrow"),
+        (Self::Omen(Trick::Dung), "omen_dung"),
+        (Self::Omen(Trick::Swarm), "omen_swarm"),
+        (Self::Omen(Trick::Ring), "omen_ring"),
+        (Self::Omen(Trick::Candy), "omen_candy"),
+        (Self::Omen(Trick::Blobs), "omen_blobs"),
+        (Self::Omen(Trick::Blink), "omen_blink"),
+        (Self::Omen(Trick::Tails), "omen_tails"),
+        (Self::Omen(Trick::Hook), "omen_hook"),
+        (Self::Omen(Trick::Kegs), "omen_kegs"),
+        (Self::Omen(Trick::Spiral), "omen_spiral"),
+        (Self::Omen(Trick::Wave), "omen_wave"),
         (Self::Win, "win"),
         (Self::Place, "place"),
         (Self::Erase, "erase"),

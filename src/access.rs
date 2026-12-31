@@ -246,6 +246,31 @@ fn caption(sound: &str) -> Option<&'static str> {
         "squeak" => tr("Petit cri aigu", "High-pitched squeak"),
         "hiss" => tr("Sifflement", "Hissing"),
         "bellow" => tr("Un cerf brame", "A stag bellows"),
+        // Les ruses des boss.
+        "omen_burrow" => tr("Le scarabée va s'enfouir !", "The scarab digs in!"),
+        "omen_dung" => tr(
+            "Une grosse boule va rouler !",
+            "A big ball is about to roll!",
+        ),
+        "omen_swarm" => tr("L'essaim arrive !", "The swarm is coming!"),
+        "omen_ring" => tr(
+            "La reine va lancer ses dards !",
+            "The queen readies her stingers!",
+        ),
+        "omen_candy" => tr("Il va pleuvoir des bonbons !", "Candy is about to rain!"),
+        "omen_blobs" => tr("Le géant va cracher !", "The giant is about to spit!"),
+        "omen_blink" => tr("Kuro va disparaître !", "Kuro is about to vanish!"),
+        "omen_tails" => tr(
+            "Les queues de Kuro s'enflamment !",
+            "Kuro's tails catch fire!",
+        ),
+        "omen_hook" => tr("Le crochet tournoie !", "The hook is swinging!"),
+        "omen_kegs" => tr("Une mèche grésille !", "A fuse is fizzing!"),
+        "omen_spiral" => tr(
+            "Le calmar se gonfle d'encre !",
+            "The squid swells with ink!",
+        ),
+        "omen_wave" => tr("Des tentacules montent !", "Tentacles are rising!"),
         // Ce qui presse.
         "tick" => tr("Tic-tac...", "Tick-tock..."),
         "pulley" => tr("Une poulie grince", "A pulley creaks"),
