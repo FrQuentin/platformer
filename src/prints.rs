@@ -86,7 +86,12 @@ impl Beast {
             Kind::Charger if sand && theme != Theme::Island => Self::Claws,
             Kind::Rover | Kind::Snake => Self::Belly,
             Kind::Golem => Self::Tanuki,
-            Kind::Walker | Kind::Spiky | Kind::Charger | Kind::Stag | Kind::Turtle => Self::Small,
+            Kind::Walker
+            | Kind::Spiky
+            | Kind::Charger
+            | Kind::Stag
+            | Kind::Turtle
+            | Kind::Bomber => Self::Small,
         })
     }
 

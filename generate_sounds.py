@@ -740,6 +740,22 @@ def thud(duration=0.38):
     return out
 
 save("golem", scrape())
+
+# Le blaireau allume une bombe (voir bomb.rs) : l'allumette, puis la meche.
+def fizz(duration=0.7):
+    dice = random.Random(13)
+    n, last, spit, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        t, noise = i / RATE, dice.uniform(-1, 1)
+        if dice.random() < 90 / RATE:
+            spit = 1.0
+        spit *= 0.9965
+        strike = math.exp(-((t - 0.05) / 0.035) ** 2)
+        out.append((noise - last) * (0.16 + 0.4 * spit + 0.7 * strike) * min(1.0, i / 300, (n - i) / (RATE * 0.25)))
+        last = noise
+    return out
+
+save("fuse", fizz())
 save("boulder", thud())
 
 # L'editeur de niveaux (voir editor.rs). On les entend sans arret : courts et

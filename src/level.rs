@@ -146,7 +146,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -177,7 +177,7 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 ///
 /// Ennemis : E gelee, H herisson, R grenouille, N plante cracheuse,
 /// K scarabee, V volant (abeille, chauve-souris... selon le theme), j rover,
-/// - tortue, ` golem qui lance des pierres ;
+/// - tortue, ` golem qui lance des pierres, ¢ blaireau qui lance des bombes ;
 /// dans le noir : g chauve-souris pendue au plafond, k serpent, p cerf ;
 /// dans l'eau : u requin, et , piranha qui bondit hors de la mer (a poser juste
 /// sous la surface)

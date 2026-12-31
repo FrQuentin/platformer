@@ -601,8 +601,9 @@ pub fn update_help_tag(
     *learned |= player.gliding;
     *fed |= player.bite.is_some();
     throws.1 |= throws.0 && !player.carries;
-    throws.0 = player.carries;
-    let shell = (player.near_shell || player.carries) && !throws.1;
+    throws.0 = player.carries && !player.bomb;
+    // Une bombe n'attend pas : on le rappelle chaque fois.
+    let shell = (player.near_shell || player.carries) && (player.bomb || !throws.1);
     // Une caisse, elle, se pose ou se lance : on le rappelle chaque fois.
     let hero = place.translation.truncate();
     let near = level.box_near(&level.touched, player, hero).is_some();
@@ -666,10 +667,11 @@ pub fn update_help_tag(
         let help = tr("Gober un monstre !", "Gobble up a monster!");
         (GameKey::Eat, settings.pad.eat, help)
     } else if shell {
-        let help = if player.carries {
-            tr("Lancer la carapace", "Throw the shell")
-        } else {
-            tr("Ramasser la carapace", "Pick up the shell")
+        let help = match (player.carries, player.bomb) {
+            (true, false) => tr("Lancer la carapace", "Throw the shell"),
+            (false, false) => tr("Ramasser la carapace", "Pick up the shell"),
+            (true, true) => tr("Renvoyer la bombe !", "Throw the bomb back!"),
+            (false, true) => tr("Ramasser la bombe", "Pick up the bomb"),
         };
         (GameKey::Pound, settings.pad.pound, help)
     } else if plant {

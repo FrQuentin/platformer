@@ -343,7 +343,7 @@ impl What {
         match self {
             Shoots | BossShoots => Bearing::Coming,
             // Il ne bouge pas : sa pierre, elle, viendra.
-            Attacks(Kind::Golem) => Bearing::At,
+            Attacks(Kind::Golem | Kind::Bomber) => Bearing::At,
             Attacks(_) | GhostWakes | BossPrepares(_) => Bearing::From,
             PlantRises | BossEnters | BossStunned | Fireball | Meteor | Laser | Crusher
             | Cannon | IceCannon | Piranha | Icicle | Plate | Gift | Explosion | Alarm | Geyser => {
@@ -366,6 +366,7 @@ impl What {
             Self::Attacks(Kind::Snake) => &["hiss"],
             Self::Attacks(Kind::Stag) => &["bellow"],
             Self::Attacks(Kind::Golem) => &["golem"],
+            Self::Attacks(Kind::Bomber) => &["fuse"],
             Self::Shoots => &["laser", "spit"],
             Self::BossShoots => &["cannon"],
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
@@ -411,6 +412,7 @@ impl What {
                 Kind::Stag => tr("Un cerf charge", "A stag charges"),
                 Kind::Shark => tr("Un requin fonce", "A shark charges"),
                 Kind::Golem => tr("Un golem arrache une pierre", "A golem rips out a rock"),
+                Kind::Bomber => tr("Un blaireau allume une bombe", "A badger lights a bomb"),
                 _ => tr("Un ennemi charge", "An enemy charges"),
             },
             Self::Shoots | Self::BossShoots => tr("Projectile", "Projectile"),
@@ -638,6 +640,7 @@ fn caption(sound: &str) -> Option<&'static str> {
         "cannon" => tr("Coup de canon", "Cannon shot"),
         "ice_shot" => tr("Un canon à glace tire", "An ice cannon fires"),
         "splash" => tr("Plouf !", "Splash!"),
+        "fuse" => tr("Une mèche crépite", "A fuse crackles"),
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
         "boulder" => tr("Un rocher tombe", "A boulder lands"),
         "boo" => tr("Un fantôme ouvre les yeux", "A ghost opens its eyes"),
@@ -1148,7 +1151,14 @@ mod tests {
     /// Un bruit mal ecrit ici ne serait jamais reconnu.
     #[test]
     fn explained_sounds_have_a_caption() {
-        let kinds = [Kind::Rover, Kind::Bat, Kind::Snake, Kind::Stag, Kind::Golem];
+        let kinds = [
+            Kind::Rover,
+            Kind::Bat,
+            Kind::Snake,
+            Kind::Stag,
+            Kind::Golem,
+            Kind::Bomber,
+        ];
         let mut all = vec![
             What::Dies,
             What::Unshielded,

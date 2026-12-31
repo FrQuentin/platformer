@@ -349,8 +349,8 @@ impl DirtArt {
             Who::Fox => (&self.fox, band(pose::COUNT), hero::SIZE),
             Who::Wolf => (&self.wolf, band(wolf::COLUMNS * WOLF_LINES), wolf::SIZE),
             Who::Pet => (&self.pets, band(pet::FRAMES * PETS), PET),
-            // Leurs mondes ne salissent pas.
-            Who::Enemy(Kind::Rover | Kind::Shark) => return None,
+            // Leurs mondes ne salissent pas. Le blaireau, lui, est deja plein de suie.
+            Who::Enemy(Kind::Rover | Kind::Shark | Kind::Bomber) => return None,
             Who::Enemy(Kind::Bat | Kind::Snake | Kind::Stag) => {
                 (&self.night, band(night::COLUMNS * night::ROWS), NIGHT)
             }

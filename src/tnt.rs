@@ -74,6 +74,39 @@ fn burn(level: &mut Level, dt: f32) -> Vec<IVec2> {
 #[derive(Component)]
 pub struct Flash(f32);
 
+/// L'image d'une explosion, a cette place.
+pub fn flash(commands: &mut Commands, art: &Art, place: Vec2, size: Vec2) {
+    commands.spawn((
+        LevelEntity,
+        Flash(0.0),
+        Sprite {
+            custom_size: Some(size),
+            ..art.blast.sprite(FLASHES)
+        },
+        Transform::from_translation(place.extend(3.8)),
+    ));
+}
+
+/// Autour de cette case, les briques cassent et la TNT s'allume.
+pub fn burst(
+    commands: &mut Commands,
+    art: &Art,
+    prey: &mut Prey,
+    knocked: &mut MessageWriter<Knocked>,
+    cell: IVec2,
+) {
+    for near in around(cell) {
+        light_for(&mut prey.level, near, CHAIN_DELAY);
+        if let Some(brick) = prey.level.break_brick(near) {
+            commands.entity(brick).despawn();
+            let look = brick_sprite(art, prey.level.theme);
+            shatter(commands, center(near), &look);
+            prey.feats.write(Feat::Brick);
+            knocked.write(Knocked(near));
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn blow_tnt(
     mut commands: Commands,
@@ -96,25 +129,8 @@ pub fn blow_tnt(
         shatter(&mut commands, place, &art.blocks.sprite(block::TNT));
         knocked.write(Knocked(cell));
         notices.write(Notice::at(What::Explosion, place));
-        for near in around(cell) {
-            light_for(&mut prey.level, near, CHAIN_DELAY);
-            if let Some(brick) = prey.level.break_brick(near) {
-                commands.entity(brick).despawn();
-                let look = brick_sprite(&art, prey.level.theme);
-                shatter(&mut commands, center(near), &look);
-                prey.feats.write(Feat::Brick);
-                knocked.write(Knocked(near));
-            }
-        }
-        commands.spawn((
-            LevelEntity,
-            Flash(0.0),
-            Sprite {
-                custom_size: Some(FLASH_SIZE),
-                ..art.blast.sprite(FLASHES)
-            },
-            Transform::from_translation(place.extend(3.8)),
-        ));
+        burst(&mut commands, &art, &mut prey, &mut knocked, cell);
+        flash(&mut commands, &art, place, FLASH_SIZE);
     }
     if !zones.is_empty() {
         prey.strike(&zones, false);

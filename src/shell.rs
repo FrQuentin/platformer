@@ -1,12 +1,13 @@
 //! La carapace d'une tortue. Le heros la pousse, ou la ramasse et la lance avec
 //! la touche de l'attaque vers le bas. Une fois lancee, elle fauche les ennemis
-//! et casse les briques. Ses mouvements sont dans enemy.rs, avec ceux des autres.
+//! et casse les briques. Les bombes (voir bomb.rs) se portent pareil. Ses mouvements sont dans enemy.rs, avec ceux des autres.
 
 use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
     art::Art,
+    bomb,
     enemy::{Enemy, Look, squash},
     game::{Game, Status},
     gamepad::Pad,
@@ -24,6 +25,8 @@ use crate::{
 /// la toucher.
 const REACH: f32 = 26.0;
 const TOUCH: f32 = 9.0;
+/// Une bombe, un peu plus loin : elle roule encore.
+const BOMB_REACH: f32 = 36.0;
 /// Ou il la porte : devant lui, un peu au-dessus de ses pieds.
 const AHEAD: f32 = 26.0;
 const LIFT: f32 = 4.0;
@@ -68,10 +71,22 @@ pub fn grab_shell(
         return; // ses pattes sont prises (voir boxes.rs)
     }
     if player.carries {
-        if pressed && let Some(mut shell) = enemies.iter_mut().find(|enemy| enemy.is_held()) {
-            shell.throw(if player.facing_left { -1.0 } else { 1.0 });
+        let side = if player.facing_left { -1.0 } else { 1.0 };
+        if !pressed {
+            return;
+        }
+        for mut enemy in &mut enemies {
+            let owner = enemy.position;
+            if enemy.is_held() {
+                enemy.throw(side);
+            } else if let Some(bomb) = enemy.bomb.as_mut().filter(|bomb| bomb.is_held()) {
+                bomb.throw(side, owner);
+            } else {
+                continue;
+            }
             (player.carries, player.busy) = (false, true);
             sfx.write(Sfx::Shell);
+            return;
         }
         return;
     }
@@ -80,21 +95,31 @@ pub fn grab_shell(
     }
     let hero = place.translation.truncate();
     // L'espace entre eux deux.
-    let gap = |enemy: &Enemy| {
-        let gap = (enemy.position - hero).abs() - (enemy.size() + PLAYER_SIZE) / 2.0;
-        (gap.y < 0.0).then_some(gap.x)
+    let gap = |place: Vec2, size: Vec2, reach: f32| {
+        let gap = (place - hero).abs() - (size + PLAYER_SIZE) / 2.0;
+        (gap.y < 0.0 && gap.x < reach).then_some(gap.x)
     };
     let near = enemies
         .iter_mut()
-        .filter(|enemy| enemy.is_still())
-        .filter_map(|enemy| gap(&enemy).map(|gap| (gap, enemy)))
+        .filter_map(|enemy| {
+            let bomb = enemy.bomb.as_ref().filter(|bomb| bomb.is_free());
+            let gap = if enemy.is_still() {
+                gap(enemy.position, enemy.size(), REACH)
+            } else {
+                gap(bomb?.position, bomb::SIZE, BOMB_REACH)
+            };
+            gap.map(|gap| (gap, enemy))
+        })
         .min_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((gap, mut shell)) = near.filter(|near| near.0 < REACH) else {
+    let Some((gap, mut enemy)) = near else {
         return;
     };
-    player.near_shell = true;
+    (player.near_shell, player.bomb) = (true, !enemy.is_still());
     if pressed || (held && gap < TOUCH) {
-        shell.pick_up();
+        match &mut enemy.bomb {
+            Some(bomb) if player.bomb => bomb.pick_up(),
+            _ => enemy.pick_up(),
+        }
         (player.carries, player.busy) = (true, true);
         sfx.write(Sfx::Rope);
     }
@@ -108,7 +133,10 @@ pub fn hold_shell(
     mut enemies: Query<(&mut Enemy, &mut Transform)>,
 ) {
     let (place, mut player) = hero.into_inner();
-    let mut shells = enemies.iter_mut().filter(|(enemy, _)| enemy.is_held());
+    let holds = |enemy: &Enemy| enemy.bomb.as_ref().is_some_and(|bomb| bomb.is_held());
+    let mut shells = enemies
+        .iter_mut()
+        .filter(|(enemy, _)| enemy.is_held() || holds(enemy));
     let Some((mut shell, mut transform)) = shells.next() else {
         if player.carries {
             player.carries = false; // quelque chose l'a cassee
@@ -116,9 +144,19 @@ pub fn hold_shell(
         return;
     };
     let side = if player.facing_left { -1.0 } else { 1.0 };
-    shell.position = in_paws(&level, place.translation.truncate(), shell.size(), side);
+    let hero = place.translation.truncate();
     let lost = player.death.is_some() || player.finale.is_some();
-    if lost || player.is_hanging() || player.wolf {
+    let lost = lost || player.is_hanging() || player.wolf;
+    if let Some(bomb) = shell.bomb.as_mut().filter(|bomb| bomb.is_held()) {
+        bomb.position = in_paws(&level, hero, bomb::SIZE, side);
+        if lost {
+            bomb.slip();
+            player.carries = false;
+        }
+        return; // son image suit : voir bomb.rs
+    }
+    shell.position = in_paws(&level, hero, shell.size(), side);
+    if lost {
         shell.drop_shell();
         player.carries = false;
     }

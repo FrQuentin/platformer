@@ -11,6 +11,7 @@ mod areas;
 mod art;
 mod background;
 mod bits;
+mod bomb;
 mod boost;
 mod boss;
 mod boxes;
@@ -125,6 +126,7 @@ use crate::{
     ambience::{AmbiencePlugin, cannon_shots, crusher_impacts},
     art::{animate, load_art, sway},
     background::{Stroll, breathe, scroll_background, spawn_background},
+    bomb::{Boom, blow_bombs, hit_with_bombs, show_bombs},
     boost::{is_boosted, play_boost},
     boss::{BossPlugin, boss_fight},
     boxes::{drop_box, show_boxes},
@@ -251,6 +253,7 @@ fn main() {
         .insert_resource(BestTimes::load())
         .insert_resource(Medals::load())
         .add_message::<Knocked>()
+        .add_message::<Boom>()
         .init_resource::<LevelTime>()
         .init_resource::<HitStop>()
         .init_resource::<Dip>()
@@ -350,10 +353,11 @@ fn main() {
                         enemy_movement,
                         roll_shells,
                         roll_boulders,
+                        hit_with_bombs,
                     )
                         .chain()
                         .run_if(foes_move),
-                    hold_shell,
+                    (hold_shell, show_bombs).chain(),
                     (boss_fight, tanuki_movement).chain(),
                     (
                         (
@@ -391,7 +395,7 @@ fn main() {
                         use_powers,
                     )
                         .chain(),
-                    (blow_tnt, show_blasts, play_notes).chain(),
+                    (blow_tnt, blow_bombs, show_blasts, play_notes).chain(),
                     (spread_fear, enemy_look).chain(),
                     (play_death, play_finale),
                     (revive, remove_dying),

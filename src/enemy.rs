@@ -5,8 +5,9 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     access::{Notice, What},
     achievements::Feat,
-    art::{Animated, Art, foe, golem, night, rover, turtle},
+    art::{Animated, Art, bomber, foe, golem, night, rover, turtle},
     bits::{Remains, cloud},
+    bomb::{BOMBER, Bomb},
     breath::Lungs,
     dark::eyes,
     dirt::Dirt,
@@ -157,6 +158,23 @@ const CRACKED: Mood = Mood {
 const BOULDER_SPEED: f32 = 165.0;
 const CRACKED_SPEED: f32 = 200.0;
 
+/// Le blaireau artificier leve une bombe et la lance vers le heros (voir
+/// bomb.rs). Un premier saut lui fait perdre son chapeau, et sa patience.
+const BOMBER_SIZE: Vec2 = Vec2::new(32.0, 40.0);
+/// Une image de bomber.png, a l'ecran.
+const BOMBER_IMAGE: Vec2 = Vec2::new(64.0, 88.0);
+const BOMBER_SIGHT: Vec2 = Vec2::new(9.0 * TILE, 4.5 * TILE);
+const SLY: Mood = Mood {
+    speed: 36.0,
+    aim: 0.8,
+    end: 2.4,
+};
+const CROSS: Mood = Mood {
+    speed: 60.0,
+    aim: 0.6,
+    end: 1.8,
+};
+
 /// Un comportement. L'animal, lui, depend du monde (voir generate_foes.py).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -187,6 +205,8 @@ pub enum Kind {
     Turtle,
     /// Il lance des pierres qui roulent. Lui aussi demande deux sauts.
     Golem,
+    /// Il lance des bombes, qu'on peut lui renvoyer.
+    Bomber,
 }
 
 impl Kind {
@@ -205,6 +225,7 @@ impl Kind {
             'u' => Self::Shark,
             '-' => Self::Turtle,
             '`' => Self::Golem,
+            BOMBER => Self::Bomber,
             _ => return None,
         })
     }
@@ -216,6 +237,7 @@ impl Kind {
             Self::Stag => STAG_SIZE,
             Self::Shark => SHARK_SIZE,
             Self::Golem => GOLEM_SIZE,
+            Self::Bomber => BOMBER_SIZE,
             _ => ENEMY_SIZE,
         }
     }
@@ -255,6 +277,11 @@ impl Kind {
                 custom_size: Some(GOLEM_IMAGE),
                 ..art.golem.sprite(first)
             }
+        } else if self == Self::Bomber {
+            Sprite {
+                custom_size: Some(BOMBER_IMAGE),
+                ..art.bomber.sprite(first)
+            }
         } else if self.night_row().is_some() {
             Sprite {
                 custom_size: Some(NIGHT_IMAGE),
@@ -266,7 +293,10 @@ impl Kind {
     }
 
     fn first_image(self, theme: Theme) -> usize {
-        if matches!(self, Self::Rover | Self::Shark | Self::Turtle | Self::Golem) {
+        if matches!(
+            self,
+            Self::Rover | Self::Shark | Self::Turtle | Self::Golem | Self::Bomber
+        ) {
             return 0;
         }
         if let Some(row) = self.night_row() {
@@ -351,7 +381,9 @@ pub struct Enemy {
     /// Golem : sa pierre, et les cases du mur ou elle vient de se briser.
     pub boulder: Option<Boulder>,
     pub crash: Vec<IVec2>,
-    /// Rover, golem : deja abime, et encore sonne pour ce temps.
+    /// Blaireau : la bombe qu'il a lancee, meme dans les pattes du heros.
+    pub bomb: Option<Bomb>,
+    /// Rover, golem, blaireau : deja abime, et encore sonne pour ce temps.
     hurt: bool,
     stun: f32,
     /// Chauve-souris : ou elle plonge, depuis son plafond, et d'ou elle rentre.
@@ -381,6 +413,8 @@ pub enum Contact {
     Seed,
     /// La pierre d'un golem.
     Boulder,
+    /// Une bombe qui explose.
+    Blast,
 }
 
 impl Kind {
@@ -406,6 +440,7 @@ impl Enemy {
             seed: None,
             boulder: None,
             crash: Vec::new(),
+            bomb: None,
             hurt: false,
             stun: 0.0,
             dive: Vec2::ZERO,
@@ -425,7 +460,7 @@ impl Enemy {
 
     /// Il lui faut deux sauts.
     pub fn is_tough(&self) -> bool {
-        matches!(self.kind, Kind::Rover | Kind::Golem)
+        matches!(self.kind, Kind::Rover | Kind::Golem | Kind::Bomber)
     }
 
     pub fn size(&self) -> Vec2 {
@@ -486,6 +521,7 @@ impl Enemy {
             Kind::Bat => (0.0, -6.0),
             Kind::Snake => (35.0, 12.0),
             Kind::Stag => (32.0, 38.0),
+            Kind::Bomber => (20.0, 28.0),
         };
         Some(Vec2::new(x, y))
     }
@@ -614,6 +650,8 @@ impl Enemy {
         match (self.kind, self.hurt) {
             (Kind::Golem, false) => HEAVY,
             (Kind::Golem, true) => CRACKED,
+            (Kind::Bomber, false) => SLY,
+            (Kind::Bomber, true) => CROSS,
             (_, false) => LOST,
             (_, true) => ANGRY,
         }
@@ -681,6 +719,10 @@ impl Enemy {
         let dt = dt * level.pace;
         let gap = hero - self.position;
         self.bounced = false;
+        // Meme loin de lui : le heros est peut-etre parti avec.
+        if self.bomb.as_mut().is_some_and(|bomb| !bomb.act(level, dt)) {
+            self.bomb = None;
+        }
         if gap.x.abs() > SLEEP {
             return;
         }
@@ -703,7 +745,7 @@ impl Enemy {
             Kind::Shark => self.stalk(gap, level, dt),
             Kind::Rover => self.drive(gap, level, dt),
             Kind::Turtle => self.roll(level, dt),
-            Kind::Golem => self.lob(gap, level, dt),
+            Kind::Golem | Kind::Bomber => self.lob(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
                 self.position = self.flight(self.clock);
@@ -865,6 +907,7 @@ impl Enemy {
         }
     }
 
+    /// Le golem lance sa pierre, le blaireau sa bombe.
     fn lob(&mut self, gap: Vec2, level: &Level, dt: f32) {
         match self.boulder.as_mut().and_then(|stone| stone.act(level, dt)) {
             Some(End::Wall(cells)) => (self.boulder, self.crash) = (None, cells),
@@ -881,9 +924,15 @@ impl Enemy {
         let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
         if self.clock == 0.0 {
             self.walk(mood.speed, level, dt);
-            let near = gap.x.abs() < GOLEM_SIGHT.x && gap.y.abs() < GOLEM_SIGHT.y;
-            // Une seule pierre a la fois.
-            let ready = near && self.grounded && self.boulder.is_none();
+            let sight = if self.kind == Kind::Bomber {
+                BOMBER_SIGHT
+            } else {
+                GOLEM_SIGHT
+            };
+            let near = gap.x.abs() < sight.x && gap.y.abs() < sight.y;
+            // Une seule pierre, ou une seule bombe, a la fois.
+            let empty = self.boulder.is_none() && self.bomb.is_none();
+            let ready = near && self.grounded && empty;
             if ready && (self.sees(gap, level) || self.overlooks(gap, level)) {
                 self.direction = toward;
                 self.clock = dt;
@@ -895,7 +944,11 @@ impl Enemy {
         if self.clock < 0.6 * mood.aim {
             self.direction = toward;
         }
-        if before < mood.aim && self.clock >= mood.aim {
+        let throws = before < mood.aim && self.clock >= mood.aim;
+        if throws && self.kind == Kind::Bomber {
+            let hands = Vec2::new(self.direction * 4.0, 34.0);
+            self.bomb = Some(Bomb::lobbed(self.position + hands, gap.x - hands.x));
+        } else if throws {
             let speed = if self.hurt {
                 CRACKED_SPEED
             } else {
@@ -955,6 +1008,7 @@ impl Enemy {
                 }
                 return starts.then_some(Sfx::Golem);
             }
+            Kind::Bomber => return starts.then_some(Sfx::Fuse),
             Kind::Shark => {
                 let bites = self.is_charging() && !before.is_charging();
                 return bites.then_some(Sfx::Bite);
@@ -976,7 +1030,9 @@ impl Enemy {
     /// Ce qu'il vient de tenter contre le heros, compare a l'image d'avant (voir
     /// access/subtitles.rs). Meme ceux qui ne font pas de bruit.
     fn threat(&self, before: &Self) -> Option<What> {
-        if self.has_shot(before) || (self.boulder.is_some() && before.boulder.is_none()) {
+        let lobs = (self.boulder.is_some() && before.boulder.is_none())
+            || (self.bomb.is_some() && before.bomb.is_none());
+        if self.has_shot(before) || lobs {
             return Some(What::Shoots);
         }
         let hunts = matches!(
@@ -988,6 +1044,7 @@ impl Enemy {
                 | Kind::Bat
                 | Kind::Rover
                 | Kind::Golem
+                | Kind::Bomber
         );
         // Pour eux tous, l'horloge ne tourne que pendant une attaque.
         let starts = before.clock <= 0.0 && self.clock > 0.0;
@@ -1227,6 +1284,21 @@ impl Enemy {
         (first + image, frames, fps)
     }
 
+    fn bomber_look(&self) -> (usize, usize, f32) {
+        let first = if self.hurt { bomber::HURT } else { 0 };
+        let aim = self.mood().aim;
+        let (image, frames, fps) = if self.stun > 0.0 {
+            (bomber::STUNNED, 2, 6.0)
+        } else if self.clock == 0.0 || self.clock > aim + FOLLOW {
+            (0, bomber::STEPS, self.mood().speed / 5.0)
+        } else if self.clock < aim {
+            (bomber::LIFT, 2, 14.0)
+        } else {
+            (bomber::THROW + usize::from(self.clock > aim + 0.14), 1, 1.0)
+        };
+        (first + image, frames, fps)
+    }
+
     pub fn is_charging(&self) -> bool {
         let rush = self.rush();
         (rush.start..rush.end).contains(&self.clock)
@@ -1263,6 +1335,9 @@ impl Enemy {
         let touches = |(center, size)| overlaps(hero, PLAYER_SIZE, center, size);
         if self.seed_area().is_some_and(touches) {
             return Some(Contact::Seed);
+        }
+        if self.bomb.as_ref().is_some_and(|bomb| bomb.hurts(hero)) {
+            return Some(Contact::Blast);
         }
         let stone = self.boulder.as_ref()?;
         touches(stone.area()).then_some(Contact::Boulder)
@@ -1329,6 +1404,8 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
                     turtle::FLAT
                 } else if enemy.kind == Kind::Golem {
                     golem::FLAT
+                } else if enemy.kind == Kind::Bomber {
+                    bomber::FLAT
                 } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
                     night::FLAT
                 } else {
@@ -1518,7 +1595,7 @@ pub fn enemy_look(
                 }
             }
             // Il tremble sur place.
-            Kind::Turtle if stuck => still(0),
+            Kind::Turtle | Kind::Bomber if stuck => still(0),
             Kind::Snake | Kind::Stag if stuck => alert,
             Kind::Walker | Kind::Spiky | Kind::Spitter | Kind::Charger if stuck => breathe(12.0),
             Kind::Walker | Kind::Spiky => walk(12.0),
@@ -1554,6 +1631,7 @@ pub fn enemy_look(
             Kind::Flyer => walk(20.0),
             Kind::Rover => enemy.rover_look(),
             Kind::Golem => enemy.golem_look(),
+            Kind::Bomber => enemy.bomber_look(),
             Kind::Turtle => match enemy.shell {
                 Shell::Out => (look.first, turtle::STEPS, 8.0),
                 // Ses pattes ressortent : elle va se reveiller.

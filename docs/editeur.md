@@ -60,7 +60,7 @@ la liste des touches.
 | **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note |
 | **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
 | **Plateformes** | Mobiles, à poulie, caisses à porter, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer, plantes à grimper |
-| **Ennemis** | Marcheurs, volants, tortues, golems, fantômes… |
+| **Ennemis** | Marcheurs, volants, tortues, golems, lanceurs de bombes, fantômes… |
 | **Mer** | Requins, piranhas, méduses, oursins, mines, baleines |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, geysers… |
 | **Trésors** | Pièces, gemmes, grosses pièces (trois au maximum), blocs `?`. Le violet donne un bonus au hasard à chaque partie |

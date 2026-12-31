@@ -3,7 +3,9 @@
 use bevy::prelude::*;
 
 use crate::{
-    bits, boost, butterfly, geyser,
+    bits,
+    bomb::SPARKS,
+    boost, butterfly, geyser,
     golem::TURNS,
     grass::Supple,
     hazard,
@@ -155,6 +157,9 @@ pub struct Art {
     pub turtle: Sheet,
     /// Voir `golem`, et sa pierre qui roule.
     pub golem: Sheet,
+    /// Voir `bomber`, et sa bombe (bomb.rs).
+    pub bomber: Sheet,
+    pub bomb: Sheet,
     pub boulder: Sheet,
     pub night_eyes: Sheet,
     /// Voir tanuki.rs.
@@ -505,6 +510,18 @@ pub mod golem {
     pub const COUNT: usize = 33;
 }
 
+/// bomber.png, dans l'ordre de generate_bomber.py. Deux images par geste.
+pub mod bomber {
+    pub const STEPS: usize = 6;
+    pub const LIFT: usize = 6;
+    pub const THROW: usize = 8;
+    pub const STUNNED: usize = 10;
+    /// Les memes, sans son chapeau.
+    pub const HURT: usize = 12;
+    pub const FLAT: usize = 24;
+    pub const COUNT: usize = 25;
+}
+
 /// night.png : une ligne par animal, dans l'ordre de generate_night.py.
 /// D'abord huit images pour bouger.
 pub mod night {
@@ -764,6 +781,8 @@ pub fn load_art(
     let rover = strip("rover.png", UVec2::new(28, 40), rover::COUNT);
     let turtle = strip("turtle.png", UVec2::new(24, 20), turtle::COUNT);
     let golem = strip("golem.png", UVec2::new(40, 48), golem::COUNT);
+    let bomber = strip("bomber.png", UVec2::new(32, 44), bomber::COUNT);
+    let bomb = strip("bomb.png", UVec2::splat(18), 2 * SPARKS);
     let boulder = strip("boulder.png", UVec2::splat(18), TURNS);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
@@ -886,6 +905,8 @@ pub fn load_art(
         shark,
         turtle,
         golem,
+        bomber,
+        bomb,
         tanuki,
         boulder,
         night_eyes,
@@ -973,6 +994,8 @@ mod tests {
             ("rover", 30 * rover::COUNT, 42),
             ("turtle", 26 * turtle::COUNT, 22),
             ("golem", 42 * golem::COUNT, 50),
+            ("bomber", 34 * bomber::COUNT, 46),
+            ("bomb", 20 * 2 * SPARKS, 20),
             ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
             ("tanuki", 50 * tanuki::image::COUNT, 48 * tanuki::COATS),

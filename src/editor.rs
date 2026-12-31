@@ -25,6 +25,7 @@ use crate::{
     areas::{self, CAPTAIN, JELLY, KRAKEN, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
     art::Art,
     background::scroll_background,
+    bomb::BOMBER,
     boss::BossArt,
     boxes::{self, BOX},
     camera::{GameCamera, camera_follow},
@@ -227,6 +228,11 @@ const TABS: [Tab; 12] = [
                 '`',
                 "Golem : ses pierres roulent",
                 "Golem: its boulders roll",
+            ),
+            (
+                BOMBER,
+                "Artificier : ramasse sa bombe, et renvoie-la-lui",
+                "Bomber: pick up its bomb and throw it back",
             ),
             (
                 'G',
@@ -554,7 +560,7 @@ pub fn world_name(theme: Theme) -> &'static str {
 
 /// Ce qui vit dans le niveau, plantes et poissons compris.
 pub fn is_foe(symbol: char) -> bool {
-    "EHRNKV-j`u,xyz".contains(symbol)
+    symbol == BOMBER || "EHRNKV-j`u,xyz".contains(symbol)
 }
 
 /// Ce qui se pose sur un tuyau : les passages secrets et les plantes.
@@ -2594,7 +2600,7 @@ fn add_icon(
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let mut size = size * ((ICON - 4.0) / size.max_element()).min(1.35);
     // Leur image a de la place autour.
-    if matches!(symbol, '`' | 'P') {
+    if matches!(symbol, '`' | 'P' | BOMBER) {
         size *= 1.5;
     }
     let mut margin = UiRect::ZERO;

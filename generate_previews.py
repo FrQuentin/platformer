@@ -144,6 +144,8 @@ def preview(number):
             return load("turtle").crop((1, -3, 25, 21)).resize((16, 16), Image.NEAREST)
         if c == "`":
             return load("golem").crop((1, 9, 41, 49)).resize((28, 28), Image.NEAREST)
+        if c == "¢":
+            return load("bomber").crop((1, 13, 33, 45)).resize((26, 26), Image.NEAREST)
         if c in "EHRNKV":
             return foe(theme, c)
         return None

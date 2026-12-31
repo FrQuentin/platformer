@@ -241,6 +241,8 @@ pub struct Player {
     /// touche vient de servir a ca (voir shell.rs).
     pub carries: bool,
     pub near_shell: bool,
+    /// Dans les deux cas, ce n'est pas une carapace mais une bombe (voir bomb.rs).
+    pub bomb: bool,
     pub busy: bool,
     /// La caisse qu'il porte, et celle sur laquelle il est (voir boxes.rs).
     pub lifts: Option<usize>,
@@ -323,6 +325,7 @@ impl Default for Player {
             bite: None,
             carries: false,
             near_shell: false,
+            bomb: false,
             busy: false,
             lifts: None,
             stands: None,

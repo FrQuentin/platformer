@@ -100,6 +100,7 @@ pub enum Animal {
     Shark,
     Turtle,
     Golem,
+    Badger,
 }
 
 impl Animal {
@@ -145,6 +146,7 @@ impl Animal {
             (Kind::Shark, _) => Self::Shark,
             (Kind::Turtle, _) => Self::Turtle,
             (Kind::Golem, _) => Self::Golem,
+            (Kind::Bomber, _) => Self::Badger,
         }
     }
 
@@ -171,7 +173,7 @@ const fn voice(animal: Animal, meet: Line, greet: [Line; 3]) -> Voice {
 }
 
 /// Dans l'ordre d'`Animal`.
-pub const VOICES: [Voice; 39] = [
+pub const VOICES: [Voice; 40] = [
     voice(
         Animal::Jelly,
         duo(
@@ -820,6 +822,21 @@ pub const VOICES: [Voice; 39] = [
             duo(
                 ("Toi vouloir caillou ?", "You want rock?"),
                 ("Pas à cette vitesse !", "Not at that speed!"),
+            ),
+        ],
+    ),
+    voice(
+        Animal::Badger,
+        say(
+            "Une bombe ? Je peux la lui renvoyer !",
+            "A bomb? I can throw it right back!",
+        ),
+        [
+            say("Cadeau ! Attrape !", "A gift! Catch!"),
+            say("Ça va faire boum !", "It's going to go boom!"),
+            duo(
+                ("Ne me la renvoie pas, hein ?", "Don't throw it back, okay?"),
+                ("Euh… promis.", "Um… promise."),
             ),
         ],
     ),

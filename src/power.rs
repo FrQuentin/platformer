@@ -246,11 +246,24 @@ impl Prey<'_, '_> {
     /// Bat tout ce que touchent ces zones. Donne, pour chaque victime, la zone
     /// et l'endroit. `power` : c'est un pouvoir du heros, pour les succes.
     pub fn strike(&mut self, zones: &[Zone], power: bool) -> Vec<(usize, Vec2)> {
+        self.strike_but(zones, power, None)
+    }
+
+    /// La meme chose, sauf pour cet ennemi.
+    pub fn strike_but(
+        &mut self,
+        zones: &[Zone],
+        power: bool,
+        spared: Option<Entity>,
+    ) -> Vec<(usize, Vec2)> {
         let mut hits = Vec::new();
         if zones.is_empty() {
             return hits;
         }
         for (entity, enemy, look, mut sprite) in &mut self.enemies {
+            if spared == Some(entity) {
+                continue;
+            }
             if let Some(zone) = touched(zones, (enemy.position, enemy.size())) {
                 squash(&mut self.commands, entity, look, &mut sprite);
                 violet_bits(&mut self.commands, enemy.position);

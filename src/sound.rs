@@ -97,6 +97,8 @@ pub enum Sfx {
     /// Le golem arrache sa pierre, puis elle tombe ou se brise.
     Golem,
     Boulder,
+    /// Le blaireau allume une bombe (voir bomb.rs).
+    Fuse,
     /// Des cailloux tombent du bord (voir hero.rs).
     Pebbles,
     /// Il caresse son compagnon (voir cuddle.rs).
@@ -139,7 +141,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 82] = [
+    const ALL: [(Self, &str); 83] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Current, "current"),
@@ -187,6 +189,7 @@ impl Sfx {
         (Self::Shell, "shell"),
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
+        (Self::Fuse, "fuse"),
         (Self::Pebbles, "pebbles"),
         (Self::Cuddle, "cuddle"),
         (Self::Boo, "boo"),
