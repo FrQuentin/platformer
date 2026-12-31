@@ -13,6 +13,7 @@ use crate::{
     enemy::{Enemy, Look, squash},
     hazard::{Hazard, Trap},
     level::{Level, LevelEntity},
+    pan::{Loudest, placed},
     particles::jelly_bits,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player},
@@ -246,10 +247,10 @@ pub fn mine_movement(
     mut notices: MessageWriter<Notice>,
 ) {
     let place = hero.translation.truncate();
-    let mut near = [0.0_f32; 2];
+    let mut near = [Loudest::default(); 2];
     for (event, center) in act_all(&mut level.mines, place, step(&time)) {
         let loud = nearness(place.distance(center), 16.0);
-        near[event as usize] = near[event as usize].max(loud);
+        near[event as usize].hear(loud, center.x - place.x);
         let what = match event {
             Event::Beep => What::Alarm,
             Event::Blast => What::Explosion,
@@ -276,12 +277,9 @@ pub fn mine_movement(
         }
     }
     for (near, sound) in near.into_iter().zip(&alarms.0) {
-        if near > 0.0 {
-            let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-            commands.spawn((
-                AudioPlayer::new(sound.clone()),
-                PlaybackSettings::DESPAWN.with_volume(volume),
-            ));
+        if near.loud > 0.0 {
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+            commands.spawn(placed(sound, volume, 1.0, near.gap));
         }
     }
     for (floater, mut transform, mut sprite) in &mut floaters {

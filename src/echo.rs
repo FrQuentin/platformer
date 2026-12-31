@@ -14,6 +14,7 @@ use crate::{
     fanfare::Fanfare,
     level::{Level, Theme},
     menu::AppState,
+    pan::plain_volume,
     player::Player,
 };
 
@@ -278,7 +279,7 @@ fn resonate(
         commands.spawn((
             AudioPlayer(echo.clone()),
             PlaybackSettings::DESPAWN
-                .with_volume(settings.volume)
+                .with_volume(plain_volume(settings))
                 .with_speed(settings.speed),
         ));
     }

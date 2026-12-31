@@ -14,6 +14,7 @@ use crate::{
     game::Game,
     hazard::Trap,
     level::{BOTTOM, Level, LevelEntity},
+    pan::Heard,
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps},
     player::Player,
     power::Prey,
@@ -257,7 +258,7 @@ pub fn blow_bombs(
     mut game: ResMut<Game>,
     hero: Single<&Transform, With<Player>>,
     mut shake: ResMut<Shake>,
-    mut sfx: MessageWriter<Sfx>,
+    mut sfx: MessageWriter<Heard>,
     mut knocked: MessageWriter<Knocked>,
     mut notices: MessageWriter<Notice>,
 ) {
@@ -265,7 +266,7 @@ pub fn blow_bombs(
         let place = boom.place;
         flash(&mut commands, &art, place, FLASH);
         if hero.translation.truncate().distance(place) < EARSHOT {
-            sfx.write(Sfx::Tnt);
+            sfx.write(Heard(Sfx::Tnt, place));
             notices.write(Notice::at(What::Explosion, place));
             shake.0 = shake.0.max(SHAKE_TIME);
         }

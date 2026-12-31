@@ -10,6 +10,7 @@ use crate::{
     bits::{Bit, Toss, throw},
     camera::{SHAKE_TIME, Shake},
     level::{Level, LevelEntity, Theme},
+    pan::{Loudest, placed},
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
@@ -205,24 +206,21 @@ pub fn geyser_eruptions(
     }
 
     // Si plusieurs jaillissent ensemble, seul le plus proche s'entend.
-    let near = level
+    let near: Loudest = level
         .geysers
         .iter()
         .filter(|geyser| geyser.bursts(*before, now))
         .map(|geyser| {
             let near = nearness(place.distance(geyser.0), 14.0);
             notices.write_batch((near > 0.0).then_some(Notice::at(What::Geyser, geyser.0)));
-            near
+            (near, geyser.0.x - place.x)
         })
-        .fold(0.0, f32::max);
+        .collect();
     *before = now;
-    if near > 0.0 {
-        let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-        commands.spawn((
-            AudioPlayer::new(roar.0.clone()),
-            PlaybackSettings::DESPAWN.with_volume(volume),
-        ));
-        shake.0 = shake.0.max(0.5 * near * SHAKE_TIME);
+    if near.loud > 0.0 {
+        let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+        commands.spawn(placed(&roar.0, volume, 1.0, near.gap));
+        shake.0 = shake.0.max(0.5 * near.loud * SHAKE_TIME);
     }
 }
 

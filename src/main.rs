@@ -79,6 +79,7 @@ mod mole;
 mod muffle;
 mod note;
 mod options;
+mod pan;
 mod particles;
 mod pastime;
 mod pause;
@@ -197,6 +198,7 @@ use crate::{
     mole::throw_soil,
     note::{Dip, dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
+    pan::PanPlugin,
     pastime::{have_fun, start_pastimes},
     pause::PausePlugin,
     pet::{pet_movement, update_title_pet},
@@ -325,6 +327,7 @@ fn main() {
             ),
             (
                 SoundPlugin,
+                PanPlugin,
                 TensionPlugin,
                 FanfarePlugin,
                 EchoPlugin,

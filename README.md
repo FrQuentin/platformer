@@ -50,6 +50,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   les vagues et les mouettes de l'île…
 - **Des pas qui changent avec le sol** : l'herbe, la pierre, le sable, la neige, la glace, le métal, le bois et les
   nuages ont chacun leur bruit.
+- **Le son à gauche ou à droite** : au casque, on entend de quel côté arrive un canon, un ennemi ou un boss.
 - **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.
 - **Des petites phrases** : de temps en temps, Kitsu et les 39 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.

@@ -28,6 +28,7 @@ use crate::{
     lang::tr,
     level::{Level, LevelEntity},
     menu::AppState,
+    pan::Heard,
     particles::smoke,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player, STOMP_BOUNCE},
@@ -1488,7 +1489,7 @@ pub fn boss_fight(
     mut health: Local<u32>,
     mut tries: ResMut<Tries>,
     mut shake: ResMut<Shake>,
-    mut sfx: MessageWriter<Sfx>,
+    (mut sfx, mut heard): (MessageWriter<Sfx>, MessageWriter<Heard>),
     mut feats: MessageWriter<Feat>,
     mut embers: Local<f32>,
     mut notices: MessageWriter<Notice>,
@@ -1516,7 +1517,7 @@ pub fn boss_fight(
     notices.write_batch(boss.news(before, &cue));
     if cue.slam {
         shake.0 = 1.5 * SHAKE_TIME;
-        sfx.write(Sfx::Smash);
+        heard.write(Heard(Sfx::Smash, boss.position));
         let feet = boss.position.with_y(boss.floor);
         if boss.state == Mood::Dying {
             let size = size(boss.kind);
@@ -1527,23 +1528,24 @@ pub fn boss_fight(
     }
     if !cue.bursts.is_empty() {
         shake.0 = SHAKE_TIME;
-        sfx.write(Sfx::Splash);
+        heard.write(Heard(Sfx::Splash, cue.bursts[0]));
         for &place in &cue.bursts {
             raise_dust(&mut commands, place);
         }
     }
     if cue.shoot {
-        sfx.write(Sfx::Dash);
+        heard.write(Heard(Sfx::Dash, boss.position));
     }
     if let Some(trick) = cue.omen {
-        sfx.write(Sfx::Omen(trick));
+        heard.write(Heard(Sfx::Omen(trick), boss.position));
     }
     if cue.roar {
         shake.0 = 1.5 * SHAKE_TIME;
-        sfx.write(match boss.kind {
+        let roar = match boss.kind {
             Kind::Kuro => Sfx::Howl,
             _ => Sfx::Bellow,
-        });
+        };
+        heard.write(Heard(roar, boss.position));
         if boss.kind != Kind::Kraken {
             raise_dust(&mut commands, boss.feet());
         } else {
@@ -1567,7 +1569,7 @@ pub fn boss_fight(
     }
     for &place in &cue.blasts {
         shake.0 = SHAKE_TIME;
-        sfx.write(Sfx::Tnt);
+        heard.write(Heard(Sfx::Tnt, place));
         smoke(&mut commands, place);
     }
     // En colere, des flammes montent de lui.
@@ -1607,7 +1609,7 @@ pub fn boss_fight(
         );
     }
     if let Some(muzzle) = cue.cannon {
-        sfx.write(Sfx::Cannon);
+        heard.write(Heard(Sfx::Cannon, muzzle));
         smoke(&mut commands, muzzle);
     }
     if cue.beaten {

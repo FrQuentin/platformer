@@ -13,6 +13,7 @@ use crate::{
     item::Item,
     level::Level,
     menu::AppState,
+    pan::{Loudest, placed, placed_volume, spot},
     particles::{ice_shards, puff, smoke},
     physics::TILE,
     player::Player,
@@ -49,6 +50,8 @@ struct Loudness(f32);
 
 /// Changement de volume par seconde.
 const FADE: f32 = 6.0;
+/// La vitesse a laquelle il change de cote.
+const TURN: f32 = 8.0;
 
 pub struct AmbiencePlugin;
 
@@ -83,8 +86,10 @@ fn spawn_ambience(mut commands: Commands, assets: Res<AssetServer>) {
                 mode: PlaybackMode::Loop,
                 // update_ambience le lance quand il faut.
                 paused: true,
+                spatial: true,
                 ..default()
             },
+            spot(0.0),
         ));
     }
 }
@@ -94,7 +99,7 @@ pub fn nearness(distance: f32, reach: f32) -> f32 {
     (1.0 - distance / (reach * TILE)).clamp(0.0, 1.0).powi(2)
 }
 
-/// Le volume voulu : celui de la source la plus forte.
+/// Le volume voulu et son cote : ceux de la source la plus forte.
 fn wanted<'a>(
     ambience: Ambience,
     place: Vec2,
@@ -102,7 +107,7 @@ fn wanted<'a>(
     level: &Level,
     time: f32,
     items: impl Iterator<Item = (&'a Transform, &'a Item)>,
-) -> f32 {
+) -> Loudest {
     match ambience {
         // Une porte ne bourdonne pas.
         Ambience::Portal => level
@@ -110,8 +115,11 @@ fn wanted<'a>(
             .iter()
             .filter(|_| !level.has_doors())
             .flat_map(|(entrance, exit)| [entrance, exit])
-            .map(|portal| nearness(place.distance(*portal), 9.0))
-            .fold(0.0, f32::max),
+            .map(|portal| {
+                let loud = nearness(place.distance(*portal), 9.0);
+                (loud, portal.x - place.x)
+            })
+            .collect(),
         Ambience::Laser => level
             .hazards
             .iter()
@@ -123,9 +131,10 @@ fn wanted<'a>(
                 // Jusqu'au point du rayon le plus proche.
                 let gap = (place - pose.center).abs() - Vec2::new(0.0, length / 2.0);
                 // Le rayon pale qui previent s'entend deja un peu.
-                Some(nearness(gap.max(Vec2::ZERO).length(), 8.0) * pose.alpha)
+                let loud = nearness(gap.max(Vec2::ZERO).length(), 8.0) * pose.alpha;
+                Some((loud, pose.center.x - place.x))
             })
-            .fold(0.0, f32::max),
+            .collect(),
         Ambience::Bonus => items
             .filter(|(_, item)| {
                 !matches!(
@@ -133,10 +142,16 @@ fn wanted<'a>(
                     Item::Coin | Item::Gem | Item::Flame | Item::Checkpoint
                 )
             })
-            .map(|(transform, _)| nearness(place.distance(transform.translation.truncate()), 7.0))
-            .fold(0.0, f32::max),
+            .map(|(transform, _)| {
+                let bonus = transform.translation.truncate();
+                (nearness(place.distance(bonus), 7.0), bonus.x - place.x)
+            })
+            .collect(),
         // Elle s'eteint pendant la derniere seconde.
-        Ambience::Star => star.clamp(0.0, 1.0),
+        Ambience::Star => Loudest {
+            loud: star.clamp(0.0, 1.0),
+            gap: 0.0,
+        },
     }
 }
 
@@ -155,7 +170,7 @@ pub fn crusher_impacts(
     let now = time.seconds();
     let place = player.translation.truncate();
     // Si plusieurs tombent ensemble, seule la plus proche compte.
-    let near = level
+    let near: Loudest = level
         .hazards
         .iter()
         .filter_map(|hazard| hazard.impact(*before, now))
@@ -168,20 +183,17 @@ pub fn crusher_impacts(
                 }
                 notices.write(Notice::at(What::Crusher, impact));
             }
-            near
+            (near, impact.x - place.x)
         })
-        .fold(0.0, f32::max);
+        .collect();
     *before = now;
-    if near == 0.0 {
+    if near.loud == 0.0 {
         return;
     }
-    let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-    commands.spawn((
-        AudioPlayer::new(thud.0.clone()),
-        PlaybackSettings::DESPAWN.with_volume(volume),
-    ));
+    let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+    commands.spawn(placed(&thud.0, volume, 1.0, near.gap));
     // Plus leger que l'attaque vers le bas.
-    shake.0 = shake.0.max(0.8 * near * SHAKE_TIME);
+    shake.0 = shake.0.max(0.8 * near.loud * SHAKE_TIME);
 }
 
 /// Un canon qui tire fume, et s'entend quand on est pres.
@@ -198,7 +210,7 @@ pub fn cannon_shots(
 ) {
     let now = time.seconds();
     let place = player.translation.truncate();
-    let mut near = [0.0_f32; 4];
+    let mut near = [Loudest::default(); 4];
     for hazard in &level.hazards {
         let ice = usize::from(hazard.breakable());
         if let Some(muzzle) = hazard.shot(*before, now) {
@@ -212,7 +224,7 @@ pub fn cannon_shots(
                 };
                 notices.write(Notice::at(what, muzzle));
             }
-            near[ice] = near[ice].max(loud);
+            near[ice].hear(loud, muzzle.x - place.x);
         }
         if let Some(place_of_crash) = hazard.crash(*before, now)
             && !level.is_shattered(hazard, *before)
@@ -221,7 +233,7 @@ pub fn cannon_shots(
             if loud > 0.0 {
                 ice_shards(&mut commands, place_of_crash);
             }
-            near[2] = near[2].max(0.7 * loud);
+            near[2].hear(0.7 * loud, place_of_crash.x - place.x);
         }
         if let Some(place_of_leap) = hazard.surfaces(*before, now)
             && !level.water
@@ -235,17 +247,14 @@ pub fn cannon_shots(
                     notices.write(Notice::at(What::Piranha, place_of_leap));
                 }
             }
-            near[3] = near[3].max(0.6 * loud);
+            near[3].hear(0.6 * loud, place_of_leap.x - place.x);
         }
     }
     *before = now;
     for (near, sound) in near.into_iter().zip(&blast.0) {
-        if near > 0.0 {
-            let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-            commands.spawn((
-                AudioPlayer::new(sound.clone()),
-                PlaybackSettings::DESPAWN.with_volume(volume),
-            ));
+        if near.loud > 0.0 {
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+            commands.spawn(placed(sound, volume, 1.0, near.gap));
         }
     }
 }
@@ -258,22 +267,37 @@ fn update_ambience(
     level: Res<Level>,
     player: Single<(&Transform, &Player)>,
     items: Query<(&Transform, &Item)>,
-    mut sounds: Query<(&Ambience, &mut Loudness, &mut AudioSink)>,
+    mut sounds: Query<
+        (
+            &Ambience,
+            &mut Loudness,
+            &mut SpatialAudioSink,
+            &mut Transform,
+        ),
+        (Without<Player>, Without<Item>),
+    >,
 ) {
     let (transform, player) = player.into_inner();
     let place = transform.translation.truncate();
-    for (ambience, mut loudness, mut sink) in &mut sounds {
+    for (ambience, mut loudness, mut sink, mut ear) in &mut sounds {
         // Silence dans les menus et pendant l'animation de la mort.
         let target = if *state.get() == AppState::Playing && player.death.is_none() {
             let time = level_time.seconds();
             wanted(*ambience, place, player.star, &level, time, items.iter())
         } else {
-            0.0
+            Loudest::default()
         };
         let change = FADE * time.delta_secs();
-        loudness.0 += (target - loudness.0).clamp(-change, change);
+        loudness.0 += (target.loud - loudness.0).clamp(-change, change);
+        // Un autre portail devient le plus proche : le son traverse, sans sauter.
+        if target.loud > 0.0 {
+            let turn = (TURN * time.delta_secs()).min(1.0);
+            let goal = spot(target.gap).translation;
+            ear.translation = ear.translation.lerp(goal, turn);
+        }
         if loudness.0 > 0.0 {
-            sink.set_volume(volume(&settings, settings.sfx) * Volume::Linear(loudness.0));
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(loudness.0);
+            sink.set_volume(placed_volume(volume));
             sink.play();
         } else {
             sink.pause();
@@ -310,7 +334,7 @@ mod tests {
     }
 
     fn hear(ambience: Ambience, level: &Level, place: Vec2, time: f32) -> f32 {
-        wanted(ambience, place, 0.0, level, time, std::iter::empty())
+        wanted(ambience, place, 0.0, level, time, std::iter::empty()).loud
     }
 
     #[test]

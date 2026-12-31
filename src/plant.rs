@@ -10,6 +10,7 @@ use crate::{
     art::Art,
     gleam::{FIRE, Gleam},
     level::{Level, LevelEntity, Theme},
+    pan::{Loudest, placed},
     particles::rustle,
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
@@ -364,7 +365,7 @@ pub fn plant_movement(
     mut notices: MessageWriter<Notice>,
 ) {
     let place = hero.translation.truncate();
-    let mut near = [0.0_f32; 2];
+    let mut near = [Loudest::default(); 2];
     let mut plants = std::mem::take(&mut level.plants);
     for plant in &mut plants {
         let (sound, what) = match plant.act(place, &level, step(&time)) {
@@ -377,16 +378,13 @@ pub fn plant_movement(
             None => continue,
         };
         let loud = nearness(place.distance(plant.home), 14.0);
-        near[sound] = near[sound].max(loud);
+        near[sound].hear(loud, plant.home.x - place.x);
         notices.write_batch((loud > 0.0).then_some(Notice::at(what, plant.home)));
     }
     for (near, sound) in near.into_iter().zip(&growls.0) {
-        if near > 0.0 {
-            let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-            commands.spawn((
-                AudioPlayer::new(sound.clone()),
-                PlaybackSettings::DESPAWN.with_volume(volume),
-            ));
+        if near.loud > 0.0 {
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+            commands.spawn(placed(sound, volume, 1.0, near.gap));
         }
     }
     for (sprout, mut transform, mut sprite) in &mut sprouts {

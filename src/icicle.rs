@@ -11,6 +11,7 @@ use crate::{
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     level::{Level, LevelEntity, Theme},
+    pan::{Heard, Loudest, placed},
     particles::icicle_shards,
     physics::{TILE, overlaps, step},
     player::Player,
@@ -167,7 +168,7 @@ pub fn icicle_movement(
     mut hanging: Query<(&Hanging, &mut Transform)>,
     mut shake: ResMut<Shake>,
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite)>,
-    mut sfx: MessageWriter<Sfx>,
+    mut sfx: MessageWriter<Heard>,
     mut feats: MessageWriter<Feat>,
     mut notices: MessageWriter<Notice>,
 ) {
@@ -177,7 +178,7 @@ pub fn icicle_movement(
         theme,
         Theme::Ice | Theme::Clouds | Theme::Space | Theme::Candy | Theme::Neon
     );
-    let mut near = [0.0_f32; 3];
+    let mut near = [Loudest::default(); 3];
     let mut struck = Vec::new();
     for icicle in &mut level.icicles {
         let event = icicle.act(place, step(&time));
@@ -185,34 +186,33 @@ pub fn icicle_movement(
             if !struck.contains(&entity) && icicle.strikes(event, enemy) {
                 struck.push(entity);
                 squash(&mut commands, entity, look, &mut sprite);
-                sfx.write(Sfx::Stomp);
+                sfx.write(Heard(Sfx::Stomp, enemy.position));
                 feats.write_batch([Feat::Enemy, Feat::Icicle]);
             }
         }
         match event {
             Some(Event::Crack) => {
-                near[0] = near[0].max(nearness(place.distance(icicle.home), 18.0));
+                let loud = nearness(place.distance(icicle.home), 18.0);
+                near[0].hear(loud, icicle.home.x - place.x);
                 notices.write(Notice::at(What::Icicle, icicle.home));
             }
             // Au fond d'un trou, on ne la voit pas se briser.
             Some(Event::Crash(tip)) if tip.y > 0.0 => {
                 icicle_shards(&mut commands, tip + Vec2::Y * 8.0, theme);
                 let sound = 1 + usize::from(!glass);
-                near[sound] = near[sound].max(0.8 * nearness(place.distance(tip), 14.0));
+                let loud = 0.8 * nearness(place.distance(tip), 14.0);
+                near[sound].hear(loud, tip.x - place.x);
             }
             _ => {}
         }
     }
     for (near, sound) in near.into_iter().zip(&cracks.0) {
-        if near > 0.0 {
-            let volume = volume(&settings, settings.sfx) * Volume::Linear(near);
-            commands.spawn((
-                AudioPlayer::new(sound.clone()),
-                PlaybackSettings::DESPAWN.with_volume(volume),
-            ));
+        if near.loud > 0.0 {
+            let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+            commands.spawn(placed(sound, volume, 1.0, near.gap));
         }
     }
-    let crash = near[1].max(near[2]);
+    let crash = near[1].loud.max(near[2].loud);
     if crash > 0.0 {
         shake.0 = shake.0.max(0.4 * crash * SHAKE_TIME);
     }

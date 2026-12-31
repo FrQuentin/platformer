@@ -19,6 +19,7 @@ use crate::{
     level::{Level, Levels, Theme},
     menu::{Action, AppState},
     muffle::{MufflePlugin, Song, set_muffled},
+    pan::{Heard, placed},
     player::Player,
     select::Journey,
     settings::Settings,
@@ -572,11 +573,17 @@ fn play_sfx(
     mut commands: Commands,
     sounds: Res<Sounds>,
     settings: Res<Settings>,
+    hero: Option<Single<&Transform, With<Player>>>,
     mut requests: MessageReader<Sfx>,
+    mut heard: MessageReader<Heard>,
     mut count: Local<u32>,
     mut last: Local<HashMap<Sfx, usize>>,
 ) {
-    for sfx in requests.read() {
+    let hero = hero.map_or(Vec2::ZERO, |hero| hero.translation.truncate());
+    let placed_ones = heard
+        .read()
+        .map(|Heard(sfx, place)| (sfx, Some(place.x - hero.x)));
+    for (sfx, gap) in requests.read().map(|sfx| (sfx, None)).chain(placed_ones) {
         *count = count.wrapping_add(1);
         let luck = wander(*count);
         let varied = 1.0 + sfx.spread() * luck;
@@ -587,7 +594,14 @@ fn play_sfx(
             let luck = random() * 2.0 - 1.0;
             let version = next_version(last.get(&sfx).copied(), versions.len(), luck);
             last.insert(sfx, version);
-            play(&mut commands, &versions[version], speed, &settings);
+            let sound = &versions[version];
+            match gap {
+                Some(gap) => {
+                    let volume = volume(&settings, settings.sfx);
+                    commands.spawn(placed(sound, volume, speed, gap));
+                }
+                None => play(&mut commands, sound, speed, &settings),
+            }
         }
     }
 }
@@ -729,6 +743,7 @@ mod tests {
     fn the_combo_climbs_the_scale() {
         let mut world = World::new();
         world.init_resource::<Messages<Sfx>>();
+        world.init_resource::<Messages<Heard>>();
         world.init_resource::<Settings>();
         world.insert_resource(Sounds {
             sfx: [(Sfx::Coin, vec![Handle::default()])].into(),

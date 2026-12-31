@@ -12,6 +12,7 @@ use crate::{
     enemy::{Enemy, Kind, Look, squash},
     hazard::Trap,
     level::{BOTTOM, Level, LevelEntity, brick_sprite},
+    pan::Heard,
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps},
     smash::{Knocked, shatter},
     sound::Sfx,
@@ -110,6 +111,7 @@ pub fn roll_boulders(
     mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite)>,
     mut stones: Query<(Entity, &mut Rolling, &mut Transform, &mut Sprite), Without<Enemy>>,
     mut knocked: MessageWriter<Knocked>,
+    mut heard: MessageWriter<Heard>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
     mut notices: MessageWriter<Notice>,
@@ -152,7 +154,7 @@ pub fn roll_boulders(
             // Elle s'est brisee, ou son golem est battu.
             commands.entity(entity).despawn();
             crumble(&mut commands, transform.translation.truncate());
-            sfx.write(Sfx::Boulder);
+            heard.write(Heard(Sfx::Boulder, transform.translation.truncate()));
             continue;
         };
         transform.translation.x = boulder.position.x;

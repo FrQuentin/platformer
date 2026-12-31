@@ -18,6 +18,7 @@ use crate::{
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     mole::MOLE,
+    pan::Heard,
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
     prints::Walk,
@@ -1945,7 +1946,7 @@ pub fn enemy_movement(
     level: Res<Level>,
     player: Single<&Transform, (With<Player>, Without<Enemy>)>,
     mut enemies: Query<(&mut Enemy, &mut Transform)>,
-    mut sfx: MessageWriter<Sfx>,
+    mut sfx: MessageWriter<Heard>,
     mut notices: MessageWriter<Notice>,
 ) {
     if game.status != Status::Playing {
@@ -1955,7 +1956,8 @@ pub fn enemy_movement(
     for (mut enemy, mut transform) in &mut enemies {
         let before = enemy.clone();
         enemy.act(hero, &level, step(&time));
-        sfx.write_batch(enemy.noise(&before));
+        let noise = enemy.noise(&before);
+        sfx.write_batch(noise.map(|noise| Heard(noise, enemy.position)));
         let threat = enemy.threat(&before);
         notices.write_batch(threat.map(|what| Notice::at(what, enemy.position)));
         transform.translation.x = enemy.position.x + enemy.shiver();

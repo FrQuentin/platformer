@@ -8,6 +8,7 @@ use crate::{
     ambience::nearness,
     art::{Art, LOOP, drifter},
     level::{Level, LevelEntity},
+    pan::Heard,
     physics::{TILE, step},
     player::Player,
     sound::Sfx,
@@ -243,7 +244,7 @@ pub fn ghost_movement(
     mut level: ResMut<Level>,
     hero: Single<(&Transform, &Player), Without<Sheeted>>,
     mut images: Query<(&Sheeted, &mut Transform, &mut Sprite)>,
-    mut sfx: MessageWriter<Sfx>,
+    mut sfx: MessageWriter<Heard>,
     mut notices: MessageWriter<Notice>,
 ) {
     if level.ghosts.is_empty() {
@@ -253,16 +254,16 @@ pub fn ghost_movement(
     let place = transform.translation.truncate();
     let gaze = Gaze::of(player, place);
     let mut ghosts = std::mem::take(&mut level.ghosts);
-    let mut wakes = false;
+    let mut wakes = None;
     for ghost in &mut ghosts {
         if ghost.act(gaze, &level, step(&time))
             && nearness(place.distance(ghost.position), 14.0) > 0.0
         {
-            wakes = true;
+            wakes = Some(ghost.position);
             notices.write(Notice::at(What::GhostWakes, ghost.position));
         }
     }
-    sfx.write_batch(wakes.then_some(Sfx::Boo));
+    sfx.write_batch(wakes.map(|place| Heard(Sfx::Boo, place)));
     for (&Sheeted(index), mut transform, mut sprite) in &mut images {
         let ghost = &ghosts[index];
         let place = ghost.place();

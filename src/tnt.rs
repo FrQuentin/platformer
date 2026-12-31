@@ -12,6 +12,7 @@ use crate::{
     camera::{SHAKE_TIME, Shake},
     level::{Level, LevelEntity, brick_sprite, center},
     mine::{FLASH, FLASH_SIZE, FLASHES},
+    pan::Heard,
     physics::{TILE, step},
     power::Prey,
     smash::{Knocked, shatter},
@@ -121,7 +122,7 @@ pub fn blow_tnt(
     art: Res<Art>,
     mut prey: Prey,
     mut shake: ResMut<Shake>,
-    mut sfx: MessageWriter<Sfx>,
+    mut sfx: MessageWriter<Heard>,
     mut knocked: MessageWriter<Knocked>,
     mut notices: MessageWriter<Notice>,
 ) {
@@ -141,7 +142,7 @@ pub fn blow_tnt(
     }
     if !zones.is_empty() {
         prey.strike(&zones, false);
-        sfx.write(Sfx::Tnt);
+        sfx.write(Heard(Sfx::Tnt, zones[0].0));
         shake.0 = shake.0.max(1.5 * SHAKE_TIME);
     }
 }

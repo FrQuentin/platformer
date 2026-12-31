@@ -14,6 +14,7 @@ use crate::{
     game::{Game, Status},
     gamepad::Pad,
     level::{Level, brick_sprite},
+    pan::Heard,
     particles::float_gain,
     physics::{TILE, overlaps},
     player::{PLAYER_SIZE, Player},
@@ -235,6 +236,7 @@ pub fn roll_shells(
     mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite)>,
     mut knocked: MessageWriter<Knocked>,
     mut stop: ResMut<HitStop>,
+    mut heard: MessageWriter<Heard>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
 ) {
@@ -264,7 +266,8 @@ pub fn roll_shells(
             feats.write(Feat::Brick);
             knocked.write(Knocked(cell));
         }
-        sfx.write(if broken { Sfx::Smash } else { Sfx::Shell });
+        let noise = if broken { Sfx::Smash } else { Sfx::Shell };
+        heard.write(Heard(noise, enemy.position));
     }
 
     // Deux carapaces lancees l'une contre l'autre se battent toutes les deux.
