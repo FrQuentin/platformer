@@ -68,6 +68,8 @@ pub const BELT_SPEED: f32 = 130.0;
 
 /// L'attaque vers le bas : un tour sur lui-meme, puis il fonce.
 pub const POUND_SPIN: f32 = 0.16;
+/// Le salto du double saut, avec les ailes.
+pub const FLIP_TIME: f32 = 0.5;
 const POUND_SPEED: f32 = 880.0;
 /// Juste apres l'impact, les ennemis touches sont encore assommes.
 const POUND_IMPACT: f32 = 0.1;
@@ -213,6 +215,8 @@ pub struct Player {
     /// Temps restant de l'etoile.
     pub star: f32,
     pub wings: bool,
+    /// Son salto en cours. Il ne change rien a ses mouvements.
+    pub flip: Option<Flip>,
     pub bubble: bool,
     /// Feux de renard qu'il peut encore lancer (voir power.rs).
     pub shots: u32,
@@ -246,6 +250,19 @@ pub struct Player {
     pub death: Option<Death>,
     /// Il a touche le drapeau (voir finish.rs).
     pub finale: Option<Finale>,
+}
+
+/// Un salto : depuis quand, et vers ou il tourne (-1 ou 1).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Flip {
+    pub age: f32,
+    pub side: f32,
+}
+
+impl Flip {
+    pub fn part(self) -> f32 {
+        (self.age / FLIP_TIME).clamp(0.0, 1.0)
+    }
 }
 
 impl Default for Player {
@@ -289,6 +306,7 @@ impl Default for Player {
             invincible: 0.0,
             star: 0.0,
             wings: false,
+            flip: None,
             bubble: false,
             shots: 0,
             ring: 0.0,
@@ -316,6 +334,27 @@ impl Player {
     /// Un saut demande pendant que le jeu etait fige.
     pub fn remember_jump(&mut self) {
         self.jump_buffer = JUMP_BUFFER * self.grace;
+    }
+
+    /// Le salto avance, et s'arrete des qu'il fait autre chose que voler.
+    fn turn_over(&mut self, water: bool, dt: f32) {
+        let busy = self.grounded
+            || water
+            || self.mount
+            || self.sliding
+            || self.carries
+            || self.lifts.is_some()
+            || self.trip.is_some()
+            || self.pound.is_some()
+            || self.is_dashing()
+            || self.is_hanging();
+        self.flip = self
+            .flip
+            .map(|flip| Flip {
+                age: flip.age + dt,
+                ..flip
+            })
+            .filter(|flip| !busy && flip.age < FLIP_TIME);
     }
 
     /// Un appui le fait courir, un autre l'arrete ; de l'autre cote, il se
@@ -614,6 +653,7 @@ fn go(
     mut moved: Moved,
 ) -> Moved {
     let feet = PLAYER_SIZE.y / 2.0;
+    player.turn_over(level.swims(*position), dt);
     if input.down
         && player.trip.is_none()
         && player.grounded
@@ -784,6 +824,15 @@ fn go(
         };
         if !on_ground {
             player.air_jump = false;
+        }
+        let empty = !player.mount && !player.carries && player.lifts.is_none();
+        if in_air && !on_ground && !water && empty {
+            let ahead = if player.facing_left { -1.0 } else { 1.0 };
+            let side = match input.direction {
+                0.0 => ahead,
+                direction => direction.signum(),
+            };
+            player.flip = Some(Flip { age: 0.0, side });
         }
         player.jump_buffer = 0.0;
         player.coyote = 0.0;
@@ -1566,6 +1615,48 @@ mod tests {
         player.grounded = true;
         player.end_chain(false);
         assert_eq!(player.stomp(), (1, 1));
+    }
+
+    /// Le double saut fait un salto, mais il faut les ailes ; le premier saut
+    /// n'en fait pas, et une attaque vers le bas l'arrete.
+    #[test]
+    fn only_the_winged_jump_is_a_somersault() {
+        let mut tiles = vec![".".repeat(12); 9];
+        tiles.push("P..........F".into());
+        tiles.extend(vec!["#".repeat(12); 2]);
+        let json = serde_json::json!({ "name": "test", "tiles": tiles }).to_string();
+        let level = Level::new(&serde_json::from_str(&json).unwrap());
+        let flips = |wings: bool, pound: Option<usize>| {
+            let mut player = Player { wings, ..default() };
+            let (mut position, mut velocity) = (level.spawn, Vec2::ZERO);
+            let frames = (0..120).map(|frame| {
+                let input = Input {
+                    direction: 1.0,
+                    jump_pressed: frame == 10 || frame == 30,
+                    jump_held: frame >= 10,
+                    pound_pressed: pound == Some(frame),
+                    ..default()
+                };
+                advance(
+                    &mut player,
+                    &mut position,
+                    &mut velocity,
+                    input,
+                    &level,
+                    &mut level.touched.clone(),
+                    0.0,
+                    1.0 / 60.0,
+                );
+                player.flip.map(|flip| flip.side)
+            });
+            frames.collect::<Vec<_>>()
+        };
+        assert!(flips(false, None).iter().all(Option::is_none));
+        let seen = flips(true, None);
+        assert!(seen[..30].iter().all(Option::is_none));
+        assert!(seen[30..58].iter().all(|&side| side == Some(1.0)));
+        assert!(seen[62..].iter().all(Option::is_none));
+        assert!(flips(true, Some(40))[42..].iter().all(Option::is_none));
     }
 
     /// Devant une porte, il ne se passe rien tant qu'on n'appuie pas ; un

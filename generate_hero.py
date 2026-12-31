@@ -348,6 +348,17 @@ ANIMATIONS = [
     ("nage a plat", [paddle(i) for i in range(8)]),
     ("remonte", [surge(i) for i in range(6)]),
     ("coule", [sink(i) for i in range(4)]),
+    # Le double saut avec les ailes : il se lance, se met en boule, puis s'ouvre.
+    # Le jeu fait tourner ces images.
+    ("salto", [
+        pose(head=(2, 2.4), ears="back", eyes="fierce", body=(0.4, 0.4), fat=(1.1, 0.94), near=(3.4, 1.4), far=(5.4, 0.8), foot=(-1, 2.2),
+             other=(2.2, 3), tail=(160, -18), flap=(165, 18)),
+        pose(kind="boule", head=(0.8, 5), ears="swept", eyes="shut", body=(0.4, 0), fat=(1.25, 1), near=(4.4, 3), far=(5.6, 2.2), foot=(2, 2.6),
+             other=(4, 3), tail=(132, -30), flap=(140, 24)),
+        pose(kind="boule", head=(0.8, 5), ears="back", eyes="happy", body=(0.4, 0), fat=(1.25, 1), near=(4.8, 2.6), far=(6, 1.8), foot=(2.4, 3),
+             other=(4.4, 3.4), tail=(116, -22), flap=(118, -16)),
+        pose(head=(1, 1), ears="half", eyes="happy", near=(-4, -2.6), far=(5, -2.4), foot=(-1.6, 1.4), other=(2.6, 1.8), tail=(150, -10),
+             flap=(140, 16))]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}

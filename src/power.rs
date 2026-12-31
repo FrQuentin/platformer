@@ -550,8 +550,8 @@ pub fn update_glows(
         } else {
             Visibility::Hidden
         });
-        transform.translation.x = place.x + acting.shift;
-        transform.translation.y = place.y;
+        transform.translation.x = place.x + acting.shift + acting.roll.x;
+        transform.translation.y = place.y + acting.roll.y;
         if let Some(atlas) = &mut sprite.texture_atlas {
             atlas.index = fire_image(clock);
         }

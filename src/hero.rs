@@ -17,7 +17,7 @@ use crate::{
     particles::{crumble, dust_off, shake_off},
     physics::{GRAVITY, TILE, Velocity, step},
     pipe,
-    player::{INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES, on_cloud},
+    player::{Flip, INVINCIBLE_TIME, PLAYER_SIZE, POUND_SPIN, Player, START_DASHES, on_cloud},
     shop::Wardrobe,
     sound::Sfx,
     tanuki,
@@ -28,7 +28,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 108;
+    pub const COUNT: usize = 112;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -62,6 +62,7 @@ pub mod pose {
     pub const PADDLE_FRAMES: usize = 8;
     pub const SURGE: usize = 98; // 6 images
     pub const SINK: usize = 104; // 4 images
+    pub const FLIP: usize = 108; // 4 images
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -187,6 +188,9 @@ pub struct Acting {
     /// Le meme recul, vers la droite s'il est positif : ce qui l'entoure recule
     /// avec lui.
     pub shift: f32,
+    /// En plein salto, de combien tout ce qu'il porte se deplace, dans son
+    /// repere, pour qu'il tourne autour de son ventre.
+    pub roll: Vec2,
     /// Sa taille en plus quand il prend un pouvoir (voir boost.rs).
     swell: f32,
 }
@@ -304,6 +308,28 @@ impl Acting {
                 step % frames
             }
     }
+}
+
+/// L'image du salto, et de combien il a tourne, a `part` de sa duree : il
+/// s'elance, tourne en boule, puis s'ouvre pour finir plus doucement.
+fn somersault(flip: Flip) -> (usize, f32) {
+    let part = flip.part();
+    let step = match part {
+        ..0.14 => 0,
+        ..0.44 => 1,
+        ..0.74 => 2,
+        _ => 3,
+    };
+    (
+        pose::FLIP + step,
+        -flip.side * TAU * part * (1.5 - 0.5 * part),
+    )
+}
+
+/// Ce qu'il faut ajouter a la place d'une image, dans un repere tourne de
+/// `angle`, pour que `middle` ne bouge pas.
+fn around(middle: Vec2, angle: f32) -> Vec2 {
+    Vec2::from_angle(-angle).rotate(middle) - middle
 }
 
 /// Sous l'eau : (premiere image, nombre, par seconde). `before` : l'animation
@@ -651,6 +677,8 @@ pub fn animate_hero(
             acting.played = 0.0; // une brassee par impulsion
         }
         swimming(acting.first, velocity)
+    } else if let Some(flip) = player.flip.filter(|_| !player.grounded) {
+        (somersault(flip).0, 1, 1.0)
     } else if !player.grounded {
         if velocity.y > APEX_SPEED {
             (pose::JUMP, 2, 10.0)
@@ -817,6 +845,16 @@ pub fn animate_hero(
         false => -acting.back,
     };
     anchor.0.x = -side * ahead * (1.0 - squeeze) / size.x;
+    // Le loup est bien plus grand que la boite ou il tourne.
+    let spin = player
+        .flip
+        .filter(|_| (pose::FLIP..pose::FLIP + 4).contains(&first))
+        .map(|flip| somersault(flip).1);
+    acting.roll = match spin {
+        Some(angle) if is_wolf => around(wolf::BELLY, angle),
+        _ => Vec2::ZERO,
+    };
+    anchor.0 -= acting.roll / (size * thin);
     acting.shift = if player.is_hanging() && !is_wolf {
         0.0
     } else {
@@ -838,6 +876,7 @@ pub fn animate_hero(
         None if player.mount && !player.is_hanging() => acting.lean,
         None if first == pose::TEETER => acting.sway(),
         None if player.is_dashing() => -side * if is_wolf { 0.08 } else { 0.3 },
+        None if spin.is_some() => spin.unwrap_or(0.0),
         // Un tour complet avant de foncer vers le bas.
         None if player.pound.is_some_and(|t| t < POUND_SPIN) => {
             -side * TAU * player.pound.unwrap_or(0.0) / POUND_SPIN
@@ -1095,6 +1134,33 @@ mod tests {
             .collect();
         assert_eq!((images[0], images[59]), (0, 5));
         assert!(images.is_sorted());
+    }
+
+    /// Un tour complet, toujours dans le meme sens, vers la ou il va ; et son
+    /// ventre reste a sa place.
+    #[test]
+    fn a_somersault_is_one_full_turn_around_his_belly() {
+        for side in [-1.0, 1.0] {
+            let at = |part: f32| {
+                somersault(Flip {
+                    age: part * crate::player::FLIP_TIME,
+                    side,
+                })
+            };
+            let turns: Vec<_> = (0..=20).map(|i| at(i as f32 / 20.0)).collect();
+            assert!(
+                turns
+                    .windows(2)
+                    .all(|two| (two[1].1 - two[0].1) * side < 0.0)
+            );
+            assert!(turns.windows(2).all(|two| two[1].0 >= two[0].0));
+            assert!((turns[20].1 + side * TAU).abs() < 0.001);
+            for (_, angle) in turns {
+                let place = wolf::BELLY + around(wolf::BELLY, angle);
+                let seen = Vec2::from_angle(angle).rotate(place);
+                assert!(seen.distance(wolf::BELLY) < 0.01);
+            }
+        }
     }
 
     /// Une image par pose, pour le renard comme pour ses vetements.

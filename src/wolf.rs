@@ -38,6 +38,8 @@ const BITES: usize = pose::COUNT + 6;
 /// Debout ou en boule, la hauteur qu'il lui faut ; et ventre a terre.
 pub const TALL: f32 = 88.0;
 pub const FLAT: f32 = 56.0;
+/// Le milieu de son corps, depuis celui de sa boite.
+pub const BELLY: Vec2 = Vec2::new(0.0, 28.0);
 /// Du milieu de son corps au bout de son museau, et dresse contre un mur.
 pub const MUZZLE: f32 = 66.0;
 pub const CLAWS: f32 = 32.0;

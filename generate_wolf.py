@@ -430,6 +430,10 @@ ANIMATIONS = {
     "nage a plat": [paddle(k) for k in range(8)],
     "remonte": [surge(k) for k in range(6)],
     "coule": [sink(k) for k in range(4)],
+    "salto": [pose([(9, 10), (11, 12), (-1, 7), (2, 9)], 4, -0.12, (1, -2.5), -0.3, "vitesse", 0, 0.8, (0.5, 0.5), 0, 1.2),
+              pose([(4, 9), (6, 10), (6, 9), (8, 10)], 3, -0.2, (-3.5, -5), -0.75, "ferme", 0, 1.0, (0.7, -1.6), 0.3, 1.3),
+              pose([(4, 10), (6, 11), (7, 10), (9, 11)], 3, -0.2, (-3.5, -5), -0.8, "joie", 0, 0.85, (0.9, -1.4), 0.6, 1.5),
+              pose([(9, 9), (11, 11), (-6, 7), (-3, 9)], 5, 0.08, (1, 0), 0.1, "joie", 0, 0.45, (0.6, 0.2), 0.8, 1.2)],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.

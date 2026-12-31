@@ -314,6 +314,13 @@ pub fn update_auras(
         } else {
             Visibility::Hidden
         });
+        let height = match aura {
+            Aura::Bubble => 6.0,
+            Aura::WolfBubble => 26.0,
+            Aura::Wings => transform.translation.y,
+        };
+        transform.translation.x += acting.roll.x;
+        transform.translation.y = height + acting.roll.y;
     }
 }
 
