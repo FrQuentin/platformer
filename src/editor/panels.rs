@@ -11,12 +11,15 @@ pub enum Panel {
 }
 
 /// Ou est un bouton. La manette ne passe pas de l'un a l'autre.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub enum Zone {
     /// La barre du haut et celle du bas.
+    #[default]
     Bars,
     /// Les blocs, a gauche.
     Side,
+    /// Les outils, en rond autour du stick.
+    Wheel,
     Sheet,
     Panel(Panel),
 }
@@ -102,7 +105,7 @@ fn short_name(name: &str) -> String {
 pub fn show_panel(
     mut commands: Commands,
     ui: Res<UiArt>,
-    desk: Res<Desk>,
+    (desk, hand): (Res<Desk>, Res<Hand>),
     roots: Query<(Entity, &Root)>,
 ) {
     // Les reglages passent devant.
@@ -118,10 +121,12 @@ pub fn show_panel(
     let Some(panel) = wanted.filter(|_| !found) else {
         return;
     };
-    let shade = if panel == Panel::More { 0.0 } else { 0.45 };
+    // A la manette, tout ce que font les barres est dans le menu.
+    let corner = panel == Panel::More && !hand.active;
+    let shade = if corner { 0.0 } else { 0.45 };
     let (across, down) = match panel {
-        Panel::More => (JustifyContent::End, AlignItems::Start),
-        Panel::Keys => (JustifyContent::Center, AlignItems::Center),
+        Panel::More if corner => (JustifyContent::End, AlignItems::Start),
+        _ => (JustifyContent::Center, AlignItems::Center),
     };
     commands
         .spawn((
@@ -159,7 +164,7 @@ pub fn show_panel(
                 // Sauf sur le panneau lui-meme.
                 .observe(|mut click: On<PointerClick>| click.propagate(false))
                 .with_children(|sheet| match panel {
-                    Panel::More => fill_more(sheet, &ui),
+                    Panel::More => fill_more(sheet, &ui, hand.active, desk.inside),
                     Panel::Keys => fill_keys(sheet, &ui),
                 });
         });
@@ -366,32 +371,92 @@ pub fn fill_palette(
     });
 }
 
-fn fill_more(sheet: &mut ChildSpawnerCommands, ui: &UiArt) {
+/// Le menu : a la souris, ce que les barres n'ont pas ; a la manette, tout.
+fn fill_more(sheet: &mut ChildSpawnerCommands, ui: &UiArt, pad: bool, inside: bool) {
+    let save = (
+        Order::Save,
+        tr("Enregistrer", "Save"),
+        tr("Il le fait aussi tout seul", "It also saves by itself"),
+    );
+    let begin = (
+        Order::Begin,
+        tr("Tester d'ici", "Test from here"),
+        if pad {
+            tr("Commence au curseur", "Starts at the cursor")
+        } else {
+            tr("Clique là où commencer", "Click where to start")
+        },
+    );
+    let judge = (
+        Order::Judge,
+        tr("Faisable ?", "Beatable?"),
+        tr("Le jeu cherche un chemin", "The game looks for a way"),
+    );
+    let keys = (
+        Order::Keys,
+        tr("Les touches", "Controls"),
+        tr("Tous les raccourcis", "Every shortcut"),
+    );
+    if !pad {
+        fill_entries(sheet, ui, &[save, begin, judge, keys]);
+        return;
+    }
+    let part = if inside {
+        (
+            Order::Part(false),
+            tr("Niveau", "Level"),
+            tr("Revenir au niveau", "Back to the level"),
+        )
+    } else {
+        (
+            Order::Part(true),
+            tr("Niveau caché", "Hidden level"),
+            tr("Au bout d'un tuyau secret", "Behind a secret pipe"),
+        )
+    };
     let entries = [
+        save,
         (
-            Order::Begin,
-            tr("Tester d'ici", "Test from here"),
-            tr("Clique là où commencer", "Click where to start"),
+            Order::Test,
+            tr("Tester", "Test"),
+            tr("Depuis le début", "From the start"),
         ),
         (
-            Order::Judge,
-            tr("Faisable ?", "Beatable?"),
-            tr("Le jeu cherche un chemin", "The game looks for a way"),
+            Order::Sheet,
+            tr("Réglages", "Settings"),
+            tr("Nom, monde, taille...", "Name, world, size..."),
         ),
+        begin,
+        part,
+        judge,
+        keys,
         (
-            Order::Keys,
-            tr("Les touches", "Controls"),
-            tr("Tous les raccourcis", "Every shortcut"),
+            Order::Leave,
+            tr("Quitter", "Quit"),
+            tr("Enregistre, puis sort", "Saves, then leaves"),
         ),
     ];
-    for (order, name, more) in entries {
+    // Deux par ligne : il tient a l'ecran, et tout est a trois pas.
+    for pair in entries.chunks(2) {
+        let row = Node {
+            column_gap: Val::Px(10.0),
+            ..default()
+        };
+        sheet
+            .spawn(row)
+            .with_children(|row| fill_entries(row, ui, pair));
+    }
+}
+
+fn fill_entries(sheet: &mut ChildSpawnerCommands, ui: &UiArt, entries: &[(Order, &str, &str)]) {
+    for &(order, name, more) in entries {
         let node = Node {
             width: Val::Px(290.0),
             height: Val::Px(62.0),
             ..default()
         };
         sheet
-            .spawn(small_button(order, node))
+            .spawn((small_button(order, node), Spot(Zone::Panel(Panel::More))))
             .with_children(|button| {
                 let line = Node {
                     width: Val::Px(262.0),
@@ -443,6 +508,7 @@ fn fill_keys(sheet: &mut ChildSpawnerCommands, ui: &UiArt) {
         ),
         (vec![key(command), key("Z")], tr("Annuler", "Undo")),
         (vec![key(command), key("Y")], tr("Rétablir", "Redo")),
+        (vec![key(command), key("S")], tr("Enregistrer", "Save")),
         (vec![key("R")], tr("Retourner un morceau", "Flip a piece")),
         (vec![Icon::key(KeyCode::Tab)], tr("Tester", "Test")),
     ];
@@ -458,11 +524,14 @@ fn fill_keys(sheet: &mut ChildSpawnerCommands, ui: &UiArt) {
             tr("Blocs du bas", "Bottom blocks"),
         ),
         (pads(&[North]), tr("Tous les blocs", "All blocks")),
-        (pads(&[Select]), tr("Les boutons", "The buttons")),
+        (
+            pads(&[RightTrigger2]),
+            tr("Outils (maintenir)", "Tools (hold)"),
+        ),
         (pads(&[LeftTrigger2]), tr("Annuler", "Undo")),
-        (pads(&[RightTrigger2]), tr("Rétablir", "Redo")),
         (pads(&[RightThumb]), tr("Se déplacer, zoomer", "Move, zoom")),
-        (pads(&[Start]), tr("Tester", "Test")),
+        (pads(&[Select]), tr("Tester, revenir", "Test, come back")),
+        (pads(&[Start]), tr("Menu, enregistrer", "Menu, save")),
     ];
     let both = Node {
         column_gap: Val::Px(56.0),

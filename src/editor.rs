@@ -5,6 +5,7 @@ mod hand;
 pub mod map;
 mod panels;
 mod trace;
+mod wheel;
 
 use std::collections::HashSet;
 
@@ -32,7 +33,7 @@ use crate::{
     current, draft,
     finish::POLE,
     game::Game,
-    gamepad::{Icon, Pad, PadIcon, ShownWithPad, icon_index, pad_icon, spawn_entry},
+    gamepad::{Icon, Pad, PadIcon, STICK, ShownWithPad, icon_index, pad_icon, spawn_entry},
     ghost,
     hazard::{self, cloud_movement, gun_movement, whale_movement},
     item::{content, is_lucky, wrapped},
@@ -639,6 +640,8 @@ enum Order {
     Paste,
     /// Montre ou range les blocs, a gauche.
     Box,
+    /// Enregistre tout de suite, et le dit.
+    Save,
     /// Ouvre ou ferme le menu "Plus", la liste des touches.
     More,
     Keys,
@@ -737,6 +740,7 @@ impl Order {
                 "Show or hide the blocks, on the left",
             )
             .into(),
+            Self::Save => with(tr("Enregistrer", "Save"), "S"),
             Self::More => tr("Plus d'options", "More options").into(),
             Self::Undo => with(tr("Annuler", "Undo"), "Z"),
             Self::Redo => with(tr("Rétablir", "Redo"), "Y"),
@@ -1359,8 +1363,8 @@ impl Desk {
                 "Draw a frame around something",
             ),
             (None, Mode::Select) if pad => tr(
-                "Attrape le morceau pour le déplacer, ou choisis un bouton en bas",
-                "Grab the piece to move it, or choose a button below",
+                "Attrape le morceau pour le déplacer, ou ouvre les outils",
+                "Grab the piece to move it, or open the tools",
             ),
             (None, Mode::Select) => tr(
                 "Attrape le morceau pour le déplacer   R : retourner",
@@ -1595,7 +1599,7 @@ impl Plugin for EditorPlugin {
                             panels::fill_parts,
                         ),
                         panels::fill_palette,
-                        fill_shortlist,
+                        (fill_shortlist, wheel::show),
                         find_hint,
                         show_tip,
                         light_buttons,
@@ -1624,6 +1628,16 @@ impl Plugin for EditorPlugin {
 #[derive(Component)]
 struct Trigger(Order);
 
+/// Ou il est, quand ce n'est pas a la place habituelle de son ordre.
+#[derive(Component, Clone, Copy)]
+struct Spot(Zone);
+
+impl Trigger {
+    fn zone(&self, spot: Option<&Spot>) -> Zone {
+        spot.map_or(self.0.zone(), |spot| spot.0)
+    }
+}
+
 /// Les outils rapides : ceux qu'il montre, ou les gestes de la selection, et le
 /// monde.
 #[derive(Component)]
@@ -1644,8 +1658,20 @@ struct ToastText;
 /// Une ligne d'aide, et quand la montrer.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 enum Help {
-    /// La manette est sur le niveau ou dans les barres.
+    /// A la souris : les boutons du bas.
+    Mouse,
+    /// A la manette : L1 et R1, autour des outils rapides.
+    Badge,
+    /// La manette dessine sur le niveau.
     Pad,
+    /// Elle va tracer un cadre, ou elle en a trace un.
+    Frame,
+    Piece,
+    /// Elle choisit ou coller.
+    Aim,
+    /// Elle est dans les blocs, ou dans la roue des outils.
+    Side,
+    Wheel,
     /// Dans un panneau.
     Panel,
     /// Dans les reglages.
@@ -1658,6 +1684,10 @@ enum Help {
 #[derive(Component, Clone, Copy)]
 enum Field {
     Title,
+    /// Est-il enregistre ?
+    Saved,
+    /// Comment on dessine, a la manette.
+    Tool,
     /// Le nom en train d'etre ecrit.
     Name,
     Length,
@@ -1797,17 +1827,23 @@ fn enter(
     };
     commands.spawn(bar(true)).with_children(|bar| {
         icon_button(bar, &art, "", Order::Leave);
-        bar.spawn((
-            Field::Title,
-            label("", MEDIUM, YELLOW),
-            Node {
-                flex_grow: 1.0,
-                margin: UiRect::horizontal(Val::Px(8.0)),
-                max_height: Val::Px(30.0),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-        ));
+        bar.spawn(Node {
+            flex_grow: 1.0,
+            flex_direction: FlexDirection::Column,
+            margin: UiRect::horizontal(Val::Px(8.0)),
+            overflow: Overflow::clip_x(),
+            ..default()
+        })
+        .with_children(|both| {
+            let line = bevy::text::LineHeight::Px;
+            both.spawn((
+                Field::Title,
+                label("", MEDIUM, YELLOW),
+                line(23.0),
+                TextLayout::no_wrap(),
+            ));
+            both.spawn((Field::Saved, label("", SMALL, FAINT), line(15.0)));
+        });
         icon_button(bar, &art, "", Order::Undo);
         icon_button(bar, &art, "", Order::Redo);
         bar.spawn(gap());
@@ -1821,12 +1857,18 @@ fn enter(
     panels::spawn_parts(&mut commands);
     commands.spawn(bar(false)).with_children(|bar| {
         let badge = |bar: &mut ChildSpawnerCommands, button: GamepadButton| {
-            bar.spawn((Help::Pad, help_line()))
+            bar.spawn((Help::Badge, help_line(), Visibility::Hidden))
                 .with_child(pad_icon(&art, icon_index(button)));
         };
-        badge(bar, GamepadButton::North);
-        dock_button(bar, &art, tr("Blocs", "Blocks"), Order::Box);
-        bar.spawn(gap());
+        // Des boutons pour la souris ; pour la manette, le rappel des siens.
+        let row = || Node {
+            column_gap: Val::Px(4.0),
+            ..help_line()
+        };
+        bar.spawn((Help::Mouse, row())).with_children(|bar| {
+            dock_button(bar, &art, tr("Blocs", "Blocks"), Order::Box);
+            bar.spawn(gap());
+        });
         badge(bar, GamepadButton::LeftTrigger);
         bar.spawn((
             Shortlist(None),
@@ -1836,12 +1878,14 @@ fn enter(
             },
         ));
         badge(bar, GamepadButton::RightTrigger);
-        bar.spawn(gap());
-        badge(bar, GamepadButton::Select);
-        for (mode, french, english) in MODES {
-            dock_button(bar, &art, tr(french, english), Order::Mode(mode));
-        }
-        dock_button(bar, &art, tr("Gomme", "Eraser"), Order::Pick(ERASER));
+        bar.spawn((Help::Mouse, row())).with_children(|bar| {
+            bar.spawn(gap());
+            for (mode, french, english) in MODES {
+                dock_button(bar, &art, tr(french, english), Order::Mode(mode));
+            }
+            dock_button(bar, &art, tr("Gomme", "Eraser"), Order::Pick(ERASER));
+        });
+        fill_legends(bar, &art);
     });
     commands
         .spawn((
@@ -1950,6 +1994,128 @@ fn help_line() -> Node {
     }
 }
 
+/// La place d'un bouton et de son role, dans le rappel du bas : quatre par ligne.
+const LEGEND: Vec2 = Vec2::new(156.0, 32.0);
+
+/// En bas, a la manette : ce que fait chaque bouton, la ou l'on est.
+fn fill_legends(bar: &mut ChildSpawnerCommands, art: &UiArt) {
+    use GamepadButton::{
+        East, LeftThumb, LeftTrigger, LeftTrigger2, North, RightTrigger, RightTrigger2, Select,
+        South, Start, West,
+    };
+    // Sans texte : celui de `Field::Tool`.
+    let tools = (RightTrigger2, "");
+    let blocks = (North, tr("Blocs", "Blocks"));
+    let undo = (LeftTrigger2, tr("Annuler", "Undo"));
+    let test = (Select, tr("Tester", "Test"));
+    let menu = (Start, tr("Menu", "Menu"));
+    let choose = tr("Choisir", "Select");
+    let one = |entries: &[(GamepadButton, &'static str)]| -> Vec<(Vec<Icon>, &'static str)> {
+        let entries = entries.iter();
+        entries
+            .map(|&(b, text)| (vec![Icon::pad(b)], text))
+            .collect()
+    };
+    let stick = |text| (vec![Icon::Pad(Some(STICK))], text);
+    let mut side = vec![
+        stick(choose),
+        (
+            [LeftTrigger, RightTrigger].map(Icon::pad).into(),
+            tr("Famille", "Family"),
+        ),
+    ];
+    side.extend(one(&[
+        (South, tr("Prendre", "Take")),
+        (North, tr("Ranger", "Hide")),
+        (East, tr("Retour", "Back")),
+    ]));
+    let mut wheel = vec![stick(tr("Viser", "Aim"))];
+    wheel.extend(one(&[
+        (RightTrigger2, tr("Relâcher", "Release")),
+        (East, tr("Fermer", "Close")),
+    ]));
+    let legends = [
+        (
+            Help::Pad,
+            one(&[
+                (South, tr("Poser", "Place")),
+                (West, tr("Effacer", "Erase")),
+                blocks,
+                tools,
+                undo,
+                (LeftThumb, tr("Pipette", "Pick block")),
+                test,
+                menu,
+            ]),
+        ),
+        (
+            Help::Frame,
+            one(&[
+                (South, tr("Tracer", "Draw")),
+                blocks,
+                tools,
+                undo,
+                test,
+                menu,
+            ]),
+        ),
+        (
+            Help::Piece,
+            one(&[
+                (South, tr("Déplacer", "Move")),
+                (West, tr("Oublier", "Forget")),
+                blocks,
+                (RightTrigger2, tr("Copier, vider", "Copy, clear")),
+                undo,
+                test,
+                menu,
+            ]),
+        ),
+        (
+            Help::Aim,
+            one(&[
+                (South, tr("Coller ici", "Paste here")),
+                (East, tr("Arrêter", "Stop")),
+                (RightTrigger2, tr("Retourner", "Flip")),
+                undo,
+            ]),
+        ),
+        (Help::Side, side),
+        (Help::Wheel, wheel),
+        (
+            Help::Panel,
+            one(&[(South, choose), (East, tr("Fermer", "Close"))]),
+        ),
+    ];
+    for (help, entries) in legends {
+        let grid = Node {
+            width: Val::Px(4.0 * LEGEND.x),
+            flex_shrink: 0.0,
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: Val::Px(4.0),
+            column_gap: Val::Px(0.0),
+            ..help_line()
+        };
+        bar.spawn((help, grid)).with_children(|grid| {
+            for (icons, text) in entries {
+                grid.spawn(Node {
+                    width: Val::Px(LEGEND.x),
+                    height: Val::Px(LEGEND.y),
+                    ..default()
+                })
+                .with_children(|place| {
+                    let words = (label(text, SMALL, Color::WHITE), TextLayout::no_wrap());
+                    if text.is_empty() {
+                        spawn_entry(place, art, icons, (words, Field::Tool));
+                    } else {
+                        spawn_entry(place, art, icons, words);
+                    }
+                });
+            }
+        });
+    }
+}
+
 /// Des boutons de manette, et ce qu'ils font.
 fn pad_help(
     row: &mut ChildSpawnerCommands,
@@ -1974,20 +2140,46 @@ fn pad_help(
     });
 }
 
+/// L'aide a montrer, la ou l'on est.
+fn help(hand: &Hand, desk: &Desk) -> Help {
+    match desk.mode {
+        _ if !hand.active => Help::Mouse,
+        _ if desk.typing => Help::Keys,
+        _ if desk.name.is_some() => Help::Sheet,
+        _ if desk.panel.is_some() => Help::Panel,
+        _ if hand.wheel.is_some() => Help::Wheel,
+        _ if hand.focus.is_some() => Help::Side,
+        _ if desk.aim.is_some() => Help::Aim,
+        Mode::Select if desk.selection.is_some() => Help::Piece,
+        Mode::Select => Help::Frame,
+        _ => Help::Pad,
+    }
+}
+
 fn show_help(
     hand: Res<Hand>,
     desk: Res<Desk>,
-    mut lines: Query<(&Help, &mut Node), Without<PadIcon>>,
+    mut lines: Query<(&Help, &mut Node, Option<&mut Visibility>), Without<PadIcon>>,
+    mut list: Single<&mut Node, (With<Shortlist>, Without<Help>)>,
 ) {
-    let wanted = match hand.active {
-        false => None,
-        _ if desk.typing => Some(Help::Keys),
-        _ if desk.name.is_some() => Some(Help::Sheet),
-        _ if desk.panel.is_some() => Some(Help::Panel),
-        true => Some(Help::Pad),
-    };
-    for (help, mut node) in &mut lines {
-        let display = if Some(*help) == wanted {
+    let wanted = help(&hand, &desk);
+    // Avec la selection, la roue remplace ses boutons.
+    let quick = !hand.active || desk.mode != Mode::Select;
+    let display = if quick { Display::Flex } else { Display::None };
+    if list.display != display {
+        list.display = display;
+    }
+    for (help, mut node, visibility) in &mut lines {
+        let badge = *help == Help::Badge;
+        // Ils gardent leur place, pour que rien ne saute.
+        if let Some(mut visibility) = visibility.filter(|_| badge) {
+            visibility.set_if_neq(if wanted == Help::Pad {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
+        }
+        let display = if *help == wanted || badge && hand.active && quick {
             Display::Flex
         } else {
             Display::None
@@ -2013,7 +2205,7 @@ fn find_hint(
     let wanted = if hand.active { hand.focus } else { hovered };
     if hinted.0 != wanted {
         let moved = if hand.active {
-            pad.step != IVec2::ZERO
+            pad.step != IVec2::ZERO || hand.wheel.is_some()
         } else {
             motion.delta != Vec2::ZERO
         };
@@ -2027,7 +2219,7 @@ fn find_hint(
 /// Le mot du bouton montre, au-dessus de lui, ou dessous en haut de l'ecran.
 #[allow(clippy::type_complexity)]
 fn show_tip(
-    desk: Res<Desk>,
+    (desk, hand): (Res<Desk>, Res<Hand>),
     hinted: Res<Hinted>,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
@@ -2037,7 +2229,8 @@ fn show_tip(
 ) {
     let (mut node, size, mut visibility) = tip.into_inner();
     // Dans un panneau, tout est deja ecrit.
-    let order = hinted.0.filter(|_| desk.zone() == Zone::Bars);
+    let order = hinted.0;
+    let order = order.filter(|_| desk.zone() == Zone::Bars && hand.wheel.is_none());
     // On y est : plus rien a expliquer.
     let order = order.filter(|&order| order != Order::Part(true) || !desk.inside);
     let shown = order.and_then(|order| {
@@ -2114,11 +2307,17 @@ const SKULL: usize = 50;
 const DOTS: usize = 79;
 const FLAG: usize = 22;
 const PIPE: usize = 80;
+const SAVE: usize = 84;
+const PIPETTE: usize = 85;
 
 /// La place de son icone dans editor_icons.png (generate_editor_icons.py).
 fn icon(order: Order) -> Option<usize> {
     Some(match order {
         Order::Leave => 0,
+        Order::Save => SAVE,
+        Order::Sample => PIPETTE,
+        Order::Part(true) => PIPE,
+        Order::Part(false) => FLAG,
         Order::Sheet => GEAR,
         Order::Undo => 2,
         Order::Redo => 3,
@@ -2201,7 +2400,12 @@ fn image_button<'a>(
 }
 
 /// Un bouton du bas : l'icone, et son nom dessous.
-fn dock_button(bar: &mut ChildSpawnerCommands, art: &UiArt, text: &str, order: Order) {
+fn dock_button<'a>(
+    bar: &'a mut ChildSpawnerCommands,
+    art: &UiArt,
+    text: &str,
+    order: Order,
+) -> EntityCommands<'a> {
     let node = Node {
         width: Val::Px(DOCK.x),
         height: Val::Px(DOCK.y),
@@ -2209,7 +2413,8 @@ fn dock_button(bar: &mut ChildSpawnerCommands, art: &UiArt, text: &str, order: O
         row_gap: Val::Px(2.0),
         ..default()
     };
-    bar.spawn(small_button(order, node))
+    let mut button = bar.spawn(small_button(order, node));
+    button
         .with_children(|button| {
             if let Some(index) = icon(order) {
                 button.spawn(icon_image(art, index, 36.0));
@@ -2217,6 +2422,7 @@ fn dock_button(bar: &mut ChildSpawnerCommands, art: &UiArt, text: &str, order: O
             button.spawn(label(text, SMALL, Color::WHITE));
         })
         .observe(send(order));
+    button
 }
 
 /// La place d'un outil : son image s'y met au milieu.
@@ -2498,7 +2704,7 @@ fn light_buttons(
     levels: Res<Levels>,
     hand: Res<Hand>,
     mut buttons: Query<(
-        &Trigger,
+        (&Trigger, Option<&Spot>),
         &Hovered,
         &mut BackgroundColor,
         &mut BorderColor,
@@ -2511,7 +2717,8 @@ fn light_buttons(
     let theme = level.map(|level| level.theme);
     let scroll = level.and_then(|level| level.scroll);
     let dark = level.and_then(LevelFile::dark_length);
-    for (Trigger(order), hovered, mut color, mut border, mut outline, children) in &mut buttons {
+    for ((trigger, spot), hovered, mut color, mut border, mut outline, children) in &mut buttons {
+        let order = &trigger.0;
         let chosen = match order {
             Order::Tab(tab) => *tab == desk.tab,
             Order::Box => !desk.folded,
@@ -2546,7 +2753,8 @@ fn light_buttons(
             (Order::Test | Order::Close | Order::Written, ..) => GO,
             _ => PLAIN,
         };
-        let focused = hand.focus == Some(*order);
+        // Le meme bouton peut etre aussi dans une barre.
+        let focused = hand.focus == Some(*order) && hand.place == trigger.zone(spot);
         if focused || hovered.0 && !hand.active && !empty {
             wanted = wanted.mix(&Color::WHITE, 0.16);
         }
@@ -2630,6 +2838,8 @@ fn write_toast(
     }
     let (mut text, mut color) = text.into_inner();
     let (wanted, shade) = match &desk.message {
+        // Elle cacherait le haut de la roue.
+        _ if hand.wheel.is_some() => (None, Color::WHITE),
         Some((message, _)) => (Some(message.as_str()), YELLOW),
         // Elle parle du dessin : pas quand un panneau le cache.
         None if desk.zone() != Zone::Bars => (None, Color::WHITE),
@@ -2754,6 +2964,7 @@ fn shortcuts(
                     "c" => orders.write(Order::Copy),
                     "x" => orders.write(Order::Cut),
                     "v" => orders.write(Order::Paste),
+                    "s" if !event.repeat => orders.write(Order::Save),
                     _ => continue,
                 };
                 // Sinon elle deplacerait la vue. Et macOS ne dit pas quand on
@@ -2885,6 +3096,16 @@ fn apply_orders(
                 desk.mode = mode;
                 desk.aim = None;
                 desk.selection = None;
+                continue;
+            }
+            Order::Save => {
+                desk.finish_stroke();
+                // Meme sans rien de neuf : la derniere fois a pu rater.
+                desk.unsaved = Some(0.0);
+                desk.save(&levels);
+                if desk.failed.is_none() {
+                    desk.say(tr("Niveau enregistré !", "Level saved!"));
+                }
                 continue;
             }
             Order::Undo | Order::Redo => {
@@ -4295,6 +4516,17 @@ fn write_fields(desk: Res<Desk>, levels: Res<Levels>, mut fields: Query<(&Field,
     for (field, mut text) in &mut fields {
         let wanted = match field {
             Field::Title => level.name().into(),
+            Field::Saved => match (&desk.failed, desk.unsaved) {
+                (Some(_), _) => tr("Pas enregistré !", "Not saved!").into(),
+                (None, Some(_)) => tr("Enregistrement...", "Saving...").into(),
+                (None, None) => tr("Enregistré", "Saved").into(),
+            },
+            Field::Tool => {
+                let mode = MODES.iter().find(|mode| mode.0 == desk.mode);
+                mode.map_or(String::new(), |&(_, french, english)| {
+                    tr(format!("Outil : {french}"), format!("Tool: {english}"))
+                })
+            }
             Field::Name => format!("{}_", desk.name.as_deref().unwrap_or("")),
             Field::Length => {
                 let part = level.part(desk.inside);
@@ -5131,8 +5363,16 @@ mod tests {
         assert_eq!(TALL + 1, crate::options::JAWS);
         assert_eq!(crate::options::JAWS + 1, FLIP);
         assert_eq!(
-            [FLIP + 1, BLOCKS + 1, DOTS + 3, LOCK + 1, UNLOCK + 1],
-            [BLOCKS, DOTS, LOCK, UNLOCK, count as usize]
+            [
+                FLIP + 1,
+                BLOCKS + 1,
+                DOTS + 3,
+                LOCK + 1,
+                UNLOCK + 1,
+                SAVE + 1,
+                PIPETTE + 1
+            ],
+            [BLOCKS, DOTS, LOCK, UNLOCK, SAVE, PIPETTE, count as usize]
         );
         // Les suivantes sont celles des reglages : voir le test de options.rs.
         let last = crate::options::KEYBOARD;

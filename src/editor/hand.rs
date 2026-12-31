@@ -30,6 +30,12 @@ pub struct Hand {
     pub cursor: Option<Vec2>,
     /// Le bouton choisi, quand elle est dans les barres ou les reglages.
     pub focus: Option<Order>,
+    /// Ou il est : le meme bouton peut etre dans une barre et dans le menu.
+    pub place: Zone,
+    /// La roue des outils est ouverte, et c'est celle d'un morceau.
+    pub wheel: Option<bool>,
+    /// La roue vient de se fermer : le stick ne sert pas avant d'etre lache.
+    pub numb: bool,
     /// Le stick droit : defiler et zoomer.
     pub pan: Vec2,
     /// Poser et effacer : vient d'etre appuye, est maintenu.
@@ -152,12 +158,11 @@ fn next_tool(desk: &Desk, level: &LevelFile, turn: i32) -> Option<char> {
 }
 
 /// Ou l'on arrive quand quelque chose s'ouvre.
-fn first_focus(desk: &Desk, level: &LevelFile) -> Order {
-    match desk.zone() {
+fn first_focus(desk: &Desk, level: &LevelFile, zone: Zone) -> Order {
+    match zone {
         Zone::Sheet => Order::Close,
-        Zone::Bars if desk.mode == Mode::Select => Order::Copy,
-        Zone::Bars => Order::Mode(desk.mode),
-        Zone::Panel(Panel::More) => Order::Begin,
+        Zone::Bars | Zone::Wheel => Order::Mode(desk.mode),
+        Zone::Panel(Panel::More) => Order::Save,
         Zone::Panel(Panel::Keys) => Order::Shut,
         Zone::Side => side_focus(desk, level),
     }
@@ -199,7 +204,7 @@ pub fn drive(
     levels: Res<Levels>,
     desk: Res<Desk>,
     mut hand: ResMut<Hand>,
-    buttons: Query<(&Trigger, &ComputedNode, &UiGlobalTransform)>,
+    buttons: Query<(&Trigger, Option<&Spot>, &ComputedNode, &UiGlobalTransform)>,
     mut orders: MessageWriter<Order>,
 ) {
     use GamepadButton::{
@@ -225,24 +230,64 @@ pub fn drive(
     };
     if !hand.active {
         hand.focus = None;
+        hand.wheel = None;
         return;
     }
     let pressed = |button| pads.iter().any(|pad| pad.just_pressed(button));
     let held = |button| pads.iter().any(|pad| pad.pressed(button));
     let sheet = desk.name.is_some();
-    if pressed(Start) && !sheet {
+    if let Some(piece) = hand.wheel {
+        let aimed = wheel::aimed(left + right + cross.as_vec2());
+        if let Some(slot) = aimed {
+            hand.focus = Some(wheel::tools(piece)[slot].0);
+        }
+        // On relache : c'est choisi. Sans rien viser, elle se referme.
+        let done = !held(RightTrigger2) || pressed(South);
+        if done && let Some(order) = hand.focus {
+            orders.write(order);
+        }
+        if done || pressed(East) {
+            hand.wheel = None;
+            hand.focus = None;
+            hand.place = Zone::Bars;
+            hand.numb = true;
+        }
+        return;
+    }
+    let (left, right, cross) = if hand.numb {
+        hand.numb = left.length().max(right.length()) > DEAD_ZONE || cross != IVec2::ZERO;
+        default()
+    } else {
+        (left, right, cross)
+    };
+    // Start : le menu, ou "c'est fini" dans les reglages. Select : essayer, comme
+    // il ramene de l'essai.
+    if pressed(Start) {
+        orders.write(match () {
+            _ if desk.typing => Order::Written,
+            _ if sheet => Order::Close,
+            _ if desk.panel.is_some() => Order::Shut,
+            _ => Order::More,
+        });
+        hand.focus = desk.typing.then_some(Order::Keyboard);
+        return;
+    }
+    if pressed(Select) && !sheet {
         orders.write(Order::Test);
+        hand.focus = None;
         return;
     }
     // Quelque chose vient de s'ouvrir, ou de se fermer.
     let mut zone = desk.zone();
-    // Des barres, on passe librement aux blocs de gauche.
-    if zone == Zone::Bars && hand.focus.map(Order::zone) == Some(Zone::Side) && !desk.folded {
+    // Les blocs de gauche restent ouverts pendant qu'on dessine.
+    let here = hand.focus.map(|_| hand.place);
+    if zone == Zone::Bars && here == Some(Zone::Side) && !desk.folded {
         zone = Zone::Side;
     }
-    if hand.focus.map(Order::zone) != Some(zone) && (hand.focus.is_some() || zone != Zone::Bars) {
-        hand.focus = (zone != Zone::Bars).then(|| first_focus(&desk, level));
+    if here != Some(zone) && (here.is_some() || zone != Zone::Bars) {
+        hand.focus = (zone != Zone::Bars).then(|| first_focus(&desk, level, zone));
     }
+    hand.place = zone;
 
     let Some(focus) = hand.focus else {
         hand.pan = curve(right);
@@ -261,13 +306,12 @@ pub fn drive(
         );
         hand.pressed = [pressed(South), pressed(West)];
         hand.held = held(South) || held(West);
-        if pressed(North) && desk.mode != Mode::Select {
+        if pressed(North) {
             if desk.folded {
                 orders.write(Order::Box);
             }
             hand.focus = Some(side_focus(&desk, level));
-        } else if pressed(North) || pressed(Select) {
-            hand.focus = Some(first_focus(&desk, level));
+            hand.place = Zone::Side;
         } else if pressed(East) {
             orders.write(Order::Cancel);
         } else if pressed(LeftThumb) {
@@ -275,7 +319,11 @@ pub fn drive(
         } else if pressed(LeftTrigger2) {
             orders.write(Order::Undo);
         } else if pressed(RightTrigger2) {
-            orders.write(Order::Redo);
+            hand.wheel = Some(desk.selection.is_some() || desk.aim == Some(Aim::Paste));
+            hand.place = Zone::Wheel;
+            hand.pressed = [false; 2];
+            hand.held = false;
+            hand.pan = Vec2::ZERO;
         } else if pad.turn != 0
             && desk.mode != Mode::Select
             && let Some(symbol) = next_tool(&desk, level, pad.turn)
@@ -287,9 +335,9 @@ pub fn drive(
 
     let places: Vec<_> = buttons
         .iter()
-        .filter(|(_, node, _)| node.size().min_element() > 0.0)
-        .filter(|(trigger, _, _)| trigger.0.zone() == zone)
-        .map(|(trigger, node, place)| (trigger.0, place.translation, node.size()))
+        .filter(|(_, _, node, _)| node.size().min_element() > 0.0)
+        .filter(|(trigger, spot, _, _)| trigger.zone(*spot) == zone)
+        .map(|(trigger, _, node, place)| (trigger.0, place.translation, node.size()))
         .collect();
     if pad.step != IVec2::ZERO {
         hand.focus = neighbour(&places, focus, pad.step).or(Some(focus));
@@ -314,10 +362,14 @@ pub fn drive(
     } else if pad.back && sheet {
         orders.write(Order::Close);
         hand.focus = None;
-    } else if matches!(zone, Zone::Panel(_)) && (pad.back || pressed(North)) && !sheet {
+    } else if matches!(zone, Zone::Panel(_)) && pad.back {
         orders.write(Order::Shut);
         hand.focus = None;
-    } else if pad.back || pressed(North) || pressed(Select) {
+    } else if pressed(North) && zone == Zone::Side {
+        // Une seconde fois : on les range, pour mieux voir.
+        orders.write(Order::Box);
+        hand.focus = None;
+    } else if pad.back {
         hand.focus = None;
     }
 }
@@ -431,13 +483,13 @@ mod tests {
         assert_eq!(next_tool(&desk, &level, -1), Some('c'));
         desk.symbol = Some(ERASER);
         assert_eq!(next_tool(&desk, &level, 1), Some('#'));
-        assert_eq!(first_focus(&desk, &level), Order::Mode(Mode::Brush));
         // A gauche, on arrive sur le bloc qu'on tient.
         assert_eq!(side_focus(&desk, &level), Order::Pick('#'));
         desk.symbol = Some('B');
         assert_eq!(side_focus(&desk, &level), Order::Pick('B'));
-        desk.mode = Mode::Select;
-        assert_eq!(first_focus(&desk, &level), Order::Copy);
+        // Le menu s'ouvre sur ce qu'on y cherche le plus.
+        let menu = Zone::Panel(Panel::More);
+        assert_eq!(first_focus(&desk, &level, menu), Order::Save);
         // Chaque onglet a des outils dans ce monde.
         assert!((0..TABS.len()).all(|tab| !tools(&level, tab).is_empty()));
     }

@@ -218,6 +218,28 @@ pub fn leaves(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
     shards(commands, place, Bit::Leaf, colors);
 }
 
+/// Elle remue dans son tuyau, sous les pieds du heros : des feuilles en giclent
+/// des deux cotes. `place` : le milieu du haut du tuyau.
+pub fn rustle(commands: &mut Commands, place: Vec2, colors: [Color; 3]) {
+    for i in 0..6 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let toss = Toss {
+            velocity: Vec2::new(side * (50.0 + 22.0 * i as f32), 200.0 - 18.0 * i as f32),
+            gravity: 800.0,
+            life: 0.5,
+        };
+        // Surtout du vert, et un petale.
+        let color = colors[if i == 3 { 0 } else { 1 }];
+        throw(
+            commands,
+            place + Vec2::new(side * 14.0, 4.0),
+            Bit::Leaf,
+            color,
+            toss,
+        );
+    }
+}
+
 fn shards(commands: &mut Commands, place: Vec2, bit: Bit, colors: [Color; 3]) {
     for i in 0..10 {
         let away = Vec2::from_angle(i as f32 / 10.0 * std::f32::consts::TAU);

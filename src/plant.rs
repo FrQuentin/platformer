@@ -1,5 +1,6 @@
 //! Les plantes carnivores des tuyaux : elles sortent, puis y rentrent. Elles
-//! restent cachees tant que le heros est sur leur tuyau, ou va s'y poser.
+//! attendent quand le heros est sur leur tuyau, ou va s'y poser ; mais pas
+//! longtemps : ses feuilles previennent, puis elles sortent quand meme.
 
 use bevy::{audio::Volume, prelude::*};
 
@@ -9,6 +10,7 @@ use crate::{
     art::Art,
     gleam::{FIRE, Gleam},
     level::{Level, LevelEntity, Theme},
+    particles::rustle,
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
     settings::Settings,
@@ -40,9 +42,12 @@ const ON_TOP: f32 = 1.3 * TILE;
 /// S'il saute plus haut que le tuyau, il la garde cachee d'un peu plus loin :
 /// elle ne sort pas sous ses pieds.
 const SHY: f32 = 1.7 * TILE;
+/// Elle l'attend pendant ce temps, puis se decide a sortir (apres `Habits::rest`).
+const PATIENCE: f32 = 1.2;
 /// Plus loin que ca, elle dort.
 const SLEEP: f32 = 18.0 * TILE;
-/// La sournoise previent pendant ce temps, avec ses feuilles.
+/// La sournoise previent pendant ce temps, avec ses feuilles. Les autres aussi,
+/// quand le heros est sur leur tuyau.
 const PEEK: f32 = 0.6;
 const PEEK_HEIGHT: f32 = 12.0;
 /// Trop basse pour mordre.
@@ -107,6 +112,8 @@ pub struct Plant {
     /// Le milieu du haut de son tuyau.
     home: Vec2,
     clock: f32,
+    /// Depuis combien de temps le heros la retient.
+    held: f32,
     /// Le heros est a sa gauche (-1) ou a sa droite (1).
     side: f32,
     eaten: bool,
@@ -115,6 +122,8 @@ pub struct Plant {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event {
+    /// Le heros est sur son tuyau, et elle va sortir.
+    Warn,
     Rise,
     Spit,
 }
@@ -151,6 +160,7 @@ impl Plant {
             species,
             home,
             clock: 0.0,
+            held: 0.0,
             side: -1.0,
             eaten: false,
             fire: None,
@@ -180,15 +190,24 @@ impl Plant {
         } = self.species.habits();
         let above = hero.y > self.home.y + PLAYER_SIZE.y / 2.0 + 2.0;
         let shy = if above { SHY } else { ON_TOP };
-        if self.clock < rest && gap.abs() < shy {
-            self.clock = 0.0;
-            return None;
+        if self.clock >= rest || gap.abs() >= shy {
+            self.held = 0.0;
+        } else {
+            self.held += dt;
+            if self.held < PATIENCE {
+                self.clock = 0.0;
+                return None;
+            }
         }
         let before = self.clock;
         self.clock += dt;
         let passes = |instant: f32| before < instant && self.clock >= instant;
         if passes(rest) {
             return Some(Event::Rise);
+        }
+        // Ses feuilles seules ne se verraient pas, derriere le heros.
+        if self.held >= PATIENCE && (passes(rest - PEEK) || passes(rest - PEEK / 2.0)) {
+            return Some(Event::Warn);
         }
         if self.species == Species::Spitter && passes(rest + rise + AIM) {
             self.fire = Some(Fire {
@@ -210,8 +229,12 @@ impl Plant {
         if self.eaten {
             0.0
         } else if out < 0.0 {
-            let peeks = self.species == Species::Sneaky && out > -PEEK;
-            if peeks { PEEK_HEIGHT } else { 0.0 }
+            let warns = self.species == Species::Sneaky || self.held >= PATIENCE;
+            if warns && out > -PEEK {
+                PEEK_HEIGHT
+            } else {
+                0.0
+            }
         } else {
             let up = out / habits.rise;
             let down = (habits.rise + habits.stay + habits.sink - out) / habits.sink;
@@ -347,6 +370,10 @@ pub fn plant_movement(
         let (sound, what) = match plant.act(place, &level, step(&time)) {
             Some(Event::Rise) => (0, What::PlantRises),
             Some(Event::Spit) => (1, What::Shoots),
+            Some(Event::Warn) => {
+                rustle(&mut commands, plant.home, plant.colors(level.theme));
+                continue;
+            }
             None => continue,
         };
         let loud = nearness(place.distance(plant.home), 14.0);
@@ -422,25 +449,60 @@ mod tests {
         ] {
             let height = species.habits().height;
             assert_eq!(watch(species, 150.0), (height, shots), "{species:?}");
-            // Sur le tuyau, puis tres loin.
-            assert_eq!(watch(species, 20.0), (0.0, 0), "{species:?}");
+            // Tres loin.
             assert_eq!(watch(species, 900.0), (0.0, 0), "{species:?}");
         }
     }
 
+    /// Rester sur le tuyau ne la retient pas pour toujours : ses feuilles
+    /// previennent, elle sort, et elle recommence.
+    #[test]
+    fn a_plant_loses_patience() {
+        let level = Level::new(Levels::load().get(1).unwrap());
+        for species in [Species::Biter, Species::Spitter, Species::Sneaky] {
+            // Debout dessus, puis sur une plateforme juste au-dessus.
+            for up in [PLAYER_SIZE.y / 2.0, 3.0 * TILE] {
+                let mut plant = Plant::new(species, Vec2::new(1056.0, 128.0));
+                let hero = plant.home + Vec2::new(10.0, up);
+                let (mut rises, mut warned, mut rustles) = (0, 0.0, 0);
+                for frame in 0..1200 {
+                    let event = plant.act(hero, &level, DT);
+                    rustles += usize::from(event == Some(Event::Warn));
+                    if event == Some(Event::Rise) {
+                        rises += 1;
+                        assert_eq!(std::mem::take(&mut rustles), 2, "{species:?}");
+                        assert!(frame as f32 * DT > PATIENCE + 1.0, "{species:?}");
+                        assert!(warned > PEEK - 0.1, "{species:?}");
+                        warned = 0.0;
+                    } else if plant.height() == PEEK_HEIGHT && plant.area().is_none() {
+                        warned += DT;
+                    }
+                }
+                assert!(rises >= 3, "{species:?} : {rises}");
+            }
+            // Il n'a fait que passer : elle l'a laisse tranquille.
+            let mut plant = Plant::new(species, Vec2::new(1056.0, 128.0));
+            let hero = plant.home + Vec2::Y * PLAYER_SIZE.y / 2.0;
+            for _ in 0..120 {
+                plant.act(hero, &level, DT);
+                assert!(plant.area().is_none());
+            }
+        }
+    }
+
     /// Le heros qui attend, colle au tuyau, ne l'empeche pas de sortir, et ne
-    /// risque rien ; en sautant a cet endroit, il la retient.
+    /// risque rien ; en sautant a cet endroit, il la retient un moment.
     #[test]
     fn a_plant_comes_out_beside_the_hero() {
         let level = Level::new(Levels::load().get(1).unwrap());
         let beside = TILE + PLAYER_SIZE.x / 2.0;
         for species in [Species::Biter, Species::Spitter, Species::Sneaky] {
             for side in [-1.0, 1.0] {
-                let rises = |up: f32| {
+                let rises = |up: f32, frames: usize| {
                     let mut plant = Plant::new(species, Vec2::new(1056.0, 128.0));
                     let hero = plant.home + Vec2::new(side * beside, up);
                     let mut count = 0;
-                    for _ in 0..600 {
+                    for _ in 0..frames {
                         let event = plant.act(hero, &level, DT);
                         count += usize::from(event == Some(Event::Rise));
                         for (center, size) in plant.area().into_iter().chain(plant.fire_area()) {
@@ -450,9 +512,12 @@ mod tests {
                     count
                 };
                 // Au pied du tuyau, sur un sol a sa hauteur, puis en l'air.
-                assert!(rises(PLAYER_SIZE.y / 2.0 - 2.0 * TILE) > 1, "{species:?}");
-                assert!(rises(PLAYER_SIZE.y / 2.0) > 1, "{species:?}");
-                assert_eq!(rises(2.0 * TILE), 0, "{species:?}");
+                assert!(
+                    rises(PLAYER_SIZE.y / 2.0 - 2.0 * TILE, 600) > 1,
+                    "{species:?}"
+                );
+                assert!(rises(PLAYER_SIZE.y / 2.0, 600) > 1, "{species:?}");
+                assert_eq!(rises(2.0 * TILE, 120), 0, "{species:?}");
             }
         }
     }
