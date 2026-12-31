@@ -115,6 +115,50 @@ def tanuki(front=(0, 0), back=(0, 0), front2=(0, 0), back2=(0, 0), bob=0, wag=(1
     return c
 
 
+# La corde ou la tige qu'il serre, dans sa case (ROPE dans src/tanuki.rs).
+ROPE = 33
+
+
+def clinger(near, far, foot, other, rise=0, lean=0, wag=(236, -16), nod=0, **face):
+    """Debout contre une corde, le ventre dessus. `near`, `far`, `foot`, `other` :
+    la hauteur de ses mains et de ses pieds sur la corde ; ceux du fond d'abord."""
+    c = Canvas(W, H)
+    y = 27 - rise
+    x = 21.5 + lean
+
+    def grip(from_x, from_y, bend, at, wide, dim):
+        c.limb([(from_x, from_y), ((from_x + ROPE) / 2 - 0.6, (from_y + at) / 2 + bend), (ROPE - 1, at)], [wide, wide - 0.2, 1.9], "m", dim=dim)
+        c.ball(ROPE, at, 2.3, 2, "m", dim=dim, edge=False)
+
+    tail(c, x - 5, y + 7, *wag)
+    grip(x + 4, y + 6.4, -1, other, 2.7, 1)
+    grip(x + 4, y - 4.6, 1.4, far, 2.4, 1)
+    c.ball(x, y, 7.8, 10.6, "b")
+    c.ball(x + 3.2, y + 1.6, 4.4, 8, "v", edge=False)
+    head(c, x + 0.4, y - 13.6 + nod, **face)
+    grip(x + 1, y + 7, -1.6, foot, 3, 0)
+    grip(x + 1.4, y - 3.6, 2, near, 2.6, 0)
+    return c
+
+
+def climb(i):
+    """Une patte attrape plus haut et le pied oppose se ramasse, puis il se hisse."""
+    high = i < 2  # la main du fond est la plus haute
+    pull = i % 2
+    return clinger(near=(25.4 if high else 16.4) + (-1.6 if high else 2.6) * pull,
+                   far=(16 if high else 25) + (2.6 if high else -1.6) * pull,
+                   foot=(33 if high else 39.4) + 1.4 * pull, other=(39 if high else 32.6) + 1.4 * pull,
+                   rise=1.8 * pull, lean=0.8 * pull, nod=-0.5 * pull, ears=-0.6 * pull,
+                   wag=(236 + (16, 5, -14, -4)[i], -16), eyes="shut" if i == 3 else "open")
+
+
+def hold(i):
+    """Il se tient, la queue qui balance."""
+    way = (0, 1, 0, -1)[i]
+    return clinger(near=22.6, far=18.4, foot=37.6, other=34, rise=-0.4 * (i == 2), nod=0.5 * (i % 2),
+                   wag=(236 + 14 * way, -16 - 4 * way), eyes="shut" if i == 2 else "open")
+
+
 def balloon(size, kick, wag, eyes="shut"):
     """`size` : de 0 a 1, son ventre. Son dos reste a la meme hauteur."""
     c = Canvas(W, H)
@@ -172,7 +216,8 @@ def images():
         flee.append(tanuki(front=step(0), front2=step(0.7), back=step(math.pi), back2=step(math.pi + 0.7), bob=abs(math.sin(a)) * 2,
                            wag=(190 + 14 * (-1) ** i, 8), eyes="scared", mouth="cry", ears=1, sweat=i % 2 * 2))
     eggs = [egg(turn) for turn in (0, 1, 0, -1)]
-    return walk + rest + air + float_ + flee + eggs
+    # A la fin : d'autres scripts decoupent les images d'avant.
+    return walk + rest + air + float_ + flee + eggs + [climb(i) for i in range(4)] + [hold(i) for i in range(4)]
 
 
 def paint(canvas, colors=COLORS):

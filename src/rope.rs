@@ -34,6 +34,8 @@ const ARM: f32 = 20.0;
 const PULL: f32 = 1300.0;
 const PUMP: f32 = 3.0;
 const FRICTION: f32 = 0.35;
+/// De combien le bout traine sous ses mains.
+const DRAG: f32 = 0.1;
 /// Le plus grand angle, et la plus grande vitesse, en radians.
 const WIDEST: f32 = 1.15;
 const FASTEST: f32 = 3.2;
@@ -191,6 +193,22 @@ impl Swing {
     /// se laisse glisser a sa place.
     pub fn reached(&self) -> Option<f32> {
         (self.held && self.settled).then_some(self.along / REACH)
+    }
+
+    /// La corde qui reste sous lui.
+    pub fn left_below(&self, level: &Level) -> f32 {
+        level.ropes[self.rope].length() - self.along
+    }
+
+    /// Un point de la corde sous lui, a cette distance de lui, et l'angle qu'elle
+    /// y a : le bout traine derriere (voir `point`).
+    pub fn below(&self, far: f32) -> (Vec2, f32) {
+        let drag = -self.spin * DRAG;
+        let side = Vec2::new(self.angle.cos(), self.angle.sin());
+        (
+            far * (along(self.angle) + side * drag),
+            self.angle + drag.atan(),
+        )
     }
 
     /// La patte qui le tient, et combien de fois elles ont avance.
@@ -401,7 +419,7 @@ fn point(sway: &Sway, far: f32, time: f32) -> Vec2 {
     let bend = -sway.spin * if sway.held.is_some() { 3.0 } else { 7.0 };
     let side = Vec2::new(angle.cos(), angle.sin());
     // Sous ses mains, le bout traine derriere.
-    let tail = (far - hand).max(0.0) * -sway.spin * 0.1;
+    let tail = (far - hand).max(0.0) * -sway.spin * DRAG;
     let curve = (std::f32::consts::PI * (far / hand).min(1.0)).sin() * bend;
     far * along(angle) + side * (curve + tail)
 }

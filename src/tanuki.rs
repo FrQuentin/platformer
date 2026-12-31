@@ -39,7 +39,9 @@ pub mod image {
     pub const PUFF: usize = 12; // il gonfle, puis 2 images
     pub const FLEE: usize = 15; // 4 images
     pub const EGG: usize = 19; // 4 images
-    pub const COUNT: usize = 23;
+    pub const CLIMB: usize = 23; // 4 images
+    pub const HOLD: usize = 27; // 4 images
+    pub const COUNT: usize = 31;
 }
 
 /// Ses pelages, une ligne chacun : brun, roux, neige, or, nuit, cerisier.
@@ -78,6 +80,25 @@ pub fn reach(wolf: bool) -> f32 {
 const TALL: f32 = 42.0;
 /// Le corps que touchent les ennemis et les bonus, quand on le monte.
 pub const BODY: Vec2 = Vec2::new(32.0, 56.0);
+
+/// Sur une corde ou une plante, il la serre sous le heros. Ou elle passe dans
+/// son image, le haut de sa tete, ses mains et ses pieds, en pixels (voir
+/// generate_tanuki.py).
+const ROPE: f32 = 33.5;
+const CROWN: f32 = 4.0;
+const HANDS: f32 = 24.0;
+const SOLES: f32 = 41.0;
+/// Du heros au haut de sa tete ; le loup est plus grand.
+const UNDER: f32 = 10.0;
+const WOLF_UNDER: f32 = 18.0;
+
+/// Du heros au haut de sa tete : il remonte derriere lui quand il ne reste plus
+/// assez de corde pour ses mains, ou de plante pour ses pieds : le sol est dessous.
+fn under(wolf: bool, plant: bool, rope_left: f32) -> f32 {
+    let last = if plant { SOLES } else { HANDS };
+    let far = if wolf { WOLF_UNDER } else { UNDER };
+    far.min(rope_left - 2.0 * (last - CROWN))
+}
 
 /// Un peu moins vite que le heros.
 const FLEE_SPEED: f32 = 185.0;
@@ -403,6 +424,11 @@ pub fn tanuki_look(
         let step = |count: usize| tanuki.played as usize % count;
         let picture = match tanuki.mood {
             Mood::Flees(_) => image::FLEE + step(4),
+            // Une patte apres l'autre, a l'oppose de celles du heros.
+            _ if ridden && player.is_hanging() => match acting.hauls {
+                Some(step) => image::CLIMB + (step + 2) % 4,
+                None => image::HOLD + (time.elapsed_secs() * 2.5) as usize % 4,
+            },
             _ if tanuki.puffed > 0.12 => image::PUFF + 1 + (tanuki.puffed * 5.0) as usize % 2,
             _ if tanuki.puffed > 0.0 => image::PUFF,
             _ if ridden && player.pound.is_some() => image::PUFF + 1,
@@ -421,16 +447,8 @@ pub fn tanuki_look(
             sprite.flip_x = hero_sprite.flip_x;
             let side = if sprite.flip_x { -1.0 } else { 1.0 };
             // Devant un mur, il recule avec le heros (voir hero.rs).
-            let back = if player.is_hanging() {
-                0.0
-            } else {
-                acting.back
-            };
-            at.x += side * (ahead(player.looks_wolf()) - back);
+            at.x += side * (ahead(player.looks_wolf()) - acting.back);
             at.y -= dip.depth();
-            if player.is_hanging() {
-                at.y -= SEAT; // il s'agrippe aux pattes du heros
-            }
         }
         let feet = at.y - PLAYER_SIZE.y / 2.0 + 1.0;
         transform.translation = Vec3::new(at.x, feet, DEPTH);
@@ -439,6 +457,21 @@ pub fn tanuki_look(
         } else {
             Quat::IDENTITY
         };
+        if let Some(swing) = player.swing.filter(|_| ridden && player.is_hanging()) {
+            // Le milieu de sa case est sur ses pattes : on y va depuis la corde.
+            let side = if sprite.flip_x { -1.0 } else { 1.0 };
+            let far = under(
+                player.looks_wolf(),
+                swing.is_plant(&level),
+                swing.left_below(&level),
+            );
+            let (down, angle) = swing.below(far);
+            let turn = Quat::from_rotation_z(angle - 0.5 * swing.wiggle());
+            let crown = Vec2::new(side * (ROPE - SIZE.x as f32 / 2.0), FLOOR - CROWN) * 2.0;
+            let place = position + down - (turn * crown.extend(0.0)).truncate();
+            transform.translation = place.extend(DEPTH);
+            transform.rotation = turn;
+        }
         // Il s'aplatit pour passer dans un petit tunnel.
         let sides = PLAYER_SIZE.x / 2.0 - 1.0;
         let free = wolf::headroom(&level, tanuki.position, sides);
@@ -511,6 +544,20 @@ mod tests {
             }
         }
         panic!("il ne se pose jamais");
+    }
+
+    /// Il est sous le heros ; au bout, il remonte derriere lui : ses mains
+    /// tiennent toujours la corde, et ses pieds n'entrent pas dans le sol.
+    #[test]
+    fn it_never_climbs_below_the_rope() {
+        for (wolf, plant) in [(false, false), (false, true), (true, false), (true, true)] {
+            let far = if wolf { WOLF_UNDER } else { UNDER };
+            assert_eq!(under(wolf, plant, 400.0), far);
+            let last = 2.0 * (if plant { SOLES } else { HANDS } - CROWN);
+            for left in [10.0, 50.0, 90.0, 130.0] {
+                assert!(under(wolf, plant, left) + last <= left);
+            }
+        }
     }
 
     #[test]

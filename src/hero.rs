@@ -164,6 +164,8 @@ pub struct Acting {
     /// montre encore grimper.
     haul: Option<f32>,
     climbing: f32,
+    /// Laquelle des quatre images de l'escalade, s'il grimpe : son tanuki la suit.
+    pub hauls: Option<usize>,
     /// Il est tombe dans l'eau, et n'a pas encore retouche la terre ferme.
     wet: bool,
     /// Temps restant a secouer ses oreilles.
@@ -288,8 +290,11 @@ impl Acting {
             Some(_) => self.climbing - dt,
             None => 0.0,
         };
-        let step = (-2.0 * reached?).floor() as i32;
-        (self.climbing > 0.0).then_some(pose::CLIMB + step.rem_euclid(4) as usize)
+        let step = reached.map(|reached| (-2.0 * reached).floor() as i32);
+        self.hauls = step
+            .filter(|_| self.climbing > 0.0)
+            .map(|step| step.rem_euclid(4) as usize);
+        self.hauls.map(|step| pose::CLIMB + step)
     }
 
     /// L'image a montrer ; une nouvelle animation part de son debut.
