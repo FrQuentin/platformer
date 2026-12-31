@@ -143,6 +143,8 @@ cargo run --release
   télécharge `Kitsu-Windows` en bas de la page.
 - **Linux** : pareil, avec **Actions** → **Linux** et `Kitsu-Linux`. Pour jouer, décompresse
   `Kitsu-Linux.tar.gz` et lance `Kitsu/kitsu`.
+- **Steam** : succès et sauvegardes en ligne, en préparation. Tout est dans
+  [`docs/steam.md`](docs/steam.md).
 
 ## Sous le capot
 
@@ -151,7 +153,7 @@ cargo run --release
 | `src/` | Le code du jeu |
 | `assets/levels/` | Les niveaux, en JSON : chaque caractère est une case |
 | `generate_*.py` | Les scripts qui dessinent les images et composent les sons |
-| `docs/` | Le guide de l'éditeur et les captures |
+| `docs/` | Le guide de l'éditeur, celui de Steam et les captures |
 
 - **Tout est généré par du code** : images, musiques et bruitages sortent de scripts
   Python. Pour les refaire : `pip install pillow numpy`, et `ffmpeg` pour les sons.

@@ -11,6 +11,10 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+[features]
+# La version pour Steam (voir steam.rs) : cargo run --features steam
+steam = ["dep:steamworks"]
+
 [dependencies]
 # "serialize" permet d'enregistrer les touches (KeyCode) dans un fichier.
 bevy = { version = "0.20.1", features = ["serialize"] }
@@ -20,6 +24,7 @@ serde_json = "1.0.157"
 sys-locale = "0.3.2"
 # La version de Bevy : seulement pour l'icone de la fenetre.
 winit = { version = "0.30", default-features = false }
+steamworks = { version = "0.13.1", optional = true }
 
 # La manette PS5 sous Windows (voir dualsense.rs).
 [target.'cfg(windows)'.dependencies]

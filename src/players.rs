@@ -200,6 +200,15 @@ mod tests {
         assert!(all.iter().all(|file| !file.starts_with("levels")));
     }
 
+    /// Un fichier oublie dans le guide ne suivrait pas le joueur sur Steam.
+    #[test]
+    fn the_steam_guide_knows_every_file() {
+        let guide = fs::read_to_string("docs/steam.md").unwrap();
+        for file in FILES {
+            assert!(guide.contains(&format!("| `Kitsu` | `{file}` |")), "{file}");
+        }
+    }
+
     /// Un fichier oublie ici resterait apres "Effacer".
     #[test]
     fn every_file_is_known() {

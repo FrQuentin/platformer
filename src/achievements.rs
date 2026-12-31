@@ -121,6 +121,8 @@ pub struct Progress {
     pub hidden: BTreeSet<usize>,
     /// La taniere de Kuro a ete trouvee (voir den.rs).
     pub den: bool,
+    /// Tout debloque par le menu de debug : rien ne part sur Steam.
+    given: bool,
 }
 
 impl Progress {
@@ -137,6 +139,16 @@ impl Progress {
     /// Tous obtenus, sans annonce. Les compteurs ne bougent pas.
     pub fn unlock_all(&mut self) {
         self.unlocked = ACHIEVEMENTS.iter().map(|one| one.id.into()).collect();
+        self.given = true;
+    }
+
+    /// Les succes a donner aussi sur Steam (voir steam.rs), par leur nom.
+    #[cfg(any(feature = "steam", test))]
+    pub fn earned(&self) -> impl Iterator<Item = &'static str> {
+        let earned = ACHIEVEMENTS
+            .iter()
+            .filter(|one| !self.given && self.has(one));
+        earned.map(|one| one.id)
     }
 
     fn count(&mut self, feat: Feat) {
@@ -953,6 +965,23 @@ mod tests {
         assert_eq!(ids.len(), COUNT);
         // Le succes "tous les niveaux" suit le vrai nombre de niveaux.
         assert_eq!(Levels::load().names().count(), LEVELS);
+    }
+
+    /// Steam recoit ceux qui sont gagnes, jamais ceux du menu de debug.
+    #[test]
+    fn steam_gets_only_what_is_earned() {
+        let mut progress = Progress::default();
+        assert_eq!(progress.earned().count(), 0);
+        progress.unlocked.insert("scarab".into());
+        // D'une autre version du jeu : Steam ne le connait pas.
+        progress.unlocked.insert("ancien".into());
+        assert!(progress.earned().eq(["scarab"]));
+        progress.unlock_all();
+        assert_eq!(progress.unlocked(), (COUNT, COUNT));
+        // Meme apres avoir relance le jeu.
+        let text = serde_json::to_string(&progress).unwrap();
+        let progress: Progress = serde_json::from_str(&text).unwrap();
+        assert_eq!(progress.earned().count(), 0);
     }
 
     /// Chaque succes est possible, et le dernier vient apres tous les autres.

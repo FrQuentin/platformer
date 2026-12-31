@@ -105,6 +105,8 @@ mod solver;
 mod sound;
 mod splash;
 mod stats;
+#[cfg(feature = "steam")]
+mod steam;
 mod story;
 mod switch;
 mod tanuki;
@@ -234,10 +236,16 @@ impl Plugin for SystemPlugins {
         _app.add_plugins(haptics::HapticsPlugin);
         #[cfg(windows)]
         _app.add_plugins(dualsense::DualsensePlugin);
+        #[cfg(feature = "steam")]
+        _app.add_plugins(steam::SteamPlugin);
     }
 }
 
 fn main() {
+    #[cfg(feature = "steam")]
+    if steam::relaunches() {
+        return;
+    }
     let Some(door) = single::enter() else {
         return;
     };

@@ -1,7 +1,14 @@
 # Fabrique la version Windows : onglet Actions > Windows > Run workflow, puis
-# telecharger "Kitsu-Windows" en bas de la page de l'execution.
+# telecharger "Kitsu-Windows" en bas de la page de l'execution. Avec la case
+# "Pour Steam", c'est "Kitsu-Windows-Steam".
 name: Windows
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      steam:
+        description: Pour Steam (voir docs/steam.md)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,15 +19,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup update stable
-      - run: cargo build --release --locked
+      - run: cargo build --release --locked ${{ inputs.steam && '--features steam' || '' }}
       - name: Preparer le dossier
         shell: bash
         run: |
           mkdir Kitsu
           cp target/release/kitsu.exe Kitsu/
           cp -r assets Kitsu/
+      # Le fichier de Steam va a cote du jeu. S'il manque, on s'arrete la.
+      - name: Ajouter le fichier de Steam
+        if: inputs.steam
+        shell: bash
+        run: |
+          file=$(find target/release/build -name steam_api64.dll | head -1)
+          test -n "$file"
+          cp "$file" Kitsu/
       - uses: actions/upload-artifact@v4
         with:
-          name: Kitsu-Windows
+          name: Kitsu-Windows${{ inputs.steam && '-Steam' || '' }}
           path: Kitsu
           if-no-files-found: error

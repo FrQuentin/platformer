@@ -3,7 +3,12 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=icon/kitsu.ico");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+    let system = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    // Sous Linux, le jeu cherche le fichier de Steam a cote de lui.
+    if system == "linux" && std::env::var_os("CARGO_FEATURE_STEAM").is_some() {
+        println!("cargo:rustc-link-arg-bins=-Wl,-rpath,$ORIGIN");
+    }
+    if system != "windows" {
         return;
     }
     winresource::WindowsResource::new()
