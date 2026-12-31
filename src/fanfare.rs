@@ -1,6 +1,9 @@
 //! La fanfare quand un boss est battu. Au dernier coup, la musique du combat
 //! s'efface ; la fanfare eclate quand il disparait ; puis la musique du niveau
 //! revient doucement. Les airs viennent de generate_music.py.
+//!
+//! Elle baisse aussi un instant quand il prend un coup, ou trouve une grosse
+//! piece : on n'entend plus que ca.
 
 use bevy::{audio::PlaybackMode, prelude::*};
 
@@ -12,20 +15,47 @@ use crate::{
     menu::AppState,
     player::Player,
     settings::Settings,
-    sound::volume,
+    sound::{Sfx, volume},
 };
 
 /// Celle qui joue. Elle disparait avec la derniere note.
 #[derive(Component)]
 pub struct Fanfare;
 
-/// La force de la musique, de 0 a 1 : elle laisse la place.
+/// La musique laisse la place.
 #[derive(Resource)]
-pub struct Hush(pub f32);
+pub struct Hush {
+    /// Sa force a cote d'une fanfare, de 0 a 1.
+    fanfare: f32,
+    /// Sa force dans un creux, de `LOW` a 1.
+    dip: f32,
+    /// Ce creux dure encore ce temps-la.
+    held: f32,
+}
 
 impl Default for Hush {
     fn default() -> Self {
-        Self(1.0)
+        Self {
+            fanfare: 1.0,
+            dip: 1.0,
+            held: 0.0,
+        }
+    }
+}
+
+/// Ce qu'il en reste au fond d'un creux : on la devine encore.
+const LOW: f32 = 0.25;
+/// Elle y tombe d'un coup, et en remonte doucement, en secondes.
+const DROP: f32 = 0.06;
+const CLIMB: f32 = 0.9;
+
+/// Le temps que dure le creux de ce bruit, s'il en merite un : un coup, qui lui
+/// coute une vie ou sa protection, ou la petite fete d'une grosse piece.
+fn dip_of(sfx: Sfx) -> Option<f32> {
+    match sfx {
+        Sfx::Hurt | Sfx::Unshield | Sfx::Yelp => Some(0.45),
+        Sfx::Medal => Some(0.9),
+        _ => None,
     }
 }
 
@@ -34,9 +64,30 @@ const FALL: f32 = 0.4;
 const RISE: f32 = 2.0;
 
 impl Hush {
+    /// La force de la musique, de 0 a 1.
+    pub fn level(&self) -> f32 {
+        self.fanfare * self.dip
+    }
+
     fn advance(&mut self, quiet: bool, dt: f32) {
         let change = if quiet { -dt / FALL } else { dt / RISE };
-        self.0 = (self.0 + change).clamp(0.0, 1.0);
+        self.fanfare = (self.fanfare + change).clamp(0.0, 1.0);
+    }
+
+    /// Un creux commence. Deux a la fois n'en font qu'un, le plus long.
+    fn dip(&mut self, seconds: f32) {
+        self.held = self.held.max(seconds);
+    }
+
+    fn rise(&mut self, dt: f32) {
+        let depth = 1.0 - LOW;
+        let change = if self.held > 0.0 {
+            -depth * dt / DROP
+        } else {
+            depth * dt / CLIMB
+        };
+        self.dip = (self.dip + change).clamp(LOW, 1.0);
+        self.held = (self.held - dt).max(0.0);
     }
 }
 
@@ -56,7 +107,7 @@ impl Plugin for FanfarePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Hush>()
             .add_systems(Startup, load_tunes)
-            .add_systems(Update, (celebrate, conduct).chain());
+            .add_systems(Update, (celebrate, conduct, duck).chain());
     }
 }
 
@@ -127,10 +178,30 @@ fn conduct(
     let falls = stays && boss.is_some_and(|boss| boss.is_dying());
     if !stays {
         // Ailleurs, la musique est deja une autre.
-        hush.0 = 1.0;
+        hush.fanfare = 1.0;
     } else if !paused {
         hush.advance(falls || sounds, time.delta_secs());
     }
+}
+
+/// La musique baisse sous les grands moments. Pas dans les menus, ou la meme
+/// petite fete accompagne les comptes.
+fn duck(
+    time: Res<Time<Real>>,
+    state: Res<State<AppState>>,
+    mut sounds: MessageReader<Sfx>,
+    mut hush: ResMut<Hush>,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let playing = *state.get() == AppState::Playing;
+    for seconds in sounds.read().filter_map(|&sfx| dip_of(sfx)) {
+        if playing {
+            hush.dip(seconds);
+        }
+    }
+    hush.rise(time.delta_secs());
 }
 
 #[cfg(test)]
@@ -144,11 +215,53 @@ mod tests {
         let mut hush = Hush::default();
         let dt = 1.0 / 60.0;
         (0..30).for_each(|_| hush.advance(true, dt));
-        assert_eq!(hush.0, 0.0);
+        assert_eq!(hush.level(), 0.0);
         (0..60).for_each(|_| hush.advance(false, dt));
-        assert!((hush.0 - 0.5).abs() < 0.01);
+        assert!((hush.level() - 0.5).abs() < 0.01);
         (0..70).for_each(|_| hush.advance(false, dt));
-        assert_eq!(hush.0, 1.0);
+        assert_eq!(hush.level(), 1.0);
+    }
+
+    #[test]
+    fn a_hit_or_a_big_coin_dips_the_music() {
+        let dt = 1.0 / 60.0;
+        let wait = |hush: &mut Hush, seconds: f32| {
+            (0..(seconds / dt) as usize).for_each(|_| hush.rise(dt));
+        };
+        let mut hush = Hush::default();
+        hush.dip(dip_of(Sfx::Hurt).unwrap());
+        wait(&mut hush, 0.1);
+        assert_eq!(hush.level(), LOW);
+        wait(&mut hush, 0.3);
+        assert_eq!(hush.level(), LOW);
+        wait(&mut hush, 0.5);
+        assert!(hush.level() > LOW && hush.level() < 1.0);
+        wait(&mut hush, 1.0);
+        assert_eq!(hush.level(), 1.0);
+        // Un coup pendant la fete ne la raccourcit pas.
+        hush.dip(dip_of(Sfx::Medal).unwrap());
+        hush.dip(dip_of(Sfx::Hurt).unwrap());
+        wait(&mut hush, 0.8);
+        assert_eq!(hush.level(), LOW);
+        // Pas pour ce qui arrive sans arret.
+        for sfx in [Sfx::Coin, Sfx::Jump, Sfx::Stomp, Sfx::Gem] {
+            assert_eq!(dip_of(sfx), None, "{sfx:?}");
+        }
+    }
+
+    /// Dans le niveau, pas dans les menus.
+    #[test]
+    fn menus_do_not_dip() {
+        for (state, dips) in [(AppState::Playing, true), (AppState::Transition, false)] {
+            let mut world = World::new();
+            world.init_resource::<Messages<Sfx>>();
+            world.init_resource::<Time<Real>>();
+            world.init_resource::<Hush>();
+            world.insert_resource(State::new(state));
+            world.write_message(Sfx::Medal);
+            world.run_system_once(duck).unwrap();
+            assert_eq!(world.resource::<Hush>().held > 0.0, dips);
+        }
     }
 
     /// Courte : la suite du niveau attend. Et elle finit en silence.
