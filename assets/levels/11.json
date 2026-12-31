@@ -2,8 +2,8 @@
   "name": "Les abysses",
   "name_en": "The Abyss",
   "theme": "ocean",
-  "hint": "Tu nages : appuie plusieurs fois sur sauter. Les courants t'emportent, et cachent des passages. Un requin ouvre la gueule ? Il va foncer !",
-  "hint_en": "You swim: press jump several times. Currents carry you, and hide passages. A shark opens its mouth? It's about to charge!",
+  "hint": "Tu nages : appuie plusieurs fois sur sauter. Les courants cachent des passages. Un requin ouvre la gueule ? Fuis !",
+  "hint_en": "You swim: press jump several times. Currents hide passages. A shark opens its mouth? It's about to charge!",
   "water": true,
   "tiles": [
     "########################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################",

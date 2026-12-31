@@ -634,7 +634,7 @@ impl Settings {
             player: self.player,
             difficulties: self.difficulties,
             names: std::mem::take(&mut self.names),
-            ..Self::default()
+            ..Self::fresh(on_deck())
         };
     }
 
@@ -749,7 +749,22 @@ pub fn has_played(folder: &Path) -> bool {
     names.any(|name| name.ends_with(".json"))
 }
 
+/// Le jeu tourne-t-il sur un Steam Deck ? C'est Steam qui le dit.
+fn on_deck() -> bool {
+    env::var_os("SteamDeck").is_some_and(|value| value == "1")
+}
+
 impl Settings {
+    /// Au depart. L'ecran du Steam Deck est petit : les textes y sont plus gros.
+    fn fresh(deck: bool) -> Self {
+        let mut settings = Self::default();
+        if deck {
+            settings.text_size = TextSize::Huge;
+            settings.subtitle_size = TextSize::Large;
+        }
+        settings
+    }
+
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     pub fn load() -> Self {
         let path = settings_path();
@@ -757,12 +772,12 @@ impl Settings {
         let known = path.exists();
         let mut settings = match disk::read(&path) {
             Some(settings) => settings,
-            None if known => Self::default(),
+            None if known => Self::fresh(on_deck()),
             // Premier lancement.
             None => Self {
                 welcomed: has_played(&data_path("")),
                 language: Language::of_system(),
-                ..Self::default()
+                ..Self::fresh(on_deck())
             },
         };
         settings.repair();
@@ -1103,6 +1118,19 @@ mod tests {
         let again: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!(again.pad.jump, GamepadButton::RightTrigger2);
         assert_eq!((again.music, again.old_music), (20, None));
+    }
+
+    /// Ce que le joueur a choisi reste, meme sur un Steam Deck.
+    #[test]
+    fn texts_are_bigger_on_a_steam_deck() {
+        assert_eq!(Settings::fresh(false).text_size, TextSize::Normal);
+        let mut settings = Settings::fresh(true);
+        assert_eq!(settings.text_size, TextSize::Huge);
+        assert!(settings.fullscreen);
+        settings.text_size = TextSize::Normal;
+        let text = serde_json::to_string(&settings).unwrap();
+        let again: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(again.text_size, TextSize::Normal);
     }
 
     /// Les bruits par ecrit d'avant restent comme ils etaient, et un fichier

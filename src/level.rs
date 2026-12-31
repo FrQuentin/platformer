@@ -2346,6 +2346,18 @@ mod tests {
         assert_eq!(levels.secrets().count(), SECRETS);
     }
 
+    /// En pause et apres une defaite, l'astuce a deux lignes (voir scene.rs).
+    #[test]
+    fn hints_are_short() {
+        let levels = Levels::load();
+        for (number, _) in levels.all() {
+            let file = levels.get(number).unwrap();
+            for hint in [&file.hint, &file.hint_en] {
+                assert!(hint.chars().count() <= 118, "niveau {number} : {hint}");
+            }
+        }
+    }
+
     /// Les salles dont le sol est en briques sont des souterrains ; les trous,
     /// la mer et les fosses n'en sont pas.
     #[test]

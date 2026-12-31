@@ -11,7 +11,7 @@ use crate::{
     results::{CREAM, Clock, How, SCREEN, at, enter, loud, play, sized},
     shop::{OutfitArt, spawn_head},
     sound::Sfx,
-    ui::{MEDIUM, SMALL, UiArt, framed, label},
+    ui::{MEDIUM, UiArt, framed, label},
 };
 
 const TRACK: f32 = 500.0;
@@ -280,7 +280,8 @@ pub fn add_tip(
                             ..default()
                         },
                     ));
-                    card.spawn(label(tip, SMALL, CREAM));
+                    // Sur deux lignes au plus (voir le test dans level.rs).
+                    card.spawn(label(tip, MEDIUM, CREAM));
                 });
         });
 }

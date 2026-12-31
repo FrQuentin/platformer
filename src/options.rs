@@ -696,8 +696,8 @@ impl Target {
     fn description(self) -> &'static str {
         match self {
             Self::Key(_) => tr(
-                "Valide, puis appuie sur la nouvelle touche. Échap annule. Les flèches restent toujours actives.",
-                "Confirm, then press the new key. Esc cancels. The arrow keys always work.",
+                "Valide, puis appuie sur la nouvelle touche. Échap annule (B ou Rond à la manette). Les flèches restent toujours actives.",
+                "Confirm, then press the new key. Esc cancels (B or Circle on a gamepad). The arrow keys always work.",
             ),
             Self::Pad(_) => tr(
                 "Valide, puis appuie sur le nouveau bouton. Le stick gauche déplace toujours le héros.",

@@ -70,5 +70,11 @@ l'écran, le son, les touches et les noms des joueurs restent propres à chaque 
   sans Steam garde la sienne, et les deux avancent ensuite chacune de leur côté.
 - Si Steam n'est pas là, c'est le dernier compte qui joue.
 
+## Le Steam Deck
+
+Steam dit au jeu qu'il est sur un Steam Deck (`SteamDeck=1`). Au premier lancement, les textes
+sont alors en « Très grande » et les sous-titres en « Grande » ; le joueur peut les changer.
+Pour essayer sans Steam Deck, avec un dossier de sauvegarde vide : `SteamDeck=1 cargo run`.
+
 La documentation : [Steam Cloud](https://partner.steamgames.com/doc/features/cloud) et
 [les succès](https://partner.steamgames.com/doc/features/achievements).
