@@ -65,6 +65,8 @@ LOUDNESS = {
     "boo": -19,
     "stem": -20,
     "tick": -24,
+    # Ses pas : six par seconde quand il court.
+    **dict.fromkeys(["step_" + floor for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft")], -25),
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
     # Ce que prepare un boss : par-dessus la musique du combat.
@@ -1082,3 +1084,47 @@ save("omen_wave", repeat(6, 0.11, lambda i: voice(
 save("omen_spiral", mix(
     voice(0.75, lambda t: 95 + 150 * t * t * 1.8 + 14 * math.sin(2 * math.pi * 9 * t), lambda t: 0.2 + 0.5 * t),
     breath(0.75, lambda t: 0.95 - 0.25 * t, lambda t: 0.3 + 0.6 * t)))
+
+# --- Ses pas, un bruit par sol (voir steps.rs) ---
+# Le jeu change un peu leur hauteur a chaque fois.
+
+def rustle(dice, low, high, shape, duration=0.16):
+    """Du bruit entre ces deux frequences ; `shape(t)` est sa force."""
+    n = int(RATE * duration)
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    band = 1 / (1 + (low / np.maximum(f, 1)) ** 4) / (1 + (f / high) ** 4)
+    sound = np.fft.irfft(np.fft.rfft(dice.uniform(-1, 1, n)) * band, n)
+    return sound / np.abs(sound).max() * shape(np.arange(n) / RATE)
+
+def ring(tones, duration=0.16):
+    """Des notes qui s'eteignent : (frequence, force, vitesse a laquelle elle meurt)."""
+    t = np.arange(int(RATE * duration)) / RATE
+    return sum(force * np.sin(2 * np.pi * f * t) * np.exp(-t * fade) for f, force, fade in tones)
+
+def grains(dice, count, last, fade):
+    """La force d'une poignee de petits craquements."""
+    starts = [(at, dice.uniform(0.5, 1)) for at in np.sort(dice.uniform(0, last, count))]
+    return lambda t: sum(force * np.exp(-np.maximum(t - at, 0) * fade) * (t >= at) for at, force in starts)
+
+def footstep(floor):
+    dice = np.random.default_rng(3)
+    puff = lambda length: lambda t: np.sin(np.pi * np.clip(t / length, 0, 1)) ** 2
+    sound = {
+        "grass": lambda: rustle(dice, 1400, 5500, grains(dice, 4, 0.045, 75)) + ring([(120, 0.5, 60)]),
+        "stone": lambda: 0.6 * rustle(dice, 900, 3500, lambda t: np.exp(-t * 170)) + ring([(190, 0.6, 70), (820, 0.25, 110)]),
+        "sand": lambda: rustle(dice, 500, 2800, puff(0.11)) + ring([(95, 0.3, 50)]),
+        "snow": lambda: rustle(dice, 350, 2200, grains(dice, 11, 0.09, 130)) + ring([(100, 0.35, 50)]),
+        "ice": lambda: 0.3 * rustle(dice, 2500, 8000, lambda t: np.exp(-t * 200))
+            + ring([(230, 0.4, 80), (1850, 0.3, 75), (2930, 0.18, 90)]),
+        "metal": lambda: 0.35 * rustle(dice, 1500, 6000, lambda t: np.exp(-t * 220))
+            + ring([(170, 0.5, 60), (540, 0.3, 38), (1390, 0.16, 45), (2230, 0.08, 55)]),
+        "wood": lambda: 0.3 * rustle(dice, 600, 2500, lambda t: np.exp(-t * 200))
+            + ring([(205, 0.7, 48), (430, 0.4, 65), (770, 0.15, 90)]),
+        "soft": lambda: 0.8 * rustle(dice, 180, 800, puff(0.13)) + ring([(140, 0.3, 40)]),
+    }[floor]()
+    n = len(sound)
+    ends = np.minimum(1, np.minimum(np.arange(n) / 60, (n - np.arange(n)) / 1200))
+    return (sound * ends).tolist()
+
+for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft"):
+    save("step_" + floor, footstep(floor))

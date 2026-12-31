@@ -20,6 +20,7 @@ use crate::{
     player::Player,
     select::Journey,
     settings::Settings,
+    steps::Floor,
     story::Story,
     title::OnTitle,
 };
@@ -28,6 +29,8 @@ use crate::{
 #[derive(Message, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sfx {
     Jump,
+    /// Un pas sur ce sol ; plus lourd en loup, ou sur le tanuki (voir steps.rs).
+    Step(Floor, bool),
     Dash,
     /// Il tombe dans la mer.
     Splash,
@@ -145,8 +148,16 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 85] = [
+    const ALL: [(Self, &str); 93] = [
         (Self::Jump, "jump"),
+        (Self::Step(Floor::Grass, false), "step_grass"),
+        (Self::Step(Floor::Stone, false), "step_stone"),
+        (Self::Step(Floor::Sand, false), "step_sand"),
+        (Self::Step(Floor::Snow, false), "step_snow"),
+        (Self::Step(Floor::Ice, false), "step_ice"),
+        (Self::Step(Floor::Metal, false), "step_metal"),
+        (Self::Step(Floor::Wood, false), "step_wood"),
+        (Self::Step(Floor::Soft, false), "step_soft"),
         (Self::Dash, "dash"),
         (Self::Current, "current"),
         (Self::Cannon, "cannon"),
@@ -233,12 +244,47 @@ impl Sfx {
         (Self::Studio, "studio"),
     ];
 
+    /// De combien sa hauteur change d'une fois a l'autre : il revient sans arret,
+    /// et toujours pareil, il lasserait. Rien pour les notes et les petits airs,
+    /// qui sonneraient faux, ni pour les signaux, qu'on doit reconnaitre.
+    fn spread(self) -> f32 {
+        match self {
+            Self::Step(..) => 0.12,
+            Self::Climb(_) | Self::Stem(_) | Self::Pebbles | Self::Leaves => 0.08,
+            Self::Jump
+            | Self::Dash
+            | Self::Stomp
+            | Self::Smash
+            | Self::Shatter
+            | Self::Splash
+            | Self::Cannon
+            | Self::Tnt
+            | Self::Boing
+            | Self::Fire
+            | Self::Bite
+            | Self::Gulp
+            | Self::Rope
+            | Self::Crate
+            | Self::Shell
+            | Self::Boulder
+            | Self::Dig
+            | Self::Slurp
+            | Self::Laser
+            | Self::Hurt
+            | Self::Squeak => 0.06,
+            _ => 0.0,
+        }
+    }
+
     /// Le bruit a jouer, et sa vitesse : plus vite, il est plus aigu.
     fn pitched(self) -> (Self, f32) {
         /// La gamme majeure, en demi-tons. Il reste sur la derniere note.
         const SCALE: [f32; 8] = [0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 12.0];
         if let Self::Note(steps) = self {
             return (Self::Note(0), (f32::from(steps) / 12.0).exp2());
+        }
+        if let Self::Step(floor, heavy) = self {
+            return (Self::Step(floor, false), if heavy { 0.78 } else { 1.0 });
         }
         if let Self::Climb(other) = self {
             return (Self::Climb(false), if other { 1.12 } else { 1.0 });
@@ -252,6 +298,13 @@ impl Sfx {
         let note = (rank.max(1) as usize - 1).min(SCALE.len() - 1);
         (Self::Coin, (SCALE[note] / 12.0).exp2())
     }
+}
+
+/// Un nombre de -1 a 1 pour le `count`-ieme bruit. Avec le nombre d'or, deux de
+/// suite sont toujours loin l'un de l'autre : le hasard, lui, se repete.
+fn wander(count: u32) -> f32 {
+    const GOLDEN: f64 = 0.618_033_988_749_895;
+    ((f64::from(count) * GOLDEN).fract() * 2.0 - 1.0) as f32
 }
 
 #[derive(Resource)]
@@ -470,9 +523,13 @@ fn play_sfx(
     sounds: Res<Sounds>,
     settings: Res<Settings>,
     mut requests: MessageReader<Sfx>,
+    mut count: Local<u32>,
 ) {
     for sfx in requests.read() {
+        *count = count.wrapping_add(1);
+        let varied = 1.0 + sfx.spread() * wander(*count);
         let (sfx, speed) = sfx.pitched();
+        let speed = speed * varied;
         if let Some(sound) = sounds.sfx.get(&sfx) {
             play(&mut commands, sound, speed, &settings);
         }
@@ -630,6 +687,22 @@ mod tests {
         assert_eq!(speeds.len(), 10);
         assert!(speeds[..8].windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!((speeds[0], speeds[7], speeds[9]), (1.0, 2.0, 2.0));
+    }
+
+    /// Un bruit qui revient change un peu a chaque fois ; un air, jamais.
+    #[test]
+    fn repeated_sounds_never_sound_twice_the_same() {
+        for count in 0..10_000 {
+            let (one, next) = (wander(count), wander(count + 1));
+            assert!((-1.0..=1.0).contains(&one));
+            assert!((one - next).abs() > 0.5, "{count}");
+        }
+        for (sfx, name) in Sfx::ALL {
+            assert!((0.0..0.15).contains(&sfx.spread()), "{name}");
+        }
+        for tune in [Sfx::Coin, Sfx::Combo(3), Sfx::Note(4), Sfx::Medal, Sfx::Win] {
+            assert_eq!(tune.spread(), 0.0);
+        }
     }
 
     /// La mer de l'ile etouffe la musique, pas les abysses ni la terre ferme.

@@ -110,6 +110,7 @@ mod splash;
 mod stats;
 #[cfg(feature = "steam")]
 mod steam;
+mod steps;
 mod story;
 mod switch;
 mod tanuki;
@@ -216,6 +217,7 @@ use crate::{
     sound::SoundPlugin,
     splash::SplashPlugin,
     stats::StatsPlugin,
+    steps::StepsPlugin,
     story::StoryPlugin,
     switch::show_plates,
     tanuki::{mount, tanuki_look, tanuki_movement},
@@ -321,6 +323,7 @@ fn main() {
                 SoundPlugin,
                 TensionPlugin,
                 EchoPlugin,
+                StepsPlugin,
                 AmbiencePlugin,
                 AccessPlugin,
                 LetteringPlugin,
