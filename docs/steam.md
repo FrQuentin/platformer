@@ -15,6 +15,12 @@ En attendant notre numéro (App ID), le jeu utilise **480**, celui de Spacewar, 
 d'exemple de Valve. Steam affiche alors qu'on joue à Spacewar, et il ne connaît pas nos
 succès : le jeu le dit dans la console, et c'est normal.
 
+**Manette bizarre avec 480** (le stick fait sauter, pas de boutons Xbox, LB et RB sans effet) :
+Steam transforme la manette en clavier. Sur une console SteamOS, c'est normal en mode Bureau :
+en mode Jeu, la manette marche (vu sur une ROG Xbox Ally). Si ça arrive ailleurs, ce sont
+peut-être les réglages de manette de Spacewar : essayer la version sans Steam. Avec notre App ID, choisir le
+modèle « Generic Gamepad » dans les réglages **Steam Input** du site.
+
 ## Quand on aura l'App ID
 
 1. Le mettre dans `APP_ID`, dans [`src/steam.rs`](../src/steam.rs).
