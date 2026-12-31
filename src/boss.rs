@@ -385,6 +385,11 @@ impl Boss {
         self.furious && self.is_fighting() && self.state != Mood::Dying
     }
 
+    /// Il a recu le dernier coup, et n'a pas encore disparu.
+    pub fn is_dying(&self) -> bool {
+        self.state == Mood::Dying
+    }
+
     pub fn is_beaten(&self) -> bool {
         self.state == Mood::Gone
     }

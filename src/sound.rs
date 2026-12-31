@@ -13,6 +13,7 @@ use bevy::{
 use crate::{
     boss::{Kind, Trick},
     chatter::random,
+    fanfare::Hush,
     game::{Game, Status},
     item::Item,
     level::{Level, Levels, Theme},
@@ -651,6 +652,7 @@ fn update_music(
     state: Res<State<AppState>>,
     settings: Res<Settings>,
     game: Res<Game>,
+    hush: Res<Hush>,
     hero: Option<Single<&Player>>,
     mut music: Query<(&mut AudioSink, Has<Waiting>), With<Music>>,
 ) {
@@ -659,12 +661,13 @@ fn update_music(
     let speed = music_speed(hero);
     // L'AudioSink n'existe qu'une fois le fichier charge.
     for (mut sink, waits) in &mut music {
-        sink.set_volume(volume(&settings, settings.music));
+        // Une fanfare lui prend la place (voir fanfare.rs).
+        sink.set_volume(volume(&settings, settings.music) * Volume::Linear(hush.0));
         if sink.speed() != speed {
             sink.set_speed(speed);
         }
         match state.get() {
-            _ if waits => sink.pause(),
+            _ if waits || hush.0 == 0.0 => sink.pause(),
             AppState::Playing if game.status == Status::Finale => sink.pause(),
             AppState::MainMenu
             | AppState::Welcome

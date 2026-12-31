@@ -11,6 +11,7 @@ use bevy::{
 };
 
 use crate::{
+    fanfare::Fanfare,
     level::{Level, Theme},
     menu::AppState,
     player::Player,
@@ -244,7 +245,8 @@ fn resonate(
     mut commands: Commands,
     level: Option<Res<Level>>,
     hero: Option<Single<&Transform, With<Player>>>,
-    started: Query<(&AudioPlayer, &PlaybackSettings), Added<AudioPlayer>>,
+    // Une fanfare est une musique.
+    started: Query<(&AudioPlayer, &PlaybackSettings), (Added<AudioPlayer>, Without<Fanfare>)>,
     sounds: Res<Assets<AudioSource>>,
     mut echoes: ResMut<Assets<Echo>>,
     mut known: Local<HashMap<(AssetId<AudioSource>, Room), Handle<Echo>>>,

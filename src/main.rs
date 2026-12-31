@@ -44,6 +44,7 @@ mod echo;
 mod editor;
 mod enemy;
 mod fade;
+mod fanfare;
 mod fear;
 mod finish;
 mod game;
@@ -160,6 +161,7 @@ use crate::{
     editor::EditorPlugin,
     enemy::{enemy_look, enemy_movement, knock_off, remove_dying, revive},
     fade::FadePlugin,
+    fanfare::FanfarePlugin,
     fear::spread_fear,
     finish::play_finale,
     game::{Game, interactions, restart},
@@ -324,6 +326,7 @@ fn main() {
             (
                 SoundPlugin,
                 TensionPlugin,
+                FanfarePlugin,
                 EchoPlugin,
                 StepsPlugin,
                 AmbiencePlugin,

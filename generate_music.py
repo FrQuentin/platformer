@@ -1,5 +1,5 @@
 """Compose les musiques des niveaux, de la carte et de l'histoire dans assets/sounds/levels/,
-et celle de l'accueil, "music", dans assets/sounds/ (voir `lounge`)
+et celle de l'accueil, "music", dans assets/sounds/ (voir `lounge`), avec les fanfares
 (pip install numpy, et ffmpeg : brew install ffmpeg).
 
 Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A. Celles
@@ -516,8 +516,77 @@ def lounge():
     song *= SOFT / loudness(song)
     return np.tanh(song * 1.1) / 1.1
 
+# Les fanfares des boss battus (voir src/fanfare.rs). En do majeur, comme le petit air
+# des succes, qui peut sonner en meme temps. Duree d'une croche, melodie en notes MIDI,
+# accords (debut et fin en croches, notes), et batterie : T timbale, r roulement, C claire.
+FANFARES = {
+    "fanfare": (0.18, "67 . 72 76 79 - - 76 | 81 - - 77 83 - - 79 | 84 - - - - - - -",
+                [(0, 2, (48, 60, 64, 67)), (2, 4, (48, 60, 64, 67)), (4, 8, (48, 60, 64, 67, 72)), (8, 12, (53, 60, 65, 69)),
+                 (12, 16, (55, 62, 67, 71)), (16, 24, (48, 55, 60, 64, 67, 72, 76))],
+                "T . C C T . . C T . . C T r r r T . . . . . . ."),
+    "fanfare_captain": (0.155, "72 - 72 74 76 72 | 74 - 71 67 69 71 | 72 76 79 81 79 76 | 84 - - 79 - 79 | 84 - - - - -",
+                        [(0, 3, (48, 60, 64, 67)), (3, 6, (48, 60, 64, 67)), (6, 9, (43, 59, 62, 67)), (9, 12, (43, 59, 62, 67)),
+                         (12, 15, (48, 60, 64, 67)), (15, 18, (53, 60, 65, 69)), (18, 21, (48, 60, 64, 67)),
+                         (21, 24, (43, 59, 62, 65)), (24, 30, (48, 55, 60, 64, 67, 72))],
+                        "T . . C . . T . . C . . T . . C . C T . . T r r T . . . . ."),
+}
+
+def brass(track, start, seconds, midi, volume):
+    """Un cuivre : ses aigus s'ouvrent apres l'attaque, puis il tremble un peu."""
+    t = np.arange(int(RATE * seconds)) / RATE
+    f = 440 * 2 ** ((midi - 69) / 12)
+    shake = 0.004 * np.clip((t - 0.25) / 0.3, 0, 1) * np.sin(2 * np.pi * 5.5 * t)
+    turn = 2 * np.pi * np.cumsum(f * (1 + shake)) / RATE
+    bright = np.minimum(1, t / 0.05) * (0.55 + 0.45 * np.exp(-t * 3))
+    sound = sum(np.sin(turn * k) / k * bright ** (k / 3) for k in range(1, 11) if f * k < 9000)
+    ends = np.minimum(1, t / 0.012) * np.clip((seconds - t) / min(0.12, seconds / 2), 0, 1)
+    add(track, start, sound * ends * volume)
+
+def fanfare(number):
+    eighth, theme, chords, drums = FANFARES[number]
+    count = len(drums.split())
+    captain = number == "fanfare_captain"
+    # Un peu de silence a la fin, pour l'echo de la salle.
+    track = np.zeros(int(RATE * (count * eighth + 1.1)))
+    rng = np.random.default_rng(9)
+    last = max(i for i, _, _ in events(theme.replace("|", " ")))
+    for i, length, midi in events(theme.replace("|", " ")):
+        lasts = length * eighth * (1.0 if i == last else 0.92)
+        if captain:  # un accordeon, et un sifflet par-dessus
+            play(track, i * eighth, lasts, int(midi), ("square", 0.125, 0.012, 2.0, 0.005), 0.3)
+            play(track, i * eighth, lasts, int(midi) + 0.08, ("saw", 0, 0.012, 2.0, 0.004), 0.2)
+            play(track, i * eighth, lasts, int(midi) + 12, VOICES["sifflet"], 0.12)
+        else:
+            brass(track, i * eighth, lasts, int(midi), 0.3)
+            brass(track, i * eighth, lasts, int(midi) - 12, 0.12)
+    for begin, end, notes in chords:
+        final = end == count
+        for midi in notes:
+            brass(track, begin * eighth, (end - begin) * eighth * (1.0 if final else 0.7), midi, 0.075)
+        play(track, begin * eighth, (end - begin) * eighth * 0.9, notes[0] - 12, ("triangle", 0, 0.005, 1.5, 0), 0.4)
+        if final:
+            for k in range(12):  # des clochettes montent sur le dernier accord
+                midi = (72, 76, 79, 84)[k % 4] + 12 * (k // 4)
+                play(track, begin * eighth + k * 0.07, 0.6, midi, VOICES["cloche"], 0.1 * (1 - k / 18))
+            t = np.arange(int(RATE * 1.6)) / RATE  # et la cymbale
+            add(track, begin * eighth, np.diff(rng.uniform(-1, 1, len(t) + 1)) * np.exp(-t * 3.2) * 0.13)
+    for i, symbol in enumerate(drums.split()):
+        if symbol == "T":
+            add(track, i * eighth, tom(66) * 0.8)
+        elif symbol == "C":
+            add(track, i * eighth, rattle(rng, 0.13, 28, 0.2))
+        elif symbol == "r":
+            for k in range(3):
+                add(track, (i + k / 3) * eighth, rattle(rng, 0.07, 45, 0.13 + 0.03 * k))
+    # Rien ne revient au debut : ce n'est pas une boucle.
+    wet = np.concatenate([track, np.zeros(RATE * 2)])
+    song = (wet + 0.25 * room(wet, 1.2))[:len(track)]
+    song *= np.clip((len(song) - np.arange(len(song))) / (RATE * 0.5), 0, 1)
+    song *= 1.15 * LOUDNESS / loudness(song[:int(RATE * count * eighth)])
+    return np.tanh(song * 1.1) / 1.1
+
 def folder_of(number):
-    return "assets/sounds" if number == "music" else OUT
+    return "assets/sounds" if number == "music" or number in FANFARES else OUT
 
 def save(number, song, quality=3):
     with tempfile.TemporaryDirectory() as folder:
@@ -533,10 +602,12 @@ def save(number, song, quality=3):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     # Sans rien dire de plus : toutes. Sinon, seulement celles-la.
-    everything = [*SONGS, "music"]
+    everything = [*SONGS, "music", *FANFARES]
     wanted = [n for n in everything if str(n) in sys.argv[1:]] or everything
     for number in wanted:
-        if "layers" not in sys.argv:
+        if number in FANFARES:
+            save(number, fanfare(number))
+        elif "layers" not in sys.argv:
             save(number, lounge() if number == "music" else compose(number))
         if number in SONGS and number not in QUIET:
             for kind in LAYERS:
