@@ -5,6 +5,7 @@
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     ambience::nearness,
     art::Art,
@@ -242,12 +243,18 @@ pub fn mine_movement(
     hazards: Query<(Entity, &Hazard)>,
     mut feats: MessageWriter<Feat>,
     mut shake: ResMut<Shake>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let place = hero.translation.truncate();
     let mut near = [0.0_f32; 2];
     for (event, center) in act_all(&mut level.mines, place, step(&time)) {
         let loud = nearness(place.distance(center), 16.0);
         near[event as usize] = near[event as usize].max(loud);
+        let what = match event {
+            Event::Beep => What::Alarm,
+            Event::Blast => What::Explosion,
+        };
+        notices.write(Notice::at(what, center));
         if event == Event::Blast {
             shock(&mut commands, center);
             shake.0 = shake.0.max(1.3 * loud * SHAKE_TIME);

@@ -3,6 +3,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     art::{Animated, Art, foe, golem, night, rover, turtle},
     bits::{Remains, cloud},
@@ -960,11 +961,37 @@ impl Enemy {
             }
             _ => return None,
         }
-        let age = |enemy: &Self| enemy.seed.map_or(f32::MAX, |seed| seed.age);
-        if age(self) < age(before) {
+        if self.has_shot(before) {
             return Some(Sfx::Laser);
         }
         starts.then_some(Sfx::Beep)
+    }
+
+    /// Une graine, ou un laser, vient de partir.
+    fn has_shot(&self, before: &Self) -> bool {
+        let age = |enemy: &Self| enemy.seed.map_or(f32::MAX, |seed| seed.age);
+        age(self) < age(before)
+    }
+
+    /// Ce qu'il vient de tenter contre le heros, compare a l'image d'avant (voir
+    /// access/subtitles.rs). Meme ceux qui ne font pas de bruit.
+    fn threat(&self, before: &Self) -> Option<What> {
+        if self.has_shot(before) || (self.boulder.is_some() && before.boulder.is_none()) {
+            return Some(What::Shoots);
+        }
+        let hunts = matches!(
+            self.kind,
+            Kind::Charger
+                | Kind::Snake
+                | Kind::Stag
+                | Kind::Shark
+                | Kind::Bat
+                | Kind::Rover
+                | Kind::Golem
+        );
+        // Pour eux tous, l'horloge ne tourne que pendant une attaque.
+        let starts = before.clock <= 0.0 && self.clock > 0.0;
+        (hunts && starts).then_some(What::Attacks(self.kind))
     }
 
     fn rush(&self) -> Rush {
@@ -1350,6 +1377,7 @@ pub fn revive(
     alive: Query<(Entity, &Enemy)>,
     items: Query<(&Item, &Transform)>,
     tanukis: Query<Entity, With<Tanuki>>,
+    mut notices: MessageWriter<Notice>,
 ) {
     if !level.revive {
         return;
@@ -1360,6 +1388,7 @@ pub fn revive(
     }
     for enemy in level.enemies.iter().filter(|enemy| enemy.kind.returns()) {
         spawn_enemy(&mut commands, &art, enemy, level.theme);
+        notices.write(Notice::new(What::Returns));
     }
     // Le tanuki, lui, l'attend dans son oeuf.
     for tanuki in &tanukis {
@@ -1434,6 +1463,7 @@ pub fn enemy_movement(
     player: Single<&Transform, (With<Player>, Without<Enemy>)>,
     mut enemies: Query<(&mut Enemy, &mut Transform)>,
     mut sfx: MessageWriter<Sfx>,
+    mut notices: MessageWriter<Notice>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -1443,6 +1473,8 @@ pub fn enemy_movement(
         let before = enemy.clone();
         enemy.act(hero, &level, step(&time));
         sfx.write_batch(enemy.noise(&before));
+        let threat = enemy.threat(&before);
+        notices.write_batch(threat.map(|what| Notice::at(what, enemy.position)));
         transform.translation.x = enemy.position.x + enemy.shiver();
         transform.translation.y = enemy.position.y;
         transform.rotation = Quat::from_rotation_z(enemy.tilt());
@@ -1670,6 +1702,7 @@ mod tests {
             for side in [-1.0, 1.0] {
                 let mut enemy = start.clone();
                 let mut heard = Vec::new();
+                let mut told = Vec::new();
                 let mut aimed = None;
                 for _ in 0..100 {
                     let before = enemy.clone();
@@ -1677,8 +1710,11 @@ mod tests {
                     // Un mur proche arrete vite le tir : on retient son sens.
                     aimed = enemy.seed.map(|seed| seed.direction).or(aimed);
                     heard.extend(enemy.noise(&before));
+                    told.extend(enemy.threat(&before));
                 }
                 assert_eq!(heard, [Sfx::Beep, Sfx::Laser]);
+                // Les sous-titres disent la meme chose.
+                assert!(told == [What::Attacks(Kind::Rover), What::Shoots]);
                 assert_eq!(aimed, Some(side));
 
                 enemy.seed = None;

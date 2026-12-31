@@ -15,6 +15,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    access::{Notice, What},
     access::{blink, is_calm},
     achievements::Feat,
     bits::{Bit, Remains, Toss, blow_up, cloud, throw},
@@ -406,6 +407,40 @@ impl Boss {
             Mood::Asleep => self.enter(Mood::Gone),
             _ => self.enter(Mood::Dying),
         }
+    }
+
+    /// Ce qui vient de changer dans le combat, pour les sous-titres (voir
+    /// access/subtitles.rs). `before` : son humeur a l'image d'avant.
+    fn news(&self, before: Mood, cue: &Cue) -> Vec<Notice> {
+        let mut news = Vec::new();
+        if self.state != before {
+            news.extend(match self.state {
+                Mood::Warn => Some(What::BossPrepares(self.style())),
+                Mood::Trick => Some(What::BossTrick),
+                Mood::Stunned => Some(What::BossStunned),
+                _ => None,
+            });
+        }
+        news.extend(cue.omen.map(What::BossOmen));
+        if cue.roar {
+            let rages = self.state == Mood::Rage;
+            news.push(if rages {
+                What::BossRages
+            } else {
+                What::BossEnters
+            });
+        }
+        // Ce que `drop` vient de lacher.
+        let mut shots = self.shots.iter();
+        if shots.any(|shot| shot.age == 0.0 && shot.falls() && shot.velocity == Vec2::ZERO) {
+            news.push(What::BossRain);
+        }
+        let body = news.into_iter().map(|what| Notice::at(what, self.position));
+        let shot = cue.shoot.then_some(self.position).or(cue.cannon);
+        let shot = shot.map(|place| Notice::at(What::BossShoots, place));
+        let blasts = cue.blasts.iter();
+        let blasts = blasts.map(|&place| Notice::at(What::Explosion, place));
+        body.chain(shot).chain(blasts).collect()
     }
 
     /// Ses points de vie et son humeur, pour les infos de debug.
@@ -1446,6 +1481,7 @@ pub fn boss_fight(
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
     mut embers: Local<f32>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let (transform, player) = player.into_inner();
     if game.status != Status::Playing || player.death.is_some() {
@@ -1465,7 +1501,9 @@ pub fn boss_fight(
         let place = hero - Vec2::Y * TILE / 2.0;
         Remains::of_boss(boss.kind).scatter(&mut commands, place, 7);
     }
+    let before = boss.state;
     let cue = boss.act(hero, step(&time));
+    notices.write_batch(boss.news(before, &cue));
     if cue.slam {
         shake.0 = 1.5 * SHAKE_TIME;
         sfx.write(Sfx::Smash);
@@ -2230,6 +2268,53 @@ mod tests {
 
     const DT: f32 = 1.0 / 60.0;
     const HOLD: usize = 6;
+
+    /// Un combat entier, sans coup recu puis a la moitie de sa vie : chaque boss
+    /// annonce son entree, ses attaques, ses ruses et sa colere.
+    #[test]
+    fn fights_are_told() {
+        for kind in [
+            Kind::Scarab,
+            Kind::Queen,
+            Kind::Jelly,
+            Kind::Kuro,
+            Kind::Captain,
+            Kind::Kraken,
+        ] {
+            let mut boss = Boss::new(kind, 0.0, 20.0 * TILE, 0.0, 15.0 * TILE);
+            let mut news = Vec::new();
+            let mut fight = |boss: &mut Boss, seconds: i32| {
+                for frame in 0..seconds * 60 {
+                    let x = (8.0 + 3.0 * (frame as f32 / 90.0).sin()) * TILE;
+                    let before = boss.state;
+                    let cue = boss.act(Vec2::new(x, 20.0), DT);
+                    news.extend(boss.news(before, &cue));
+                }
+            };
+            fight(&mut boss, 40);
+            // Assez de coups pour le mettre en colere, sans le battre.
+            while !boss.furious && boss.hp > 1 {
+                boss.wound();
+                fight(&mut boss, 5);
+            }
+            fight(&mut boss, 10);
+            let count = |wanted: What| news.iter().filter(|news| news.tells(wanted)).count();
+            assert_eq!(count(What::BossEnters), 1, "{kind:?}");
+            assert_eq!(count(What::BossRages), 1, "{kind:?}");
+            assert!(count(What::BossTrick) >= 2, "{kind:?}");
+            assert!(count(What::BossStunned) >= 1, "{kind:?}");
+            let styles = [
+                Style::Charge,
+                Style::Fly,
+                Style::Leap,
+                Style::Barrage,
+                Style::Grab,
+                Style::Ram,
+            ];
+            let prepares = styles.map(|style| count(What::BossPrepares(style)));
+            assert!(prepares.iter().sum::<usize>() >= 2, "{kind:?}");
+        }
+    }
 
     #[derive(Clone)]
     struct Duel {

@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::{Notice, What},
     ambience::nearness,
     art::{Art, LOOP, drifter},
     level::{Level, LevelEntity},
@@ -243,6 +244,7 @@ pub fn ghost_movement(
     hero: Single<(&Transform, &Player), Without<Sheeted>>,
     mut images: Query<(&Sheeted, &mut Transform, &mut Sprite)>,
     mut sfx: MessageWriter<Sfx>,
+    mut notices: MessageWriter<Notice>,
 ) {
     if level.ghosts.is_empty() {
         return;
@@ -253,8 +255,12 @@ pub fn ghost_movement(
     let mut ghosts = std::mem::take(&mut level.ghosts);
     let mut wakes = false;
     for ghost in &mut ghosts {
-        wakes |= ghost.act(gaze, &level, step(&time))
-            && nearness(place.distance(ghost.position), 14.0) > 0.0;
+        if ghost.act(gaze, &level, step(&time))
+            && nearness(place.distance(ghost.position), 14.0) > 0.0
+        {
+            wakes = true;
+            notices.write(Notice::at(What::GhostWakes, ghost.position));
+        }
     }
     sfx.write_batch(wakes.then_some(Sfx::Boo));
     for (&Sheeted(index), mut transform, mut sprite) in &mut images {

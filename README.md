@@ -65,6 +65,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **Clavier ou manette** Xbox et PlayStation, avec des touches réglables et des vibrations.
   Passe de l'un à l'autre quand tu veux : les aides à l'écran montrent les touches de celui que
   tu utilises.
+- **Des sous-titres d'action** pour les joueurs sourds et malentendants : attaques,
+  projectiles, pièges et secrets s'écrivent à l'écran, avec leur direction.
 - **Des réglages complets** : graphismes, vitesse du jeu, filtres pour daltoniens…
 - En **français** et en **anglais**, sur **Mac**, **Windows** et **Linux**.
 

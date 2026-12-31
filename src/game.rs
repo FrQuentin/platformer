@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     art::Art,
     bits::Remains,
@@ -226,6 +227,7 @@ pub fn interactions(
     mut stop: ResMut<HitStop>,
     art: Res<Art>,
     mut tanukis: Query<&mut Tanuki>,
+    mut notices: MessageWriter<Notice>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -252,6 +254,7 @@ pub fn interactions(
                 sparkle(&mut commands, place + Vec2::new(24.0, 20.0), *item);
                 commands.entity(entity).remove::<Item>();
                 sfx.write(item.sound());
+                notices.write(Notice::new(What::Finds(*item)));
             }
             continue;
         }
@@ -290,6 +293,10 @@ pub fn interactions(
         commands.entity(entity).despawn();
         sparkle(&mut commands, place, *item);
         sfx.write(if again { Sfx::Gem } else { item.sound() });
+        // Les pieces sont partout.
+        if *item != Item::Coin {
+            notices.write(Notice::new(What::Finds(*item)));
+        }
     }
 
     // Rien ne protege d'une chute, et seule l'etoile protege de la lave...
@@ -377,6 +384,7 @@ pub fn interactions(
             }
             burning |= hazard.burns();
             if hazard.always() {
+                notices.write(Notice::new(What::Lava));
                 // Seule l'etoile laisse marcher dans la lave.
                 dead |= player.star <= 0.0;
             } else {

@@ -4,6 +4,7 @@
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
+    access::{Notice, What},
     ambience::nearness,
     art::Art,
     bits::{Bit, Toss, throw},
@@ -163,6 +164,7 @@ pub fn geyser_eruptions(
     mut before: Local<f32>,
     mut grains: Local<f32>,
     mut seed: Local<u32>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let now = time.seconds();
     for (jet, mut transform, mut sprite) in &mut jets {
@@ -207,7 +209,11 @@ pub fn geyser_eruptions(
         .geysers
         .iter()
         .filter(|geyser| geyser.bursts(*before, now))
-        .map(|geyser| nearness(place.distance(geyser.0), 14.0))
+        .map(|geyser| {
+            let near = nearness(place.distance(geyser.0), 14.0);
+            notices.write_batch((near > 0.0).then_some(Notice::at(What::Geyser, geyser.0)));
+            near
+        })
         .fold(0.0, f32::max);
     *before = now;
     if near > 0.0 {

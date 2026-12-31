@@ -5,6 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     art::Art,
     bits::{Bit, Toss, cloud, throw},
@@ -111,6 +112,7 @@ pub fn roll_boulders(
     mut knocked: MessageWriter<Knocked>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let mut areas = Vec::new();
     for (entity, mut enemy, ..) in &mut enemies {
@@ -180,6 +182,7 @@ pub fn roll_boulders(
             |&(place, size): &(Vec2, Vec2)| overlaps(place, size, enemy.position, enemy.size());
         if enemy.kind != Kind::Golem && areas.iter().any(hit) {
             squash(&mut commands, victim, look, &mut sprite);
+            notices.write(Notice::at(What::Beaten, enemy.position));
             sfx.write(Sfx::Stomp);
         }
     }

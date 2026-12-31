@@ -16,6 +16,7 @@ use bevy::{
 use machine::{MachinePlugin, Slots, add_vent, furnish, image};
 
 use crate::{
+    access::Subtitles,
     editor::{self, icon_image},
     gamepad::{Icon, Pad, PadIcon, icon_index, pad_icon, spawn_bars},
     graphics::{Choice, ColorFilter, Preset, Upscaler, render_size},
@@ -72,9 +73,17 @@ pub enum Field {
     Calm,
     Backdrop,
     Marks,
-    Captions,
     ColorFilter,
     ColorStrength,
+    Subtitles,
+    SubtitleSize,
+    TellPlayer,
+    TellEnemies,
+    TellBoss,
+    TellDangers,
+    TellWorld,
+    TellSounds,
+    Captions,
 }
 
 /// Les onglets de l'ecran des reglages.
@@ -90,6 +99,8 @@ pub enum Page {
     Gamepad,
     /// Pour voir, entendre et sentir le jeu autrement.
     Comfort,
+    /// Ce qui se passe et ce qui s'entend, par ecrit.
+    Subtitles,
     /// Pour y jouer plus facilement.
     Help,
 }
@@ -104,6 +115,7 @@ impl Choice for Page {
         Self::Keyboard,
         Self::Gamepad,
         Self::Comfort,
+        Self::Subtitles,
         Self::Help,
     ];
 }
@@ -119,6 +131,7 @@ impl Page {
             Self::Keyboard => tr("Clavier", "Keyboard"),
             Self::Gamepad => tr("Manette", "Controller"),
             Self::Comfort => tr("Confort", "Comfort"),
+            Self::Subtitles => tr("Sous-titres", "Subtitles"),
             Self::Help => tr("Aides", "Assists"),
         }
     }
@@ -133,6 +146,7 @@ impl Page {
             Self::Keyboard => KEYBOARD,
             Self::Gamepad => GAMEPAD,
             Self::Comfort => editor::CHECK,
+            Self::Subtitles => BUBBLE,
             Self::Help => HEART,
         }
     }
@@ -164,11 +178,21 @@ impl Page {
                 Calm,
                 Backdrop,
                 Marks,
-                Captions,
                 ColorFilter,
                 ColorStrength,
                 Shake,
                 Vibration,
+            ],
+            Self::Subtitles => &[
+                Subtitles,
+                SubtitleSize,
+                TellPlayer,
+                TellEnemies,
+                TellBoss,
+                TellDangers,
+                TellWorld,
+                TellSounds,
+                Captions,
             ],
             Self::Help => &[GameSpeed, AutoRun, FullJump, Gentle, Shield],
         }
@@ -226,7 +250,7 @@ impl Field {
             Self::Sfx => BELL,
             Self::PauseAway => PAUSE,
             Self::Vibration => GAMEPAD,
-            Self::Captions | Self::TextSize => BUBBLE,
+            Self::TextSize => BUBBLE,
             Self::AutoRun => RIGHT,
             Self::FullJump | Self::Gentle => JUMP,
             _ => Page::ALL
@@ -278,6 +302,14 @@ impl Field {
             Self::Backdrop => tr("Estomper le décor", "Fade the background"),
             Self::Marks => tr("Repères visuels", "Visual markers"),
             Self::Captions => tr("Bruits par écrit", "Sound captions"),
+            Self::Subtitles => tr("Sous-titres d'action", "Action subtitles"),
+            Self::SubtitleSize => tr("Taille des sous-titres", "Subtitle size"),
+            Self::TellPlayer => "Kitsu",
+            Self::TellEnemies => tr("Ennemis", "Enemies"),
+            Self::TellBoss => "Boss",
+            Self::TellDangers => "Dangers",
+            Self::TellWorld => tr("Décor", "World"),
+            Self::TellSounds => tr("Sons importants", "Important sounds"),
             Self::AutoRun => tr("Course automatique", "Auto-run"),
             Self::FullJump => tr("Saut en un appui", "One-tap jump"),
             Self::Gentle => tr("Sauts indulgents", "Forgiving jumps"),
@@ -434,8 +466,40 @@ impl Field {
                 "A blue circle surrounds Kitsu, and a red diamond the enemies and most traps.",
             ),
             Self::Captions => tr(
-                "Écrit les bruits importants en bas à gauche : ce qui craque, ce qui tire, ce qui explose.",
-                "Writes the important sounds in the bottom left corner: cracks, shots, explosions.",
+                "Écrit les bruits importants en bas à gauche, même sans sous-titres d'action : ce qui craque, ce qui tire, ce qui explose.",
+                "Writes the important sounds in the bottom left corner, even without action subtitles: cracks, shots, explosions.",
+            ),
+            Self::Subtitles => tr(
+                "Écrit en bas à gauche ce qui se passe, et d'où ça vient : attaques, projectiles, pièges, secrets...",
+                "Writes what happens in the bottom left corner, and where it comes from: attacks, projectiles, traps, secrets...",
+            ),
+            Self::SubtitleSize => tr(
+                "La taille des sous-titres et des bruits par écrit. Jamais plus petits que la taille des textes de l'onglet Confort.",
+                "The size of subtitles and sound captions. Never smaller than the text size of the Comfort tab.",
+            ),
+            Self::TellPlayer => tr(
+                "Ses sauts, ses dashs, les coups reçus et les vies perdues.",
+                "Jumps, dashes, hits taken and lives lost.",
+            ),
+            Self::TellEnemies => tr(
+                "Ils surgissent, attaquent, tirent, ou sont éliminés.",
+                "They pop out, attack, shoot, or get defeated.",
+            ),
+            Self::TellBoss => tr(
+                "L'attaque qu'il prépare, ses attaques spéciales et ses changements de phase.",
+                "The attack it prepares, its special attacks and its phase changes.",
+            ),
+            Self::TellDangers => tr(
+                "La lave, les pièges et les plateformes qui s'effondrent. Toujours en premier.",
+                "Lava, traps and collapsing platforms. Always listed first.",
+            ),
+            Self::TellWorld => tr(
+                "Passages secrets, portes, mécanismes et objets trouvés.",
+                "Secret passages, doors, mechanisms and items found.",
+            ),
+            Self::TellSounds => tr(
+                "Explosions, grondements, alertes, et les autres bruits qui comptent.",
+                "Explosions, rumbles, alerts, and the other sounds that matter.",
             ),
             Self::AutoRun => tr(
                 "Appuie une fois sur une direction pour courir, et encore une fois pour t'arrêter. Pas besoin de rester appuyé.",
@@ -476,6 +540,12 @@ impl Field {
             Self::Calm => settings.calm,
             Self::Marks => settings.marks,
             Self::Captions => settings.captions,
+            Self::TellPlayer => settings.topics.player,
+            Self::TellEnemies => settings.topics.enemies,
+            Self::TellBoss => settings.topics.boss,
+            Self::TellDangers => settings.topics.dangers,
+            Self::TellWorld => settings.topics.world,
+            Self::TellSounds => settings.topics.sounds,
             Self::AutoRun => settings.auto_run,
             Self::FullJump => settings.full_jump,
             Self::Gentle => settings.gentle,
@@ -491,6 +561,19 @@ impl Field {
             Self::Quality => settings.upscaler == Upscaler::Off,
             Self::Sharpness => settings.upscaler != Upscaler::Fsr,
             Self::ColorStrength => settings.color_filter == ColorFilter::Off,
+            Self::SubtitleSize => settings.subtitles == Subtitles::Off && !settings.captions,
+            Self::TellPlayer
+            | Self::TellEnemies
+            | Self::TellBoss
+            | Self::TellDangers
+            | Self::TellWorld
+            | Self::TellSounds => settings.subtitles != Subtitles::Custom,
+            // Ils y sont deja.
+            Self::Captions => match settings.subtitles {
+                Subtitles::Full => true,
+                Subtitles::Custom => settings.topics.sounds,
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -526,6 +609,8 @@ impl Field {
             Self::GameSpeed => format!("{}%", settings.game_speed),
             Self::ColorFilter => settings.color_filter.name().into(),
             Self::TextSize => settings.text_size.name().into(),
+            Self::Subtitles => settings.subtitles.name().into(),
+            Self::SubtitleSize => settings.subtitle_size.name().into(),
             _ => format!("{}%", settings.slider(self)),
         }
     }
@@ -546,6 +631,7 @@ impl Field {
                     ),
                 )
             }
+            Self::Subtitles => settings.subtitles.summary().into(),
             Self::Brightness
             | Self::Contrast
             | Self::Saturation
@@ -1378,7 +1464,7 @@ mod tests {
             }
         }
         // Le dernier de la liste des reglages : aucun n'est oublie.
-        assert_eq!(seen.len(), Field::ColorStrength as usize + 1);
+        assert_eq!(seen.len(), Field::Captions as usize + 1);
     }
 
     /// Chaque reglage a choix change de valeur, puis y revient.

@@ -1,6 +1,10 @@
 //! Les aides de l'onglet Confort : un decor estompe, des reperes autour du heros
-//! et des dangers, les bruits ecrits a l'ecran, et moins de flashs. Celles de
-//! l'onglet Aides sont dans player.rs et game.rs.
+//! et des dangers, et moins de flashs. Les sous-titres sont dans
+//! access/subtitles.rs, et les aides de l'onglet Aides dans player.rs et game.rs.
+
+mod subtitles;
+
+pub use subtitles::{Notice, Subtitles, Topic, Topics, What};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -14,12 +18,10 @@ use crate::{
     camera::{GameCamera, camera_follow},
     enemy::{Dying, Enemy},
     hazard::{Hazard, Trap},
-    lang::tr,
     menu::AppState,
     physics::TILE,
     player::Player,
     settings::Settings,
-    ui::{BIG, label},
 };
 
 /// Le joueur veut moins de flashs. Lu de partout, comme la langue.
@@ -222,206 +224,18 @@ fn mark(
     }
 }
 
-/// Ce qu'on ecrit pour un fichier de assets/sounds/. Rien pour les bruits de
-/// tous les instants : ils cacheraient ceux qui comptent.
-fn caption(sound: &str) -> Option<&'static str> {
-    Some(match sound {
-        // Des dangers.
-        "chomp" => tr("Une plante claque des dents", "A plant snaps its jaws"),
-        "spit" => tr("Une plante crache du feu", "A plant spits fire"),
-        "crack" => tr("Ça craque au-dessus !", "Something cracks above!"),
-        "rubble" => tr("Des pierres tombent", "Rocks are falling"),
-        "shatter" => tr("De la glace se brise", "Ice shatters"),
-        "explosion" | "tnt" => tr("Explosion !", "Explosion!"),
-        "beep" => tr("Bip d'alerte !", "Warning beep!"),
-        "laser" => tr("Tir de laser", "Laser shot"),
-        "geyser" => tr("Un geyser gronde", "A geyser roars"),
-        "crusher" => tr("Une presse s'écrase", "A crusher slams down"),
-        "cannon" => tr("Coup de canon", "Cannon shot"),
-        "ice_shot" => tr("Un canon à glace tire", "An ice cannon fires"),
-        "splash" => tr("Plouf !", "Splash!"),
-        "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
-        "boulder" => tr("Un rocher tombe", "A boulder lands"),
-        "boo" => tr("Un fantôme ouvre les yeux", "A ghost opens its eyes"),
-        "squeak" => tr("Petit cri aigu", "High-pitched squeak"),
-        "hiss" => tr("Sifflement", "Hissing"),
-        "bellow" => tr("Un cerf brame", "A stag bellows"),
-        // Les ruses des boss.
-        "omen_burrow" => tr("Le scarabée va s'enfouir !", "The scarab digs in!"),
-        "omen_dung" => tr(
-            "Une grosse boule va rouler !",
-            "A big ball is about to roll!",
-        ),
-        "omen_swarm" => tr("L'essaim arrive !", "The swarm is coming!"),
-        "omen_ring" => tr(
-            "La reine va lancer ses dards !",
-            "The queen readies her stingers!",
-        ),
-        "omen_candy" => tr("Il va pleuvoir des bonbons !", "Candy is about to rain!"),
-        "omen_blobs" => tr("Le géant va cracher !", "The giant is about to spit!"),
-        "omen_blink" => tr("Kuro va disparaître !", "Kuro is about to vanish!"),
-        "omen_tails" => tr(
-            "Les queues de Kuro s'enflamment !",
-            "Kuro's tails catch fire!",
-        ),
-        "omen_hook" => tr("Le crochet tournoie !", "The hook is swinging!"),
-        "omen_kegs" => tr("Une mèche grésille !", "A fuse is fizzing!"),
-        "omen_spiral" => tr(
-            "Le calmar se gonfle d'encre !",
-            "The squid swells with ink!",
-        ),
-        "omen_wave" => tr("Des tentacules montent !", "Tentacles are rising!"),
-        // Ce qui presse.
-        "tick" => tr("Tic-tac...", "Tick-tock..."),
-        "pulley" => tr("Une poulie grince", "A pulley creaks"),
-        "snap" => tr("Une corde casse !", "A rope snaps!"),
-        "pebbles" => tr("Des cailloux tombent du bord", "Pebbles fall off the edge"),
-        "unshield" => tr("Protection perdue", "Protection lost"),
-        "pop" => tr("La bulle éclate", "The bubble pops"),
-        "yelp" => tr("Le tanuki s'enfuit !", "The tanuki runs away!"),
-        "hurt" => tr("Aïe !", "Ouch!"),
-        // De bonnes nouvelles.
-        "checkpoint" => tr("Point de passage", "Checkpoint"),
-        "achievement" => tr("Petite fanfare", "Little fanfare"),
-        "plate" => tr("Une dalle s'enfonce", "A pressure plate clicks"),
-        "door" | "airlock" => tr("Une porte s'ouvre", "A door opens"),
-        "howl" => tr("Kitsu hurle comme un loup", "Kitsu howls like a wolf"),
-        "thunder" => tr("Coup de tonnerre", "Thunderclap"),
-        _ => return None,
-    })
-}
-
-/// Le temps de lire une ligne, et combien il y en a au plus.
-const READ: f32 = 2.5;
-const LINES: usize = 3;
-
-/// Ce qu'on vient d'entendre, la plus ancienne d'abord.
-#[derive(Resource, Default)]
-struct Heard(Vec<(&'static str, f32)>);
-
-impl Heard {
-    /// Un bruit qui se repete garde sa ligne.
-    fn hear(&mut self, text: &'static str) {
-        if let Some(line) = self.0.iter_mut().find(|line| line.0 == text) {
-            line.1 = READ;
-            return;
-        }
-        if self.0.len() == LINES {
-            self.0.remove(0);
-        }
-        self.0.push((text, READ));
-    }
-
-    fn fade(&mut self, dt: f32) {
-        self.0.retain_mut(|line| {
-            line.1 -= dt;
-            line.1 > 0.0
-        });
-    }
-}
-
-/// Une des lignes, de haut en bas, et son texte.
-#[derive(Component)]
-struct CaptionLine(usize);
-
-#[derive(Component)]
-struct CaptionText(usize);
-
-fn spawn_captions(mut commands: Commands) {
-    let column = Node {
-        position_type: PositionType::Absolute,
-        left: Val::Px(12.0),
-        bottom: Val::Px(12.0),
-        flex_direction: FlexDirection::Column,
-        align_items: AlignItems::FlexStart,
-        row_gap: Val::Px(4.0),
-        ..default()
-    };
-    commands
-        .spawn((column, Pickable::IGNORE))
-        .with_children(|column| {
-            for index in 0..LINES {
-                let line = Node {
-                    display: Display::None,
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
-                    ..default()
-                };
-                let dark = BackgroundColor(Color::srgba(0.05, 0.04, 0.09, 0.88));
-                column
-                    .spawn((CaptionLine(index), line, dark, Pickable::IGNORE))
-                    .with_child((CaptionText(index), label("", BIG, Color::WHITE)));
-            }
-        });
-}
-
-/// Tous les bruits passent par un `AudioPlayer`, d'ou qu'ils viennent.
-fn listen(
-    time: Res<Time>,
-    settings: Res<Settings>,
-    state: Res<State<AppState>>,
-    assets: Res<AssetServer>,
-    sounds: Query<&AudioPlayer, Added<AudioPlayer>>,
-    mut heard: ResMut<Heard>,
-) {
-    if !settings.captions || !is_in_level(state.get()) {
-        heard.0.clear();
-        return;
-    }
-    if *state.get() == AppState::Paused {
-        return;
-    }
-    heard.fade(time.delta_secs());
-    for sound in &sounds {
-        let path = assets.get_path(sound.0.id());
-        let name = path.as_ref().and_then(|path| path.path().file_stem());
-        if let Some(text) = name.and_then(|name| caption(name.to_str()?)) {
-            heard.hear(text);
-        }
-    }
-}
-
-fn show_captions(
-    heard: Res<Heard>,
-    state: Res<State<AppState>>,
-    mut lines: Query<(&CaptionLine, &mut Node)>,
-    mut texts: Query<(&CaptionText, &mut Text)>,
-) {
-    let line = |index: usize| {
-        let playing = *state.get() == AppState::Playing;
-        heard.0.get(index).filter(|_| playing)
-    };
-    for (row, mut node) in &mut lines {
-        let display = if line(row.0).is_some() {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        if node.display != display {
-            node.display = display;
-        }
-    }
-    for (row, mut text) in &mut texts {
-        if let Some((wanted, _)) = line(row.0)
-            && text.0 != *wanted
-        {
-            text.0 = (*wanted).into();
-        }
-    }
-}
-
 pub struct AccessPlugin;
 
 impl Plugin for AccessPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Heard>()
-            .add_systems(Startup, (spawn_backdrop, draw_shapes, spawn_captions))
+        app.add_plugins(subtitles::SubtitlesPlugin)
+            .add_systems(Startup, (spawn_backdrop, draw_shapes))
             .add_systems(
                 Update,
                 (
                     follow_settings,
                     dim_backdrop.after(camera_follow),
                     (mark, hide_marks).chain(),
-                    (listen, show_captions).chain(),
                 ),
             );
     }
@@ -437,40 +251,5 @@ mod tests {
         assert_eq!(paced(0.5, true), 0.5);
         assert_eq!(paced(8.0, false), 8.0);
         assert!(blink(0.01, 5.0) && !blink(0.11, 5.0) && blink(0.21, 5.0));
-    }
-
-    /// Chaque legende correspond a un vrai fichier : un nom mal ecrit ne
-    /// s'afficherait jamais.
-    #[test]
-    fn captions_name_real_sounds() {
-        let source = include_str!("access.rs");
-        let start = source.find("fn caption(").unwrap();
-        let body = &source[start..start + source[start..].find("_ => return None").unwrap()];
-        let mut count = 0;
-        for line in body.lines().filter(|line| line.contains("=>")) {
-            let names = line.split("=>").next().unwrap().split('|');
-            for name in names.map(|name| name.trim().trim_matches('"')) {
-                assert!(caption(name).is_some(), "{name}");
-                let file = format!("assets/sounds/{name}.ogg");
-                assert!(std::path::Path::new(&file).exists(), "{file}");
-                count += 1;
-            }
-        }
-        assert!(count > 30);
-        assert_eq!(caption("jump"), None);
-    }
-
-    #[test]
-    fn captions_leave_and_do_not_repeat() {
-        let mut heard = Heard::default();
-        for text in ["a", "b", "a", "c", "d"] {
-            heard.hear(text);
-        }
-        let texts: Vec<_> = heard.0.iter().map(|line| line.0).collect();
-        assert_eq!(texts, ["b", "c", "d"]);
-        heard.fade(READ - 0.1);
-        heard.hear("c");
-        heard.fade(0.2);
-        assert_eq!(heard.0.len(), 1);
     }
 }

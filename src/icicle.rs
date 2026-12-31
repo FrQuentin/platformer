@@ -4,6 +4,7 @@
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     ambience::nearness,
     art::Art,
@@ -166,6 +167,7 @@ pub fn icicle_movement(
     mut enemies: Query<(Entity, &Enemy, &Look, &mut Sprite)>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let place = hero.translation.truncate();
     let theme = level.theme;
@@ -187,7 +189,8 @@ pub fn icicle_movement(
         }
         match event {
             Some(Event::Crack) => {
-                near[0] = near[0].max(nearness(place.distance(icicle.home), 18.0))
+                near[0] = near[0].max(nearness(place.distance(icicle.home), 18.0));
+                notices.write(Notice::at(What::Icicle, icicle.home));
             }
             // Au fond d'un trou, on ne la voit pas se briser.
             Some(Event::Crash(tip)) if tip.y > 0.0 => {

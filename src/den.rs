@@ -6,6 +6,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    access::{Notice, What},
     art::{Art, ground},
     bits::{Bit, Toss, throw},
     lang::tr,
@@ -174,6 +175,7 @@ impl Plugin for DenPlugin {
 }
 
 /// Le mur s'efface quand il entre, et se referme derriere lui.
+#[allow(clippy::too_many_arguments)]
 fn uncover(
     time: Res<Time>,
     level: Res<Level>,
@@ -182,10 +184,12 @@ fn uncover(
     mut inside: Local<bool>,
     mut veneers: Query<&mut Sprite, With<Veneer>>,
     mut sfx: MessageWriter<Sfx>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let enters = level.in_den(hero.translation.x);
     if enters && !*inside {
         sfx.write(Sfx::Door);
+        notices.write(Notice::new(What::Secret));
     }
     *inside = enters;
     let change = step(&time) / FADE;

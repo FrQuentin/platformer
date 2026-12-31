@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     access::is_calm,
+    access::{Notice, What},
     achievements::Feat,
     art::{Art, block},
     camera::{SHAKE_TIME, Shake},
@@ -73,6 +74,7 @@ fn burn(level: &mut Level, dt: f32) -> Vec<IVec2> {
 #[derive(Component)]
 pub struct Flash(f32);
 
+#[allow(clippy::too_many_arguments)]
 pub fn blow_tnt(
     mut commands: Commands,
     time: Res<Time>,
@@ -81,6 +83,7 @@ pub fn blow_tnt(
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
     mut knocked: MessageWriter<Knocked>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let blown = burn(&mut prey.level, step(&time));
     let mut zones = Vec::new();
@@ -92,6 +95,7 @@ pub fn blow_tnt(
         }
         shatter(&mut commands, place, &art.blocks.sprite(block::TNT));
         knocked.write(Knocked(cell));
+        notices.write(Notice::at(What::Explosion, place));
         for near in around(cell) {
             light_for(&mut prey.level, near, CHAIN_DELAY);
             if let Some(brick) = prey.level.break_brick(near) {

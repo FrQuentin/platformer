@@ -14,6 +14,7 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    access::{Subtitles, Topic, Topics},
     difficulty::Difficulty,
     disk,
     display::next_resolution,
@@ -221,6 +222,12 @@ pub struct Settings {
     pub backdrop: u8,
     pub marks: bool,
     pub captions: bool,
+    /// Ce qui se passe, par ecrit (voir access/subtitles.rs).
+    pub subtitles: Subtitles,
+    pub subtitle_size: TextSize,
+    /// Seulement pour les sous-titres personnalises.
+    #[serde(rename = "subtitle_topics")]
+    pub topics: Topics,
     /// Un appui suffit pour courir ; ou pour sauter au plus haut.
     pub auto_run: bool,
     pub full_jump: bool,
@@ -297,6 +304,9 @@ impl Default for Settings {
             backdrop: 0,
             marks: false,
             captions: false,
+            subtitles: Subtitles::default(),
+            subtitle_size: TextSize::default(),
+            topics: Topics::default(),
             auto_run: false,
             full_jump: false,
             gentle: false,
@@ -592,6 +602,14 @@ impl Settings {
             Field::Calm => self.calm = !self.calm,
             Field::Marks => self.marks = !self.marks,
             Field::Captions => self.captions = !self.captions,
+            Field::Subtitles => self.subtitles = self.subtitles.turned(step),
+            Field::SubtitleSize => self.subtitle_size = self.subtitle_size.turned(step),
+            Field::TellPlayer => self.topics.toggle(Topic::Player),
+            Field::TellEnemies => self.topics.toggle(Topic::Enemies),
+            Field::TellBoss => self.topics.toggle(Topic::Boss),
+            Field::TellDangers => self.topics.toggle(Topic::Dangers),
+            Field::TellWorld => self.topics.toggle(Topic::World),
+            Field::TellSounds => self.topics.toggle(Topic::Sounds),
             Field::AutoRun => self.auto_run = !self.auto_run,
             Field::FullJump => self.full_jump = !self.full_jump,
             Field::Gentle => self.gentle = !self.gentle,
@@ -1041,5 +1059,22 @@ mod tests {
         let again: Settings = serde_json::from_str(&text).unwrap();
         assert_eq!(again.pad.jump, GamepadButton::RightTrigger2);
         assert_eq!((again.music, again.old_music), (20, None));
+    }
+
+    /// Les bruits par ecrit d'avant restent comme ils etaient, et un fichier
+    /// incomplet garde les sujets qu'il connait.
+    #[test]
+    fn subtitles_do_not_break_old_files() {
+        let read = |text: &str| serde_json::from_str::<Settings>(text).unwrap();
+        let old = read(r#"{"captions":true,"text_size":"large"}"#);
+        assert!(old.captions && old.subtitles == Subtitles::Off);
+        assert_eq!(old.topics, Topics::default());
+        let mut some = read(r#"{"subtitles":"custom","subtitle_topics":{"boss":false}}"#);
+        assert_eq!(some.subtitles, Subtitles::Custom);
+        assert!(!some.topics.boss && some.topics.dangers);
+        some.subtitle_size = TextSize::Huge;
+        let again = read(&serde_json::to_string(&some).unwrap());
+        assert_eq!(again.topics, some.topics);
+        assert_eq!(again.subtitle_size, TextSize::Huge);
     }
 }

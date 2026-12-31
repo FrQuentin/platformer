@@ -7,6 +7,7 @@ use bevy::{
 };
 
 use crate::{
+    access::{Notice, What},
     camera::{SHAKE_TIME, Shake},
     hazard::Trap,
     item::Item,
@@ -149,6 +150,7 @@ pub fn crusher_impacts(
     level: Res<Level>,
     player: Single<&Transform, With<Player>>,
     mut shake: ResMut<Shake>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let now = time.seconds();
     let place = player.translation.truncate();
@@ -164,6 +166,7 @@ pub fn crusher_impacts(
                     let foot = impact + Vec2::new(side, -0.5) * TILE;
                     puff(&mut commands, foot, level.theme, true);
                 }
+                notices.write(Notice::at(What::Crusher, impact));
             }
             near
         })
@@ -182,6 +185,7 @@ pub fn crusher_impacts(
 }
 
 /// Un canon qui tire fume, et s'entend quand on est pres.
+#[allow(clippy::too_many_arguments)]
 pub fn cannon_shots(
     mut commands: Commands,
     mut before: Local<f32>,
@@ -190,6 +194,7 @@ pub fn cannon_shots(
     settings: Res<Settings>,
     level: Res<Level>,
     player: Single<&Transform, With<Player>>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let now = time.seconds();
     let place = player.translation.truncate();
@@ -200,6 +205,12 @@ pub fn cannon_shots(
             let loud = nearness(place.distance(muzzle), 18.0);
             if loud > 0.0 {
                 smoke(&mut commands, muzzle);
+                let what = if hazard.breakable() {
+                    What::IceCannon
+                } else {
+                    What::Cannon
+                };
+                notices.write(Notice::at(what, muzzle));
             }
             near[ice] = near[ice].max(loud);
         }
@@ -219,6 +230,10 @@ pub fn cannon_shots(
             let loud = nearness(place.distance(place_of_leap), 14.0);
             if loud > 0.0 {
                 splash(&mut commands, place_of_leap, 0.5);
+                // Pas quand il replonge.
+                if hazard.pose(now).center.y > place_of_leap.y {
+                    notices.write(Notice::at(What::Piranha, place_of_leap));
+                }
             }
             near[3] = near[3].max(0.6 * loud);
         }

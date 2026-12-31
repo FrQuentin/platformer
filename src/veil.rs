@@ -5,6 +5,7 @@
 use bevy::{platform::collections::HashSet, prelude::*};
 
 use crate::{
+    access::{Notice, What},
     art::Art,
     bits::{Bit, Toss, throw},
     level::{Level, LevelEntity, LevelFile, SLOPES, SOLID, center, veil_sprite},
@@ -107,12 +108,14 @@ pub fn lift_veils(
     mut clock: Local<f32>,
     mut curtains: Query<(&Curtain, &mut Sprite)>,
     mut sfx: MessageWriter<Sfx>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let hero = hero.translation.truncate();
     let cell = (hero / TILE).floor().as_ivec2();
     let now = level.veils.iter().position(|veil| veil.contains(&cell));
     if now.is_some() && now != *inside {
         sfx.write(Sfx::Door);
+        notices.write(Notice::new(What::Secret));
     }
     *inside = now;
     let change = step(&time) / FADE;

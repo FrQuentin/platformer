@@ -3,6 +3,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     art::{Animated, Art, LOOP, block},
     boost::{Boost, spawn_shows},
@@ -1225,7 +1226,7 @@ pub fn player_movement(
     mut shake: ResMut<Shake>,
     mut sfx: MessageWriter<Sfx>,
     mut feats: MessageWriter<Feat>,
-    mut knocked: MessageWriter<Knocked>,
+    (mut knocked, mut notices): (MessageWriter<Knocked>, MessageWriter<Notice>),
 ) {
     if game.status != Status::Playing {
         return;
@@ -1260,6 +1261,12 @@ pub fn player_movement(
         dt,
     );
     level.touched = touched;
+    // Une plateforme fragile retient l'instant ou elle commence a trembler.
+    let now = level_time.seconds();
+    let mut fragile = level.platforms.iter().zip(&level.touched);
+    if fragile.any(|(platform, at)| platform.kind == Kind::Crumble && *at == now) {
+        notices.write(Notice::new(What::Crumbles));
+    }
     // Un plongeon.
     let before = transform.translation.truncate();
     let crossed = (before.y > SEA_LEVEL) != (position.y > SEA_LEVEL);
@@ -1334,6 +1341,9 @@ pub fn player_movement(
             false => Sfx::Portal,
         };
         sfx.write_batch((!moved.piped).then_some(sound));
+        if moved.opened && !moved.piped {
+            notices.write(Notice::new(What::Door));
+        }
         if level.has_doors() && !level.is_dark(position.x) {
             // Le succes est pour la porte du fond, pas pour un demi-tour.
             let crossed = level.portals.iter().any(|(_, exit)| *exit == position);
@@ -1366,6 +1376,7 @@ pub fn player_movement(
     }
     if moved.clicked {
         sfx.write(Sfx::Plate);
+        notices.write(Notice::new(What::Plate));
     }
     if moved.dropped || !moved.thuds.is_empty() {
         sfx.write(Sfx::Crate);
@@ -1421,6 +1432,9 @@ pub fn player_movement(
         if item != Item::Coin || !path.is_empty() {
             let block = (cell.as_vec2() + 0.5) * TILE;
             spawn_gift(&mut commands, &art, item, block, path);
+            if item != Item::Coin {
+                notices.write(Notice::at(What::Gift, block));
+            }
             if item == Item::Egg {
                 // Apres une mort, il l'attend encore sur son bloc (voir `revive`).
                 level.items.push((item, block + Vec2::Y * TILE));

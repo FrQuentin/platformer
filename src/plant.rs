@@ -4,6 +4,7 @@
 use bevy::{audio::Volume, prelude::*};
 
 use crate::{
+    access::{Notice, What},
     ambience::nearness,
     art::Art,
     gleam::{FIRE, Gleam},
@@ -328,6 +329,7 @@ pub fn settle_plants(mut sprouts: Query<&mut Sprite, With<Sprout>>) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn plant_movement(
     mut commands: Commands,
     time: Res<Time>,
@@ -336,17 +338,20 @@ pub fn plant_movement(
     mut level: ResMut<Level>,
     hero: Single<&Transform, (With<Player>, Without<Sprout>)>,
     mut sprouts: Query<(&Sprout, &mut Transform, &mut Sprite)>,
+    mut notices: MessageWriter<Notice>,
 ) {
     let place = hero.translation.truncate();
     let mut near = [0.0_f32; 2];
     let mut plants = std::mem::take(&mut level.plants);
     for plant in &mut plants {
-        let sound = match plant.act(place, &level, step(&time)) {
-            Some(Event::Rise) => 0,
-            Some(Event::Spit) => 1,
+        let (sound, what) = match plant.act(place, &level, step(&time)) {
+            Some(Event::Rise) => (0, What::PlantRises),
+            Some(Event::Spit) => (1, What::Shoots),
             None => continue,
         };
-        near[sound] = near[sound].max(nearness(place.distance(plant.home), 14.0));
+        let loud = nearness(place.distance(plant.home), 14.0);
+        near[sound] = near[sound].max(loud);
+        notices.write_batch((loud > 0.0).then_some(Notice::at(what, plant.home)));
     }
     for (near, sound) in near.into_iter().zip(&growls.0) {
         if near > 0.0 {

@@ -156,7 +156,7 @@ use crate::{
     grass::GrassPlugin,
     hazard::{
         animate_springs, cloud_movement, gun_movement, hazard_movement, laser_movement,
-        platform_movement, press_movement, whale_movement,
+        platform_movement, press_movement, trap_alarms, whale_movement,
     },
     hero::{animate_hero, dash_trail, play_death},
     home::HomePlugin,
@@ -358,6 +358,7 @@ fn main() {
                             (hazard_movement, press_movement).chain(),
                             gun_movement,
                             laser_movement,
+                            trap_alarms,
                         ),
                         crusher_impacts,
                         cannon_shots,

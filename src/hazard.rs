@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 
 use crate::{
+    access::{Notice, What},
     art::{Art, LOOP, gadget, platform},
     ghost,
     level::{SEA_LEVEL, Theme},
@@ -88,6 +89,18 @@ const ICE_SPEED: f32 = 165.0;
 const MUZZLE: f32 = 18.0;
 /// La plus longue portee, en cases : le boulet disparait avant le suivant.
 pub const SHOT_REACH: i32 = 15;
+
+/// Une boule de feu saute, puis attend sous la lave.
+const FIREBALL_CYCLE: f32 = 2.5;
+const METEOR_SPEED: f32 = 330.0;
+/// Un laser, et le moment ou son rayon pale previent.
+const LASER_CYCLE: f32 = 2.8;
+const LASER_WARNS: f32 = 1.1;
+
+/// Le temps entre deux meteorites.
+fn meteor_cycle(drop: f32) -> f32 {
+    drop / METEOR_SPEED + 1.3
+}
 
 /// Ou est un piege a un instant donne.
 pub struct Pose {
@@ -200,6 +213,22 @@ impl Hazard {
         (ends(now) > ends(before)).then_some(self.home + Vec2::X * side * range)
     }
 
+    /// Ce piege vient-il de se declencher, entre ces deux instants ? Pour ceux
+    /// qui ne font pas de bruit. Le rayon pale d'un laser previent deja.
+    fn alarm(&self, before: f32, now: f32) -> Option<Notice> {
+        let (what, place, start, cycle) = match self.trap {
+            Trap::Fireball => (What::Fireball, self.home, 0.0, FIREBALL_CYCLE),
+            Trap::Meteor { drop } => (What::Meteor, self.home, 0.0, meteor_cycle(drop)),
+            Trap::Laser { .. } => {
+                let place = self.pose(now).center;
+                (What::Laser, place, LASER_WARNS, LASER_CYCLE)
+            }
+            _ => return None,
+        };
+        let turns = |time| ((self.clock(time) - start) / cycle).floor();
+        (turns(now) > turns(before)).then_some(Notice::at(what, place))
+    }
+
     /// Plus loin que ca sur les cotes, il ne peut toucher personne. Pour le
     /// solveur.
     pub fn reach(&self) -> f32 {
@@ -220,7 +249,7 @@ impl Hazard {
             Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => {}
             Trap::Fireball => {
                 // Une parabole, puis un repos sous la lave.
-                let t = (clock % 2.5 / 1.3).min(1.0);
+                let t = (clock % FIREBALL_CYCLE / 1.3).min(1.0);
                 pose.center.y += TILE * (20.0 * t * (1.0 - t) - 0.5);
             }
             Trap::Saw => pose.center.x += SWAY * (clock * 2.0).sin(),
@@ -251,7 +280,7 @@ impl Hazard {
                 pose.center.y -= PRESS_HANG + drop * fall;
             }
             Trap::Meteor { drop } => {
-                let fallen = clock % (drop / 330.0 + 1.3) * 330.0;
+                let fallen = clock % meteor_cycle(drop) * METEOR_SPEED;
                 pose.center.y -= fallen;
                 pose.deadly = fallen < drop;
                 pose.alpha = if pose.deadly { 1.0 } else { 0.0 };
@@ -269,12 +298,12 @@ impl Hazard {
             }
             Trap::Laser { length } => {
                 pose.center.y -= (TILE + length) / 2.0;
-                let t = clock % 2.8;
+                let t = clock % LASER_CYCLE;
                 pose.deadly = t > 1.6;
                 // Un rayon pale previent avant l'allumage.
                 pose.alpha = match t {
                     t if t > 1.6 => 1.0,
-                    t if t > 1.1 => 0.25,
+                    t if t > LASER_WARNS => 0.25,
                     _ => 0.0,
                 };
             }
@@ -304,6 +333,19 @@ impl Hazard {
         pose.deadly
             .then_some((pose.center + Vec2::Y * offset, size))
     }
+}
+
+/// Annonce les pieges silencieux qui se declenchent.
+pub fn trap_alarms(
+    time: Res<LevelTime>,
+    level: Res<crate::level::Level>,
+    mut before: Local<f32>,
+    mut notices: MessageWriter<Notice>,
+) {
+    let now = time.seconds();
+    let alarms = level.hazards.iter();
+    notices.write_batch(alarms.filter_map(|hazard| hazard.alarm(*before, now)));
+    *before = now;
 }
 
 pub fn hazard_movement(
@@ -951,6 +993,43 @@ pub fn cloud_movement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chaque piege silencieux s'annonce une fois par cycle, pendant qu'il bouge
+    /// vraiment, et pas quand le chrono repart de zero.
+    #[test]
+    fn silent_traps_announce_themselves_once_per_cycle() {
+        let frame = |i: i32| i as f32 / 60.0;
+        for (trap, what, cycle) in [
+            (Trap::Fireball, What::Fireball, FIREBALL_CYCLE),
+            (Trap::Meteor { drop: 330.0 }, What::Meteor, 2.3),
+            (Trap::Laser { length: 96.0 }, What::Laser, LASER_CYCLE),
+        ] {
+            let home = Vec2::new(3.5, 9.5) * TILE;
+            let hazard = Hazard { trap, home };
+            let mut count = 0;
+            for i in 0..6000 {
+                let Some(notice) = hazard.alarm(frame(i), frame(i + 1)) else {
+                    continue;
+                };
+                assert!(notice.tells(what));
+                count += 1;
+                // Bientot dangereux, et a l'ecran.
+                assert!(hazard.pose(frame(i + 1)).alpha > 0.0);
+                assert!((0..60).any(|later| hazard.pose(frame(i + later)).deadly));
+            }
+            let wanted = 100.0 / cycle;
+            assert!(
+                (count as f32 - wanted).abs() <= 1.0,
+                "{count} pour {wanted}"
+            );
+            assert!(hazard.alarm(50.0, 0.0).is_none());
+        }
+        let quiet = Hazard {
+            trap: Trap::Lava,
+            home: Vec2::ZERO,
+        };
+        assert!((0..600).all(|i| quiet.alarm(frame(i), frame(i + 1)).is_none()));
+    }
 
     /// Une presse est plus large que sa case : elle s'arrete sur une marche a
     /// cote, mais un mur contre elle ne la retient pas.
