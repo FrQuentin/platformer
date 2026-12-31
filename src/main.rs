@@ -197,7 +197,7 @@ use crate::{
     scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
-    shell::{grab_shell, hold_shell, roll_shells},
+    shell::{grab_shell, hold_shell, ram_with_shell, roll_shells},
     shock::ShockPlugin,
     shop::{ShopPlugin, update_head},
     single::SinglePlugin,
@@ -360,7 +360,7 @@ fn main() {
                     )
                         .chain()
                         .run_if(foes_move),
-                    (hold_shell, show_bombs).chain(),
+                    (hold_shell, ram_with_shell, show_bombs).chain(),
                     (boss_fight, tanuki_movement).chain(),
                     (
                         (

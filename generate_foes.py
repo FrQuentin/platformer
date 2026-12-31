@@ -1253,6 +1253,22 @@ turtle += [hull(spun(turn)) for turn in range(4)]
 low = turtle[4].crop((0, 4, 24, 20)).resize((24, 7), Image.NEAREST)
 turtle.append(Image.new("RGBA", SIZE))
 turtle[-1].paste(low, (0, 13))
+
+def cracked(img, x):
+    """La meme, fissuree : elle a deja cogne un ennemi (voir src/shell.rs)."""
+    img = img.copy()
+    crack = [(0, 0), (1, 1), (0, 2), (1, 3), (2, 4), (1, 5), (0, 6), (1, 7), (3, 4), (4, 3), (-1, 3), (-2, 4)]
+    for dx, dy in crack:
+        place = (x + dx, 7 + dy)
+        if img.getpixel(place)[3]:
+            img.putpixel(place, INK)
+            beside = (place[0] + 1, place[1])
+            if (dx + 1, dy) not in crack and img.getpixel(beside)[:3] != INK[:3]:
+                img.putpixel(beside, rgb("d2ffdc"))
+    return img
+
+turtle += [cracked(turtle[4], 11), cracked(turtle[5], 12)]
+turtle += [cracked(turtle[6 + turn], 8 + 2 * turn) for turn in range(4)]
 sheet = Image.new("RGBA", (26 * len(turtle), 22))
 for x, image in enumerate(turtle):
     sheet.paste(image, (26 * x + 1, 1))

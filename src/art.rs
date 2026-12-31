@@ -496,7 +496,10 @@ pub mod turtle {
     pub const SPIN: usize = 6;
     pub const SPINS: usize = 4;
     pub const FLAT: usize = 10;
-    pub const COUNT: usize = 11;
+    /// Les memes que `SHELL`, puis que `SPIN`, fissurees.
+    pub const CRACKED: usize = 11;
+    pub const CRACKED_SPIN: usize = 13;
+    pub const COUNT: usize = 17;
 }
 
 /// golem.png, dans l'ordre de generate_golem.py. Deux images par geste.

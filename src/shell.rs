@@ -1,10 +1,12 @@
 //! La carapace d'une tortue. Le heros la pousse, ou la ramasse et la lance avec
 //! la touche de l'attaque vers le bas. Une fois lancee, elle fauche les ennemis
-//! et casse les briques. Les bombes (voir bomb.rs) se portent pareil. Ses mouvements sont dans enemy.rs, avec ceux des autres.
+//! et casse les briques. Portee, elle bat aussi ceux qu'elle touche, mais se
+//! brise au deuxieme. Les bombes (voir bomb.rs) se portent pareil. Ses mouvements sont dans enemy.rs, avec ceux des autres.
 
 use bevy::prelude::*;
 
 use crate::{
+    access::{Notice, What},
     achievements::Feat,
     art::Art,
     bomb,
@@ -165,6 +167,63 @@ pub fn hold_shell(
     transform.translation = shell.position.extend(depth);
 }
 
+/// Il fonce dans un ennemi, la carapace en avant : c'est un belier. Une fois
+/// qu'elle l'a suivi, et avant que l'ennemi ne le touche.
+#[allow(clippy::too_many_arguments)]
+pub fn ram_with_shell(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    mut hero: Single<&mut Player>,
+    mut enemies: Query<(Entity, &mut Enemy, &Look, &mut Sprite)>,
+    mut stop: ResMut<HitStop>,
+    mut sfx: MessageWriter<Sfx>,
+    mut feats: MessageWriter<Feat>,
+    mut notices: MessageWriter<Notice>,
+) {
+    if game.status != Status::Playing || !hero.carries {
+        return;
+    }
+    let held = enemies.iter().find(|(_, enemy, ..)| enemy.is_held());
+    let Some((shell, place, size)) = held.map(|(id, enemy, ..)| (id, enemy.position, enemy.size()))
+    else {
+        return; // c'est une bombe
+    };
+    let mut victims: Vec<_> = enemies
+        .iter()
+        .filter(|(id, enemy, ..)| {
+            // Une autre carapace au sol ne fait de mal a personne.
+            let harmless = *id == shell || enemy.is_buried() || enemy.is_still();
+            !harmless && overlaps(place, size, enemy.position, enemy.size())
+        })
+        .map(|(id, enemy, ..)| (id, enemy.position))
+        .collect();
+    victims.sort_by(|a, b| a.1.distance(place).total_cmp(&b.1.distance(place)));
+    for (victim, at) in victims {
+        if let Ok((_, enemy, look, mut sprite)) = enemies.get_mut(victim) {
+            squash(&mut commands, victim, look, &mut sprite);
+            feats.write_batch(enemy.is_rover().then_some(Feat::Rover));
+        }
+        feats.write(Feat::Enemy);
+        notices.write(Notice::at(What::Beaten, at));
+        sfx.write(Sfx::Stomp);
+        stop.hit();
+        let Ok((_, mut enemy, look, mut sprite)) = enemies.get_mut(shell) else {
+            return;
+        };
+        let broken = enemy.dent();
+        let coins = enemy.dents();
+        game.add_bonus(coins);
+        float_gain(&mut commands, at, coins);
+        if broken {
+            squash(&mut commands, shell, look, &mut sprite);
+            hero.carries = false;
+            sfx.write(Sfx::Smash);
+            return;
+        }
+        sfx.write(Sfx::Shell);
+    }
+}
+
 /// Juste apres les mouvements des ennemis.
 #[allow(clippy::too_many_arguments)]
 pub fn roll_shells(
@@ -240,7 +299,50 @@ pub fn roll_shells(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::LevelFile;
+    use crate::{enemy::Kind, level::LevelFile};
+
+    /// Un `Player` portant une carapace, et des marcheurs a ces distances
+    /// d'elle. Donne ce qu'il reste apres une image : marcheurs, carapaces.
+    fn ram(gaps: &[f32], frames: usize) -> (usize, usize, bool) {
+        let mut app = App::new();
+        app.insert_resource(Game::at_level(2, 0))
+            .init_resource::<HitStop>()
+            .add_message::<Sfx>()
+            .add_message::<Feat>()
+            .add_message::<Notice>()
+            .add_systems(Update, ram_with_shell);
+        let mut player = Player::default();
+        player.carries = true;
+        let hero = app.world_mut().spawn(player).id();
+        let place = Vec2::splat(200.0);
+        let mut shell = Enemy::new(Kind::Turtle, place);
+        shell.pick_up();
+        let mut foes = vec![shell];
+        foes.extend(
+            gaps.iter()
+                .map(|gap| Enemy::new(Kind::Spiky, place + Vec2::X * *gap)),
+        );
+        for foe in foes {
+            app.world_mut()
+                .spawn((foe, Look::plain(), Sprite::default()));
+        }
+        (0..frames).for_each(|_| app.update());
+        let mut left = app.world_mut().query::<&Enemy>();
+        let world = app.world();
+        let spiky = left.iter(world).filter(|foe| foe.kind == Kind::Spiky);
+        let spiky = spiky.count();
+        let shells = left.iter(world).count() - spiky;
+        (spiky, shells, world.get::<Player>(hero).unwrap().carries)
+    }
+
+    /// Un ennemi, elle tient ; deux, elle se brise ; le troisieme est sauf.
+    #[test]
+    fn a_carried_shell_beats_two_then_breaks() {
+        assert_eq!(ram(&[90.0], 3), (1, 1, true));
+        assert_eq!(ram(&[10.0], 3), (0, 1, true));
+        assert_eq!(ram(&[10.0, 12.0], 3), (0, 0, false));
+        assert_eq!(ram(&[10.0, 12.0, 14.0], 3), (1, 0, false));
+    }
 
     #[test]
     fn a_carried_shell_stays_out_of_the_walls() {

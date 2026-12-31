@@ -117,6 +117,8 @@ const TURTLE_SPEED: f32 = 50.0;
 pub const SHELL_SPEED: f32 = 340.0;
 const SHELL_NAP: f32 = 6.0;
 const SHELL_WAKE: f32 = 1.4;
+/// Portee, elle bat autant d'ennemis, puis se brise.
+const SHELL_LASTS: u32 = 2;
 /// Juste apres un saut ou un coup de patte, elle ne touche pas le heros.
 const SHELL_GRACE: f32 = 0.25;
 
@@ -420,6 +422,8 @@ pub struct Enemy {
     shell: Shell,
     bounced: bool,
     pub mowed: u32,
+    /// Et combien elle en a cogne dans les pattes du heros (voir shell.rs).
+    dents: u32,
     /// Temps de peur restant, et s'il est en train de reculer.
     pub fear: f32,
     backs: bool,
@@ -474,6 +478,7 @@ impl Enemy {
             shell: Shell::Out,
             bounced: false,
             mowed: 0,
+            dents: 0,
             fear: 0.0,
             backs: false,
             stance: None,
@@ -579,6 +584,17 @@ impl Enemy {
 
     pub fn is_held(&self) -> bool {
         self.shell == Shell::Held
+    }
+
+    /// Dans les pattes du heros, elle vient de cogner un ennemi. Vrai si elle se
+    /// brise.
+    pub fn dent(&mut self) -> bool {
+        self.dents += 1;
+        self.dents >= SHELL_LASTS
+    }
+
+    pub fn dents(&self) -> u32 {
+        self.dents
     }
 
     pub fn pick_up(&mut self) {
@@ -1025,6 +1041,7 @@ impl Enemy {
                 if self.clock > SHELL_NAP {
                     self.shell = Shell::Out;
                     self.clock = 0.0;
+                    self.dents = 0; // reposee, elle est comme neuve
                 }
             }
             Shell::Held => {}
@@ -1560,6 +1577,18 @@ pub struct Look {
     remains: Remains,
 }
 
+#[cfg(test)]
+impl Look {
+    pub fn plain() -> Self {
+        Self {
+            first: 0,
+            flat: 0,
+            charge: None,
+            remains: Remains::of(Kind::Walker, Theme::Meadow),
+        }
+    }
+}
+
 /// Remplace l'ennemi par son image ecrasee, qui part bientot en fumee. Ses
 /// morceaux volent.
 /// Il est tombe : les soucoupes et les tortues, qu'il faut parfois pour passer,
@@ -1755,9 +1784,18 @@ pub fn enemy_look(
                 Shell::Out => (look.first, turtle::STEPS, 8.0),
                 // Ses pattes ressortent : elle va se reveiller.
                 Shell::Still if enemy.clock > SHELL_NAP - SHELL_WAKE => {
-                    (look.first + turtle::SHELL, 2, 10.0)
+                    let shell = if enemy.dents > 0 {
+                        turtle::CRACKED
+                    } else {
+                        turtle::SHELL
+                    };
+                    (look.first + shell, 2, 10.0)
                 }
+                Shell::Still | Shell::Held if enemy.dents > 0 => still(turtle::CRACKED),
                 Shell::Still | Shell::Held => still(turtle::SHELL),
+                Shell::Spinning if enemy.dents > 0 => {
+                    (look.first + turtle::CRACKED_SPIN, turtle::SPINS, 24.0)
+                }
                 Shell::Spinning => (look.first + turtle::SPIN, turtle::SPINS, 24.0),
             },
             Kind::Bat if enemy.clock <= 0.0 => (look.first + night::REST, 4, 2.5),
