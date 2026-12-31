@@ -17,7 +17,7 @@ use crate::{
 pub const VEIL: char = '\u{e}';
 
 /// Devant tout ce qui bouge.
-const FRONT: f32 = 3.9;
+pub const FRONT: f32 = 3.9;
 const FADE: f32 = 0.3;
 const SPARK_EVERY: f32 = 3.4;
 const SPARK_REACH: f32 = 6.0 * TILE;
@@ -61,7 +61,7 @@ pub fn find(file: &LevelFile) -> Vec<HashSet<IVec2>> {
 
 /// Une case de faux mur, et le sien.
 #[derive(Component)]
-pub struct Curtain(usize);
+pub struct Curtain(pub usize);
 
 pub fn spawn_veils(commands: &mut Commands, art: &Art, file: &LevelFile, level: &Level) {
     for (index, veil) in level.veils.iter().enumerate() {

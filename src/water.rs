@@ -1,14 +1,16 @@
 //! L'eau vivante, et la lave : la mer se creuse et ondule quand on y plonge, clapote contre
-//! les bords, laisse passer la lumiere, et des bulles remontent du fond. Dessinee
-//! par assets/shaders/water.wesl, avec les images de liquids.png.
+//! les bords, laisse passer la lumiere, qui danse sur le fond, et des bulles en
+//! remontent. Dessinee par assets/shaders/water.wesl, avec les images de liquids.png.
 
 use std::collections::{HashMap, HashSet};
 
 use bevy::{
-    mesh::MeshVertexBufferLayoutRef,
+    asset::RenderAssetUsages,
+    mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
     prelude::*,
     render::render_resource::{
-        AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+        AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState,
+        RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
     },
     shader::ShaderRef,
     sprite_render::{AlphaMode2d, Material2d, Material2dKey, Material2dPipeline, Material2dPlugin},
@@ -32,6 +34,7 @@ use crate::{
     sound::Sfx,
     tanuki::Tanuki,
     times::LevelTime,
+    veil::{Curtain, FRONT},
 };
 
 /// Le haut de la case ou est la surface.
@@ -512,6 +515,102 @@ pub struct Rays {
     force: f32,
 }
 
+/// Ce que le soleil dessine sur le fond, sous ces rayons.
+#[derive(Component)]
+struct Caustics {
+    /// Sur ce faux mur : elle s'efface avec lui.
+    veil: Option<usize>,
+}
+
+/// Elle s'eteint a cette profondeur dans le sol.
+const SOAK: f32 = 58.0;
+/// Le sable ou l'on marche depasse de sa case (voir tops.rs) : au moins d'autant.
+const SAND: f32 = 18.0;
+/// Juste devant le sol et son herbe, ou devant un faux mur.
+const ON_GROUND: f32 = 0.07;
+const ON_VEIL: f32 = FRONT + 0.07;
+/// A l'ombre d'un rocher.
+const SHADE: f32 = 0.3;
+/// Un dessin toutes les tant de colonnes : hors de l'ecran, il ne coute rien.
+const CHUNK: i32 = 16;
+
+/// Un morceau de fond, large d'une case.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Bed {
+    cell: IVec2,
+    /// Sa hauteur, et le soleil qu'il recoit, a gauche et a droite.
+    tops: (f32, f32),
+    suns: (f32, f32),
+    /// Le bas de ce qu'elle eclaire : une corniche s'arrete a sa case.
+    bottom: f32,
+    veil: Option<usize>,
+}
+
+/// Le fond ou arrivent ces rayons.
+fn beds(level: &Level, rays: &Rays) -> Vec<Bed> {
+    let column = |x: f32| (x / TILE).round() as i32;
+    let rows = column(rays.bottom)..column(rays.top);
+    let sun = |x: i32, y: i32| {
+        // Le plafond du niveau laisse passer la lumiere.
+        let mut over = y + 1..rows.end.min(HEIGHT as i32 - 1);
+        let hidden = over.any(|y| level.solid(IVec2::new(x, y)) == '#');
+        if hidden { SHADE } else { 1.0 }
+    };
+    let mut beds = Vec::new();
+    for x in column(rays.left)..column(rays.right) {
+        for y in rows.clone() {
+            let cell = IVec2::new(x, y);
+            let Some(tops) = level.bare_top(cell) else {
+                continue;
+            };
+            if tops.0.max(tops.1) > rays.top {
+                continue;
+            }
+            // L'ombre a un bord doux.
+            let here = sun(x, y);
+            let suns = [-1, 1].map(|side| (here + sun(x + side, y)) / 2.0);
+            let below = cell - IVec2::Y;
+            let mut veils = level.veils.iter();
+            let same = veils.any(|veil| veil.contains(&cell) && veil.contains(&below));
+            let thick = same || level.solid(below) == '#';
+            let row = if thick { y - 1 } else { y };
+            beds.push(Bed {
+                cell,
+                tops,
+                suns: suns.into(),
+                bottom: row as f32 * TILE,
+                veil: level.veils.iter().position(|veil| veil.contains(&cell)),
+            });
+        }
+    }
+    beds
+}
+
+/// Leur dessin. Dans les coordonnees de l'image : le soleil recu, et la profondeur
+/// dans le sol, de 0 a 1 ; negative sur le sable qui depasse.
+fn bed_mesh<'a>(beds: impl Iterator<Item = &'a Bed>) -> Mesh {
+    let (mut places, mut lights, mut corners) = (Vec::new(), Vec::new(), Vec::new());
+    for bed in beds {
+        let first = places.len() as u32;
+        let left = bed.cell.x as f32 * TILE;
+        for (x, top, sun) in [
+            (left, bed.tops.0, bed.suns.0),
+            (left + TILE, bed.tops.1, bed.suns.1),
+        ] {
+            places.extend([[x, top + SAND, 0.0], [x, bed.bottom, 0.0]]);
+            lights.extend([[sun, -SAND / SOAK], [sun, (top - bed.bottom) / SOAK]]);
+        }
+        corners.extend([0, 1, 2, 2, 1, 3].map(|corner| first + corner));
+    }
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, lights)
+    .with_inserted_indices(Indices::U32(corners))
+}
+
 /// Les colonnes d'eau qui se suivent, en unites.
 fn pools(columns: impl Iterator<Item = bool>) -> Vec<(f32, f32)> {
     let mut pools = Vec::new();
@@ -751,6 +850,48 @@ impl Material2d for RayMaterial {
     }
 }
 
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+struct CausticMaterial {
+    /// Comme pour les rayons, mais la force va de 0 a 1.
+    #[uniform(0)]
+    shape: Vec4,
+}
+
+impl Material2d for CausticMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/caustics.wesl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode2d {
+        AlphaMode2d::Blend
+    }
+
+    fn specialize(
+        _: &Material2dPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        _: Material2dKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // Le sol, multiplie par deux fois cette couleur.
+        let targets = descriptor.fragment.iter_mut().flat_map(|f| &mut f.targets);
+        for target in targets.flatten() {
+            target.blend = Some(BlendState {
+                color: BlendComponent {
+                    src_factor: BlendFactor::Dst,
+                    dst_factor: BlendFactor::Src,
+                    operation: BlendOperation::Add,
+                },
+                alpha: BlendComponent {
+                    src_factor: BlendFactor::Zero,
+                    dst_factor: BlendFactor::One,
+                    operation: BlendOperation::Add,
+                },
+            });
+        }
+        Ok(())
+    }
+}
+
 pub struct WaterPlugin;
 
 impl Plugin for WaterPlugin {
@@ -758,6 +899,7 @@ impl Plugin for WaterPlugin {
         app.add_plugins((
             Material2dPlugin::<SeaMaterial>::default(),
             Material2dPlugin::<RayMaterial>::default(),
+            Material2dPlugin::<CausticMaterial>::default(),
         ))
         .init_resource::<Water>()
         .add_systems(
@@ -768,7 +910,7 @@ impl Plugin for WaterPlugin {
                     .or_else(in_state(AppState::Won)),
             ),
         )
-        .add_systems(PostUpdate, (fill, show_water).chain());
+        .add_systems(PostUpdate, (fill, (show_water, show_caustics)).chain());
     }
 }
 
@@ -793,12 +935,14 @@ fn flow(mut commands: Commands, time: Res<Time>, level: Res<Level>, mut water: R
 fn fill(
     mut commands: Commands,
     art: Res<Art>,
+    level: Res<Level>,
     mut water: ResMut<Water>,
     seas: Query<(Entity, &Sea), Added<Sea>>,
     rays: Query<(Entity, &Rays), Added<Rays>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut sea_looks: ResMut<Assets<SeaMaterial>>,
     mut ray_looks: ResMut<Assets<RayMaterial>>,
+    mut caustic_looks: ResMut<Assets<CausticMaterial>>,
 ) {
     if seas.is_empty() && rays.is_empty() {
         return;
@@ -842,6 +986,21 @@ fn fill(
             Mesh2d(square.clone()),
             MeshMaterial2d(ray_looks.add(RayMaterial { shape })),
         ));
+        let mut chunks: HashMap<_, Vec<Bed>> = HashMap::new();
+        for bed in beds(&level, rays) {
+            let key = (bed.cell.x.div_euclid(CHUNK), bed.veil);
+            chunks.entry(key).or_default().push(bed);
+        }
+        for ((_, veil), beds) in chunks {
+            let z = if veil.is_some() { ON_VEIL } else { ON_GROUND };
+            commands.spawn((
+                LevelEntity,
+                Caustics { veil },
+                Mesh2d(meshes.add(bed_mesh(beds.iter()))),
+                MeshMaterial2d(caustic_looks.add(CausticMaterial { shape })),
+                Transform::from_xyz(0.0, 0.0, z),
+            ));
+        }
     }
 }
 
@@ -887,6 +1046,40 @@ fn show_water(
             && let Some(mut look) = ray_looks.get_mut(&look.0)
         {
             look.shape.z = water.clock;
+        }
+    }
+}
+
+/// A la meme heure que les rayons, qui la traversent.
+fn show_caustics(
+    water: Res<Water>,
+    settings: Res<Settings>,
+    curtains: Query<(&Curtain, &Sprite)>,
+    mut lights: Query<(
+        &Caustics,
+        &MeshMaterial2d<CausticMaterial>,
+        &ViewVisibility,
+        &mut Visibility,
+    )>,
+    mut looks: ResMut<Assets<CausticMaterial>>,
+) {
+    let allowed = settings.glow != Glow::Off;
+    for (light, look, seen, mut visibility) in &mut lights {
+        visibility.set_if_neq(if allowed {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if !allowed || !seen.get() {
+            continue;
+        }
+        let left = light.veil.map_or(1.0, |veil| {
+            let curtain = curtains.iter().find(|(curtain, _)| curtain.0 == veil);
+            curtain.map_or(0.0, |(_, sprite)| sprite.color.alpha())
+        });
+        if let Some(mut look) = looks.get_mut(&look.0) {
+            look.shape.z = water.clock;
+            look.shape.w = left;
         }
     }
 }
@@ -991,6 +1184,62 @@ mod tests {
             }
         }
         assert!(app.world().get::<Transform>(bubble).is_none());
+    }
+
+    /// Le fond eclaire de tout un niveau.
+    fn sunny(number: usize) -> (Level, Vec<(Rays, Bed)>) {
+        let level = Level::new(Levels::load().get(number).unwrap());
+        let abyss = Rays {
+            left: 0.0,
+            right: level.width as f32 * TILE,
+            top: HEIGHT as f32 * TILE,
+            bottom: 0.0,
+            force: 0.3,
+        };
+        let sea = (0..level.width).map(|x| level.is_sea((x as f32 + 0.5) * TILE));
+        let mut all: Vec<_> = pools(sea)
+            .into_iter()
+            .map(|(left, right)| Rays {
+                left,
+                right,
+                top: SEA_LEVEL - 6.0,
+                bottom: -DEPTH as f32 * TILE,
+                ..abyss
+            })
+            .collect();
+        if level.water {
+            all = vec![abyss];
+        }
+        let lit = all.iter().flat_map(|rays| {
+            let beds = beds(&level, rays);
+            beds.into_iter().map(|bed| (*rays, bed)).collect::<Vec<_>>()
+        });
+        let lit = lit.collect();
+        (level, lit)
+    }
+
+    /// La lumiere se pose sur le fond, a decouvert, sous l'eau et nulle part
+    /// ailleurs ; et un faux mur ne se trahit pas en restant sombre.
+    #[test]
+    fn the_light_lands_on_the_sea_bed() {
+        for number in [11, 14] {
+            let (level, lit) = sunny(number);
+            assert!(lit.len() > 50, "{number}");
+            for (rays, bed) in &lit {
+                let top = (bed.tops.0 + bed.tops.1) / 2.0;
+                let x = (bed.cell.x as f32 + 0.5) * TILE;
+                assert!((rays.bottom..rays.top).contains(&top), "{number} {bed:?}");
+                let above = Vec2::new(x, top + 2.0);
+                assert!(level.swims(above), "{number} {bed:?}");
+                assert!(!level.is_ground(above), "{number} {bed:?}");
+                let ground = level.is_ground(Vec2::new(x, top - 2.0));
+                assert!(ground || bed.veil.is_some(), "{number} {bed:?}");
+            }
+            assert!(lit.iter().any(|(_, bed)| bed.suns.0 == 1.0));
+        }
+        let (_, lit) = sunny(11);
+        assert!(lit.iter().any(|(_, bed)| bed.veil.is_some()));
+        assert!(lit.iter().any(|(_, bed)| bed.suns.0 == SHADE));
     }
 
     /// Toute la lave est dessinee, une seule fois, et chaque bassin a son fond.

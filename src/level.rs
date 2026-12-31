@@ -1351,6 +1351,28 @@ impl Level {
             || self.slope(point).is_some_and(|slope| point.y < slope.top)
     }
 
+    /// Le dessus de cette case, si c'est du sol a decouvert : sa hauteur a gauche
+    /// et a droite. Un faux mur passe pour du sol.
+    pub fn bare_top(&self, cell: IVec2) -> Option<(f32, f32)> {
+        let veiled = |cell: IVec2| self.veils.iter().any(|veil| veil.contains(&cell));
+        let above = cell + IVec2::Y;
+        let open = above.y < self.ceilings[usize::try_from(cell.x).ok()?]
+            // Les grilles d'un boss s'ouvrent.
+            && matches!(self.solid(above), '.' | '(' | ')')
+            && !self.slopes.contains_key(&above)
+            && !veiled(above);
+        if !open {
+            return None;
+        }
+        let bottom = cell.y as f32 * TILE;
+        match self.slopes.get(&cell) {
+            Some(true) => Some((bottom, bottom + TILE)),
+            Some(false) => Some((bottom + TILE, bottom)),
+            None if self.solid(cell) == '#' || veiled(cell) => Some((bottom + TILE, bottom + TILE)),
+            None => None,
+        }
+    }
+
     /// Rien de solide entre ces deux endroits ?
     pub fn is_clear(&self, from: Vec2, to: Vec2) -> bool {
         let steps = (from.distance(to) / (TILE / 4.0)).ceil().max(1.0) as usize;
