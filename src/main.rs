@@ -65,6 +65,7 @@ mod lang;
 mod lesson;
 mod lettering;
 mod level;
+mod lighting;
 mod medal;
 mod memoir;
 mod menu;
@@ -177,6 +178,7 @@ use crate::{
     lesson::LessonPlugin,
     lettering::LetteringPlugin,
     level::{Levels, spawn_level},
+    lighting::LightingPlugin,
     medal::{Medals, show_rescued, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
@@ -294,7 +296,7 @@ fn main() {
                 SettingsPlugin,
                 OptionsPlugin,
                 GraphicsPlugin,
-                GleamPlugin,
+                (GleamPlugin, LightingPlugin),
                 WeatherPlugin,
                 (WaterPlugin, CurrentPlugin, ShockPlugin),
             ),

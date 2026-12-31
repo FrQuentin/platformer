@@ -74,6 +74,13 @@ fn burn(level: &mut Level, dt: f32) -> Vec<IVec2> {
 #[derive(Component)]
 pub struct Flash(f32);
 
+impl Flash {
+    /// Ce qu'elle eclaire encore, de 1 a 0.
+    pub fn light(&self) -> f32 {
+        (1.0 - self.0).clamp(0.0, 1.0)
+    }
+}
+
 /// L'image d'une explosion, a cette place.
 pub fn flash(commands: &mut Commands, art: &Art, place: Vec2, size: Vec2) {
     commands.spawn((

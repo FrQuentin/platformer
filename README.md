@@ -67,6 +67,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   tu utilises.
 - **Des sous-titres d'action** pour les joueurs sourds et malentendants : attaques,
   projectiles, pièges et secrets s'écrivent à l'écran, avec leur direction.
+- **De vraies lumières** : la lave, les lasers, les néons et les flammes éclairent les murs, qui font
+  de l'ombre. Ça se coupe dans les réglages.
 - **Des réglages complets** : graphismes, vitesse du jeu, filtres pour daltoniens…
 - En **français** et en **anglais**, sur **Mac**, **Windows** et **Linux**.
 

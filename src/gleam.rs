@@ -93,7 +93,9 @@ impl Gleam {
 
 /// Le halo d'un `Gleam`, son enfant.
 #[derive(Component)]
-struct Halo {
+pub struct Halo {
+    /// Sa force a cet instant : lighting.rs en eclaire les murs.
+    pub lit: f32,
     seed: f32,
     /// Le faux mur qui le cache : sa lumiere ne doit pas le trahir.
     veil: Option<usize>,
@@ -192,6 +194,7 @@ fn light_up(
         };
         commands.entity(entity).with_child((
             Halo {
+                lit: 0.0,
                 seed: place.x * 0.13 + place.y * 0.07,
                 veil: level.veils.iter().position(|veil| veil.contains(&cell)),
                 awake: 0.0,
@@ -218,7 +221,7 @@ fn tag(color: Color, force: f32) -> u32 {
 /// Les halos respirent, et suivent l'image de celui qui brille : effacee, ou a
 /// moitie transparente, elle n'eclaire plus autant.
 #[allow(clippy::type_complexity)]
-fn shine(
+pub fn shine(
     time: Res<Time>,
     state: Res<State<AppState>>,
     settings: Res<Settings>,
@@ -262,6 +265,7 @@ fn shine(
             (halo.awake + change).clamp(0.0, 1.0)
         };
         let mut force = gleam.beat(*clock, halo.seed) * halo.awake * sprite.color.alpha();
+        halo.lit = force;
         if halo.dark {
             force *= IN_THE_DARK;
         }

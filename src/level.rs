@@ -1363,6 +1363,10 @@ impl Level {
             || self.slope(point).is_some_and(|slope| point.y < slope.top)
     }
 
+    pub fn has_slope(&self, cell: IVec2) -> bool {
+        self.slopes.contains_key(&cell)
+    }
+
     /// Le dessus de cette case, si c'est du sol a decouvert : sa hauteur a gauche
     /// et a droite. Un faux mur passe pour du sol.
     pub fn bare_top(&self, cell: IVec2) -> Option<(f32, f32)> {

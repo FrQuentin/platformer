@@ -49,6 +49,7 @@ pub enum Field {
     Sharpness,
     AntiAliasing,
     Glow,
+    Lights,
     Particles,
     Brightness,
     Contrast,
@@ -166,6 +167,7 @@ impl Page {
                 Sharpness,
                 AntiAliasing,
                 Glow,
+                Lights,
                 Particles,
             ],
             Self::Image => &[
@@ -280,6 +282,7 @@ impl Field {
             Self::Sharpness => tr("Netteté FSR", "FSR sharpness"),
             Self::AntiAliasing => tr("Anticrénelage", "Anti-aliasing"),
             Self::Glow => tr("Lueurs (bloom)", "Bloom"),
+            Self::Lights => tr("Lumières et ombres", "Lights and shadows"),
             Self::Particles => tr("Particules", "Particles"),
             Self::Brightness => tr("Luminosité", "Brightness"),
             Self::Contrast => tr("Contraste", "Contrast"),
@@ -390,6 +393,10 @@ impl Field {
             Self::Glow => tr(
                 "Objets : une lumière douce autour des flammes, cristaux et objets magiques. Léger et Fort font aussi déborder la lave et les néons.",
                 "Objects: a soft light around flames, crystals and magic items. Soft and Strong also make lava and neon bleed.",
+            ),
+            Self::Lights => tr(
+                "La lave, les flammes et les néons éclairent le décor, et les murs font de l'ombre. Coupé : tout est éclairé pareil.",
+                "Lava, flames and neon light up the scenery, and walls cast shadows. Off: everything is evenly lit.",
             ),
             Self::Particles => tr(
                 "La quantité de neige, de feuilles, de poussière et d'éclats.",
@@ -536,6 +543,7 @@ impl Field {
             Self::Vsync => settings.vsync,
             Self::Fps => settings.show_fps,
             Self::Crt => settings.crt,
+            Self::Lights => settings.lights,
             Self::MuteAway => settings.mute_away,
             Self::Calm => settings.calm,
             Self::Marks => settings.marks,

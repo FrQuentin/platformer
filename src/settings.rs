@@ -200,6 +200,8 @@ pub struct Settings {
     pub sharpness: u8,
     pub antialiasing: AntiAliasing,
     pub glow: Glow,
+    /// La lumiere de lighting.rs.
+    pub lights: bool,
     pub particles: Amount,
     /// 50 : normaux.
     pub brightness: u8,
@@ -286,6 +288,7 @@ impl Default for Settings {
             sharpness: 60,
             antialiasing: AntiAliasing::default(),
             glow: Glow::default(),
+            lights: true,
             particles: Amount::default(),
             brightness: 50,
             contrast: 50,
@@ -589,6 +592,7 @@ impl Settings {
             Field::Quality => self.quality = self.quality.turned(step),
             Field::AntiAliasing => self.antialiasing = self.antialiasing.turned(step),
             Field::Glow => self.glow = self.glow.turned(step),
+            Field::Lights => self.lights = !self.lights,
             Field::Particles => self.particles = self.particles.turned(step),
             Field::Crt => self.crt = !self.crt,
             Field::GameSpeed => {
