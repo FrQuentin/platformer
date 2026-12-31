@@ -215,6 +215,7 @@ pub struct Boom {
 pub fn hit_with_bombs(mut enemies: Query<(Entity, &mut Enemy)>, mut booms: MessageWriter<Boom>) {
     let bodies: Vec<_> = enemies
         .iter()
+        .filter(|(_, enemy)| !enemy.is_buried())
         .map(|(_, enemy)| (enemy.position, enemy.size()))
         .collect();
     for (owner, mut enemy) in &mut enemies {

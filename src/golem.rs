@@ -180,7 +180,7 @@ pub fn roll_boulders(
     for (victim, enemy, look, mut sprite) in &mut enemies {
         let hit =
             |&(place, size): &(Vec2, Vec2)| overlaps(place, size, enemy.position, enemy.size());
-        if enemy.kind != Kind::Golem && areas.iter().any(hit) {
+        if enemy.kind != Kind::Golem && !enemy.is_buried() && areas.iter().any(hit) {
             squash(&mut commands, victim, look, &mut sprite);
             notices.write(Notice::at(What::Beaten, enemy.position));
             sfx.write(Sfx::Stomp);

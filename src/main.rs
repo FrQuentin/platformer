@@ -68,6 +68,7 @@ mod medal;
 mod memoir;
 mod menu;
 mod mine;
+mod mole;
 mod muffle;
 mod note;
 mod options;
@@ -177,6 +178,7 @@ use crate::{
     medal::{Medals, show_rescued, update_medals},
     menu::{AppState, MenuPlugin},
     mine::{load_alarms, mine_movement},
+    mole::throw_soil,
     note::{Dip, dip_hero, lift_hero, play_notes},
     options::OptionsPlugin,
     pastime::{have_fun, start_pastimes},
@@ -354,6 +356,7 @@ fn main() {
                         roll_shells,
                         roll_boulders,
                         hit_with_bombs,
+                        throw_soil,
                     )
                         .chain()
                         .run_if(foes_move),

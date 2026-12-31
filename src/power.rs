@@ -162,7 +162,7 @@ impl Prey<'_, '_> {
         let mut count = 0;
         for (entity, enemy, _, mut sprite) in &mut self.enemies {
             let caught = touched(&[zone], (enemy.position, enemy.size())).is_some();
-            if !caught || !sees(&self.level, enemy.position) {
+            if !caught || enemy.is_buried() || !sees(&self.level, enemy.position) {
                 continue;
             }
             sprite.color = Color::WHITE;
@@ -261,7 +261,7 @@ impl Prey<'_, '_> {
             return hits;
         }
         for (entity, enemy, look, mut sprite) in &mut self.enemies {
-            if spared == Some(entity) {
+            if spared == Some(entity) || enemy.is_buried() {
                 continue;
             }
             if let Some(zone) = touched(zones, (enemy.position, enemy.size())) {

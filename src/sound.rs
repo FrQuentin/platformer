@@ -99,6 +99,8 @@ pub enum Sfx {
     Boulder,
     /// Le blaireau allume une bombe (voir bomb.rs).
     Fuse,
+    /// Une taupe creuse, puis jaillit (voir mole.rs).
+    Dig,
     /// Des cailloux tombent du bord (voir hero.rs).
     Pebbles,
     /// Il caresse son compagnon (voir cuddle.rs).
@@ -141,7 +143,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 83] = [
+    const ALL: [(Self, &str); 84] = [
         (Self::Jump, "jump"),
         (Self::Dash, "dash"),
         (Self::Current, "current"),
@@ -190,6 +192,7 @@ impl Sfx {
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
         (Self::Fuse, "fuse"),
+        (Self::Dig, "dig"),
         (Self::Pebbles, "pebbles"),
         (Self::Cuddle, "cuddle"),
         (Self::Boo, "boo"),

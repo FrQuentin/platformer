@@ -160,6 +160,8 @@ pub struct Art {
     /// Voir `bomber`, et sa bombe (bomb.rs).
     pub bomber: Sheet,
     pub bomb: Sheet,
+    /// Voir `mole`.
+    pub mole: Sheet,
     pub boulder: Sheet,
     pub night_eyes: Sheet,
     /// Voir tanuki.rs.
@@ -522,6 +524,19 @@ pub mod bomber {
     pub const COUNT: usize = 25;
 }
 
+/// mole.png, dans l'ordre de generate_mole.py. D'abord sa motte, avec ou sans
+/// son museau.
+pub mod mole {
+    pub const HIDES: usize = 4;
+    pub const STIR: usize = 4; // deux images
+    pub const LEAP: usize = 6;
+    pub const RUN: usize = 7;
+    pub const STEPS: usize = 6;
+    pub const WAIT: usize = 13; // deux images
+    pub const FLAT: usize = 15;
+    pub const COUNT: usize = 16;
+}
+
 /// night.png : une ligne par animal, dans l'ordre de generate_night.py.
 /// D'abord huit images pour bouger.
 pub mod night {
@@ -782,6 +797,7 @@ pub fn load_art(
     let turtle = strip("turtle.png", UVec2::new(24, 20), turtle::COUNT);
     let golem = strip("golem.png", UVec2::new(40, 48), golem::COUNT);
     let bomber = strip("bomber.png", UVec2::new(32, 44), bomber::COUNT);
+    let mole = strip("mole.png", UVec2::splat(28), mole::COUNT);
     let bomb = strip("bomb.png", UVec2::splat(18), 2 * SPARKS);
     let boulder = strip("boulder.png", UVec2::splat(18), TURNS);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
@@ -907,6 +923,7 @@ pub fn load_art(
         golem,
         bomber,
         bomb,
+        mole,
         tanuki,
         boulder,
         night_eyes,
@@ -996,6 +1013,7 @@ mod tests {
             ("golem", 42 * golem::COUNT, 50),
             ("bomber", 34 * bomber::COUNT, 46),
             ("bomb", 20 * 2 * SPARKS, 20),
+            ("mole", 30 * mole::COUNT, 30),
             ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
             ("tanuki", 50 * tanuki::image::COUNT, 48 * tanuki::COATS),

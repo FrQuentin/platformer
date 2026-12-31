@@ -169,7 +169,7 @@ fn watch(
     }
     let foes = enemies
         .iter()
-        .filter(|(_, enemy)| !enemy.is_held())
+        .filter(|(_, enemy)| !enemy.is_held() && !enemy.is_buried())
         .filter_map(|(entity, enemy)| notice(What::Foe(entity), enemy.position, eyes, FOE, &level));
     let medals = items
         .iter()

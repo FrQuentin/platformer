@@ -46,6 +46,7 @@ use crate::{
     },
     menu::AppState,
     mine,
+    mole::MOLE,
     note::{EGG, EGG_BLOCK, NOTE},
     physics::TILE,
     pipe::{self, WAYS, is_way},
@@ -233,6 +234,11 @@ const TABS: [Tab; 12] = [
                 BOMBER,
                 "Artificier : ramasse sa bombe, et renvoie-la-lui",
                 "Bomber: pick up its bomb and throw it back",
+            ),
+            (
+                MOLE,
+                "Taupinouille : cachée sous terre, elle te saute dessus",
+                "Diggadoodle: it hides underground, then pops out",
             ),
             (
                 'G',
@@ -560,7 +566,7 @@ pub fn world_name(theme: Theme) -> &'static str {
 
 /// Ce qui vit dans le niveau, plantes et poissons compris.
 pub fn is_foe(symbol: char) -> bool {
-    symbol == BOMBER || "EHRNKV-j`u,xyz".contains(symbol)
+    [BOMBER, MOLE].contains(&symbol) || "EHRNKV-j`u,xyz".contains(symbol)
 }
 
 /// Ce qui se pose sur un tuyau : les passages secrets et les plantes.

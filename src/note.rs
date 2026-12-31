@@ -11,6 +11,7 @@ use crate::{
     climber::CLIMBER,
     current,
     level::{Level, center},
+    mole::MOLE,
     physics::{TILE, step},
     pipe::WAYS,
     player::{PLAYER_SIZE, Player},
@@ -28,7 +29,7 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 16] = [
+const WRITTEN: [(char, char); 17] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
@@ -45,6 +46,7 @@ const WRITTEN: [(char, char); 16] = [
     (current::UP, '↑'),
     (current::DOWN, '↓'),
     (BOMBER, '¢'),
+    (MOLE, '£'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

@@ -343,7 +343,7 @@ impl What {
         match self {
             Shoots | BossShoots => Bearing::Coming,
             // Il ne bouge pas : sa pierre, elle, viendra.
-            Attacks(Kind::Golem | Kind::Bomber) => Bearing::At,
+            Attacks(Kind::Golem | Kind::Bomber | Kind::Mole) => Bearing::At,
             Attacks(_) | GhostWakes | BossPrepares(_) => Bearing::From,
             PlantRises | BossEnters | BossStunned | Fireball | Meteor | Laser | Crusher
             | Cannon | IceCannon | Piranha | Icicle | Plate | Gift | Explosion | Alarm | Geyser => {
@@ -367,6 +367,7 @@ impl What {
             Self::Attacks(Kind::Stag) => &["bellow"],
             Self::Attacks(Kind::Golem) => &["golem"],
             Self::Attacks(Kind::Bomber) => &["fuse"],
+            Self::Attacks(Kind::Mole) => &["dig"],
             Self::Shoots => &["laser", "spit"],
             Self::BossShoots => &["cannon"],
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
@@ -413,6 +414,7 @@ impl What {
                 Kind::Shark => tr("Un requin fonce", "A shark charges"),
                 Kind::Golem => tr("Un golem arrache une pierre", "A golem rips out a rock"),
                 Kind::Bomber => tr("Un blaireau allume une bombe", "A badger lights a bomb"),
+                Kind::Mole => tr("Une taupe va jaillir du sol", "A mole is about to pop out"),
                 _ => tr("Un ennemi charge", "An enemy charges"),
             },
             Self::Shoots | Self::BossShoots => tr("Projectile", "Projectile"),
@@ -640,6 +642,7 @@ fn caption(sound: &str) -> Option<&'static str> {
         "cannon" => tr("Coup de canon", "Cannon shot"),
         "ice_shot" => tr("Un canon à glace tire", "An ice cannon fires"),
         "splash" => tr("Plouf !", "Splash!"),
+        "dig" => tr("Ça creuse sous terre", "Digging underground"),
         "fuse" => tr("Une mèche crépite", "A fuse crackles"),
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
         "boulder" => tr("Un rocher tombe", "A boulder lands"),
@@ -1158,6 +1161,7 @@ mod tests {
             Kind::Stag,
             Kind::Golem,
             Kind::Bomber,
+            Kind::Mole,
         ];
         let mut all = vec![
             What::Dies,

@@ -5,7 +5,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     access::{Notice, What},
     achievements::Feat,
-    art::{Animated, Art, bomber, foe, golem, night, rover, turtle},
+    art::{Animated, Art, bomber, foe, golem, mole, night, rover, turtle},
     bits::{Remains, cloud},
     bomb::{BOMBER, Bomb},
     breath::Lungs,
@@ -15,6 +15,7 @@ use crate::{
     golem::{Boulder, End},
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
+    mole::MOLE,
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
     prints::Walk,
@@ -175,6 +176,19 @@ const CROSS: Mood = Mood {
     end: 1.8,
 };
 
+/// La taupe attend sous sa motte. Le heros approche : la terre tremble, elle
+/// jaillit, puis lui court apres (voir mole.rs).
+const MOLE_IMAGE: Vec2 = Vec2::splat(56.0);
+const MOLE_SIGHT: Vec2 = Vec2::new(4.5 * TILE, 3.0 * TILE);
+const MOLE_WARNING: f32 = 0.55;
+const MOLE_LEAP: f32 = 400.0;
+/// Elle ne blesse pas tant qu'elle sort de terre.
+const MOLE_GRACE: f32 = 0.35;
+const MOLE_SPEED: f32 = 92.0;
+const MOLE_CHASE: Vec2 = Vec2::new(10.0 * TILE, 4.0 * TILE);
+/// Emportee par son elan, elle ne se retourne pas plus souvent que ca.
+const MOLE_TURN: f32 = 0.55;
+
 /// Un comportement. L'animal, lui, depend du monde (voir generate_foes.py).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
@@ -207,6 +221,8 @@ pub enum Kind {
     Golem,
     /// Il lance des bombes, qu'on peut lui renvoyer.
     Bomber,
+    /// Cachee sous terre, elle jaillit et court apres le heros.
+    Mole,
 }
 
 impl Kind {
@@ -226,6 +242,7 @@ impl Kind {
             '-' => Self::Turtle,
             '`' => Self::Golem,
             BOMBER => Self::Bomber,
+            MOLE => Self::Mole,
             _ => return None,
         })
     }
@@ -282,6 +299,12 @@ impl Kind {
                 custom_size: Some(BOMBER_IMAGE),
                 ..art.bomber.sprite(first)
             }
+        } else if self == Self::Mole {
+            // Sortie de terre : dans l'editeur, on la reconnait.
+            Sprite {
+                custom_size: Some(MOLE_IMAGE),
+                ..art.mole.sprite(first + mole::LEAP)
+            }
         } else if self.night_row().is_some() {
             Sprite {
                 custom_size: Some(NIGHT_IMAGE),
@@ -295,7 +318,7 @@ impl Kind {
     fn first_image(self, theme: Theme) -> usize {
         if matches!(
             self,
-            Self::Rover | Self::Shark | Self::Turtle | Self::Golem | Self::Bomber
+            Self::Rover | Self::Shark | Self::Turtle | Self::Golem | Self::Bomber | Self::Mole
         ) {
             return 0;
         }
@@ -383,6 +406,8 @@ pub struct Enemy {
     pub crash: Vec<IVec2>,
     /// Blaireau : la bombe qu'il a lancee, meme dans les pattes du heros.
     pub bomb: Option<Bomb>,
+    /// Taupe : elle est sortie de terre.
+    out: bool,
     /// Rover, golem, blaireau : deja abime, et encore sonne pour ce temps.
     hurt: bool,
     stun: f32,
@@ -441,6 +466,7 @@ impl Enemy {
             boulder: None,
             crash: Vec::new(),
             bomb: None,
+            out: false,
             hurt: false,
             stun: 0.0,
             dive: Vec2::ZERO,
@@ -508,6 +534,7 @@ impl Enemy {
     pub fn mouth(&self) -> Option<Vec2> {
         let (x, y) = match self.kind {
             Kind::Turtle if self.shell != Shell::Out => return None,
+            Kind::Mole if self.is_buried() => return None,
             Kind::Spitter | Kind::Rover | Kind::Golem | Kind::Shark => return None,
             // La chauve-souris dort.
             Kind::Bat if self.is_dozing() => return None,
@@ -522,12 +549,28 @@ impl Enemy {
             Kind::Snake => (35.0, 12.0),
             Kind::Stag => (32.0, 38.0),
             Kind::Bomber => (20.0, 28.0),
+            Kind::Mole => (22.0, 12.0),
         };
         Some(Vec2::new(x, y))
     }
 
     pub fn faces_left(&self) -> bool {
         self.direction <= 0.0
+    }
+
+    /// Une taupe sous sa motte : rien ne la touche, et elle ne touche rien.
+    pub fn is_buried(&self) -> bool {
+        self.kind == Kind::Mole && !self.out
+    }
+
+    /// Elle creuse, et va jaillir.
+    pub fn stirs(&self) -> bool {
+        self.is_buried() && self.clock > 0.0
+    }
+
+    /// Elle jaillit a cette image.
+    pub fn bursts_out(&self) -> bool {
+        self.kind == Kind::Mole && self.out && self.stun == MOLE_GRACE
     }
 
     pub fn is_still(&self) -> bool {
@@ -548,6 +591,7 @@ impl Enemy {
         match self.kind {
             Kind::Bat => self.clock <= 0.0,
             Kind::Turtle => self.is_still() && self.clock < SHELL_NAP - SHELL_WAKE,
+            Kind::Mole => self.is_buried(),
             _ => self.naps(),
         }
     }
@@ -669,6 +713,7 @@ impl Enemy {
             Kind::Rover | Kind::Golem | Kind::Shark | Kind::Bat => false,
             Kind::Charger | Kind::Snake | Kind::Stag => !self.is_charging(),
             Kind::Turtle => self.shell == Shell::Out,
+            Kind::Mole => self.out && self.stun <= 0.0,
             _ => !self.naps(),
         }
     }
@@ -690,7 +735,7 @@ impl Enemy {
         }
         let moves = matches!(
             self.kind,
-            Kind::Walker | Kind::Spiky | Kind::Charger | Kind::Stag
+            Kind::Walker | Kind::Spiky | Kind::Charger | Kind::Stag | Kind::Mole
         );
         let edge = -self.direction * (self.size().x / 2.0 + 2.0);
         self.velocity.x = 0.0;
@@ -745,6 +790,7 @@ impl Enemy {
             Kind::Shark => self.stalk(gap, level, dt),
             Kind::Rover => self.drive(gap, level, dt),
             Kind::Turtle => self.roll(level, dt),
+            Kind::Mole => self.tunnel(gap, level, dt),
             Kind::Golem | Kind::Bomber => self.lob(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
@@ -993,6 +1039,62 @@ impl Enemy {
         }
     }
 
+    fn tunnel(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
+        if !self.out {
+            self.velocity.x = 0.0;
+            self.fall(level, dt);
+            if self.clock == 0.0 {
+                let near = gap.x.abs() < MOLE_SIGHT.x && gap.y.abs() < MOLE_SIGHT.y;
+                if !near || !self.grounded || !self.sees(gap, level) {
+                    return;
+                }
+            }
+            self.direction = toward;
+            self.clock += dt;
+            if self.clock >= MOLE_WARNING {
+                (self.out, self.clock, self.stun) = (true, 0.0, MOLE_GRACE);
+                self.velocity.y = MOLE_LEAP;
+            }
+            return;
+        }
+        self.stun = (self.stun - dt).max(0.0);
+        self.clock += dt;
+        if gap.x.abs() > MOLE_CHASE.x || gap.y.abs() > MOLE_CHASE.y {
+            self.walk(WALK_SPEED, level, dt);
+            return;
+        }
+        if self.grounded {
+            let late = gap.x.abs() > TILE && self.clock > MOLE_TURN;
+            if toward != self.direction && late {
+                (self.direction, self.clock) = (toward, 0.0);
+            }
+            // Au bord d'un trou, elle l'attend.
+            let edge = self.direction * (self.size().x / 2.0 + 2.0);
+            let free = self.ground_at(edge, level);
+            self.velocity.x = if free {
+                self.direction * MOLE_SPEED
+            } else {
+                0.0
+            };
+        }
+        self.fall(level, dt);
+    }
+
+    fn mole_look(&self) -> (usize, usize, f32) {
+        if self.stirs() {
+            (mole::STIR, 2, 16.0)
+        } else if self.is_buried() {
+            (0, mole::HIDES, 2.0)
+        } else if !self.grounded {
+            (mole::LEAP, 1, 1.0)
+        } else if self.velocity.x == 0.0 {
+            (mole::WAIT, 2, 3.0)
+        } else {
+            (mole::RUN, mole::STEPS, 14.0)
+        }
+    }
+
     /// Ce qu'on entend de lui, compare a l'image d'avant.
     fn noise(&self, before: &Self) -> Option<Sfx> {
         let starts = before.clock == 0.0 && self.clock > 0.0;
@@ -1009,6 +1111,7 @@ impl Enemy {
                 return starts.then_some(Sfx::Golem);
             }
             Kind::Bomber => return starts.then_some(Sfx::Fuse),
+            Kind::Mole => return (starts && self.stirs()).then_some(Sfx::Dig),
             Kind::Shark => {
                 let bites = self.is_charging() && !before.is_charging();
                 return bites.then_some(Sfx::Bite);
@@ -1046,6 +1149,10 @@ impl Enemy {
                 | Kind::Golem
                 | Kind::Bomber
         );
+        if self.kind == Kind::Mole {
+            let digs = self.stirs() && !before.stirs();
+            return digs.then_some(What::Attacks(self.kind));
+        }
         // Pour eux tous, l'horloge ne tourne que pendant une attaque.
         let starts = before.clock <= 0.0 && self.clock > 0.0;
         (hunts && starts).then_some(What::Attacks(self.kind))
@@ -1315,6 +1422,9 @@ impl Enemy {
     /// La meme chose quand son corps est plus grand (voir wolf.rs). Les
     /// graines, elles, visent toujours le renard.
     pub fn meet(&self, hero: Vec2, body: (Vec2, Vec2), hero_velocity: Vec2) -> Option<Contact> {
+        if self.is_buried() {
+            return None;
+        }
         if !self.is_held() && overlaps(body.0, body.1, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
             let turtle = self.kind == Kind::Turtle;
@@ -1390,6 +1500,11 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         // Les pieds en bas de son image.
         let height = body.custom_size.map_or(TILE, |size| size.y);
         let anchor = enemy.size().y / 2.0 / height - 0.5;
+        let mut body = body;
+        // Au debut, on ne voit que sa motte.
+        if let Some(atlas) = &mut body.texture_atlas {
+            atlas.index = first;
+        }
         (body, foe_sprite(art, foe::SEED), anchor)
     };
     let mut entity = commands.spawn((
@@ -1406,6 +1521,8 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
                     golem::FLAT
                 } else if enemy.kind == Kind::Bomber {
                     bomber::FLAT
+                } else if enemy.kind == Kind::Mole {
+                    mole::FLAT
                 } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
                     night::FLAT
                 } else {
@@ -1596,6 +1713,7 @@ pub fn enemy_look(
             }
             // Il tremble sur place.
             Kind::Turtle | Kind::Bomber if stuck => still(0),
+            Kind::Mole if stuck => (mole::WAIT, 2, 12.0),
             Kind::Snake | Kind::Stag if stuck => alert,
             Kind::Walker | Kind::Spiky | Kind::Spitter | Kind::Charger if stuck => breathe(12.0),
             Kind::Walker | Kind::Spiky => walk(12.0),
@@ -1632,6 +1750,7 @@ pub fn enemy_look(
             Kind::Rover => enemy.rover_look(),
             Kind::Golem => enemy.golem_look(),
             Kind::Bomber => enemy.bomber_look(),
+            Kind::Mole => enemy.mole_look(),
             Kind::Turtle => match enemy.shell {
                 Shell::Out => (look.first, turtle::STEPS, 8.0),
                 // Ses pattes ressortent : elle va se reveiller.

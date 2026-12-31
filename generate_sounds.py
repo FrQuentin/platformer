@@ -756,6 +756,26 @@ def fizz(duration=0.7):
     return out
 
 save("fuse", fizz())
+
+# Une taupe (voir mole.rs) : elle gratte de plus en plus vite, puis la terre
+# saute, 0,55 s plus tard.
+def dig(duration=0.95, burst=0.55):
+    dice = random.Random(17)
+    n, low, phase, out = int(RATE * duration), 0.0, 0.0, []
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.12
+        if t < burst:
+            paws = max(0.0, math.sin(2 * math.pi * (7 * t + 7 * t * t))) ** 2
+            v = 1.5 * low * paws * (0.35 + t)
+        else:
+            after = t - burst
+            phase += (150 + 420 * min(after, 0.12) / 0.12) / RATE
+            v = 1.7 * low * math.exp(-after * 13) + 0.45 * math.sin(2 * math.pi * phase) * math.exp(-after * 16)
+        out.append(v * min(1.0, i / 300, (n - i) / (RATE * 0.1)))
+    return out
+
+save("dig", dig())
 save("boulder", thud())
 
 # L'editeur de niveaux (voir editor.rs). On les entend sans arret : courts et

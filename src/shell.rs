@@ -212,7 +212,9 @@ pub fn roll_shells(
     let mut hits = Vec::new();
     for (victim, enemy, look, mut sprite) in &mut enemies {
         let shell = shells.iter().find(|(entity, place, size)| {
-            *entity != victim && overlaps(*place, *size, enemy.position, enemy.size())
+            *entity != victim
+                && !enemy.is_buried()
+                && overlaps(*place, *size, enemy.position, enemy.size())
         });
         let Some(&(shell, ..)) = shell.filter(|_| !enemy.is_lost(hero)) else {
             continue;
