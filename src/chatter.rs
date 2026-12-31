@@ -274,7 +274,8 @@ impl Chatter {
     }
 }
 
-fn random() -> f32 {
+/// Un nombre au hasard, de 0 a 1.
+pub fn random() -> f32 {
     // Chaque `RandomState` a sa propre graine.
     (RandomState::new().hash_one(0) % 10_000) as f32 / 10_000.0
 }

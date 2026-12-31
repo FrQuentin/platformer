@@ -12,6 +12,7 @@ use bevy::{
 
 use crate::{
     boss::{Kind, Trick},
+    chatter::random,
     game::{Game, Status},
     item::Item,
     level::{Level, Levels, Theme},
@@ -244,6 +245,27 @@ impl Sfx {
         (Self::Studio, "studio"),
     ];
 
+    /// A-t-il plusieurs versions ? Ce sont ceux qui reviennent sans arret.
+    fn has_versions(self) -> bool {
+        matches!(
+            self,
+            Self::Jump
+                | Self::Dash
+                | Self::Stomp
+                | Self::Smash
+                | Self::Shatter
+                | Self::Splash
+                | Self::Step(..)
+        )
+    }
+
+    /// Les noms de ses fichiers : stomp, stomp_b, stomp_c et stomp_d.
+    fn files(self, name: &str) -> Vec<String> {
+        let others = VERSIONS.iter().filter(|_| self.has_versions());
+        let others = others.map(|letter| format!("{name}{letter}"));
+        std::iter::once(name.to_string()).chain(others).collect()
+    }
+
     /// De combien sa hauteur change d'une fois a l'autre : il revient sans arret,
     /// et toujours pareil, il lasserait. Rien pour les notes et les petits airs,
     /// qui sonneraient faux, ni pour les signaux, qu'on doit reconnaitre.
@@ -300,6 +322,28 @@ impl Sfx {
     }
 }
 
+/// La fin du nom des autres versions d'un bruit.
+const VERSIONS: [&str; 3] = ["_b", "_c", "_d"];
+
+/// Le nom d'un bruit, quelle que soit sa version : stomp_c donne stomp.
+pub fn family(file: &str) -> &str {
+    let ending = VERSIONS.iter().find_map(|letter| file.strip_suffix(letter));
+    ending.unwrap_or(file)
+}
+
+/// La version a jouer apres `last`, parmi `count` : jamais deux fois la meme de
+/// suite. `luck` : de -1 a 1.
+fn next_version(last: Option<usize>, count: usize, luck: f32) -> usize {
+    let among = |choices: usize| {
+        let place = (luck + 1.0) / 2.0 * choices as f32;
+        (place as usize).min(choices - 1)
+    };
+    match last {
+        Some(last) if count > 1 => (last + 1 + among(count - 1)) % count,
+        _ => among(count),
+    }
+}
+
 /// Un nombre de -1 a 1 pour le `count`-ieme bruit. Avec le nombre d'or, deux de
 /// suite sont toujours loin l'un de l'autre : le hasard, lui, se repete.
 fn wander(count: u32) -> f32 {
@@ -309,7 +353,8 @@ fn wander(count: u32) -> f32 {
 
 #[derive(Resource)]
 struct Sounds {
-    sfx: HashMap<Sfx, Handle<AudioSource>>,
+    /// Toutes les versions de chaque bruit.
+    sfx: HashMap<Sfx, Vec<Handle<AudioSource>>>,
     click: Handle<AudioSource>,
     lose: Handle<AudioSource>,
 }
@@ -351,7 +396,11 @@ impl Plugin for SoundPlugin {
 fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Levels>) {
     commands.insert_resource(Sounds {
         sfx: Sfx::ALL
-            .map(|(sfx, name)| (sfx, assets.load(format!("sounds/{name}.ogg"))))
+            .map(|(sfx, name)| {
+                let files = sfx.files(name).into_iter();
+                let versions = files.map(|file| assets.load(format!("sounds/{file}.ogg")));
+                (sfx, versions.collect())
+            })
             .into(),
         click: assets.load("sounds/click.ogg"),
         lose: assets.load("sounds/lose.ogg"),
@@ -524,14 +573,20 @@ fn play_sfx(
     settings: Res<Settings>,
     mut requests: MessageReader<Sfx>,
     mut count: Local<u32>,
+    mut last: Local<HashMap<Sfx, usize>>,
 ) {
     for sfx in requests.read() {
         *count = count.wrapping_add(1);
-        let varied = 1.0 + sfx.spread() * wander(*count);
+        let luck = wander(*count);
+        let varied = 1.0 + sfx.spread() * luck;
         let (sfx, speed) = sfx.pitched();
         let speed = speed * varied;
-        if let Some(sound) = sounds.sfx.get(&sfx) {
-            play(&mut commands, sound, speed, &settings);
+        if let Some(versions) = sounds.sfx.get(&sfx) {
+            // Un autre tirage : sinon, chaque version aurait toujours la meme hauteur.
+            let luck = random() * 2.0 - 1.0;
+            let version = next_version(last.get(&sfx).copied(), versions.len(), luck);
+            last.insert(sfx, version);
+            play(&mut commands, &versions[version], speed, &settings);
         }
     }
 }
@@ -673,7 +728,7 @@ mod tests {
         world.init_resource::<Messages<Sfx>>();
         world.init_resource::<Settings>();
         world.insert_resource(Sounds {
-            sfx: [(Sfx::Coin, Handle::default())].into(),
+            sfx: [(Sfx::Coin, vec![Handle::default()])].into(),
             click: Handle::default(),
             lose: Handle::default(),
         });
@@ -687,6 +742,25 @@ mod tests {
         assert_eq!(speeds.len(), 10);
         assert!(speeds[..8].windows(2).all(|pair| pair[0] < pair[1]));
         assert_eq!((speeds[0], speeds[7], speeds[9]), (1.0, 2.0, 2.0));
+    }
+
+    /// Toutes les versions s'entendent, et jamais la meme deux fois de suite.
+    #[test]
+    fn versions_take_turns() {
+        assert_eq!(Sfx::Stomp.files("stomp").len(), 4);
+        assert_eq!(Sfx::Coin.files("coin"), ["coin"]);
+        let mut last = None;
+        let mut heard = [0; 4];
+        for _ in 0..4000 {
+            let version = next_version(last, 4, random() * 2.0 - 1.0);
+            assert_ne!(last, Some(version));
+            heard[version] += 1;
+            last = Some(version);
+        }
+        assert!(heard.iter().all(|&times| times > 800), "{heard:?}");
+        for luck in [-1.0, 0.0, 1.0] {
+            assert_eq!(next_version(Some(0), 1, luck), 0);
+        }
     }
 
     /// Un bruit qui revient change un peu a chaque fois ; un air, jamais.
@@ -747,8 +821,11 @@ mod tests {
     #[test]
     fn every_sound_has_its_file() {
         let folder = FileAssetReader::get_base_path().join("assets/sounds");
-        for (_, name) in Sfx::ALL {
-            assert!(folder.join(format!("{name}.ogg")).exists(), "{name}");
+        for (sfx, name) in Sfx::ALL {
+            for file in sfx.files(name) {
+                assert!(folder.join(format!("{file}.ogg")).exists(), "{file}");
+                assert_eq!(family(&file), name);
+            }
         }
         for name in SPECIAL {
             assert!(folder.join(format!("levels/{name}.ogg")).exists(), "{name}");

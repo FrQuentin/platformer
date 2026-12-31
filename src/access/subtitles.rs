@@ -22,7 +22,7 @@ use crate::{
     physics::TILE,
     player::Player,
     settings::Settings,
-    sound::Sfx,
+    sound::{Sfx, family},
     ui::{BIG, MEDIUM, label},
 };
 
@@ -930,7 +930,7 @@ fn listen(
     for sound in &sounds {
         let path = assets.get_path(sound.0.id());
         let name = path.as_ref().and_then(|path| path.path().file_stem());
-        if let Some(name) = name.and_then(|name| name.to_str())
+        if let Some(name) = name.and_then(|name| name.to_str()).map(family)
             && (settings.captions || settings.tells(Topic::Sounds, sound_rank(name)))
         {
             feed.hear(name);

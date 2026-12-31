@@ -106,7 +106,9 @@ def loudness(samples):
 
 def level(name, samples):
     """Monte ou baisse le son a son niveau ; ses pointes s'arrondissent au lieu de saturer."""
-    wanted, sound = LOUDNESS.get(name, NORMAL), np.array(samples)
+    # stomp_b est aussi fort que stomp.
+    family = name[:-2] if name[-2:] in ("_b", "_c", "_d") else name
+    wanted, sound = LOUDNESS.get(family, NORMAL), np.array(samples)
     gain, knee = 1.0, 0.6
     for _ in range(12):
         out = sound * gain
@@ -1110,21 +1112,25 @@ def grains(dice, count, last, fade):
     starts = [(at, dice.uniform(0.5, 1)) for at in np.sort(dice.uniform(0, last, count))]
     return lambda t: sum(force * np.exp(-np.maximum(t - at, 0) * fade) * (t >= at) for at, force in starts)
 
-def footstep(floor):
-    dice = np.random.default_rng(3)
+def footstep(floor, seed=3):
+    """`seed` : un autre pas sur le meme sol."""
+    dice = np.random.default_rng(seed)
+    # Le premier garde ses notes ; les autres s'en ecartent un peu.
+    off = (lambda width: 1.0) if seed == 3 else (lambda width: dice.uniform(1 - width, 1 + width))
+    tones = lambda parts: ring([(f * off(0.12), force * off(0.3), fade * off(0.2)) for f, force, fade in parts])
     puff = lambda length: lambda t: np.sin(np.pi * np.clip(t / length, 0, 1)) ** 2
     sound = {
-        "grass": lambda: rustle(dice, 1400, 5500, grains(dice, 4, 0.045, 75)) + ring([(120, 0.5, 60)]),
-        "stone": lambda: 0.6 * rustle(dice, 900, 3500, lambda t: np.exp(-t * 170)) + ring([(190, 0.6, 70), (820, 0.25, 110)]),
-        "sand": lambda: rustle(dice, 500, 2800, puff(0.11)) + ring([(95, 0.3, 50)]),
-        "snow": lambda: rustle(dice, 350, 2200, grains(dice, 11, 0.09, 130)) + ring([(100, 0.35, 50)]),
+        "grass": lambda: rustle(dice, 1400, 5500, grains(dice, 4, 0.045, 75)) + tones([(120, 0.5, 60)]),
+        "stone": lambda: 0.6 * rustle(dice, 900, 3500, lambda t: np.exp(-t * 170)) + tones([(190, 0.6, 70), (820, 0.25, 110)]),
+        "sand": lambda: rustle(dice, 500, 2800, puff(0.11)) + tones([(95, 0.3, 50)]),
+        "snow": lambda: rustle(dice, 350, 2200, grains(dice, 11, 0.09, 130)) + tones([(100, 0.35, 50)]),
         "ice": lambda: 0.3 * rustle(dice, 2500, 8000, lambda t: np.exp(-t * 200))
-            + ring([(230, 0.4, 80), (1850, 0.3, 75), (2930, 0.18, 90)]),
+            + tones([(230, 0.4, 80), (1850, 0.3, 75), (2930, 0.18, 90)]),
         "metal": lambda: 0.35 * rustle(dice, 1500, 6000, lambda t: np.exp(-t * 220))
-            + ring([(170, 0.5, 60), (540, 0.3, 38), (1390, 0.16, 45), (2230, 0.08, 55)]),
+            + tones([(170, 0.5, 60), (540, 0.3, 38), (1390, 0.16, 45), (2230, 0.08, 55)]),
         "wood": lambda: 0.3 * rustle(dice, 600, 2500, lambda t: np.exp(-t * 200))
-            + ring([(205, 0.7, 48), (430, 0.4, 65), (770, 0.15, 90)]),
-        "soft": lambda: 0.8 * rustle(dice, 180, 800, puff(0.13)) + ring([(140, 0.3, 40)]),
+            + tones([(205, 0.7, 48), (430, 0.4, 65), (770, 0.15, 90)]),
+        "soft": lambda: 0.8 * rustle(dice, 180, 800, puff(0.13)) + tones([(140, 0.3, 40)]),
     }[floor]()
     n = len(sound)
     ends = np.minimum(1, np.minimum(np.arange(n) / 60, (n - np.arange(n)) / 1200))
@@ -1297,3 +1303,45 @@ def backdrop(world):
 for world in ("meadow", "cave", "desert", "ice", "haunted", "clouds", "factory", "space", "candy", "ocean", "neon", "castle",
               "island", "pirate", "cellar"):
     save("ambience/" + world, backdrop(world).tolist())
+
+# --- D'autres versions des bruits qui reviennent sans arret (voir sound.rs) ---
+# Le premier n'a pas de lettre : stomp, puis stomp_b, stomp_c et stomp_d.
+def hiss(duration, volume):
+    return tone(1, 1, duration, "noise", volume)
+
+def squelch(low, high, duration=0.07):
+    """Un petit bruit mouille, quand la gelee s'aplatit."""
+    return tone(low, high, duration, "triangle", 0.35)
+
+VERSIONS = {
+    # Plus rond et mouille ; plus sec, avec un rebond ; plus lourd.
+    "stomp": [
+        layers(tone(290, 62, 0.17), hiss(0.06, 0.16), after(0.05, squelch(240, 520))),
+        layers(tone(360, 85, 0.13), hiss(0.05, 0.32), after(0.075, tone(210, 95, 0.07, volume=0.16))),
+        layers(tone(270, 52, 0.2), tone(135, 40, 0.18, "triangle", 0.3), hiss(0.1, 0.2)),
+    ],
+    "jump": [
+        tone(248, 655, 0.15),
+        mix(tone(268, 590, 0.17, volume=0.22), tone(268, 590, 0.17, "triangle", 0.18)),
+        tone(255, 440, 0.07) + tone(440, 640, 0.09),
+    ],
+    "dash": [
+        mix(hiss(0.22, 0.26), tone(820, 210, 0.21, "triangle", 0.26)),
+        mix(hiss(0.17, 0.2), tone(1000, 290, 0.18, "triangle", 0.32)),
+        layers(hiss(0.12, 0.16), after(0.05, hiss(0.15, 0.2)), tone(880, 200, 0.22, "triangle", 0.3)),
+    ],
+    # Les morceaux ne retombent jamais pareil.
+    "smash": [
+        layers(hiss(0.2, 0.42), tone(165, 48, 0.2, volume=0.25), after(0.09, hiss(0.05, 0.3)), after(0.16, hiss(0.04, 0.2))),
+        layers(hiss(0.24, 0.45), tone(200, 58, 0.17, volume=0.24), after(0.12, hiss(0.06, 0.28))),
+        layers(hiss(0.16, 0.48), tone(172, 45, 0.23, volume=0.27), after(0.07, hiss(0.04, 0.3)), after(0.13, hiss(0.05, 0.26)),
+               after(0.2, hiss(0.03, 0.16))),
+    ],
+    "shatter": [shatter(0.5), shatter(0.6), shatter(0.55)],
+    "splash": [plunge(0.7), plunge(0.9), plunge(0.76)],
+    **{"step_" + floor: [footstep(floor, seed) for seed in (11, 12, 13)]
+       for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft")},
+}
+for name, versions in VERSIONS.items():
+    for letter, sound in zip("bcd", versions):
+        save(f"{name}_{letter}", sound)
