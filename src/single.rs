@@ -11,7 +11,7 @@ use std::{
 
 use bevy::{prelude::*, window::PrimaryWindow};
 
-use crate::{disk, settings::data_path};
+use crate::{disk, settings::base_path};
 
 /// Le systeme enleve ce verrou quand le jeu s'arrete, meme d'un coup : le
 /// fichier reste, mais n'empeche rien.
@@ -32,7 +32,7 @@ impl Drop for Door {
 
 /// Rien si le jeu est deja ouvert. A appeler avant de lire les sauvegardes.
 pub fn enter() -> Option<Door> {
-    let door = enter_in(&data_path(""));
+    let door = enter_in(&base_path(""));
     if door.is_none() {
         eprintln!("Kitsu est deja ouvert.");
     }
@@ -94,7 +94,7 @@ fn answer(
         return;
     }
     *wait = 0.3;
-    let knock = knock.get_or_insert_with(|| data_path(KNOCK));
+    let knock = knock.get_or_insert_with(|| base_path(KNOCK));
     if fs::remove_file(knock).is_ok() {
         info!("Le jeu etait deja ouvert : il passe devant");
         window.set_minimized(false);

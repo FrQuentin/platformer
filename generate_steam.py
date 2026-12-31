@@ -4,7 +4,7 @@ A lancer apres generate_achievements.py."""
 import csv
 import re
 from pathlib import Path
-from PIL import Image, ImageEnhance
+from PIL import Image
 
 OUT = Path("target/steam")
 SIZE = 256
@@ -20,16 +20,28 @@ succes = [[text.replace('\\"', '"') for text in (one[0] or secret, *one[1:])] fo
 assert len(succes) == table.count("id: "), "un succes n'a pas ete lu"
 
 sheet = Image.open("assets/ui/achievements.png").convert("RGBA")
+
+def enlarge(image):
+    """L'image seule, le plus grand possible sans deformer ses pixels."""
+    corners = [image.getpixel((x, y))[3] for x in (0, 47) for y in (0, 47)]
+    if any(alpha == 255 for alpha in corners):
+        # Un decor : il remplit tout le cadre.
+        return image.resize((240, 240), Image.NEAREST)
+    image = image.crop(image.getbbox())
+    scale = min(208 // max(image.size), 6)
+    return image.resize((image.width * scale, image.height * scale), Image.NEAREST)
+
 OUT.mkdir(parents=True, exist_ok=True)
 for i, (name, *_) in enumerate(succes):
-    # Un cadre, et l'image agrandie quatre fois.
     icon = Image.new("RGBA", (SIZE, SIZE), EDGE)
     icon.paste(BACK, (8, 8, SIZE - 8, SIZE - 8))
-    image = sheet.crop((48 * i, 0, 48 * i + 48, 48)).resize((192, 192), Image.NEAREST)
-    icon.alpha_composite(image, (32, 32))
+    image = enlarge(sheet.crop((48 * i, 0, 48 * i + 48, 48)))
+    icon.alpha_composite(image, ((SIZE - image.width) // 2, (SIZE - image.height) // 2))
     icon = icon.convert("RGB")
     icon.save(OUT / f"{name}.png")
-    ImageEnhance.Brightness(icon.convert("L")).enhance(0.6).convert("RGB").save(OUT / f"{name}_off.png")
+    # En gris, un peu eclairci : les images sombres restent lisibles.
+    gray = icon.convert("L").point(lambda light: int(30 + light * 0.62))
+    gray.convert("RGB").save(OUT / f"{name}_off.png")
 
 with open(OUT / "succes.csv", "w", newline="", encoding="utf-8-sig") as file:
     lines = csv.writer(file, delimiter=";")

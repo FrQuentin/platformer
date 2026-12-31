@@ -6,12 +6,19 @@
 //!
 //! Ce qu'il faut regler sur le site de Steam est dans docs/steam.md.
 
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    sync::{Mutex, PoisonError},
+};
 
 use bevy::prelude::*;
 use steamworks::{AppId, Client, restart_app_if_necessary};
 
-use crate::achievements::Progress;
+use crate::{
+    account,
+    achievements::Progress,
+    settings::{base_path, choose_account},
+};
 
 /// Spacewar, le jeu d'exemple de Valve, que tout le monde peut utiliser.
 const SPACEWAR: u32 = 480;
@@ -22,6 +29,25 @@ const APP_ID: u32 = SPACEWAR;
 /// faut alors s'arreter la. Pas avec Spacewar : c'est lui que Steam lancerait.
 pub fn relaunches() -> bool {
     !cfg!(debug_assertions) && APP_ID != SPACEWAR && restart_app_if_necessary(AppId(APP_ID))
+}
+
+/// Ce que Steam a repondu, en attendant que Bevy soit la.
+static ANSWER: Mutex<Option<Result<Client, String>>> = Mutex::new(None);
+
+/// Se connecte a Steam, et choisit le dossier du compte qui joue.
+pub fn enter() {
+    let answer = Client::init_app(APP_ID).map_err(|error| format!("{error:?}"));
+    let found = answer.as_ref().ok().map(|client| {
+        let id = client.user().steam_id();
+        id.account_id().raw()
+    });
+    // Zero : personne n'est connecte.
+    match account::settle(&base_path(""), found.filter(|&id| id != 0)) {
+        Ok(Some(account)) => choose_account(account),
+        Ok(None) => {}
+        Err(error) => eprintln!("Le dossier du compte Steam n'est pas pret : {error}"),
+    }
+    *ANSWER.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
 }
 
 #[derive(Resource)]
@@ -37,12 +63,14 @@ pub struct SteamPlugin;
 
 impl Plugin for SteamPlugin {
     fn build(&self, app: &mut App) {
-        let client = match Client::init_app(APP_ID) {
-            Ok(client) => client,
-            Err(error) => {
-                warn!("Le jeu continue sans Steam : {error:?}");
+        let answer = ANSWER.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let client = match answer {
+            Some(Ok(client)) => client,
+            Some(Err(error)) => {
+                warn!("Le jeu continue sans Steam : {error}");
                 return;
             }
+            None => return,
         };
         info!("Steam est la, avec le jeu numero {APP_ID}");
         app.insert_resource(Steam {

@@ -132,7 +132,7 @@ fn reload(world: &mut World) {
 
 /// Le joueur qu'on est en train d'effacer. Si le jeu se ferme au milieu, il
 /// finit au prochain lancement, au lieu de laisser une moitie de partie.
-const ERASING: &str = "erasing";
+pub const ERASING: &str = "erasing";
 
 /// Efface la partie d'un joueur, et rien d'autre.
 fn erase(world: &mut World, player: usize) {
@@ -205,8 +205,9 @@ mod tests {
     fn the_steam_guide_knows_every_file() {
         let guide = fs::read_to_string("docs/steam.md").unwrap();
         for file in FILES {
-            assert!(guide.contains(&format!("| `Kitsu` | `{file}` |")), "{file}");
+            assert!(file.ends_with(".json"), "{file}");
         }
+        assert!(guide.contains("| `*.json` |"));
     }
 
     /// Un fichier oublie ici resterait apres "Effacer".

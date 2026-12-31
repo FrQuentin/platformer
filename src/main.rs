@@ -5,6 +5,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod access;
+#[cfg(any(feature = "steam", test))]
+mod account;
 mod achievements;
 mod ambience;
 mod areas;
@@ -249,6 +251,9 @@ fn main() {
     let Some(door) = single::enter() else {
         return;
     };
+    // Avant de lire les sauvegardes : chaque compte a les siennes.
+    #[cfg(feature = "steam")]
+    steam::enter();
     // Lus en premier : ils decident de la fenetre.
     let settings = Settings::load();
     App::new()

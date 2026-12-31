@@ -4,6 +4,7 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use bevy::{
@@ -674,8 +675,47 @@ const SLOWEST: u8 = 50;
 /// Sur macOS : ~/Library/Application Support/Platformer/
 /// Sur Windows : %APPDATA%\Kitsu\
 /// Sur Linux : ~/.local/share/kitsu/
-/// Pendant les tests : un dossier a part, jamais celui du joueur.
+/// Avec Steam, dans le dossier du compte qui joue (voir account.rs).
 pub fn data_path(file: &str) -> PathBuf {
+    let base = base_path("");
+    match ACCOUNT.get() {
+        Some(&account) => account_folder(&base, account).join(file),
+        None => base.join(file),
+    }
+}
+
+/// Le compte Steam qui joue. Choisi avant de lire quoi que ce soit.
+static ACCOUNT: OnceLock<u32> = OnceLock::new();
+
+/// Le dossier des comptes Steam.
+pub const STEAM: &str = "steam";
+
+#[cfg(feature = "steam")]
+pub fn choose_account(account: u32) {
+    let _ = ACCOUNT.set(account);
+}
+
+pub fn account_folder(base: &Path, account: u32) -> PathBuf {
+    base.join(STEAM).join(account.to_string())
+}
+
+/// A cote du dossier du compte : Steam ne doit pas les copier sur un autre
+/// ordinateur, qui n'a pas le meme ecran.
+pub fn account_settings(base: &Path, account: u32) -> PathBuf {
+    base.join(STEAM).join(format!("settings_{account}.json"))
+}
+
+fn settings_path() -> PathBuf {
+    let base = base_path("");
+    match ACCOUNT.get() {
+        Some(&account) => account_settings(&base, account),
+        None => base.join("settings.json"),
+    }
+}
+
+/// Dans le dossier du jeu, quel que soit le compte.
+/// Pendant les tests : un dossier a part, jamais celui du joueur.
+pub fn base_path(file: &str) -> PathBuf {
     if cfg!(test) {
         let folder = format!("kitsu_tests_{}", std::process::id());
         return env::temp_dir().join(folder).join(file);
@@ -703,7 +743,7 @@ fn linux_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
 }
 
 /// Sans reglages, a-t-il quand meme deja joue ? Il a alors d'autres fichiers.
-fn has_played(folder: &Path) -> bool {
+pub fn has_played(folder: &Path) -> bool {
     let files = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut names = files.map(|file| file.file_name().to_string_lossy().into_owned());
     names.any(|name| name.ends_with(".json"))
@@ -712,7 +752,7 @@ fn has_played(folder: &Path) -> bool {
 impl Settings {
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     pub fn load() -> Self {
-        let path = data_path("settings.json");
+        let path = settings_path();
         // Regarde avant : illisible, il est mis de cote.
         let known = path.exists();
         let mut settings = match disk::read(&path) {
@@ -733,7 +773,7 @@ impl Settings {
     }
 
     pub fn store(&self) {
-        if let Err(error) = disk::write_later(&data_path("settings.json"), self) {
+        if let Err(error) = disk::write_later(&settings_path(), self) {
             warn!("Impossible d'enregistrer les reglages : {error}");
         }
     }

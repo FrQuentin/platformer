@@ -39,39 +39,36 @@ Avec **Steam Auto-Cloud**, Steam copie les fichiers lui-même, au lancement et �
 rien à coder. À régler dans **Steam Cloud Settings** :
 
 - **Quota** : 10 Mo et 500 fichiers par joueur, par exemple.
-- **Root Paths** : une ligne par motif, avec la racine `WinAppDataRoaming`, le système
-  `[Cross-Platform]` et **Recursive** coché (pour les dossiers `player_2`, `player_3`...).
+- **Root Paths** : deux lignes, avec la racine `WinAppDataRoaming`, le système
+  `[Cross-Platform]` et **Recursive** coché (pour les autres joueurs et les niveaux créés).
 
 | Subdirectory | Pattern |
 |---|---|
-| `Kitsu` | `save.json` |
-| `Kitsu` | `records.json` |
-| `Kitsu` | `times.json` |
-| `Kitsu` | `races.json` |
-| `Kitsu` | `medals.json` |
-| `Kitsu` | `shop.json` |
-| `Kitsu` | `achievements.json` |
-| `Kitsu` | `cups.json` |
-| `Kitsu` | `stats.json` |
-| `Kitsu` | `memoir.json` |
-| `Kitsu` | `talk.json` |
-| `Kitsu` | `map.json` |
-| `Kitsu` | `my_medals.json` |
-| `Kitsu/levels` | `level_*.json` |
+| `Kitsu/steam/{Steam3AccountID}` | `*.json` |
+| `Kitsu/steam/{Steam3AccountID}` | `*.bak` |
 
-`settings.json` n'y est pas : l'écran, le son et les touches restent propres à chaque
-ordinateur. Les noms des joueurs y sont aussi, donc ils ne suivent pas.
+Les `.bak` sont les copies de secours. Il les faut aussi : sinon, une partie effacée sur un
+ordinateur reviendrait sur l'autre.
 
-- **Root Overrides** : sur Mac et Linux, le dossier n'a pas le même nom.
+- **Root Overrides** : sur Mac et Linux, le dossier n'a pas le même nom. Cocher **Replace
+  Path**.
 
-| Original Root | OS | New Root | Add/Replace Path | Replace Path |
-|---|---|---|---|---|
-| `WinAppDataRoaming` | macOS | `MacAppSupport` | `Platformer` | voir plus bas |
-| `WinAppDataRoaming` | Linux | `LinuxXdgDataHome` | `kitsu` | voir plus bas |
+| Original Root | OS | New Root | Add/Replace Path |
+|---|---|---|---|
+| `WinAppDataRoaming` | macOS | `MacAppSupport` | `Platformer/steam/{Steam3AccountID}` |
+| `WinAppDataRoaming` | Linux | `LinuxXdgDataHome` | `kitsu/steam/{Steam3AccountID}` |
 
-**À vérifier sur le site** : « Replace Path » remplace tout le sous-dossier. C'est bon pour
-`Kitsu`, mais `Kitsu/levels` perdrait son `levels`. L'aperçu de Steamworks montre les
-dossiers obtenus : c'est lui qui dira s'il faut séparer les niveaux créés.
+L'aperçu de Steamworks montre les dossiers obtenus : vérifier qu'ils sont bien ceux-là.
+
+## Les sauvegardes
+
+Chaque compte Steam a son dossier, `steam/<compte>`, dans celui du jeu : ses joueurs, leurs
+parties et ses niveaux créés. Ses réglages sont à côté, dans `steam/settings_<compte>.json` :
+l'écran, le son, les touches et les noms des joueurs restent propres à chaque ordinateur.
+
+- Le premier compte qui joue reprend la partie d'avant Steam. Elle est copiée : la version
+  sans Steam garde la sienne, et les deux avancent ensuite chacune de leur côté.
+- Si Steam n'est pas là, c'est le dernier compte qui joue.
 
 La documentation : [Steam Cloud](https://partner.steamgames.com/doc/features/cloud) et
 [les succès](https://partner.steamgames.com/doc/features/achievements).
