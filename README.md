@@ -24,6 +24,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   une salle au trésor sous le sol…
 - **Des dalles anciennes** qui font apparaître des plateformes pour quelques secondes. Parfois,
   l'une mène à la suivante, et l'ordre compte.
+- **Des coraux** de toutes les couleurs au fond des abysses et de la mer autour de l'île, qui se balancent
+  dans le courant.
 - **Des portes qui s'ouvrent vraiment** : battant, double battant ou panneaux qui coulissent, selon le
   monde. Kitsu y entre, et elles se referment derrière lui.
 - **Des murs qui n'en sont pas** : une étincelle, une pièce qui mène droit dans la pierre… Aucun

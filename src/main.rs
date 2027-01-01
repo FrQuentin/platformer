@@ -26,6 +26,7 @@ mod chatter;
 mod checkpoint;
 mod climber;
 mod clip;
+mod coral;
 mod cuddle;
 mod cups;
 mod current;

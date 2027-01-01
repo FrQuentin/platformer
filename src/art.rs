@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::{
     bits,
     bomb::SPARKS,
-    boost, butterfly, geyser,
+    boost, butterfly, coral, geyser,
     golem::TURNS,
     grass::Supple,
     hazard,
@@ -87,6 +87,8 @@ pub struct Art {
     /// Voir `ground` et `tuft`.
     pub grounds: Sheet,
     pub tufts: Sheet,
+    /// Voir coral.rs.
+    pub corals: Sheet,
     /// Le relief des niveaux (voir tops.rs).
     pub tops: Sheet,
     pub block_tops: Sheet,
@@ -782,6 +784,16 @@ pub fn load_art(
     let grounds = lines("grounds.png", ground::COLUMNS, ground::ROWS);
     let worlds = Theme::DIMENSIONS.len() + 2;
     let tufts = lines("tufts.png", tuft::COLUMNS, worlds);
+    let corals = Sheet {
+        image: assets.load("corals.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(coral::SIZE),
+            coral::COLUMNS as u32,
+            coral::KINDS as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let icicle = Sheet {
         image: assets.load("icicle.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -886,6 +898,7 @@ pub fn load_art(
         rover,
         grounds,
         tufts,
+        corals,
         tops,
         block_tops,
         platform_tops,
@@ -964,7 +977,7 @@ pub struct Swaying {
     pub fps: f32,
 }
 
-const WIND_FRAMES: usize = 8;
+pub const WIND_FRAMES: usize = 8;
 /// La rafale met une image a parcourir autant de cases du niveau.
 const GUST: f32 = 1.3;
 
@@ -1072,6 +1085,7 @@ mod tests {
                 18 * tuft::COLUMNS,
                 18 * (Theme::DIMENSIONS.len() + 2),
             ),
+            ("corals", 34 * coral::COLUMNS, 34 * coral::KINDS),
             ("blocks", 18 * LOOP, 18 * block::ROWS),
             ("platforms", 18 * LOOP, 18 * platform::ROWS),
             (

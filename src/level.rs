@@ -20,6 +20,7 @@ use crate::{
     butterfly::spawn_butterflies,
     checkpoint,
     climber::{self, CLIMBER, spawn_climbers},
+    coral::{coral_at, is_wet, spawn_corals},
     current::{self, Currents, spawn_currents},
     dark::{door_sprite, glint, spawn_door, spawn_light},
     den::spawn_den,
@@ -1566,6 +1567,7 @@ pub fn spawn_level(
     spawn_peaks(&mut commands, &art, file, &level);
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
+    spawn_corals(&mut commands, &art, file);
     spawn_butterflies(&mut commands, &art, file);
     spawn_den(&mut commands, &art, &assets, file);
     for hazard in &level.hazards {
@@ -1858,7 +1860,17 @@ fn spawn_tufts(commands: &mut Commands, art: &Art, file: &LevelFile) {
         let Some(kind) = tuft_at(file, cell) else {
             continue;
         };
-        let first = file.theme.row() * tuft::COLUMNS + kind * tuft::FRAMES;
+        // Un corail a pris sa place.
+        if coral_at(file, cell).is_some() {
+            continue;
+        }
+        // Au fond de la mer, des algues plutot que les fleurs de l'ile.
+        let theme = if is_wet(file, cell + IVec2::Y) {
+            Theme::Ocean
+        } else {
+            file.theme
+        };
+        let first = theme.row() * tuft::COLUMNS + kind * tuft::FRAMES;
         let mut entity = commands.spawn((
             LevelEntity,
             Swaying { first, fps: 7.0 },

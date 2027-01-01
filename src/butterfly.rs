@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::Art,
+    coral::is_wet,
     level::{LevelEntity, LevelFile, Theme, center, tuft_at},
     menu::AppState,
     physics::{TILE, step},
@@ -188,6 +189,9 @@ fn butterfly_at(file: &LevelFile, cell: IVec2) -> Option<Butterfly> {
         (cell.x as u32 ^ 0x5bd1).wrapping_mul(0x9e37_79b1) ^ (cell.y as u32).wrapping_mul(77);
     let dice = (dice ^ (dice >> 13)) as usize;
     let above = cell + IVec2::Y;
+    if is_wet(file, above) {
+        return None;
+    }
     let free = |cell: IVec2| {
         cell.y < file.ceiling(cell.x) && file.at(cell) == '.' && !veil::covers(file, cell)
     };
