@@ -20,6 +20,7 @@ use crate::{
     access::{Notice, What},
     access::{blink, is_calm},
     achievements::Feat,
+    art::Retouch,
     bits::{Bit, Remains, Toss, blow_up, cloud, throw},
     camera::{SHAKE_TIME, Shake},
     difficulty::Difficulty,
@@ -1797,11 +1798,9 @@ fn show_dirt(
     };
     visibility.set_if_neq(Visibility::Inherited);
     let image = body.texture_atlas.as_ref().map_or(0, |atlas| atlas.index) % POSES;
-    if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = (boss.kind as usize * DEGREES + degree) * POSES + image;
-    }
-    sprite.flip_x = body.flip_x;
-    sprite.color = tint(color, body.color);
+    sprite.show((boss.kind as usize * DEGREES + degree) * POSES + image);
+    sprite.flip(body.flip_x);
+    sprite.paint(tint(color, body.color));
 }
 
 fn show_boss(
@@ -1817,10 +1816,8 @@ fn show_boss(
     // Sans flashs, il garde la couleur qui previent.
     let blink = is_calm() || blink(clock, 8.0);
     let image = boss.image(clock);
-    if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = first_image(boss.kind) + image;
-    }
-    sprite.flip_x = !boss.facing_left;
+    sprite.show(first_image(boss.kind) + image);
+    sprite.flip(!boss.facing_left);
     sprite.color = match boss.state {
         Mood::Asleep => Color::srgb(0.65, 0.62, 0.75),
         Mood::Warn if blink => Color::srgb(1.0, 0.5, 0.45),
@@ -1835,7 +1832,7 @@ fn show_boss(
         _ => Color::WHITE,
     };
     let alpha = sprite.color.alpha() * boss.alpha();
-    sprite.color.set_alpha(alpha);
+    sprite.fade(alpha);
     // Il s'enfonce derriere le sol.
     transform.translation.z = if boss.is_low() { -0.1 } else { 2.5 };
     let shiver = matches!(
@@ -1919,11 +1916,9 @@ fn show_echoes(
         let z = transform.translation.z;
         *transform = place;
         transform.translation.z = z;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
-        }
-        sprite.flip_x = flip;
-        sprite.color = shadow.with_alpha(alpha);
+        sprite.show(image);
+        sprite.flip(flip);
+        sprite.paint(shadow.with_alpha(alpha));
     }
 }
 
@@ -1960,15 +1955,13 @@ fn show_arms(
             boss.floor + shift
         };
         sprite.flip_y = arm.down;
-        sprite.flip_x = i % 2 == 1;
+        sprite.flip(i % 2 == 1);
         let image = if limp {
             WHIPS + (clock * 7.0) as usize % STUCKS
         } else {
             (clock * 15.0 + 3.0 * i as f32) as usize % WHIPS
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
-        }
+        sprite.show(image);
     }
 }
 
@@ -2040,7 +2033,7 @@ fn show_shots(
             .and_then(|i| extras.get(i))
             .filter(|_| i < SHOTS)
         {
-            sprite.flip_x = false;
+            sprite.flip(false);
             Some((image, place, 0.0, scale))
         } else if i == SHOTS + STARS {
             // Seulement pour un canon.
@@ -2064,9 +2057,7 @@ fn show_shots(
         };
         visibility.set_if_neq(Visibility::Inherited);
         gleam.set_if_neq(shot_gleam(image));
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
-        }
+        sprite.show(image);
         transform.translation.x = place.x;
         transform.translation.y = place.y;
         transform.rotation = Quat::from_rotation_z(angle);
@@ -2097,10 +2088,8 @@ fn show_omen(
         0.5 * omen.alpha,
     ));
     let lit = usize::from(blink(time.elapsed_secs(), 6.0));
-    if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = lit * TRICKS + omen.trick as usize;
-    }
-    sprite.color.set_alpha(omen.alpha);
+    sprite.show(lit * TRICKS + omen.trick as usize);
+    sprite.fade(omen.alpha);
     transform.translation.x = omen.place.x;
     transform.translation.y = omen.place.y;
     transform.scale = Vec3::splat(omen.scale);

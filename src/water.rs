@@ -17,7 +17,7 @@ use bevy::{
 };
 
 use crate::{
-    art::{Art, liquid},
+    art::{Art, Retouch, liquid},
     bits::{Bit, Toss, throw},
     camera::GameCamera,
     current,
@@ -392,7 +392,7 @@ fn rise(
             commands.entity(entity).despawn();
         }
         let left = (bubble.life - bubble.age) * 3.0;
-        sprite.color.set_alpha(left.clamp(0.0, 1.0));
+        sprite.fade(left.clamp(0.0, 1.0));
     }
 }
 

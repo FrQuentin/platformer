@@ -423,7 +423,7 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
         lose: assets.load("sounds/lose.ogg"),
     });
 
-    let title = "sounds/music.ogg".to_string();
+    let title = TITLE.to_string();
     let songs = levels.names().map(|(number, _)| level_song(number));
     // Un niveau sans musique garde celle de l'accueil.
     let songs = songs.map(|song| song.unwrap_or(title.clone()));
@@ -432,6 +432,15 @@ fn setup_sounds(mut commands: Commands, assets: Res<AssetServer>, levels: Res<Le
         .chain(songs)
         .chain(SPECIAL.map(|name| format!("sounds/levels/{name}.ogg")));
     commands.insert_resource(Playlist(songs.map(|song| assets.load(song)).collect()));
+}
+
+/// La musique de l'accueil ; les autres ont leur dossier.
+const TITLE: &str = "sounds/music.ogg";
+const SONGS: &str = "sounds/levels/";
+
+/// Ce son est une musique, qui se charge comme une `Song`.
+pub fn is_song(path: &str) -> bool {
+    path == TITLE || path.starts_with(SONGS)
 }
 
 /// Les musiques qui ne sont pas celles d'un niveau.

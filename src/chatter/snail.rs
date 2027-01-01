@@ -13,6 +13,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 use super::{Bubble, Chatter, POP, TalkArt, Tone, lines::Words, open_bubble, random};
 use crate::{
     achievements::Progress,
+    art::Retouch,
     camera::camera_follow,
     debug::time_flows,
     game::{Game, Status},
@@ -902,7 +903,7 @@ fn show(
 ) {
     for (snail, mut sprite, children) in &mut snails {
         sprite.rect = Some(part(snail.row, snail.image()));
-        sprite.flip_x = snail.left;
+        sprite.flip(snail.left);
         for &child in children {
             let Ok((mut sign, mut shown)) = signs.get_mut(child) else {
                 continue;

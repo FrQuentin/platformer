@@ -15,6 +15,7 @@ use bevy::{
 };
 
 use crate::{
+    art::Retouch,
     camera::{GameCamera, camera_follow},
     enemy::{Dying, Enemy},
     hazard::{Hazard, Trap},
@@ -89,7 +90,7 @@ fn dim_backdrop(
         place.translation.y = camera.translation.y;
         let color = VEIL.with_alpha(THICKEST * f32::from(settings.backdrop) / 100.0);
         if sprite.color != color {
-            sprite.color = color;
+            sprite.paint(color);
         }
     }
 }

@@ -8,7 +8,7 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 
 use crate::{
-    art::Art,
+    art::{Art, Retouch},
     coral::is_wet,
     level::{LevelEntity, LevelFile, Theme, center, tuft_at},
     menu::AppState,
@@ -257,11 +257,9 @@ fn flutter(
         let depth = if resting { PERCHED } else { ALOFT };
         transform.translation = butterfly.position.extend(depth);
         if butterfly.velocity.x.abs() > 12.0 {
-            sprite.flip_x = butterfly.velocity.x < 0.0;
+            sprite.flip(butterfly.velocity.x < 0.0);
         }
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = butterfly.image();
-        }
+        sprite.show(butterfly.image());
     }
 }
 

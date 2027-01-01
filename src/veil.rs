@@ -6,7 +6,7 @@ use bevy::{platform::collections::HashSet, prelude::*};
 
 use crate::{
     access::{Notice, What},
-    art::Art,
+    art::{Art, Retouch},
     bits::{Bit, Toss, throw},
     level::{Level, LevelEntity, LevelFile, SLOPES, SOLID, center, veil_sprite},
     physics::{TILE, step},
@@ -95,7 +95,7 @@ pub fn spawn_veils(commands: &mut Commands, art: &Art, file: &LevelFile, level: 
 /// Dans l'editeur, on voit a travers.
 pub fn thin_veils(mut curtains: Query<&mut Sprite, Added<Curtain>>) {
     for mut sprite in &mut curtains {
-        sprite.color.set_alpha(0.55);
+        sprite.fade(0.55);
     }
 }
 
@@ -124,7 +124,7 @@ pub fn lift_veils(
         let gone = now == Some(curtain.0);
         let wanted = (alpha + if gone { -change } else { change }).clamp(0.0, 1.0);
         if alpha != wanted {
-            sprite.color.set_alpha(wanted);
+            sprite.fade(wanted);
         }
     }
     *clock += step(&time);

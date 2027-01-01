@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    art::{Animated, Art, MEDAL_FRAMES},
+    art::{Animated, Art, MEDAL_FRAMES, Retouch},
     disk,
     game::Game,
     item::Item,
@@ -243,7 +243,7 @@ pub fn show_rescued(
         transform.scale = Vec3::splat(medal.size());
         // Eblouissante, puis de sa vraie couleur.
         let light = 1.0 + 1.5 * (1.0 - t);
-        sprite.color = Color::linear_rgb(light, light, light);
+        sprite.paint(Color::linear_rgb(light, light, light));
         if before < SHINE && medal.age >= SHINE {
             sparkle(&mut commands, place, Item::Medal(medal.index));
         }

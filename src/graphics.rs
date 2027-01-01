@@ -114,11 +114,14 @@ impl Quality {
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AntiAliasing {
+    /// "msaa" : longtemps le reglage d'office, alors qu'il coutait cher sans
+    /// rien changer a l'image. Qui le veut vraiment peut le remettre.
+    #[default]
+    #[serde(alias = "msaa")]
     Off,
     Fxaa,
     Smaa,
-    /// Celui du jeu avant l'arrivee de ces options.
-    #[default]
+    #[serde(rename = "msaa4")]
     Msaa,
 }
 
@@ -286,14 +289,14 @@ impl Preset {
             Self::High => (
                 Upscaler::Off,
                 quality,
-                AntiAliasing::Msaa,
+                AntiAliasing::Off,
                 Glow::Objects,
                 Amount::Normal,
             ),
             Self::Ultra => (
                 Upscaler::Off,
                 quality,
-                AntiAliasing::Msaa,
+                AntiAliasing::Off,
                 Glow::Soft,
                 Amount::Many,
             ),
@@ -647,7 +650,7 @@ fn apply_camera_effects(
 
 /// Attend avant l'image suivante. Le depart de chacune est calcule d'apres la
 /// precedente : une attente un peu longue est rattrapee.
-fn limit_fps(settings: Res<Settings>, mut next: Local<Option<Instant>>) {
+pub fn limit_fps(settings: Res<Settings>, mut next: Local<Option<Instant>>) {
     if settings.fps_limit == 0 {
         *next = None;
         return;
@@ -678,6 +681,15 @@ mod tests {
         settings.saturation = 50;
         settings.color_filter = ColorFilter::Deutan;
         assert!(needed(&settings));
+    }
+
+    #[test]
+    fn old_settings_lose_the_useless_antialiasing() {
+        let read = |text: &str| serde_json::from_str::<AntiAliasing>(text).unwrap();
+        assert_eq!(read("\"msaa\""), AntiAliasing::Off);
+        for &choice in AntiAliasing::ALL {
+            assert_eq!(read(&serde_json::to_string(&choice).unwrap()), choice);
+        }
     }
 
     /// Ceux d'avant les halos les decouvrent ; qui n'en veut pas le reste.

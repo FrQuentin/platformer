@@ -6,7 +6,7 @@ use bevy::{ecs::system::SystemParam, prelude::*, sprite::Anchor};
 use crate::{
     access::is_calm,
     achievements::Feat,
-    art::{Animated, Art, LOOP, bonus, power},
+    art::{Animated, Art, LOOP, Retouch, bonus, power},
     bits::{Bit, Toss, throw},
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
@@ -165,7 +165,7 @@ impl Prey<'_, '_> {
             if !caught || enemy.is_untouchable() || !sees(&self.level, enemy.position) {
                 continue;
             }
-            sprite.color = Color::WHITE;
+            sprite.paint(Color::WHITE);
             self.commands
                 .entity(entity)
                 .remove::<(Enemy, Animated)>()
@@ -398,9 +398,9 @@ pub fn use_powers(
         if part >= 1.0 {
             prey.commands.entity(entity).despawn();
         } else if bolt.flash {
-            sprite.color.set_alpha(0.35 * (1.0 - part));
-        } else if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = (part * power::BOLT_FRAMES as f32) as usize;
+            sprite.fade(0.35 * (1.0 - part));
+        } else {
+            sprite.show((part * power::BOLT_FRAMES as f32) as usize);
         }
     }
     if game.status != Status::Playing {
@@ -457,9 +457,7 @@ pub fn use_powers(
         }
         transform.translation.x = position.x;
         transform.translation.y = position.y;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = fire_image(clock);
-        }
+        sprite.show(fire_image(clock));
         fire.trail += dt;
         if fire.trail > TRAIL_EVERY {
             fire.trail = 0.0;
@@ -565,9 +563,7 @@ pub fn update_glows(
         });
         transform.translation.x = place.x + acting.shift + acting.roll.x;
         transform.translation.y = place.y + acting.roll.y;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = fire_image(clock);
-        }
+        sprite.show(fire_image(clock));
     }
 }
 

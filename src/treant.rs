@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::Art,
+    art::{Art, Retouch},
     bits::{Bit, Toss, throw},
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Kind, Look, squash},
@@ -321,9 +321,7 @@ pub fn run_treants(
             continue;
         };
         transform.translation = place(&sprout);
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = sprout.image();
-        }
+        sprite.show(sprout.image());
     }
     for sprout in left {
         commands.spawn((

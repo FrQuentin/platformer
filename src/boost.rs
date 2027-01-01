@@ -8,7 +8,7 @@ use bevy::prelude::*;
 
 use crate::{
     access::is_calm,
-    art::Art,
+    art::{Art, Retouch},
     gamepad::Pad,
     hero::Acting,
     item::Item,
@@ -219,10 +219,8 @@ pub fn play_boost(
         let (height, scale) = match show {
             Show::Halo => {
                 let fade = (boost.elapsed / 0.1).min((LENGTH - boost.elapsed) / 0.15);
-                sprite.color = tone(boost.item).with_alpha(0.85 * fade.clamp(0.0, 1.0));
-                if let Some(atlas) = &mut sprite.texture_atlas {
-                    atlas.index = boost.beat() % HALO_FRAMES;
-                }
+                sprite.paint(tone(boost.item).with_alpha(0.85 * fade.clamp(0.0, 1.0)));
+                sprite.show(boost.beat() % HALO_FRAMES);
                 if wolf { (30.0, 1.6) } else { (6.0, 1.0) }
             }
             Show::Held => {

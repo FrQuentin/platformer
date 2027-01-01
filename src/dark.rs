@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, DOOR_LOOKS, DOOR_STEPS, light},
+    art::{Animated, Art, DOOR_LOOKS, DOOR_STEPS, Retouch, light},
     gleam::{self, Gleam},
     level::{Level, LevelEntity, Theme},
     physics::{TILE, step},
@@ -73,9 +73,7 @@ pub fn update_darkness(
     transform.translation = hero.extend(DARK);
     transform.scale = Vec2::splat(scale).extend(1.0);
     // La lumiere tremble un peu, comme une flamme.
-    if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = [0, 1, 2, 1][(time.elapsed_secs() * 6.0) as usize % 4];
-    }
+    sprite.show([0, 1, 2, 1][(time.elapsed_secs() * 6.0) as usize % 4]);
 }
 
 /// Ce qui brille chez un animal, par-dessus le noir : son enfant.
@@ -104,9 +102,9 @@ pub fn update_eyes(
         let Ok((body, place)) = animals.get(animal.parent()) else {
             continue;
         };
-        sprite.flip_x = body.flip_x;
-        if let (Some(eyes), Some(body)) = (&mut sprite.texture_atlas, &body.texture_atlas) {
-            eyes.index = body.index;
+        sprite.flip(body.flip_x);
+        if let Some(body) = &body.texture_atlas {
+            sprite.show(body.index);
         }
         // Chacun a son rythme.
         let clock = time.elapsed_secs() + place.translation.x * 0.001;
@@ -190,7 +188,7 @@ pub fn fade_glows(
     for (place, mut sprite) in &mut glows {
         let far = hero.distance(place.translation.truncate());
         let light = ((far - 100.0) / 70.0).clamp(0.0, 1.0);
-        sprite.color = Color::WHITE.with_alpha(light);
+        sprite.paint(Color::WHITE.with_alpha(light));
     }
 }
 
@@ -240,11 +238,7 @@ pub fn swing_doors(
         };
         door.open = (door.open + change).clamp(0.0, 1.0);
         let image = door.first + door_look(door.open, time.elapsed_secs());
-        if let Some(atlas) = &mut sprite.texture_atlas
-            && atlas.index != image
-        {
-            atlas.index = image;
-        }
+        sprite.show(image);
     }
 }
 

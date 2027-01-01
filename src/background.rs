@@ -4,6 +4,7 @@
 use bevy::{camera::ScalingMode, prelude::*};
 
 use crate::{
+    art::Retouch,
     camera::GameCamera,
     game::Game,
     level::{HEIGHT, Levels, Theme},
@@ -171,11 +172,12 @@ pub fn spawn_background(mut commands: Commands, assets: Res<AssetServer>) {
 }
 
 /// Les lumieres du decor respirent, doucement.
-pub fn breathe(time: Res<Time>, mut glows: Query<&mut Sprite, With<Glow>>) {
+pub fn breathe(time: Res<Time>, mut glows: Query<(&mut Sprite, &InheritedVisibility), With<Glow>>) {
     let clock = time.elapsed_secs();
     let power = 0.72 + 0.2 * (clock * 1.7).sin() + 0.08 * (clock * 4.3).sin();
-    for mut sprite in &mut glows {
-        sprite.color.set_alpha(power);
+    // Les autres mondes sont caches.
+    for (mut sprite, _) in glows.iter_mut().filter(|(_, shown)| shown.get()) {
+        sprite.fade(power);
     }
 }
 
@@ -204,7 +206,7 @@ pub fn scroll_background(
     time: Res<Time>,
     stroll: Res<Stroll>,
     camera: Single<(&Transform, &Projection), With<GameCamera>>,
-    mut layers: Query<(&Theme, &Parallax, &mut Transform), Without<GameCamera>>,
+    mut layers: Query<(&Theme, &Parallax, &Visibility, &mut Transform), Without<GameCamera>>,
 ) {
     let (camera, projection) = camera.into_inner();
     // Si la camera recule, le decor grandit pour couvrir tout l'ecran.
@@ -219,7 +221,11 @@ pub fn scroll_background(
     // En haut d'une tour, le paysage descend. Pas dans une grotte : ses images
     // vont jusqu'en haut.
     let lift = (camera.y - LAYER.y / 2.0).max(0.0);
-    for (theme, parallax, mut transform) in &mut layers {
+    for (theme, parallax, visibility, mut transform) in &mut layers {
+        // Le decor d'un autre monde.
+        if *visibility == Visibility::Hidden {
+            continue;
+        }
         let mut scroll = camera.x * parallax.speed + time.elapsed_secs() * parallax.wind;
         if parallax.looping {
             // Pas pour le soleil : il finirait par sortir de l'ecran.

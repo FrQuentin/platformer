@@ -387,8 +387,8 @@ impl Field {
                 "Brings details back after FSR upscaling.",
             ),
             Self::AntiAliasing => tr(
-                "Adoucit les bords en escalier. MSAA garde le pixel art net ; FXAA et SMAA lissent toute l'image.",
-                "Smooths jagged edges. MSAA keeps pixel art crisp; FXAA and SMAA smooth the whole image.",
+                "FXAA et SMAA adoucissent toute l'image. MSAA garde le pixel art net, mais coûte cher pour un effet presque invisible.",
+                "FXAA and SMAA soften the whole image. MSAA keeps pixel art crisp, but costs a lot for a barely visible effect.",
             ),
             Self::Glow => tr(
                 "Objets : une lumière douce autour des flammes, cristaux et objets magiques. Léger et Fort font aussi déborder la lave et les néons.",

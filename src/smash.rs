@@ -3,6 +3,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    art::Retouch,
     bits::{Bit, Film, Toss, bounce, throw},
     graphics::Amount,
     level::{Level, LevelEntity},
@@ -175,15 +176,13 @@ pub fn move_debris(
         transform.rotate_z(-debris.velocity.x.signum() * debris.spin * dt);
         let left = 1.0 - debris.age / debris.life;
         let Some(film) = film else {
-            sprite.color.set_alpha((left * 2.0).min(1.0));
+            sprite.fade((left * 2.0).min(1.0));
             continue;
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = film.image(debris.age, debris.life);
-        }
+        sprite.show(film.image(debris.age, debris.life));
         // Les autres rapetissent d'eux-memes.
         if film.tumbles() {
-            sprite.color.set_alpha((left * 4.0).min(1.0));
+            sprite.fade((left * 4.0).min(1.0));
         }
     }
 }

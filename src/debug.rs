@@ -429,9 +429,19 @@ pub fn foes_move(debug: Res<Debug>) -> bool {
     !debug.freeze_foes
 }
 
+/// Cmd sur Mac, Ctrl + Maj ailleurs : le debut des raccourcis de debug.
+pub fn shortcut(keys: &ButtonInput<KeyCode>) -> bool {
+    if cfg!(target_os = "macos") {
+        keys.any_pressed(SUPER)
+    } else {
+        // Ctrl seul peut servir a sauter en courant vers la droite.
+        keys.any_pressed(CONTROL) && keys.any_pressed(SHIFT)
+    }
+}
+
 /// Ouvert, le panneau garde pour lui le clavier, la souris et la manette.
 #[allow(clippy::too_many_arguments)]
-fn read_input(
+pub fn read_input(
     mut messages: ResMut<Messages<KeyboardInput>>,
     mut cursor: Local<MessageCursor<KeyboardInput>>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -448,14 +458,8 @@ fn read_input(
         .filter(|event| event.state.is_pressed())
         .map(|event| (event.key_code, event.repeat))
         .collect();
-    let combination = if cfg!(target_os = "macos") {
-        keys.any_pressed(SUPER)
-    } else {
-        // Ctrl seul peut servir a sauter en courant vers la droite.
-        keys.any_pressed(CONTROL) && keys.any_pressed(SHIFT)
-    };
     let was_open = debug.open;
-    if combination && rebinding.target.is_none() {
+    if shortcut(&keys) && rebinding.target.is_none() {
         // Ce D ne doit ni deplacer le heros, ni changer un reglage.
         keys.reset(KeyCode::KeyD);
         if pressed.contains(&(KeyCode::KeyD, false)) && *state.get() != AppState::Splash {

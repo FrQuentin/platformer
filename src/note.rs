@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Art, block},
+    art::{Art, Retouch, block},
     beaver::BEAVER,
     bomb::BOMBER,
     boxes::BOX,
@@ -207,9 +207,7 @@ pub fn play_notes(
         key.sunk = approach(key.sunk, goal(down), dt);
         transform.translation.y = center(key.cell).y - key.sunk;
         transform.translation.z = if key.sunk > 0.0 { BEHIND } else { 0.0 };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = if down { block::NOTE_LIT } else { block::NOTE };
-        }
+        sprite.show(if down { block::NOTE_LIT } else { block::NOTE });
     }
 }
 

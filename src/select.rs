@@ -352,8 +352,6 @@ impl Journey {
 /// l'ouverture.
 #[derive(Resource)]
 struct MapArt {
-    /// Pour chaque carte : le sol, la mer ou les etoiles, et ce qui bouge.
-    worlds: [[Handle<Image>; 3]; 2],
     nodes: Handle<Image>,
     pips: Handle<Image>,
     marker: Handle<Image>,
@@ -368,10 +366,6 @@ impl MapArt {
     fn load(assets: &AssetServer) -> Self {
         let load = |name: &str| assets.load(format!("map/{name}.png"));
         Self {
-            worlds: [
-                ["land", "sea", "life"].map(load),
-                ["secret", "night", "secret_life"].map(load),
-            ],
             nodes: load("nodes"),
             pips: load("pips"),
             marker: load("marker"),
@@ -618,7 +612,12 @@ fn spawn_map(
         ))
         .with_children(|screen| {
             let size = MAP * ZOOM;
-            let [land, sea, life] = &picture.worlds[world as usize];
+            // Le sol, la mer ou les etoiles, et ce qui bouge.
+            let [land, sea, life] = &match world {
+                World::Adventure => ["land", "sea", "life"],
+                World::Secret => ["secret", "night", "secret_life"],
+            }
+            .map(|name| assets.load::<Image>(format!("map/{name}.png")));
             screen
                 .spawn((
                     MapImage,

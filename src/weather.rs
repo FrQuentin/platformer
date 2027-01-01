@@ -12,7 +12,7 @@ use bevy::{
 };
 
 use crate::{
-    art::Art,
+    art::{Art, Retouch},
     camera::GameCamera,
     dark::SHINE,
     gleam::Gleam,
@@ -498,9 +498,7 @@ pub fn drift(
         // Rien du ciel ne vole dans la mer.
         let soaked = level.is_sea(place.x) && place.y < SEA_LEVEL;
         let visible = wanted && home && !soaked && place.y > floor;
-        sprite
-            .color
-            .set_alpha(if visible { particle.alpha(*clock) } else { 0.0 });
+        sprite.fade(if visible { particle.alpha(*clock) } else { 0.0 });
     }
 }
 

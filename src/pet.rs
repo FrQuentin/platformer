@@ -10,7 +10,7 @@ use std::{
 use bevy::prelude::*;
 
 use crate::{
-    art::Art,
+    art::{Art, Retouch},
     breath::Lungs,
     cuddle::Cuddle,
     dirt::Dirt,
@@ -743,10 +743,8 @@ pub fn pet_movement(
     let paws = at - Vec2::Y * (PLAYER_SIZE.y / 2.0 - 2.0);
     let inside = level.solid((paws / TILE).floor().as_ivec2()) == 'T';
     transform.translation.z = if inside { pipe::BEHIND } else { DEPTH };
-    sprite.flip_x = pet.left;
-    if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = frame(pet.kind, clock, mood, low);
-    }
+    sprite.flip(pet.left);
+    sprite.show(frame(pet.kind, clock, mood, low));
 }
 
 /// Le compagnon qui court derriere le heros sur l'ecran-titre.
@@ -773,9 +771,7 @@ pub fn update_title_pet(
     let far = if wardrobe.has_tails() { 10.0 } else { 0.0 };
     transform.translation.x = TITLE_X - far;
     transform.translation.y = ground + height(kind, clock);
-    if let Some(atlas) = &mut sprite.texture_atlas {
-        atlas.index = walk(kind, clock);
-    }
+    sprite.show(walk(kind, clock));
 }
 
 #[cfg(test)]

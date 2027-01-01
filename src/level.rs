@@ -1,6 +1,6 @@
 //! Les niveaux : lecture des fichiers JSON et construction.
 
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, time::Instant};
 
 use bevy::{
     asset::io::file::FileAssetReader,
@@ -25,6 +25,7 @@ use crate::{
     current::{self, Currents, spawn_currents},
     dark::{door_sprite, glint, spawn_door, spawn_light},
     den::spawn_den,
+    diagnostic::Loading,
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE, POLE_SIZE},
@@ -1500,6 +1501,7 @@ pub fn spawn_level(
     assets: Res<AssetServer>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
+    commands.insert_resource(Loading(game.level, Instant::now()));
     let taken = medals.get(game.level);
     for entity in &old {
         commands.entity(entity).despawn();

@@ -7,7 +7,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, LOOP},
+    art::{Animated, Art, LOOP, Retouch},
     hazard::{Hazard, Trap},
     level::{Level, LevelEntity, LevelFile},
     physics::TILE,
@@ -216,14 +216,6 @@ pub fn spawn_chute(commands: &mut Commands, art: &Art, hazard: &Hazard) {
     ));
 }
 
-fn show(sprite: &mut Sprite, image: usize) {
-    if let Some(atlas) = &mut sprite.texture_atlas
-        && atlas.index != image
-    {
-        atlas.index = image;
-    }
-}
-
 /// Le broyeur mache ce qu'il avale, et la goulotte s'allume avant de lacher.
 pub fn run_grinders(
     time: Res<LevelTime>,
@@ -242,11 +234,11 @@ pub fn run_grinders(
             (since < CHEWS && (face.left..face.right).contains(&end)).then_some(since)
         });
         let image = chewing.map_or(0, |since| 1 + (since / 0.1) as usize % 2);
-        show(&mut sprite, image);
+        sprite.show(image);
     }
     for (Chute(hazard), mut sprite) in &mut chutes {
         let left = EVERY - hazard.clock(now).rem_euclid(EVERY);
-        show(&mut sprite, usize::from(left < WARNS));
+        sprite.show(usize::from(left < WARNS));
     }
 }
 

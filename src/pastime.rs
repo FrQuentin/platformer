@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::Art,
+    art::{Art, Retouch},
     bits::{Bit, FRAMES, Toss, throw},
     enemy::{Enemy, Kind, Pose, Stance},
     game::Game,
@@ -313,9 +313,7 @@ pub fn have_fun(
         let (from, to) = (from.x + side, to.x - side);
         transform.translation.x = from + (to - from) * far;
         transform.translation.y = floor + 6.0 + up;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = Bit::Ball as usize * FRAMES + (pastime.play * 12.0) as usize % FRAMES;
-        }
+        sprite.show(Bit::Ball as usize * FRAMES + (pastime.play * 12.0) as usize % FRAMES);
     }
 }
 

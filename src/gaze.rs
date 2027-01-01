@@ -11,6 +11,7 @@ use bevy::{
 use serde::Deserialize;
 
 use crate::{
+    art::Retouch,
     enemy::Enemy,
     hero,
     item::Item,
@@ -286,11 +287,9 @@ fn move_eye(
         let place = -anchor.0 * size + aside * zoom * Vec2::new(1.0, -1.0);
         transform.translation = place.extend(DEPTH);
         sprite.custom_size = Some(EYE.as_vec2() * zoom);
-        sprite.flip_x = body.flip_x;
-        sprite.color = body.color;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
-        }
+        sprite.flip(body.flip_x);
+        sprite.paint(body.color);
+        sprite.show(image);
     }
 }
 

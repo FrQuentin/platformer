@@ -9,6 +9,7 @@ use bevy::{asset::io::file::FileAssetReader, sprite::Anchor};
 
 use super::*;
 use crate::{
+    art::Retouch,
     dirt::{Dirt, tint},
     level::Level,
     wolf,
@@ -312,8 +313,8 @@ pub(super) fn update_clothes(
         transform.translation = place.extend(transform.translation.z);
         sprite.rect = Some(piece.rect);
         sprite.custom_size = Some(piece.rect.size() * zoom);
-        sprite.flip_x = hero.flip_x;
-        sprite.color = color;
+        sprite.flip(hero.flip_x);
+        sprite.paint(color);
     }
 }
 

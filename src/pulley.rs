@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Art, pulley as image, rigging},
+    art::{Art, Retouch, pulley as image, rigging},
     hazard::Kind,
     lang::tr,
     level::{DEPTH, Level, LevelEntity, LevelFile, SKY, Theme},
@@ -678,29 +678,34 @@ pub fn pulley_movement(
     for (board, mut place, mut sprite) in &mut boards {
         let (shift, alpha) = look(board.index);
         let wanted = top(board.index) + board.shift + shift;
-        sprite.color.set_alpha(alpha);
-        place.translation = wanted.extend(place.translation.z);
+        sprite.fade(alpha);
+        let wanted = place.with_translation(wanted.extend(place.translation.z));
+        place.set_if_neq(wanted);
     }
     for (strand, mut place, mut sprite) in &mut strands {
         let (shift, alpha) = look(strand.index);
-        sprite.color.set_alpha(alpha);
+        sprite.fade(alpha);
         let mut wanted = top(strand.index) + Vec2::Y * strand.along;
         // Ce qui depasse attend derriere la roue.
         wanted.y = wanted.y.min(strand.end);
         wanted += shift;
-        place.translation = wanted.extend(place.translation.z);
+        let wanted = place.with_translation(wanted.extend(place.translation.z));
+        place.set_if_neq(wanted);
     }
     // Quand la gauche monte, la corde file vers la droite.
     for (piece, mut place, mut sprite) in &mut across {
         let (shift, alpha) = look(piece.index);
-        sprite.color.set_alpha(alpha);
-        place.translation.y = piece.y + shift.y;
-        place.translation.x = piece.x + lift(piece.index).rem_euclid(PART);
+        sprite.fade(alpha);
+        let x = piece.x + lift(piece.index).rem_euclid(PART);
+        let wanted = Vec3::new(x, piece.y + shift.y, place.translation.z);
+        let wanted = place.with_translation(wanted);
+        place.set_if_neq(wanted);
     }
     for (wheel, mut place) in &mut wheels {
         let pulley = level.pulley(wheel.0);
         let turned = pulley.map_or(0.0, |pulley| lift(pulley.left)) / RADIUS;
-        place.rotation = Quat::from_rotation_z(-turned);
+        let wanted = place.with_rotation(Quat::from_rotation_z(-turned));
+        place.set_if_neq(wanted);
     }
 }
 

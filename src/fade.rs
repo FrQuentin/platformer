@@ -5,6 +5,7 @@
 use bevy::{ecs::message::Messages, picking::PickingSystems, prelude::*};
 
 use crate::{
+    gallery::Gallery,
     gamepad::{Pad, read_pads},
     level::spawn_level,
     menu::{Action, AppState},
@@ -13,6 +14,8 @@ use crate::{
 /// La nuit tombe, puis se leve, en secondes.
 const FALL: f32 = 0.16;
 const LIFT: f32 = 0.26;
+/// Au plus, ce que les images du nouvel ecran peuvent faire durer le noir.
+const PATIENCE: f32 = 2.0;
 /// La meme nuit que dans l'histoire.
 const NIGHT: Color = Color::srgb(0.05, 0.04, 0.08);
 
@@ -137,6 +140,7 @@ fn hold(
     mut mouse: ResMut<ButtonInput<MouseButton>>,
     mut pad: ResMut<Pad>,
     mut actions: ResMut<Messages<Action>>,
+    (assets, mut gallery): (Option<Res<AssetServer>>, ResMut<Gallery>),
 ) {
     // Un ecran long a installer ne fait pas sauter le fondu.
     let dt = time.delta_secs().min(1.0 / 30.0);
@@ -150,7 +154,11 @@ fn hold(
         mouse.clear();
         pad.release();
         actions.clear();
-        if *age >= FALL {
+        let ready = assets.is_none_or(|assets| {
+            gallery.open(to, &assets);
+            gallery.is_ready(&assets)
+        });
+        if *age >= FALL && (ready || *age >= FALL + PATIENCE) {
             next.set(to.clone());
             *night = Night::Lifting(0.0, 1.0);
         } else {
@@ -204,6 +212,7 @@ mod tests {
             .insert_state(state)
             .init_resource::<Time<Real>>()
             .init_resource::<Night>()
+            .init_resource::<Gallery>()
             .init_resource::<Pad>()
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()

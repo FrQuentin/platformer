@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Art, ground},
+    art::{Art, Retouch, ground},
     enemy::Enemy,
     level::{Level, LevelEntity, LevelFile, SOLID, Theme},
     physics::TILE,
@@ -207,8 +207,8 @@ fn cast_shades(
     for (mut transform, mut sprite, mut visibility) in &mut shades {
         let shown = match wanted.next() {
             Some((place, alpha)) => {
-                *transform = place;
-                sprite.color.set_alpha(alpha);
+                transform.set_if_neq(place);
+                sprite.fade(alpha);
                 Visibility::Inherited
             }
             None => Visibility::Hidden,

@@ -6,7 +6,7 @@ use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     access::{blink, is_calm},
-    art::{Animated, Art},
+    art::{Animated, Art, Retouch},
     cuddle::Cuddle,
     dirt::Dirt,
     finish::Stage,
@@ -817,11 +817,11 @@ pub fn animate_hero(
 
     let flipped = sprite.flip_x;
     if player.finale.is_some() {
-        sprite.flip_x = false; // le mat est a sa droite
+        sprite.flip(false); // le mat est a sa droite
     } else if player.sliding || player.is_hanging() || cuddle.is_on() {
-        sprite.flip_x = player.facing_left;
+        sprite.flip(player.facing_left);
     } else if velocity.x.abs() > 1.0 {
-        sprite.flip_x = velocity.x < 0.0;
+        sprite.flip(velocity.x < 0.0);
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
     // Son museau n'entre pas dans les murs : son image recule.
@@ -898,7 +898,7 @@ pub fn animate_hero(
         _ => acting.lean,
     };
     transform.rotation = Quat::from_rotation_z(tilt);
-    sprite.color = tint(player, time.elapsed_secs());
+    sprite.paint(tint(player, time.elapsed_secs()));
 
     let (mut image, mut place, mut visibility) = effect.into_inner();
     let Some((first, frames, fps)) = shown else {
@@ -948,7 +948,7 @@ pub fn dash_trail(
         } else {
             // Du bleu clair au bleu nuit, comme les flammes de la jauge.
             // L'orange ne contient presque pas de bleu : il faut le pousser fort.
-            sprite.color = Color::linear_rgba(0.06, 2.4 * left, 40.0, left.sqrt());
+            sprite.paint(Color::linear_rgba(0.06, 2.4 * left, 40.0, left.sqrt()));
         }
     }
 

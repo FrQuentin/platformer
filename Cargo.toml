@@ -19,7 +19,14 @@ capture = ["dep:image"]
 
 [dependencies]
 # "serialize" permet d'enregistrer les touches (KeyCode) dans un fichier.
-bevy = { version = "0.20.1", features = ["serialize"] }
+# Sans la 3D de Bevy, qui travaillait a chaque image pour rien ; smaa_luts est
+# pour l'anticrenelage SMAA.
+bevy = { version = "0.20.1", default-features = false, features = [
+    "2d", "ui", "audio", "bevy_anti_alias", "smaa_luts", "zstd_rust", "serialize",
+] }
+# La version de Bevy : seulement pour le tableau de diagnostic (voir
+# diagnostic.rs). "trace" annonce chaque systeme, "debug" garde leurs noms.
+bevy_ecs = { version = "0.20.1", features = ["trace", "debug"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 # La langue du systeme, au premier lancement.
@@ -34,11 +41,18 @@ image = { version = "0.25", default-features = false, optional = true }
 [target.'cfg(windows)'.dependencies]
 hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
 
+# La memoire du jeu, pour le tableau de diagnostic. Sur Mac, Bevy la lui fait
+# taire : on la demande directement au systeme.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+
 [build-dependencies]
 winresource = "0.1.34"
 
 # Les vibrations de la manette sur Mac (voir haptics.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
+# La memoire du jeu (voir diagnostic/machine.rs).
+libc = "0.2"
 objc2 = "0.6"
 objc2-core-haptics = "0.3"
 objc2-foundation = "0.3"

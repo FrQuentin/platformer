@@ -6,7 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     access::{blink, is_calm},
-    art::{Art, switches as image},
+    art::{Art, Retouch, switches as image},
     gleam::{GOLD, Gleam},
     hazard::{INTACT, Kind, platform_part},
     level::{Level, LevelEntity},
@@ -172,16 +172,9 @@ pub fn show_plates(
     let (place, player) = player.into_inner();
     let hero = place.translation.truncate();
     let standing = player.grounded.then_some(hero);
-    let show = |sprite: &mut Sprite, index: usize| {
-        if let Some(atlas) = &mut sprite.texture_atlas
-            && atlas.index != index
-        {
-            atlas.index = index;
-        }
-    };
     for (look, mut sprite) in &mut plates {
         let down = level.is_pressed(&level.touched, look.0, standing);
-        show(&mut sprite, image::PLATE + usize::from(down));
+        sprite.show(image::PLATE + usize::from(down));
     }
     for (slab, mut sprite, mut gleam) in &mut slabs {
         let left = level.touched[slab.0];
@@ -193,10 +186,7 @@ pub fn show_plates(
             };
         let lit = is_summoned(left) && !blinks;
         gleam.force = if lit { 0.3 } else { 0.0 };
-        show(
-            &mut sprite,
-            if lit { image::LIT } else { image::GHOST } + slab.1,
-        );
+        sprite.show(if lit { image::LIT } else { image::GHOST } + slab.1);
     }
     // La plus pressee de celles qui sont pres de lui.
     let near = level.platforms.iter().zip(&level.touched);

@@ -1057,10 +1057,51 @@ pub fn sway(
             } else {
                 frame
             };
-        if let Some(atlas) = &mut sprite.texture_atlas
-            && atlas.index != image
+        sprite.show(image);
+    }
+}
+
+/// Change une image seulement si ca se voit. Meme reecrite a l'identique, Bevy
+/// la croit nouvelle et la reprepare : avec des centaines a l'ecran, ca compte.
+pub trait Retouch {
+    /// Cette case de sa planche.
+    fn show(&mut self, index: usize);
+    fn fade(&mut self, alpha: f32);
+    fn paint(&mut self, color: Color);
+    fn flip(&mut self, flipped: bool);
+}
+
+/// La plus petite nuance qu'un ecran sache montrer.
+const SHADE: f32 = 1.0 / 255.0;
+
+impl Retouch for Mut<'_, Sprite> {
+    fn show(&mut self, index: usize) {
+        let shown = self.texture_atlas.as_ref().map(|atlas| atlas.index);
+        if shown.is_some_and(|shown| shown != index)
+            && let Some(atlas) = &mut self.texture_atlas
         {
-            atlas.index = image;
+            atlas.index = index;
+        }
+    }
+
+    fn fade(&mut self, alpha: f32) {
+        let before = self.color.alpha();
+        // Tout a fait visible ou invisible : il faut y arriver vraiment.
+        let end = alpha <= 0.0 || alpha >= 1.0;
+        if before != alpha && (end || (before - alpha).abs() >= SHADE / 2.0) {
+            self.color.set_alpha(alpha);
+        }
+    }
+
+    fn paint(&mut self, color: Color) {
+        if self.color != color {
+            self.color = color;
+        }
+    }
+
+    fn flip(&mut self, flipped: bool) {
+        if self.flip_x != flipped {
+            self.flip_x = flipped;
         }
     }
 }
@@ -1087,15 +1128,38 @@ impl Animated {
 pub fn animate(time: Res<Time>, mut sprites: Query<(&Animated, &mut Sprite)>) {
     for (animation, mut sprite) in &mut sprites {
         let frame = (time.elapsed_secs() * animation.fps) as usize % animation.frames;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = animation.first + frame;
-        }
+        sprite.show(animation.first + frame);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une image remise telle quelle ne passe pas pour nouvelle.
+    #[test]
+    fn only_real_changes_count() {
+        let mut world = World::new();
+        let sprite = Sprite::from_atlas_image(Handle::default(), TextureAtlas::default());
+        let id = world.spawn(sprite).id();
+        let mut changes = |retouch: &dyn Fn(&mut Mut<Sprite>)| {
+            world.clear_trackers();
+            let mut sprite = world.get_mut::<Sprite>(id).unwrap();
+            retouch(&mut sprite);
+            sprite.is_changed()
+        };
+        for same in [
+            (&|s: &mut Mut<Sprite>| s.show(0)) as &dyn Fn(&mut Mut<Sprite>),
+            &|s| s.fade(1.0),
+            &|s| s.paint(Color::WHITE),
+            &|s| s.flip(false),
+        ] {
+            assert!(!changes(same));
+        }
+        assert!(changes(&|s| s.show(3)) && !changes(&|s| s.show(3)));
+        assert!(changes(&|s| s.fade(0.5)) && !changes(&|s| s.fade(0.501)));
+        assert!(changes(&|s| s.fade(0.0)) && changes(&|s| s.flip(true)));
+    }
 
     /// Une planche regeneree sans changer ses constantes ici, ou l'inverse.
     #[test]

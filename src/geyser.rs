@@ -6,7 +6,7 @@ use bevy::{audio::Volume, prelude::*};
 use crate::{
     access::{Notice, What},
     ambience::nearness,
-    art::Art,
+    art::{Art, Retouch},
     bits::{Bit, Toss, throw},
     camera::{SHAKE_TIME, Shake},
     level::{Level, LevelEntity, Theme},
@@ -177,9 +177,7 @@ pub fn geyser_eruptions(
         } else {
             image::JET
         } + if level.theme.has_sea() { COLUMNS } else { 0 };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = first + (now * 18.0) as usize % 4;
-        }
+        sprite.show(first + (now * 18.0) as usize % 4);
     }
     for (vent, mut transform) in &mut vents {
         let geyser = level.geysers[vent.0];

@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     access::{Notice, What},
-    art::{Art, LOOP, gadget, platform},
+    art::{Art, LOOP, Retouch, gadget, platform},
     ghost,
     level::{SEA_LEVEL, Theme},
     physics::TILE,
@@ -391,12 +391,10 @@ pub fn hazard_movement(
         transform.translation.y = pose.center.y;
         if let Some((tilt, left)) = hazard.heading(time.seconds()) {
             transform.rotation = Quat::from_rotation_z(tilt);
-            sprite.flip_x = left;
+            sprite.flip(left);
         }
         let broken = level.is_shattered(hazard, time.seconds());
-        sprite
-            .color
-            .set_alpha(if broken { 0.0 } else { pose.alpha });
+        sprite.fade(if broken { 0.0 } else { pose.alpha });
     }
 }
 
@@ -418,7 +416,7 @@ pub fn settle_hazards(
         };
         transform.translation.x = hazard.home.x;
         transform.translation.y = hazard.home.y + shift;
-        sprite.color.set_alpha(alpha);
+        sprite.fade(alpha);
     }
     for (Rod(hazard), mut transform, mut sprite) in &mut rods {
         let Trap::Crusher { drop } = hazard.trap else {
@@ -467,11 +465,7 @@ pub fn settle_platforms(
     for (tile, mut transform, mut sprite) in &mut tiles {
         let platform = &level.platforms[tile.index];
         let image = (still_row(platform.kind) + tile.part) * LOOP;
-        if let Some(atlas) = &mut sprite.texture_atlas
-            && atlas.index != image
-        {
-            atlas.index = image;
-        }
+        sprite.show(image);
         transform.translation.x = platform.home.x + tile.offset;
         transform.translation.y = platform.home.y - TILE / 2.0;
     }
@@ -615,9 +609,7 @@ pub fn animate_springs(
     for (entity, mut spring, mut sprite) in &mut springs {
         let step = (spring.0 / SPRING_STEP) as usize;
         let last = SPRING_STEPS.len() - 1;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = SPRING_STEPS[step.min(last)];
-        }
+        sprite.show(SPRING_STEPS[step.min(last)]);
         if step >= last {
             commands.entity(entity).remove::<Spring>();
         }
@@ -773,11 +765,7 @@ pub fn gun_movement(time: Res<LevelTime>, mut guns: Query<(&Gun, &mut Transform,
         };
         let (image, back) = gun_look(hazard.clock(time.seconds()) % SHOT_CYCLE);
         transform.translation.x = hazard.home.x + side * (GUN_SHIFT - back);
-        if let Some(atlas) = &mut sprite.texture_atlas
-            && atlas.index != image
-        {
-            atlas.index = image;
-        }
+        sprite.show(image);
     }
 }
 
@@ -795,15 +783,13 @@ pub fn laser_movement(time: Res<LevelTime>, mut parts: Query<(&LaserPart, &mut S
     for (part, mut sprite) in &mut parts {
         let pose = part.hazard.pose(now);
         let row = if part.impact {
-            sprite.color.set_alpha(if pose.deadly { 1.0 } else { 0.0 });
+            sprite.fade(if pose.deadly { 1.0 } else { 0.0 });
             gadget::IMPACT
         } else {
             let state = usize::from(pose.alpha > 0.0) + usize::from(pose.deadly);
             gadget::EMITTER + state
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = row * LOOP + (now * 14.0) as usize % LOOP;
-        }
+        sprite.show(row * LOOP + (now * 14.0) as usize % LOOP);
     }
 }
 
@@ -881,9 +867,7 @@ pub fn press_movement(
         transform.translation.x = center.x + shake;
         transform.translation.y = center.y + (size.y - PRESS.y) / 2.0;
         sprite.custom_size = Some(size);
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = press_first(level.theme) + image;
-        }
+        sprite.show(press_first(level.theme) + image);
     }
     // Du plafond au milieu de la presse, qui cache le bout.
     for (Rod(hazard), mut transform, mut sprite) in &mut rods {
@@ -921,9 +905,7 @@ pub fn whale_movement(
         } else {
             [1, 0, 1, 2][(clock * 4.0) as usize % 4]
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
-        }
+        sprite.show(image);
         // La queue depasse a droite : le dos est un peu a gauche du milieu.
         transform.translation.x = top.x + 8.0;
         transform.translation.y = top.y - WHALE.y / 2.0;
@@ -944,12 +926,10 @@ pub fn platform_movement(
         let touched = level.touched[tile.index];
         let look = platform_look(platform.kind, time, touched);
         let top = platform.top(time) + look.shift;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = (look.row + tile.part) * LOOP + look.frame;
-        }
+        sprite.show((look.row + tile.part) * LOOP + look.frame);
         transform.translation.x = top.x + tile.offset;
         transform.translation.y = top.y - TILE / 2.0;
-        sprite.color.set_alpha(look.alpha);
+        sprite.fade(look.alpha);
     }
 }
 

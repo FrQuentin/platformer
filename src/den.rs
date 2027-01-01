@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     access::{Notice, What},
-    art::{Art, ground},
+    art::{Art, Retouch, ground},
     bits::{Bit, Toss, throw},
     lang::tr,
     level::{DEPTH, HEIGHT, Level, LevelEntity, LevelFile, center, ground_sprite},
@@ -197,7 +197,7 @@ fn uncover(
     let alpha = 1.0 - *seen;
     for mut sprite in &mut veneers {
         if sprite.color.alpha() != alpha {
-            sprite.color.set_alpha(alpha);
+            sprite.fade(alpha);
         }
     }
 }

@@ -10,12 +10,14 @@ use bevy::{
 };
 
 use crate::{
+    gallery::is_borrowed,
     home::{LETTER, LETTERS, TAIL, TAIL_FRAMES},
     menu::AppState,
+    muffle::{Song, is_layer},
     physics::step,
     results::overshoot,
     settings::Settings,
-    sound::Sfx,
+    sound::{Sfx, is_song},
 };
 
 /// Le logo est orange : il ressort sur la nuit.
@@ -44,7 +46,8 @@ const SPACING: f32 = 27.0 * ZOOM;
 const TAIL_PLACE: Vec2 = Vec2::new(129.6 * ZOOM, 5.5 * ZOOM);
 const BAR: Vec2 = Vec2::new(520.0, 26.0);
 
-/// Tout ce que le jeu charge. Garde ensuite : rien n'est a relire plus tard.
+/// Presque tout ce que le jeu charge. Garde ensuite : seules les plus grandes
+/// images sont relues, a chaque visite de leur ecran (voir gallery.rs).
 #[derive(Resource)]
 struct Loading(Vec<UntypedHandle>);
 
@@ -83,7 +86,7 @@ impl Plugin for SplashPlugin {
 
 /// Les images et les sons de ce dossier et de ses sous-dossiers, comme les
 /// demande `AssetServer`.
-fn files(root: &Path, folder: &str) -> Vec<String> {
+pub fn files(root: &Path, folder: &str) -> Vec<String> {
     let Ok(entries) = fs::read_dir(root.join(folder)) else {
         return Vec::new();
     };
@@ -109,12 +112,18 @@ fn files(root: &Path, folder: &str) -> Vec<String> {
 
 fn load_everything(mut commands: Commands, assets: Res<AssetServer>) {
     let root = FileAssetReader::get_base_path().join("assets");
-    let handles = files(&root, "").into_iter().map(|path| {
-        if path.ends_with(".png") {
+    let wanted = files(&root, "").into_iter();
+    let handles = wanted.filter(|path| !is_borrowed(path)).filter_map(|path| {
+        Some(if path.ends_with(".png") {
             assets.load::<Image>(path).untyped()
+        } else if is_layer(&path) {
+            // Lue avec sa musique.
+            return None;
+        } else if is_song(&path) {
+            assets.load::<Song>(path).untyped()
         } else {
             assets.load::<AudioSource>(path).untyped()
-        }
+        })
     });
     commands.insert_resource(Loading(handles.collect()));
 }

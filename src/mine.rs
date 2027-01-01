@@ -8,7 +8,7 @@ use crate::{
     access::{Notice, What},
     achievements::Feat,
     ambience::nearness,
-    art::Art,
+    art::{Art, Retouch},
     camera::{SHAKE_TIME, Shake},
     enemy::{Enemy, Look, squash},
     hazard::{Hazard, Trap},
@@ -225,7 +225,7 @@ pub fn spawn_mines(commands: &mut Commands, art: &Art, level: &Level) {
 pub fn settle_mines(mut floaters: Query<(&Floater, &mut Sprite)>) {
     for (floater, mut sprite) in &mut floaters {
         if matches!(floater.part, Part::Flash) {
-            sprite.color.set_alpha(0.0);
+            sprite.fade(0.0);
         }
     }
 }
@@ -292,13 +292,11 @@ pub fn mine_movement(
             ),
             _ => (burst < 0.0, usize::from(mine.is_lit())),
         };
-        sprite.color.set_alpha(if shown { 1.0 } else { 0.0 });
+        sprite.fade(if shown { 1.0 } else { 0.0 });
         if floater.part != Part::Chain {
             transform.translation.y = mine.place().y;
         }
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = image;
-        }
+        sprite.show(image);
     }
 }
 

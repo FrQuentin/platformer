@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::Art,
+    art::{Art, Retouch},
     camera::{SHAKE_TIME, Shake},
     game::{Game, Status},
     gamepad::Pad,
@@ -320,7 +320,7 @@ pub fn play_morph(
     };
     let before = morph.elapsed;
     morph.elapsed += step(&time);
-    sprite.color = Color::WHITE.with_alpha(morph.moonlight());
+    sprite.paint(Color::WHITE.with_alpha(morph.moonlight()));
     visibility.set_if_neq(Visibility::Inherited);
     if before < morph.flicker() && morph.elapsed >= morph.flicker() {
         let feet = transform.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;

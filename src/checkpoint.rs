@@ -5,7 +5,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
-    art::{Art, checkpoint},
+    art::{Art, Retouch, checkpoint},
     level::Theme,
 };
 
@@ -83,9 +83,7 @@ pub fn wave(time: Res<Time>, mut banners: Query<(&mut Banner, &mut Sprite)>) {
         if let Some(age) = &mut banner.raised {
             *age += time.delta_secs();
         }
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = banner.image(time.elapsed_secs());
-        }
+        sprite.show(banner.image(time.elapsed_secs()));
     }
 }
 

@@ -38,6 +38,7 @@ mod dark;
 mod debug;
 mod defeat;
 mod den;
+mod diagnostic;
 mod difficulty;
 mod dirt;
 mod disk;
@@ -52,6 +53,7 @@ mod fade;
 mod fanfare;
 mod fear;
 mod finish;
+mod gallery;
 mod game;
 mod gamepad;
 mod gaze;
@@ -166,6 +168,7 @@ use crate::{
     dark::{fade_glows, spawn_darkness, swing_doors, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     defeat::DefeatPlugin,
+    diagnostic::DiagnosticPlugin,
     difficulty::GatesPlugin,
     dirt::DirtPlugin,
     display::DisplayPlugin,
@@ -176,6 +179,7 @@ use crate::{
     fanfare::FanfarePlugin,
     fear::spread_fear,
     finish::play_finale,
+    gallery::GalleryPlugin,
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
     gaze::GazePlugin,
@@ -293,7 +297,7 @@ fn main() {
                 // Pas de lissage : le pixel art reste net.
                 .set(ImagePlugin::default_nearest())
                 .set(LogPlugin {
-                    custom_layer: crash::listener,
+                    custom_layer: diagnostic::listeners,
                     ..default()
                 }),
         )
@@ -326,7 +330,13 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin, CrashPlugin))
+        .add_plugins((
+            SystemPlugins,
+            FadePlugin,
+            GalleryPlugin,
+            SinglePlugin,
+            CrashPlugin,
+        ))
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,
@@ -383,7 +393,7 @@ fn main() {
                 ),
                 victory::VictoryPlugin,
             ),
-            (WorkshopPlugin, EditorPlugin, DebugPlugin),
+            (WorkshopPlugin, EditorPlugin, DebugPlugin, DiagnosticPlugin),
         ))
         .add_systems(PreUpdate, tick_hit_stop)
         .add_systems(

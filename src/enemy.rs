@@ -5,7 +5,9 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     access::{Notice, What},
     achievements::Feat,
-    art::{Animated, Art, beaver, bomber, chameleon, foe, golem, mole, night, rover, turtle},
+    art::{
+        Animated, Art, Retouch, beaver, bomber, chameleon, foe, golem, mole, night, rover, turtle,
+    },
     beaver::{
         BEAVER, HEAVE, HOP_OVER, LOG_GAP, LOG_SPEED, PUSH, RELOAD, SIGHT as BEAVER_SIGHT, TOO_NEAR,
     },
@@ -2236,7 +2238,7 @@ pub fn knock_off(
         {
             atlas.index = look.first;
         }
-        sprite.color = Color::WHITE;
+        sprite.paint(Color::WHITE);
         look.dead(image).1.scatter_from(&mut commands, entity);
         let side = (enemy.position.x - (cell.x as f32 + 0.5) * TILE).signum();
         commands
@@ -2401,9 +2403,9 @@ pub fn enemy_look(
             Kind::Snake | Kind::Stag | Kind::Shark => prowl(12.0),
         };
         (animation.first, animation.frames, animation.fps) = (first, frames, fps);
-        sprite.color = color;
+        sprite.paint(color);
         // Dessines tournes vers la gauche.
-        sprite.flip_x = enemy.direction > 0.0;
+        sprite.flip(enemy.direction > 0.0);
     }
     for (plant, mut transform, mut visibility) in &mut seeds {
         let Ok((enemy, ..)) = enemies.get(plant.parent()) else {

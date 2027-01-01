@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crate::{
     access::{Notice, What, is_calm},
-    art::Art,
+    art::{Art, Retouch},
     bits::cloud,
     camera::{SHAKE_TIME, Shake},
     enemy::Enemy,
@@ -305,9 +305,7 @@ pub fn show_bombs(
         let bomb = bomb.and_then(|(_, enemy)| enemy.bomb.as_ref());
         if let Some(bomb) = bomb.filter(|bomb| bomb.is_lit()) {
             transform.translation = look(bomb);
-            if let Some(atlas) = &mut sprite.texture_atlas {
-                atlas.index = bomb.image();
-            }
+            sprite.show(bomb.image());
             continue;
         }
         commands.entity(entity).despawn();

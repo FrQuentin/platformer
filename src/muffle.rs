@@ -31,6 +31,11 @@ pub enum Layer {
 
 const LAYERS: usize = 2;
 
+/// Ce fichier est une couche, et pas une musique.
+pub fn is_layer(path: &str) -> bool {
+    path.ends_with("_danger.ogg") || path.ends_with("_rush.ogg")
+}
+
 impl Layer {
     pub const ALL: [Self; LAYERS] = [Self::Danger, Self::Rush];
 

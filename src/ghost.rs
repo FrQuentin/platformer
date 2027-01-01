@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::{
     access::{Notice, What},
     ambience::nearness,
-    art::{Art, LOOP, drifter},
+    art::{Art, LOOP, Retouch, drifter},
     level::{Level, LevelEntity},
     pan::Heard,
     physics::{TILE, step},
@@ -270,11 +270,9 @@ pub fn ghost_movement(
         transform.translation.x = place.x;
         transform.translation.y = place.y;
         let alpha = if ghost.caught { 0.0 } else { ghost.alpha() };
-        sprite.color.set_alpha(alpha);
-        sprite.flip_x = ghost.left;
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = ghost.row() * LOOP + (ghost.clock * 9.0) as usize % LOOP;
-        }
+        sprite.fade(alpha);
+        sprite.flip(ghost.left);
+        sprite.show(ghost.row() * LOOP + (ghost.clock * 9.0) as usize % LOOP);
     }
     level.ghosts = ghosts;
 }

@@ -7,7 +7,7 @@ use bevy::{audio::Volume, prelude::*};
 use crate::{
     access::{Notice, What},
     ambience::nearness,
-    art::Art,
+    art::{Art, Retouch},
     gleam::{FIRE, Gleam},
     level::{Level, LevelEntity, Theme},
     pan::{Loudest, placed},
@@ -349,7 +349,7 @@ pub fn spawn_plants(commands: &mut Commands, art: &Art, level: &Level) {
 /// Dans l'editeur, c'est lui qui les montre, hors de leur tuyau.
 pub fn settle_plants(mut sprouts: Query<&mut Sprite, With<Sprout>>) {
     for mut sprite in &mut sprouts {
-        sprite.color.set_alpha(0.0);
+        sprite.fade(0.0);
     }
 }
 
@@ -390,9 +390,7 @@ pub fn plant_movement(
     for (sprout, mut transform, mut sprite) in &mut sprouts {
         let plant = &plants[sprout.index];
         if sprout.fire {
-            sprite
-                .color
-                .set_alpha(if plant.fire.is_some() { 1.0 } else { 0.0 });
+            sprite.fade(if plant.fire.is_some() { 1.0 } else { 0.0 });
             if let Some(fire) = plant.fire {
                 transform.translation.x = fire.position.x;
                 transform.translation.y = fire.position.y;
@@ -407,8 +405,8 @@ pub fn plant_movement(
             transform.translation.x += (plant.clock * 60.0).sin() * 1.5; // elle fremit
         }
         transform.translation.y = plant.home.y + height - SIZE.y / 2.0;
-        sprite.color.set_alpha(if height > 0.0 { 1.0 } else { 0.0 });
-        sprite.flip_x = plant.species == Species::Spitter && plant.side > 0.0;
+        sprite.fade(if height > 0.0 { 1.0 } else { 0.0 });
+        sprite.flip(plant.species == Species::Spitter && plant.side > 0.0);
         if let Some(atlas) = &mut sprite.texture_atlas {
             let image = 2 * plant.species as usize + usize::from(plant.mouth_open());
             atlas.index = FRAMES * level.theme.row() + image;

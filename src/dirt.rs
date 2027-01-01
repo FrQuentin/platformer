@@ -7,7 +7,7 @@
 use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
-    art::{foe, golem, night, turtle},
+    art::{Retouch, foe, golem, night, turtle},
     enemy::{Enemy, Kind},
     hero::{self, SHAKE_TIME, pose},
     level::{Level, Theme},
@@ -464,8 +464,8 @@ fn show_dirt(
         });
         let size = body.custom_size.unwrap_or(cell.as_vec2() * 2.0);
         sprite.custom_size = Some(size);
-        sprite.flip_x = body.flip_x;
-        sprite.color = tint(color, body.color);
+        sprite.flip(body.flip_x);
+        sprite.paint(tint(color, body.color));
         transform.translation = (-anchor.0 * size).extend(DEPTH);
     }
 }

@@ -11,7 +11,7 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     access::blink,
     achievements::Feat,
-    art::Art,
+    art::{Art, Retouch},
     game::{Game, Status},
     gamepad::Pad,
     hero::{self, Acting},
@@ -437,14 +437,12 @@ pub fn tanuki_look(
             _ if speed.x.abs() > 10.0 => image::WALK + step(6),
             _ => image::REST + (tanuki.played * 0.5) as usize % 4,
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = tanuki.coat * image::COUNT + picture;
-        }
+        sprite.show(tanuki.coat * image::COUNT + picture);
         tanuki.slide *= (-14.0 * dt).exp();
         let mut at = tanuki.position + tanuki.slide;
-        sprite.flip_x = tanuki.left;
+        sprite.flip(tanuki.left);
         if ridden {
-            sprite.flip_x = hero_sprite.flip_x;
+            sprite.flip(hero_sprite.flip_x);
             let side = if sprite.flip_x { -1.0 } else { 1.0 };
             // Devant un mur, il recule avec le heros (voir hero.rs).
             at.x += side * (ahead(player.looks_wolf()) - acting.back);
