@@ -672,7 +672,7 @@ impl Settings {
 const SLOWEST: u8 = 50;
 
 /// Ou enregistrer un fichier du joueur.
-/// Sur macOS : ~/Library/Application Support/Platformer/
+/// Sur macOS : ~/Library/Application Support/Kitsu/
 /// Sur Windows : %APPDATA%\Kitsu\
 /// Sur Linux : ~/.local/share/kitsu/
 /// Avec Steam, dans le dossier du compte qui joue (voir account.rs).
@@ -734,7 +734,7 @@ fn data_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
         return Some(variable("APPDATA")?.join("Kitsu"));
     }
     if cfg!(target_os = "macos") {
-        return Some(variable("HOME")?.join("Library/Application Support/Platformer"));
+        return Some(variable("HOME")?.join("Library/Application Support/Kitsu"));
     }
     linux_folder(variable)
 }
@@ -772,23 +772,34 @@ impl Settings {
 
     /// Relit les reglages enregistres, ou prend ceux par defaut.
     pub fn load() -> Self {
-        let path = settings_path();
-        // Regarde avant : illisible, il est mis de cote.
-        let known = path.exists();
-        let mut settings = match disk::read(&path) {
-            Some(settings) => settings,
-            None if known => Self::fresh(on_deck()),
-            // Premier lancement.
-            None => Self {
-                welcomed: has_played(&data_path("")),
-                language: Language::of_system(),
-                ..Self::fresh(on_deck())
-            },
-        };
+        let mut settings = Self::read(&settings_path(), &data_path(""));
         settings.repair();
         settings.language.activate();
         players::choose(settings.player);
         players::finish_erasing(&mut settings);
+        settings
+    }
+
+    /// `folder` : la ou sont les parties.
+    fn read(path: &Path, folder: &Path) -> Self {
+        // Regarde avant : illisible, il est mis de cote.
+        let known = path.exists();
+        match disk::read(path) {
+            Some(settings) => return settings,
+            None if known => return Self::fresh(on_deck()),
+            None => {}
+        }
+        // Premier lancement.
+        let settings = Self {
+            welcomed: has_played(folder),
+            language: Language::of_system(),
+            ..Self::fresh(on_deck())
+        };
+        // Note tout de suite : d'autres fichiers vont arriver, et s'il ferme le jeu
+        // avant d'avoir choisi, on croirait la fois d'apres qu'il a deja joue.
+        if let Err(error) = disk::write(path, &settings) {
+            eprintln!("Impossible d'enregistrer les reglages : {error}");
+        }
         settings
     }
 
@@ -970,6 +981,22 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
         let welcomed = |text: &str| serde_json::from_str::<Settings>(text).unwrap().welcomed;
         assert!(welcomed("{}") && !welcomed(r#"{"welcomed": false}"#));
+    }
+
+    /// Il ferme le jeu sur l'ecran de bienvenue : il le retrouve la fois d'apres,
+    /// meme si le carnet a deja ete enregistre.
+    #[test]
+    fn leaving_the_welcome_screen_brings_it_back() {
+        let folder = env::temp_dir().join(format!("kitsu_leaving_{}", std::process::id()));
+        let path = folder.join("settings.json");
+        assert!(!Settings::read(&path, &folder).welcomed);
+        fs::write(folder.join("memoir.json"), "{}").unwrap();
+        assert!(!Settings::read(&path, &folder).welcomed);
+        // Mais qui jouait avant que cet ecran existe ne le voit pas.
+        fs::remove_file(&path).unwrap();
+        fs::remove_file(path.with_extension("bak")).unwrap();
+        assert!(Settings::read(&path, &folder).welcomed);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

@@ -75,12 +75,12 @@ rien à coder. À régler dans **Steam Cloud Settings** :
 Les `.bak` sont les copies de secours. Il les faut aussi : sinon, une partie effacée sur un
 ordinateur reviendrait sur l'autre.
 
-- **Root Overrides** : sur Mac et Linux, le dossier n'a pas le même nom. Cocher **Replace
+- **Root Overrides** : sur Mac et Linux, le dossier n'est pas au même endroit. Cocher **Replace
   Path**.
 
 | Original Root | OS | New Root | Add/Replace Path |
 |---|---|---|---|
-| `WinAppDataRoaming` | macOS | `MacAppSupport` | `Platformer/steam/{Steam3AccountID}` |
+| `WinAppDataRoaming` | macOS | `MacAppSupport` | `Kitsu/steam/{Steam3AccountID}` |
 | `WinAppDataRoaming` | Linux | `LinuxXdgDataHome` | `kitsu/steam/{Steam3AccountID}` |
 
 L'aperçu de Steamworks montre les dossiers obtenus : vérifier qu'ils sont bien ceux-là.

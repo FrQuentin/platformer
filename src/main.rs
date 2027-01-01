@@ -30,6 +30,7 @@ mod checkpoint;
 mod climber;
 mod clip;
 mod coral;
+mod crash;
 mod cuddle;
 mod cups;
 mod current;
@@ -140,7 +141,7 @@ mod wolf;
 mod workshop;
 mod wreck;
 
-use bevy::prelude::*;
+use bevy::{log::LogPlugin, prelude::*};
 
 use crate::{
     access::AccessPlugin,
@@ -158,6 +159,7 @@ use crate::{
     camera::{Shake, camera_follow, spawn_camera},
     chameleon::{return_loot, show_loot, show_tongues},
     climber::climber_movement,
+    crash::CrashPlugin,
     cuddle::cuddle,
     cups::CupsPlugin,
     current::{CurrentPlugin, current_movement},
@@ -268,6 +270,7 @@ impl Plugin for SystemPlugins {
 }
 
 fn main() {
+    crash::watch();
     #[cfg(feature = "steam")]
     if steam::relaunches() {
         return;
@@ -288,7 +291,11 @@ fn main() {
                     ..default()
                 })
                 // Pas de lissage : le pixel art reste net.
-                .set(ImagePlugin::default_nearest()),
+                .set(ImagePlugin::default_nearest())
+                .set(LogPlugin {
+                    custom_layer: crash::listener,
+                    ..default()
+                }),
         )
         .insert_resource(door)
         .insert_resource(settings)
@@ -319,7 +326,7 @@ fn main() {
                 load_alarms,
             ),
         )
-        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin))
+        .add_plugins((SystemPlugins, FadePlugin, SinglePlugin, CrashPlugin))
         // Apres DefaultPlugins, dont les etats ont besoin.
         .add_plugins((
             FontPlugin,

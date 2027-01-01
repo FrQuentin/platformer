@@ -172,6 +172,15 @@ cargo run --release
 - **Steam** : succès et sauvegardes en ligne, en préparation. Tout est dans
   [`docs/steam.md`](docs/steam.md).
 
+## Si le jeu plante
+
+Il note l'erreur dans `crash.log`, avec la version, le niveau et l'endroit. Rien n'est envoyé :
+joins ce fichier à ton message. Il est dans :
+
+- **Windows** : `%APPDATA%\Kitsu`, à coller dans la barre d'adresse de l'Explorateur
+- **Mac** : `~/Library/Application Support/Kitsu`, avec **Aller** → **Aller au dossier…** dans le Finder
+- **Linux** : `~/.local/share/kitsu`
+
 ## Sous le capot
 
 | | |
