@@ -1,9 +1,9 @@
 """Dessine Barnabe, l'escargot voyageur, dans assets/snail.png (pip install
 pillow). Une ligne par monde ou on le croise : la prairie, le pic gele, le bois
-hante. Puis ses images, dans l'ordre de `image` (src/chatter/snail.rs) : il
-respire x4, cligne, parle x2, rentre dans sa coquille. Tout en bas, le signe
-au-dessus de sa tete, x2, puis ses trois tapis, larges de deux cases. Il regarde a
-droite."""
+hante, la lune, le chateau, le neon, l'ile. Dans chaque ligne, l'ordre de `image`
+(src/chatter/snail.rs) : il respire x4, cligne, parle x2, rentre dans sa
+coquille. Tout en bas, le signe au-dessus de sa tete, x2, puis ses tapis, larges
+de deux cases. Il regarde a droite."""
 from PIL import Image, ImageDraw
 
 W, H = 30, 28
@@ -49,10 +49,12 @@ def lantern(d, image, y, lit):
     dots(image, FLAME if lit else GOLD, (2, 7 + y), (2, 8 + y))
     dots(image, WOOD, (2, 5 + y))
 
-def bag(d, y):
+def bag(d, y, world):
     """Son sac de couchage, roule sur la coquille."""
-    d.rectangle((7, 6 + y, 15, 8 + y), rgb("4c8c7c"))
-    d.line((7, 6 + y, 15, 6 + y), rgb("78bca0"))
+    cloth, light = {3: ("9ca8c4", "e4ecff"), 5: ("c83cb4", "ff8ce8"),
+                    6: ("f08c3c", "ffd078")}.get(world, ("4c8c7c", "78bca0"))
+    d.rectangle((7, 6 + y, 15, 8 + y), rgb(cloth))
+    d.line((7, 6 + y, 15, 6 + y), rgb(light))
     for x in (9, 13):
         d.line((x, 6 + y, x, 9 + y), WOOD)
 
@@ -61,7 +63,7 @@ def snail(world, breath=0, sway=0, blink=False, mouth=0, hidden=False, lit=True)
     d = ImageDraw.Draw(image)
     down = 3 if hidden else breath
     lantern(d, image, down, lit)
-    bag(d, down)
+    bag(d, down, world)
     if hidden:
         shell(d, image, 3)
         # Deux yeux, dans le noir de l'entree.
@@ -106,7 +108,28 @@ def snail(world, breath=0, sway=0, blink=False, mouth=0, hidden=False, lit=True)
     if world == 2:  # une petite cape contre les courants d'air
         d.polygon([(17, top + 8), (25, top + 7), (26, top + 9), (17, top + 11)], rgb("7c50b4"))
         dots(image, GOLD, (24, top + 8))
-    return outlined(image)
+    if world == 5:  # des lunettes de soleil, une par oeil
+        for x in (19 + sway, 23 + sway):
+            d.rectangle((x, top - 6, x + 2, top - 4), rgb("3c2c5c"))
+            dots(image, rgb("5cf0ff"), (x, top - 6), (x + 1, top - 6))
+            dots(image, rgb("ff5cd8"), (x + 2, top - 4))
+        d.line((18 + sway, top - 6, 26 + sway, top - 6), rgb("5cf0ff"))
+    if world == 6:  # un chapeau de paille, pose sur ses yeux
+        straw, band = rgb("f4d078"), rgb("dc3c50")
+        d.rectangle((19 + sway, top - 10, 25 + sway, top - 8), straw)
+        d.line((19 + sway, top - 8, 25 + sway, top - 8), band)
+        d.line((16 + sway, top - 7, 27 + sway, top - 7), straw)
+        d.line((20 + sway, top - 10, 22 + sway, top - 10), rgb("fff0b0"))
+    image = outlined(image)
+    if world == 3:  # un bocal a poissons, pour respirer
+        glass = Image.new("RGBA", (W, H))
+        g = ImageDraw.Draw(glass)
+        g.ellipse((15, top - 9, 29, top + 9), (170, 214, 255, 70), (214, 236, 255, 255))
+        g.line((18, top - 4, 18, top + 1), WHITE)
+        g.line((19, top - 6, 20, top - 7), WHITE)
+        g.rectangle((17, top + 9, 27, top + 10), rgb("9ca8c4"))
+        image.alpha_composite(glass)
+    return image
 
 def sign(up):
     """Trois points dans une bulle : il a quelque chose a dire."""
@@ -123,7 +146,11 @@ def sign(up):
 # Le tissu, son ombre, le motif et les franges.
 RUGS = [("dc4c54", "a8343f", "fff0d8", "ffe0a0"),  # la prairie : a carreaux
         ("4c84c8", "345c98", "f4faff", "f4faff"),  # le pic gele : de la laine
-        ("7c50b4", "543484", "ffc83c", "e0b048")]  # le bois hante : des lunes
+        ("7c50b4", "543484", "ffc83c", "e0b048"),  # le bois hante : des lunes
+        ("b4c0dc", "7c88a8", "f4f8ff", "f4f8ff"),  # la lune : une couverture de survie
+        ("7c4440", "542c30", "a87858", "a87858"),  # le chateau : use, et rapiece
+        ("342460", "ff5cd8", "5cf0ff", "5cf0ff"),  # le neon : il brille
+        ("ff9c44", "d06c2c", "fffaf0", "fffaf0")]  # l'ile : une serviette de plage
 RUG_W, THICK = 46, 7
 
 def rug(world):
@@ -147,6 +174,16 @@ def rug(world):
                 color = motif if (x // 3 + y // 2) % 2 else cloth
             elif world == 1:
                 color = motif if (x + abs(y - 3)) % 7 == 0 else cloth
+            elif world == 3:
+                color = motif if (x + 2 * y) % 8 < 2 else cloth
+            elif world == 4:
+                color = motif if 9 <= x <= 14 and 2 <= y <= 4 else cloth
+                if (x, y) in ((33, 2), (34, 2), (34, 3), (24, 4)):
+                    color = shade
+            elif world == 5:
+                color = shade if (x + y) % 8 == 0 or (x - y) % 8 == 0 else cloth
+            elif world == 6:
+                color = motif if (x // 5) % 2 else cloth
             else:
                 color = motif if (x % 9, y) in ((3, 2), (2, 3), (3, 4)) else cloth
             if color:
@@ -156,19 +193,22 @@ def rug(world):
         image.putpixel((left + x, H - 1), INK)
     return image
 
+COLUMNS, WORLDS = 8, len(RUGS)
 rows = []
-for world in range(3):
+for world in range(WORLDS):
     rows.append([
         snail(world), snail(world, 0, 1), snail(world, 1, 1, lit=False), snail(world, 1),
         snail(world, blink=True), snail(world, 0, 0, mouth=2), snail(world, 1, 1, mouth=1),
         snail(world, hidden=True)])
 rows.append([sign(0), sign(1)])
+lines = len(rows) + -(-2 * WORLDS // COLUMNS)
 # Un pixel vide entoure chaque image.
-sheet = Image.new("RGBA", ((W + 2) * 8, (H + 2) * len(rows)))
+sheet = Image.new("RGBA", ((W + 2) * COLUMNS, (H + 2) * lines))
 for y, row in enumerate(rows):
     for x, image in enumerate(row):
         sheet.paste(image, ((W + 2) * x + 1, (H + 2) * y + 1))
-for world in range(3):
-    sheet.paste(rug(world), ((W + 2) * (2 + 2 * world) + 1, (H + 2) * 3 + 1))
+for world in range(WORLDS):
+    line, column = divmod(2 * world, COLUMNS)
+    sheet.paste(rug(world), ((W + 2) * column + 1, (H + 2) * (len(rows) + line) + 1))
 sheet.save("assets/snail.png")
 print("assets/snail.png", sheet.size)

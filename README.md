@@ -73,8 +73,9 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **Barnabé, l'escargot voyageur** : le plus lent des animaux, et toujours arrivé avant toi. Il se souvient de
   vos rencontres, et a son avis sur tes exploits. Près de sa lanterne, personne ne peut te blesser.
+  Une fois l'aventure finie, il s'installe près du feu de l'accueil.
 - **3 difficultés**, à changer quand tu veux.
-- **Une petite leçon** au premier lancement : Kitsu t'apprend chaque mouvement. Elle se refait
+- **Une petite leçon** au premier lancement : Barnabé t'apprend chaque mouvement. Elle se refait
   depuis **Nouvelle partie**, avec **Apprendre à jouer**.
 
 **Kitsu**
@@ -116,9 +117,9 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 
 ## Les touches
 
-![La leçon de Kitsu : une consigne montre la touche pour écraser les gelées](docs/lecon.png)
+![La leçon de Barnabé : il montre la touche pour casser les briques](docs/lecon.png)
 
-Au premier lancement, la leçon de Kitsu te les apprend une par une.
+Au premier lancement, la leçon de Barnabé te les apprend une par une.
 
 | Action | Clavier | PlayStation | Xbox |
 |---|:---:|:---:|:---:|

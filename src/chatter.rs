@@ -43,7 +43,7 @@ use crate::{
 mod lines;
 mod snail;
 use lines::{Animal, Event, Line, RARE_FOE, RARE_FOX, Tone, Words, lines};
-pub use snail::{Snail, spawn_snail};
+pub use snail::{CELL as SNAIL, MEADOW, Portrait, SAG, Snail, portrait, rug_image, spawn_snail};
 
 const FILE: &str = "talk.json";
 
@@ -225,6 +225,12 @@ impl Chatter {
     /// Comme au premier lancement.
     pub fn erase(&mut self) {
         self.memory = Memory::default();
+        self.store();
+    }
+
+    /// L'escargot s'est presente sur l'ecran de bienvenue.
+    pub fn meet_snail(&mut self) {
+        self.memory.snail.entry(LESSON).or_default();
         self.store();
     }
 

@@ -341,8 +341,8 @@ fn describe_choice(selection: Res<Selection>, mut text: Single<&mut Text, With<D
     let details = match Difficulty::ALL.get(selection.index) {
         Some(difficulty) => difficulty.details(),
         None if selection.index == LEARN_INDEX => tr(
-            "Une petite leçon avec Kitsu. Ta partie n'est pas effacée.",
-            "A short lesson with Kitsu. Your game is not erased.",
+            "Une petite leçon avec Barnabé. Ta partie n'est pas effacée.",
+            "A short lesson with Barnaby. Your game is not erased.",
         ),
         None => tr("Revenir au menu principal.", "Go back to the main menu."),
     };

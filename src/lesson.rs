@@ -1,11 +1,12 @@
-//! La lecon : au premier lancement, Kitsu accueille le joueur et lui propose un
-//! petit niveau (assets/lesson.json) ou l'on apprend chaque geste en le faisant.
+//! La lecon : au premier lancement, Barnabe l'escargot (voir chatter/snail.rs)
+//! accueille Kitsu et lui propose un petit niveau (assets/lesson.json) ou l'on apprend chaque geste en le faisant.
 //! Il ne compte dans aucun total, et on ne peut pas y perdre.
 
 use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
+    chatter::{Chatter, MEADOW, SNAIL, portrait},
     editor::{self, icon_image},
     game::{Game, Status},
     gamepad::{Icon, STICK, ShownWithPad, spawn_entry, spawn_menu_bar},
@@ -58,7 +59,7 @@ const STEPS: [(Step, i32); 9] = [
 impl Step {
     fn text(self) -> &'static str {
         match self {
-            Self::Run => tr("Cours par ici !", "Run this way!"),
+            Self::Run => tr("Cours par ici, petit !", "Run this way, little one!"),
             Self::Jump => tr(
                 "Saute ! Reste appuyé pour monter plus haut",
                 "Jump! Hold it to go higher",
@@ -142,7 +143,7 @@ fn step_at(column: f32) -> usize {
 pub struct Lesson {
     step: usize,
     done: [bool; STEPS.len()],
-    /// Le drapeau est attrape : Kitsu felicite le joueur.
+    /// Le drapeau est attrape : Barnabe felicite Kitsu.
     finished: bool,
 }
 
@@ -152,9 +153,11 @@ struct Card {
     shown: Option<(usize, bool)>,
 }
 
-/// Kitsu, qui fait la fete.
+/// Kitsu : il ecoute, puis il fait la fete.
 #[derive(Component)]
-struct Greeter;
+struct Greeter {
+    finished: bool,
+}
 
 pub struct LessonPlugin;
 
@@ -251,7 +254,7 @@ fn update_card(
     game: Res<Game>,
     lesson: Res<Lesson>,
     settings: Res<Settings>,
-    ui: Res<UiArt>,
+    (ui, assets): (Res<UiArt>, Res<AssetServer>),
     card: Single<(Entity, &mut Card, &mut Node)>,
 ) {
     let (entity, mut card, mut node) = card.into_inner();
@@ -269,10 +272,16 @@ fn update_card(
     commands
         .entity(entity)
         .despawn_children()
-        .with_children(|card| fill_card(card, &ui, &settings, &lesson));
+        .with_children(|card| fill_card(card, &ui, &assets, &settings, &lesson));
 }
 
-fn fill_card(card: &mut ChildSpawnerCommands, ui: &UiArt, settings: &Settings, lesson: &Lesson) {
+fn fill_card(
+    card: &mut ChildSpawnerCommands,
+    ui: &UiArt,
+    assets: &AssetServer,
+    settings: &Settings,
+    lesson: &Lesson,
+) {
     let step = STEPS[lesson.step].0;
     // Le cadre et le padding sont sur deux noeuds (voir spawn_screen).
     card.spawn((framed(ui.panel.clone()), Pickable::IGNORE))
@@ -280,18 +289,26 @@ fn fill_card(card: &mut ChildSpawnerCommands, ui: &UiArt, settings: &Settings, l
             let inside = Node {
                 align_items: AlignItems::Center,
                 column_gap: Val::Px(16.0),
-                padding: UiRect::axes(Val::Px(26.0), Val::Px(14.0)),
+                padding: UiRect::axes(Val::Px(26.0), Val::Px(8.0)),
                 ..default()
             };
             frame
                 .spawn((inside, Pickable::IGNORE))
                 .with_children(|line| {
+                    // C'est lui qui parle.
+                    let size = SNAIL * 2.0;
+                    let face = Node {
+                        width: Val::Px(size.x),
+                        height: Val::Px(size.y),
+                        ..default()
+                    };
+                    line.spawn((portrait(assets, MEADOW, 1.6), face, Pickable::IGNORE));
                     let count = format!("{} / {}", lesson.step + 1, STEPS.len());
                     line.spawn((label(&count, SMALL, GOLD), Pickable::IGNORE));
                     if lesson.done[lesson.step] {
                         let check = icon_image(ui, editor::CHECK, 32.0);
                         line.spawn((check, Pickable::IGNORE));
-                        let text = tr("Bien joué !", "Well done!");
+                        let text = tr("Bien joué, petit !", "Well done, little one!");
                         line.spawn((label(text, MEDIUM, GOLD), Pickable::IGNORE));
                         return;
                     }
@@ -349,17 +366,17 @@ fn spawn_welcome(
             tr("Bravo !", "Well done!"),
             tr("Tu sais tout faire !", "You can do it all!"),
             tr(
-                "Kuro a volé la Flamme bleue… Viens, on va la chercher ensemble !",
-                "Kuro stole the Blue Flame... Come on, let's get it back together!",
+                "Kuro a volé la Flamme bleue. Va la chercher, petit ! Je te suis… à mon rythme.",
+                "Kuro stole the Blue Flame. Go and get it, little one! I'll follow... at my own pace.",
             ),
         )
     } else {
         (
             tr("Bienvenue !", "Welcome!"),
-            tr("Salut, moi c'est Kitsu !", "Hi, I'm Kitsu!"),
+            tr("Bonjour, moi c'est Barnabé !", "Hello, I'm Barnaby!"),
             tr(
-                "Je te montre comment courir, sauter et foncer ? Ça ne prend que deux minutes.",
-                "Want me to show you how to run, jump and dash? It only takes two minutes.",
+                "Tu dois être Kitsu. Je t'apprends à courir et à sauter ? Ça prend deux minutes. Enfin, pour toi.",
+                "You must be Kitsu. Shall I teach you to run and jump? It takes two minutes. Well, for you.",
             ),
         )
     };
@@ -401,9 +418,19 @@ fn spawn_welcome(
             .with_children(|place| {
                 let size = Vec2::new(52.0, 30.0) * 5.0;
                 place.spawn((image("block"), sized(-size.x / 2.0, -size.y, size)));
+                // Kitsu, a cote de lui.
                 place
-                    .spawn((Greeter, Doll::default(), at(0.0, 25.0 - size.y)))
-                    .with_children(|hero| spawn_doll(hero, &outfits, 8.0));
+                    .spawn((
+                        Greeter { finished },
+                        Doll::default(),
+                        at(-72.0, 14.0 - size.y),
+                    ))
+                    .with_children(|hero| spawn_doll(hero, &outfits, 5.0));
+                let snail = SNAIL * 5.0;
+                place.spawn((
+                    portrait(&assets, MEADOW, 3.5),
+                    sized(-22.0, 10.0 - size.y - snail.y, snail),
+                ));
             });
         let size = Vec2::new(620.0, 190.0);
         screen
@@ -443,15 +470,21 @@ fn spawn_welcome(
     });
 }
 
-/// On ne le montre qu'une fois.
-fn remember_welcome(mut settings: ResMut<Settings>) {
+/// On ne le montre qu'une fois, et Barnabe n'aura plus a se presenter.
+fn remember_welcome(mut settings: ResMut<Settings>, mut chatter: ResMut<Chatter>) {
     if !settings.welcomed {
         settings.welcomed = true;
     }
+    chatter.meet_snail();
 }
 
-fn cheer(clock: Single<&Clock>, mut doll: Single<&mut Doll, With<Greeter>>) {
-    doll.image = pose::WIN + (clock.now * 7.0) as usize % 4;
+fn cheer(clock: Single<&Clock>, hero: Single<(&mut Doll, &Greeter)>) {
+    let (mut doll, greeter) = hero.into_inner();
+    doll.image = if greeter.finished {
+        pose::WIN + (clock.now * 7.0) as usize % 4
+    } else {
+        pose::SIT + (clock.now * 4.0) as usize % 4
+    };
 }
 
 #[cfg(test)]

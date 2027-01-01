@@ -1,12 +1,13 @@
 //! Le decor de l'accueil : la maison de Kitsu au bord de la mer. Chaque monde
 //! fini apparait au loin ; le jour baisse a mesure, et la Flamme brule devant
-//! la maison quand tout est fini. Les images viennent de generate_menu.py.
+//! la maison quand tout est fini : Kuro et Barnabe viennent s'y chauffer. Les images viennent de generate_menu.py.
 
 use bevy::{prelude::*, window::PrimaryWindow};
 
 use super::advance;
 use crate::{
     art::Art,
+    chatter::{MEADOW, Portrait, SAG, SNAIL, portrait, rug_image},
     hero::pose,
     menu::{AppState, Selection},
     pet,
@@ -36,6 +37,8 @@ const HERO: Vec2 = Vec2::new(428.0, 437.0);
 const FRIEND: Vec2 = Vec2::new(410.0, 449.0);
 const KURO: Vec2 = Vec2::new(515.0, 440.0);
 const KURO_SIZE: Vec2 = Vec2::splat(48.0);
+/// Barnabe, sur son tapis : ses pieds.
+const SNAIL_AT: Vec2 = Vec2::new(546.0, 448.0);
 const PET: f32 = 24.0;
 const BIRD: Vec2 = Vec2::new(12.0, 8.0);
 
@@ -292,6 +295,21 @@ pub fn add_scenery(
                             piece(KURO - KURO_SIZE * Vec2::new(0.5, 1.0), KURO_SIZE),
                             Pickable::IGNORE,
                         ));
+                        // Son tour des mondes est fini, a lui aussi.
+                        let rug = Vec2::new(2.0 * SNAIL.x + 2.0, SNAIL.y);
+                        let feet = Vec2::new(0.5, 1.0);
+                        land.spawn((
+                            rug_image(assets, MEADOW),
+                            piece(SNAIL_AT + Vec2::Y * SAG / 2.0 - rug * feet, rug),
+                            Pickable::IGNORE,
+                        ));
+                        let (him, image) = portrait(assets, MEADOW, 0.0);
+                        land.spawn((
+                            him,
+                            image.with_flip_x(),
+                            piece(SNAIL_AT - SNAIL * feet, SNAIL),
+                            Pickable::IGNORE,
+                        ));
                     }
                     land.spawn((
                         Friend,
@@ -403,7 +421,7 @@ fn resting(still: f32) -> usize {
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn sit(
     clock: Single<&Clock>,
     selection: Res<Selection>,
@@ -412,12 +430,16 @@ fn sit(
     mut hero: Single<&mut Doll, With<Sitter>>,
     friend: Single<(&mut Node, &mut ImageNode, &mut Visibility), With<Friend>>,
     mut kuro: Query<&mut UiTransform, With<Breather>>,
+    mut snail: Query<&mut Portrait>,
 ) {
     let now = clock.now;
     if moved.0 != selection.index || now < moved.1 {
         *moved = (selection.index, now);
     }
     hero.image = resting(now - moved.1);
+    for mut snail in &mut snail {
+        snail.asleep = now - moved.1 > SLEEPS;
+    }
     for mut transform in &mut kuro {
         // Ses pattes ne bougent pas.
         let grown = 0.015 * (now * 1.8).sin();
