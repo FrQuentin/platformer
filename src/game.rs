@@ -29,6 +29,7 @@ use crate::{
     settings::Settings,
     sound::Sfx,
     tanuki::{Tanuki, hatch},
+    tide,
     times::{HitStop, LevelTime},
     wolf::body,
 };
@@ -431,6 +432,12 @@ pub fn interactions(
                 hurt = true;
             }
         }
+    }
+
+    if tide::burns_hero(&level.tides, position) {
+        notices.write(Notice::new(What::Lava));
+        burning = true;
+        dead |= player.star <= 0.0;
     }
 
     let ghosts = &level.ghosts;

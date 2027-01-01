@@ -816,6 +816,26 @@ def stride(duration=0.3):
     return out
 
 save("treant", uproot())
+
+# La lave monte (voir tide.rs) : un grondement tres grave, et de grosses bulles
+# epaisses qui eclatent.
+def magma(duration=2.6):
+    dice = random.Random(47)
+    n, low, deep, out = int(RATE * duration), 0.0, 0.0, []
+    pops = sorted((dice.uniform(0.15, duration - 0.5), dice.uniform(70, 150)) for _ in range(11))
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.05
+        deep += (low - deep) * 0.04
+        v = 5.5 * deep + 0.9 * low + 0.3 * math.sin(2 * math.pi * 41 * t) * (0.7 + 0.3 * math.sin(2 * math.pi * 3.1 * t))
+        for start, pitch in pops:
+            s = t - start
+            if 0 <= s < 0.25:
+                v += 0.55 * math.sin(2 * math.pi * pitch * (s + 5 * s * s)) * math.sin(math.pi * s / 0.25) ** 2
+        out.append(max(-1, min(1, math.tanh(v) * 0.75)) * min(1.0, t / 0.35, (n - i) / (RATE * 0.7)))
+    return out
+
+save("lava", magma())
 save("stride", stride())
 
 # Le blaireau allume une bombe (voir bomb.rs) : l'allumette, puis la meche.

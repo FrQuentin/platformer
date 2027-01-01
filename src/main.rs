@@ -121,6 +121,7 @@ mod story;
 mod switch;
 mod tanuki;
 mod tension;
+mod tide;
 mod times;
 mod title;
 mod tnt;
@@ -424,6 +425,7 @@ fn main() {
                         plant_movement,
                         ghost_movement.run_if(foes_move),
                         mine_movement,
+                        tide::tide_movement,
                     ),
                     (
                         platform_movement,

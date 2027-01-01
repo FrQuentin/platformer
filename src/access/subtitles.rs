@@ -232,6 +232,8 @@ pub enum What {
     BossBeaten,
 
     Lava,
+    /// Elle monte derriere lui (voir tide.rs).
+    LavaRises,
     Fireball,
     Meteor,
     Laser,
@@ -325,8 +327,8 @@ impl What {
             | Recovers => Topic::Enemies,
             BossEnters | BossPrepares(_) | BossOmen(_) | BossTrick | BossShoots | BossRages
             | BossRain | BossStunned | BossBeaten => Topic::Boss,
-            Lava | Fireball | Meteor | Laser | Crusher | Cannon | IceCannon | Piranha | Icicle
-            | Crumbles | RopeSnaps => Topic::Dangers,
+            Lava | LavaRises | Fireball | Meteor | Laser | Crusher | Cannon | IceCannon
+            | Piranha | Icicle | Crumbles | RopeSnaps => Topic::Dangers,
             Secret | Door | Portal | Pipe | Plate | Gift | Finds(_) | Current(_) => Topic::World,
             Explosion | Alarm | Geyser => Topic::Sounds,
         }
@@ -380,6 +382,7 @@ impl What {
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
             Self::BossOmen(trick) => std::slice::from_ref(omen(trick)),
             Self::Crusher => &["crusher"],
+            Self::LavaRises => &["lava"],
             Self::Cannon => &["cannon"],
             Self::IceCannon => &["ice_shot"],
             Self::Piranha => &["splash"],
@@ -456,6 +459,7 @@ impl What {
             Self::BossBeaten => tr("Le boss est vaincu", "The boss is defeated"),
 
             Self::Lava => tr("Tu touches la lave", "You are touching lava"),
+            Self::LavaRises => tr("La lave monte : grimpe !", "The lava is rising: climb!"),
             Self::Fireball => tr(
                 "La lave crache une boule de feu",
                 "The lava spits a fireball",
@@ -667,6 +671,7 @@ fn caption(sound: &str) -> Option<&'static str> {
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
         "snowball" => tr("Une avalanche gronde", "An avalanche rumbles"),
         "treant" => tr("Un arbre géant rugit", "A giant tree roars"),
+        "lava" => tr("La lave gronde", "The lava rumbles"),
         "stride" => tr("Des pas énormes", "Huge footsteps"),
         "log" => tr("Un tronc roule", "A log is rolling"),
         "boulder" => tr("Un rocher tombe", "A boulder lands"),
@@ -1201,6 +1206,7 @@ mod tests {
             What::BossShoots,
             What::BossOmen(Trick::Wave),
             What::Crusher,
+            What::LavaRises,
             What::Cannon,
             What::IceCannon,
             What::Piranha,

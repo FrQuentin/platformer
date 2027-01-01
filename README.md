@@ -49,6 +49,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   par-dessus, ou brise-le d'un dash !
 - **Une boule de neige géante** au sommet du pic gelé : dès que tu la dépasses, elle dévale la pente derrière toi
   et grossit, grossit…
+- **De la lave qui monte** dans la grande tour de la grotte : elle grimpe derrière toi, d'autant plus vite que tu
+  prends de l'avance.
 - **Un arbre géant qui ronfle** dans le bois hanté : passe à côté, et il se réveille, te poursuit et fait jaillir
   ses racines devant toi. Rien ne l'arrête… sauf un passage trop étroit.
 - **Des ennemis qui ont leur vie** : tant qu'ils ne t'ont pas vu, ils font la sieste, se disputent ou

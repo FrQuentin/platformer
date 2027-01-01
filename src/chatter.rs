@@ -110,8 +110,8 @@ impl Subject {
                 Event::LastLife => (1.0, 60.0),
                 Event::Asleep => (1.0, 60.0),
                 Event::Again => (0.45, 40.0),
-                Event::LogComes | Event::Chased | Event::Hunted => (1.0, 60.0),
-                Event::Phew | Event::Escapes => (0.8, 60.0),
+                Event::LogComes | Event::Chased | Event::Hunted | Event::LavaRises => (1.0, 60.0),
+                Event::Phew | Event::Escapes | Event::Cooler => (0.8, 60.0),
                 Event::Uproots => (1.0, 20.0),
                 Event::Timber | Event::Tumbles => (0.6, 45.0),
                 Event::Bored | Event::Giant | Event::Hidden | Event::Dark => (0.8, 120.0),
@@ -244,6 +244,7 @@ impl Chatter {
             // Il vient souvent de parler de la boule : il n'attend pas.
             Subject::Event(Event::LogComes | Event::Chased | Event::Phew) => true,
             Subject::Event(Event::Hunted | Event::Escapes | Event::Uproots) => true,
+            Subject::Event(Event::LavaRises | Event::Cooler) => true,
             // La premiere fois dans ce monde.
             Subject::Event(Event::World(_)) => new,
             _ => false,
@@ -342,6 +343,8 @@ struct Before {
     dark: bool,
     chased: bool,
     hunted: bool,
+    /// La lave monte sous lui.
+    melts: bool,
 }
 
 /// Regarde ce qui se passe, et choisit peut-etre une phrase.
@@ -399,6 +402,7 @@ fn listen(
             .iter()
             .any(|(_, foe, _)| foe.avalanches() && !foe.is_broken()),
         hunted: foes.iter().any(|(_, foe, _)| foe.hunts()),
+        melts: level.tides.iter().any(|tide| tide.chases(place)),
     };
     if started {
         // Un nouveau niveau commence par une page blanche.
@@ -484,6 +488,8 @@ fn listen(
             (Event::Phew, alive && last.chased && !before.chased),
             (Event::Hunted, before.hunted && place.x != last.place.x),
             (Event::Escapes, alive && last.hunted && !before.hunted),
+            (Event::LavaRises, alive && before.melts),
+            (Event::Cooler, alive && !died && last.melts && !before.melts),
         ] {
             if happens && !started {
                 tell(event, None);
@@ -899,6 +905,8 @@ mod tests {
             Event::Phew,
             Event::Hunted,
             Event::Escapes,
+            Event::LavaRises,
+            Event::Cooler,
             Event::Uproots,
             Event::Charge,
             Event::Timber,

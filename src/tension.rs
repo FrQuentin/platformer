@@ -55,7 +55,7 @@ fn is_haunted(ghosts: &[Ghost]) -> bool {
 fn layers(
     game: &Game,
     level: &Level,
-    (player, streak): (&Player, &Streak),
+    (hero, player, streak): (Vec2, &Player, &Streak),
     enemies: impl Iterator<Item = u32>,
 ) -> [bool; 2] {
     let boss = level.boss.as_ref();
@@ -63,7 +63,8 @@ fn layers(
     let furious = boss.is_some_and(|boss| boss.is_furious());
     // Une etoile, ou un coup qu'il vient de prendre : rien ne le touche.
     let exposed = player.death.is_none() && !player.is_safe();
-    let hunted = exposed && (is_haunted(&level.ghosts) || enemies.sum::<u32>() >= TENSE);
+    let drowns = level.tides.iter().any(|tide| tide.chases(hero));
+    let hunted = exposed && (drowns || is_haunted(&level.ghosts) || enemies.sum::<u32>() >= TENSE);
     [
         game.lives == 1 || fights || hunted,
         furious || streak.is_on(),
@@ -94,7 +95,7 @@ fn feel(
     let (place, player, streak) = *hero;
     let place = place.translation.truncate();
     let threats = enemies.iter().map(|enemy| threat(enemy, place, &level));
-    let [danger, rush] = layers(&game, &level, (player, streak), threats);
+    let [danger, rush] = layers(&game, &level, (place, player, streak), threats);
     *tense = if danger { HOLD } else { *tense - step(&time) };
     set_layer(Layer::Danger, *tense > 0.0);
     set_layer(Layer::Rush, rush);
@@ -120,7 +121,7 @@ mod tests {
     fn heard(level: &Level, column: f32, game: &Game, player: &Player) -> [bool; 2] {
         let hero = Vec2::new(column, 2.5) * TILE;
         let threats = level.enemies.iter().map(|enemy| threat(enemy, hero, level));
-        layers(game, level, (player, &Streak::default()), threats)
+        layers(game, level, (hero, player, &Streak::default()), threats)
     }
 
     #[test]

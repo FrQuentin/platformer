@@ -52,6 +52,7 @@ use crate::{
     rope::{Rope, spawn_ropes},
     scroll::Scroll,
     switch::{self, PLATE, SUMMONED, spawn_plates},
+    tide::{self, TIDE, Tide},
     times::LevelTime,
     tnt::Fuse,
     tops::{crown, platform_top, top_of},
@@ -148,7 +149,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -190,6 +191,9 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 ///
 /// Pieges : L lave, f lave et boule de feu, ^ piques, v piques au
 /// plafond, i stalactite qui tombe, X scie, C presse, M meteorites, G fantome, J meduse, l laser
+///
+/// ÷ lave qui monte : un en bas d'une salle fermee, et un autre au-dessus, la ou
+/// elle s'arrete (voir tide.rs)
 ///
 /// Plantes carnivores, au-dessus de la moitie gauche d'un tuyau : x croque,
 /// y crache du feu, z jaillit d'un coup
@@ -788,6 +792,8 @@ pub struct Level {
     pub plants: Vec<Plant>,
     pub ghosts: Vec<Ghost>,
     pub mines: Vec<Mine>,
+    /// La lave qui monte (voir tide.rs).
+    pub tides: Vec<Tide>,
     /// Pour chaque plateforme, l'instant du dernier pas dessus ; ou l'etat de sa
     /// poulie (voir pulley.rs) ou d'une caisse (voir boxes.rs).
     pub touched: Vec<f32>,
@@ -903,6 +909,7 @@ impl Level {
             plants: Vec::new(),
             ghosts: Vec::new(),
             mines: Vec::new(),
+            tides: Vec::new(),
             touched: Vec::new(),
             shattered: Vec::new(),
             portals: Vec::new(),
@@ -948,6 +955,7 @@ impl Level {
             *item = Item::Medal(index);
         }
         level.touched = vec![INTACT; level.platforms.len()];
+        level.tides = tide::find(file, &level);
         level.link_plates();
         level.tie_pulleys();
         level.ready_boxes();
@@ -1984,6 +1992,7 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         PULLEY => pulley::sprite(art, theme),
         BOX => boxes::sprite(art),
         PLATE | SUMMONED => switch::sprite(art, symbol),
+        TIDE => art.fireball.sprite(0),
         VEIL => Sprite {
             color: Color::srgba(1.0, 1.0, 1.0, 0.55),
             ..ground_sprite(art, theme, IVec2::ZERO, ground::TOP)

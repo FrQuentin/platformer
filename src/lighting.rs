@@ -250,6 +250,25 @@ fn level_lamps(level: &Level, seen: Rect, now: f32, lamps: &mut Vec<Lamp>) {
             _ => {}
         }
     }
+    for tide in &level.tides {
+        let Some(surface) = tide.surface else {
+            continue;
+        };
+        // Dedans aussi : les corniches englouties y feraient de l'ombre.
+        let rows = ((surface - tide.bottom) / (2.0 * TILE)).ceil() as i32;
+        let columns = ((tide.right - tide.left) / TILE) as i32;
+        for (x, row) in (0..columns).flat_map(|x| (0..rows).map(move |row| (x, row))) {
+            let place = Vec2::new(
+                tide.left + (x as f32 + 0.5) * TILE,
+                surface - (0.5 + 2.0 * row as f32) * TILE,
+            );
+            let solid = level.is_solid((place / TILE).floor().as_ivec2());
+            if (x + row) % 2 == 0 && !solid && near(place, 6.5 * TILE) {
+                let force = 1.6 * flicker(now, place.x);
+                lamps.push(Lamp::new(place, 6.5 * TILE, LAVA, force));
+            }
+        }
+    }
     if level.theme == Theme::Neon {
         let low = (seen.min / TILE).floor().as_ivec2() - 1;
         let high = (seen.max / TILE).ceil().as_ivec2() + 1;

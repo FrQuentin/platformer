@@ -61,6 +61,7 @@ use crate::{
     sound::Sfx,
     switch::{PLATE, SUMMONED},
     tanuki,
+    tide::TIDE,
     treant::TREANT,
     ui::{BAR_PADDING, BIG, MEDIUM, SMALL, UiArt, framed, label, pad_bar},
     veil::{self, VEIL},
@@ -98,6 +99,11 @@ const TABS: [Tab; 13] = [
                 NOTE,
                 "Bloc de note : à la suite, ils jouent une chanson",
                 "Note block: in a row, they play a song",
+            ),
+            (
+                TIDE,
+                "Lave qui monte : une en bas de la salle, une là où elle s'arrête",
+                "Rising lava: one at the bottom of the room, one where it stops",
             ),
         ],
     ),
@@ -3653,7 +3659,7 @@ fn refresh(mut commands: Commands, mut desk: ResMut<Desk>, levels: Res<Levels>, 
     // Ce que le jeu cache, mais qu'il faut voir ici.
     for (cell, symbol) in level.cells() {
         let (sprite, place) = match symbol {
-            'x' | 'y' | 'z' | '(' | ')' | 'A' | 'a' | 'D' | 'd' | '[' | ']' | '{' | '}' => {
+            'x' | 'y' | 'z' | '(' | ')' | 'A' | 'a' | 'D' | 'd' | '[' | ']' | '{' | '}' | TIDE => {
                 if is_shown(level, symbol) {
                     continue;
                 }

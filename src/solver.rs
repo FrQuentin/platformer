@@ -28,6 +28,7 @@ use crate::{
     pipe,
     plant::Plant,
     player::{Input, MAX_DASHES, PLAYER_SIZE, Player, advance},
+    tide::{self, Tide},
 };
 #[cfg(test)]
 use crate::{
@@ -87,6 +88,7 @@ struct State {
     plants: Vec<Plant>,
     ghosts: Vec<Ghost>,
     mines: Vec<Mine>,
+    tides: Vec<Tide>,
     /// Les flammes deja prises.
     flames: Vec<usize>,
     frame: usize,
@@ -199,6 +201,10 @@ impl State {
             let area = ghost.area();
             dead |= area.is_some_and(|(center, size)| overlaps(hero, hero_size, center, size));
         }
+        for tide in &mut self.tides {
+            tide.act(hero, DT * level.pace);
+        }
+        dead |= tide::burns_hero(&self.tides, hero);
         mine::act_all(&mut self.mines, hero, DT);
         dead |= self.mines.iter().any(|mine| mine.hurts(hero, 4.0));
         for icicle in &mut self.icicles {
@@ -291,6 +297,7 @@ fn start(level: &Level, position: Vec2, strong: bool) -> State {
         plants: level.plants.clone(),
         ghosts: level.ghosts.clone(),
         mines: level.mines.clone(),
+        tides: level.tides.clone(),
         flames: Vec::new(),
         frame: 0,
     }

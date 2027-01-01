@@ -21,6 +21,7 @@ use crate::{
     shop::Wardrobe,
     sound::Sfx,
     tanuki,
+    tide::Tide,
     times::LevelTime,
     wolf,
 };
@@ -499,6 +500,7 @@ pub fn respawn(
     level.revive = true;
     level.return_boxes();
     level.rest_plates();
+    level.tides.iter_mut().for_each(Tide::calm);
     if let Some(scroll) = &mut level.scroll {
         scroll.restart(spawn, time);
     }

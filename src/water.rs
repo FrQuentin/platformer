@@ -525,6 +525,10 @@ pub struct Sea {
     shade: f32,
 }
 
+/// Une lave qui monte : son numero dans le niveau (voir tide.rs).
+#[derive(Component)]
+struct Swell(usize);
+
 /// La lumiere qui descend dans l'eau.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct Rays {
@@ -746,7 +750,7 @@ fn lava_pools(level: &Level) -> Vec<Lava> {
 
 /// La lave, qui bouge comme l'eau.
 pub fn spawn_lava(commands: &mut Commands, level: &Level) {
-    let pools = lava_pools(level);
+    let mut pools = lava_pools(level);
     for pool in &pools {
         // Son dessus, derriere les boules de feu ; elle-meme, devant ; et un voile
         // devant le heros, qui y est enfonce.
@@ -777,11 +781,67 @@ pub fn spawn_lava(commands: &mut Commands, level: &Level) {
             }
         }
     }
+    for (index, tide) in level.tides.iter().enumerate() {
+        // Devant les corniches et ce qu'elles portent : tout y est englouti.
+        for (z, shade) in [(2.9, 1.0), (3.4, 0.35)] {
+            let sea = Sea {
+                left: tide.left,
+                right: tide.right,
+                top: tide.bottom,
+                theme: level.theme,
+                front: true,
+                lava: true,
+                shade,
+            };
+            let place = Transform::from_xyz((tide.left + tide.right) / 2.0, tide.bottom, z);
+            let wide = Vec3::new(tide.right - tide.left, 1.0, 1.0);
+            commands.spawn((
+                LevelEntity,
+                Swell(index),
+                sea,
+                place.with_scale(wide),
+                Visibility::Hidden,
+            ));
+        }
+        // Les dernieres de la liste, dans le meme ordre.
+        let wide = ((tide.right - tide.left) / TILE) as usize;
+        pools.push(Lava {
+            left: tide.left,
+            right: tide.right,
+            top: f32::MIN,
+            open: true,
+            floors: vec![tide.bottom; wide],
+        });
+    }
     commands.queue(move |world: &mut World| {
         if let Some(mut water) = world.get_resource_mut::<Water>() {
             water.lava = pools;
         }
     });
+}
+
+/// La lave qui monte suit sa surface.
+fn swell(
+    level: Res<Level>,
+    mut water: ResMut<Water>,
+    mut seas: Query<(&Swell, &mut Sea, &mut Transform, &mut Visibility)>,
+) {
+    let first = water.lava.len().saturating_sub(level.tides.len());
+    for (tide, pool) in level.tides.iter().zip(&mut water.lava[first..]) {
+        pool.top = tide.surface.map_or(f32::MIN, |surface| surface + DIP);
+    }
+    for (swell, mut sea, mut transform, mut visibility) in &mut seas {
+        let tide = level.tides.get(swell.0);
+        let Some((tide, surface)) = tide.and_then(|tide| tide.surface.map(|at| (tide, at))) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        visibility.set_if_neq(Visibility::Inherited);
+        sea.top = surface + DIP;
+        let crest = sea.top + CRESTS;
+        transform.translation.y = (tide.bottom + crest) / 2.0;
+        transform.scale.y = crest - tide.bottom;
+    }
 }
 
 /// Les boules de feu eclaboussent en sortant de la lave, et en y retombant.
@@ -924,7 +984,7 @@ impl Plugin for WaterPlugin {
         .init_resource::<Water>()
         .add_systems(
             Update,
-            (stir, spit, seep, rise, fall, flow).chain().run_if(
+            (swell, stir, spit, seep, rise, fall, flow).chain().run_if(
                 in_state(AppState::Playing)
                     .or_else(in_state(AppState::Transition))
                     .or_else(in_state(AppState::Won)),
@@ -1051,6 +1111,7 @@ fn show_water(
             && let Some(mut look) = sea_looks.get_mut(&look.0)
         {
             look.shape.place.z = water.clock;
+            look.shape.place.w = sea.top;
             look.shape.ripples = ripples;
         }
     }

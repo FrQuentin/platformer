@@ -954,6 +954,9 @@ pub enum Event {
     /// L'arbre geant le poursuit (voir treant.rs), puis abandonne.
     Hunted,
     Escapes,
+    /// La lave monte sous ses pattes (voir tide.rs), puis il en sort.
+    LavaRises,
+    Cooler,
     // Les ennemis.
     Charge,
     /// Le castor pousse son tronc, et le bonhomme de neige roule dans sa boule.
@@ -1241,6 +1244,28 @@ pub fn lines(event: Event) -> &'static [Line] {
                     shout("QUI… ME… RÉVEILLE ?!", "WHO… WOKE… ME?!"),
                     shout("MES FEUILLES ! VOLEUR !", "MY LEAVES! THIEF!"),
                     shout("DEUX CENTS ANS QUE JE DORS !", "I SLEPT TWO HUNDRED YEARS!"),
+                ]
+            }
+        }
+        Event::LavaRises => {
+            const {
+                &[
+                    shout("LA LAVE MONTE ! GRIMPE !", "THE LAVA'S RISING! CLIMB!"),
+                    shout("PAS MA QUEUE ! PAS MA QUEUE !", "NOT MY TAIL! NOT MY TAIL!"),
+                    shout("PLUS HAUT ! PLUS HAUT !", "HIGHER! HIGHER!"),
+                    say("Ça sent le renard grillé, non ?", "Do I smell roasted fox?"),
+                ]
+            }
+        }
+        Event::Cooler => {
+            const {
+                &[
+                    say("De l'air ! De l'air FRAIS !", "Air! COOL air!"),
+                    say(
+                        "Ma queue fume encore un peu.",
+                        "My tail is still smoking a bit.",
+                    ),
+                    say("Trop lente, la soupe !", "Too slow, soup!"),
                 ]
             }
         }
