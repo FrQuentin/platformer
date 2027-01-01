@@ -5,7 +5,7 @@ import json, math, os
 from PIL import Image
 
 # numero : premiere colonne montree (19 colonnes, les 10 lignes du bas).
-PLACES = {1: 176, 2: 401, 3: 328, 4: 62, 5: 47, 6: 223, 7: 246, 8: 266, 9: 438, 10: 379, 11: 198, 12: 138, 13: 332, 14: 142, 15: 375, 101: 41, 102: 50, 103: 88, 104: 178}
+PLACES = {1: 176, 2: 401, 3: 328, 4: 62, 5: 47, 6: 223, 7: 246, 8: 266, 9: 438, 10: 379, 11: 198, 12: 138, 13: 332, 14: 142, 15: 36, 101: 41, 102: 50, 103: 88, 104: 178}
 # Les lignes a sauter en bas, quand le sol y est haut.
 LIFTS = {}
 COLUMNS, ROWS, FIRST = 19, 10, 5
@@ -27,6 +27,7 @@ FOES = load("foes")
 CACTUS = load("cactus").crop((1, 1, 25, 33))
 TRAPS = load("traps")
 GEYSER = load("geyser")
+WRECK = load("wreck")
 PALM, MAST, WHALE = (load(n) for n in ("palm", "mast", "whale"))
 WHALE = WHALE.crop((1, 1, 57, 27))  # sa premiere image
 PALM, MAST = PALM.crop((1, 1, 61, 81)), MAST.crop((1, 1, 97, 145))
@@ -59,6 +60,65 @@ def soil(theme, kind, x, y):
 def liquid(kind, x, depth):
     """Une case de liquids.png : voir `liquid` dans src/art.rs."""
     return cell("liquids", 0, 20 * kind + x % 4 + (4 + 4 * ((depth - 1) % 4) if depth else 0))
+
+# Le galion pourri : les lignes de wreck.png, et la teinte du bois. Les memes
+# regles que `rot_at`, `spawn_wreck` et `tint` dans src/wreck.rs.
+KELP, FRINGE, DRIP, HEAP, HOLE, MOSS, BARNACLES, PATCH, SLIME = range(9)
+DAMP = (0.82, 0.86, 0.8)
+
+def damp(img):
+    parts = img.split()
+    return Image.merge("RGBA", [part.point(lambda v, by=by: round(v * by)) for part, by in zip(parts, DAMP)] + [parts[3]])
+
+def dice(x, y):
+    top = 0xffffffff
+    roll = (((x ^ 0x71c3) * 0x9e3779b1 & top) + (y * 0x85ebca6b & top)) & top
+    roll = (roll ^ roll >> 15) * 0xc2b2ae35 & top
+    return roll ^ roll >> 13
+
+def rot_at(level, x, y):
+    """Ce qui a pousse sur cette case. `y` monte, comme dans le jeu."""
+    rows = level["tiles"] + level.get("under", [])
+    def at(x, y):
+        row = 14 - y
+        return rows[row][x] if 0 <= row < len(rows) and 0 <= x < len(rows[row]) else "."
+    around = lambda symbol, *ups: all(at(x + side, y + up) == symbol for up in ups for side in (-1, 0, 1))
+    if at(x, y) != "#":
+        return []
+    found, roll, turn = [], dice(x, y), x % 2 == 0
+    row = level["tiles"][0]
+    arena = "(" in row and row.index("(") <= x <= row.index(")")
+    hold = x >= level.get("dark", len(row))
+    if turn and around(".", 1):
+        if around("#", -1, 0) and roll % 100 < 58:
+            found.append(KELP if roll % 100 < 30 else FRINGE)
+        if not arena and around("#", 0) and roll // 100 % 100 < 16:
+            found.append(HEAP)
+    if turn and not hold and around("#", 0) and around(".", -1) and roll // 300 % 100 < 55:
+        found.append(DRIP)
+    if y % 2 == 1 and (x + y // 2) % 3 == 0 and around("#", -1, 0, 1):
+        part = roll // 700 % 100
+        found += [kind for kind, low, high in ((HOLE, 0, 16), (MOSS, 16, 40), (BARNACLES, 40, 56), (PATCH, 56, 68)) if low <= part < high]
+    if y == 1 and not hold and at(x, y + 1) == "#":
+        found.append(SLIME)
+    return found
+
+def wreck(img, level, first):
+    """Derriere les algues, la vase et les trous ; les algues du bord devant."""
+    spots = [(kind, x, y) for y in range(15) for x in range(first - 1, first + COLUMNS + 1) for kind in rot_at(level, x, y)]
+    order = {HEAP: 0, SLIME: 2, KELP: 3, FRINGE: 3}
+    for kind, x, y in sorted(spots, key=lambda spot: order.get(spot[0], 1)):
+        px, py = (x - first) * 16, (14 - y - FIRST) * 16
+        column = 0 if kind in (KELP, FRINGE, DRIP, HEAP) else x % 8 if kind == SLIME else dice(x, y) // 5 % 8
+        left, top = 34 * column + 1, 34 * kind + 1
+        piece = WRECK.crop((left, top, left + 32, top + 32))
+        if kind != SLIME and dice(x, y) // 3 % 2 == 0:
+            piece = piece.transpose(Image.FLIP_LEFT_RIGHT)
+        # La mer monte a 28 pixels du bas.
+        up = {KELP: py - 2, FRINGE: py - 2, DRIP: py + 16, HEAP: py - 32, SLIME: H - 28 - 32}.get(kind, py - 8)
+        layer = Image.new("RGBA", img.size)
+        layer.paste(piece, (px - 8, up))
+        img.alpha_composite(layer)
 
 def backdrop(theme):
     if theme == "meadow":
@@ -176,7 +236,7 @@ def preview(number):
             else:
                 continue
             layer = Image.new("RGBA", img.size)
-            layer.paste(top, (px, py - up))
+            layer.paste(damp(top) if theme == "pirate" and c == "#" else top, (px, py - up))
             img.alpha_composite(layer)
     for y in range(15):  # les grands decors, derriere tout
         for x in range(first - 4, first + COLUMNS + 4):
@@ -186,10 +246,18 @@ def preview(number):
                 layer = Image.new("RGBA", img.size)
                 layer.paste(big, (left, top))
                 img.alpha_composite(layer)
+    if theme == "pirate":  # la coque d'abord, puis ce qui pourrit dessus
+        for y in range(FIRST, 15):
+            for x in range(first, first + COLUMNS):
+                if at(x, y) == "#":
+                    img.alpha_composite(damp(picture(x, y, "#")), ((x - first) * 16, (y - FIRST) * 16))
+        wreck(img, level, first)
     for y in range(15):
         for x in range(first, first + COLUMNS):
             c = at(x, y)
             px, py = (x - first) * 16, (y - FIRST) * 16
+            if c == "#" and theme == "pirate":
+                continue
             if c == "l":  # l'emetteur, et son rayon jusqu'au sol
                 end = next((k for k in range(y + 1, 15) if at(x, k) in "#B?I<>_'"), 15)
                 for k in range(max(y + 1, FIRST), end):
@@ -290,8 +358,10 @@ def preview(number):
                 layer = Image.new("RGBA", img.size)
                 layer.paste(image, (px - 4, py - 8))
                 img.alpha_composite(layer)
-            elif image:
-                img.alpha_composite(image, (px, py))
+            elif image:  # les plus grands aussi ont les pieds au sol
+                layer = Image.new("RGBA", img.size)
+                layer.paste(image, (px + 8 - image.width // 2, py + 16 - image.height))
+                img.alpha_composite(layer)
     if theme in ("island", "pirate"):
         for x in range(first, first + COLUMNS):
             if theme == "pirate" or at(x, 14) in ".,":

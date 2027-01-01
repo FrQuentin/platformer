@@ -11,6 +11,7 @@ use crate::{
     level::{Level, LevelEntity, LevelFile, SOLID, Theme},
     physics::TILE,
     player::{PLAYER_SIZE, Player},
+    wreck,
 };
 
 /// tops.png : quatre places dans la texture, par bords libres, puis les memes
@@ -79,7 +80,10 @@ pub fn ground_top(
     };
     let place = x.rem_euclid(PLACES as i32) as usize;
     let image = theme.row() * COLUMNS + look * PLACES + place;
-    let sprite = art.tops.sprite(image);
+    let sprite = Sprite {
+        color: wreck::tint(theme),
+        ..art.tops.sprite(image)
+    };
     Some(above(sprite, GROUND, -TILE / 2.0, BEHIND))
 }
 

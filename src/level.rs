@@ -58,6 +58,7 @@ use crate::{
     veil::{self, VEIL, spawn_veils},
     water::{spawn_lava, spawn_water},
     weather::spawn_weather,
+    wreck::{self, spawn_wreck},
 };
 
 /// Hauteur d'un ecran et de tous les niveaux, sans leurs tours, en tuiles : la
@@ -1568,6 +1569,7 @@ pub fn spawn_level(
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
     spawn_corals(&mut commands, &art, file);
+    spawn_wreck(&mut commands, &art, file);
     spawn_butterflies(&mut commands, &art, file);
     spawn_den(&mut commands, &art, &assets, file);
     for hazard in &level.hazards {
@@ -1802,7 +1804,10 @@ fn spawn_scenery(commands: &mut Commands, art: &Art, level: &Level, cell: IVec2)
 /// Une case de sol. `kind` : ses bords a l'air libre, ou une pente (voir
 /// `ground` dans art.rs).
 pub fn ground_sprite(art: &Art, theme: Theme, cell: IVec2, kind: usize) -> Sprite {
-    art.grounds.sprite(ground::image(theme, cell, kind))
+    Sprite {
+        color: wreck::tint(theme),
+        ..art.grounds.sprite(ground::image(theme, cell, kind))
+    }
 }
 
 /// Les cotes a l'air libre de cette case de sol.

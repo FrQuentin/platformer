@@ -298,9 +298,31 @@ def palm(wind):
     draw_palm(ImageDraw.Draw(img), 24, 79, 56, NEAR_PALM, wind)
     return img
 
+# Les trous des voiles, selon leur hauteur : x depuis le mat, y depuis la vergue,
+# et leurs rayons. Jamais dans la tete de mort.
+TEARS = {34: ((-17, 20, 4, 5), (15, 33, 4, 9), (21, 12, 2, 3)), 42: ((-33, 41, 5, 12), (-28, 14, 3, 4), (20, 42, 4, 9), (36, 30, 3, 4))}
+ALGAE = {30: ((-27, 12), (-24, 19), (-21, 9), (11, 8), (14, 15), (17, 10)),
+         42: ((-39, 14), (-36, 24), (-33, 17), (-30, 9), (8, 7), (26, 13), (29, 26), (32, 19), (35, 10))}
+
+def torn(x, y, height):
+    """2 : dans un trou de la voile ; 1 : a son bord."""
+    found = 0
+    for a, b, wide, tall in TEARS[height]:
+        far = math.hypot((x - a) / wide, (y - b) / tall) + 0.16 * math.sin(x * 2.3 + y * 1.1)
+        found = max(found, 2 if far < 0.85 else 1 if far < 1.15 else 0)
+    return found
+
+def drape(img, x, top, long, phase):
+    """Un brin d'algue mouillee."""
+    for k in range(long):
+        place = x + round(1.6 * k / 14 * math.sin(phase - k * 0.25))
+        for i, color in enumerate(("62b04a", "2c6a3c")):
+            if 0 <= place + i < img.width:
+                img.putpixel((place + i, top + k), rgb("b0e078" if k == long - 1 else color))
+
 def mast(wind=0.0):
-    """Un mat, sa vigie, deux voiles et le drapeau noir : 96x144. `wind` : ou
-    en est la rafale, de 0 a 1."""
+    """Un vieux mat, sa vigie, deux voiles trouees et le drapeau noir, avec des
+    algues echouees dessus : 96x144. `wind` : ou en est la rafale, de 0 a 1."""
     turn = wind * TAU
     swell = math.sin(turn)
     img = Image.new("RGBA", (96, 144))
@@ -323,10 +345,17 @@ def mast(wind=0.0):
                 down = (y - top) / height
                 pull = 2.2 * math.sin(math.pi * down) * (0.6 + 0.4 * swell)
                 fold = math.sin((x + pull * 2) * 0.52 + 1.2 * math.sin(down * 3 + turn))
-                color = rgb("fbf3dc") if fold > 0.35 else rgb("ecdfc0") if fold > -0.55 else rgb("d2c09a")
+                color = rgb("e4dfc4") if fold > 0.35 else rgb("cdc6a4") if fold > -0.55 else rgb("aea682")
+                # L'humidite verdit le bas et les coins.
+                damp = 0.5 * (down * 1.15 + 0.3 * math.sin(x * 0.4) - 0.45)
+                color = mix(color, rgb("6f8a58"), max(0, min(0.55, damp)))
                 if down > 0.8 or across < -0.8:
                     color = mix(color, rgb("a88c6c"), 0.35)
                 edge = x in (48 - half, 48 + half) or y == hem
+                tear = torn(x - 48, y - top, height)
+                if tear == 2:
+                    continue
+                edge = edge or tear == 1
                 img.putpixel((max(0, min(95, x + (round(pull * 0.6) if abs(across) < 1 else 0))), y), INK if edge else color)
         if half == 42:  # un rapiecage
             d.rectangle([72, 100, 79, 106], fill=rgb("d8a878"), outline=rgb("8c6848"))
@@ -334,6 +363,8 @@ def mast(wind=0.0):
         d.line([48 - half - 3, top - 1, 48 + half + 3, top - 1], fill=pale)
         for x in range(48 - half + 3, 48 + half, 9):  # les cordages
             d.line([x, top - 2, x, top + 2], fill=rgb("f0e4c0"))
+        for i, (x, long) in enumerate(ALGAE[half]):  # les algues, sur la vergue
+            drape(img, 48 + x, top - 2, long, turn + i * 0.8)
 
 # La tete de mort de la grande voile suit la toile.
     s = round(1.4 * swell)

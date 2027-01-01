@@ -14,7 +14,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, prints, shop, tanuki, tops, wolf,
+    plant, prints, shop, tanuki, tops, wolf, wreck,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -89,6 +89,8 @@ pub struct Art {
     pub tufts: Sheet,
     /// Voir coral.rs.
     pub corals: Sheet,
+    /// Voir wreck.rs.
+    pub wreck: Sheet,
     /// Le relief des niveaux (voir tops.rs).
     pub tops: Sheet,
     pub block_tops: Sheet,
@@ -794,6 +796,16 @@ pub fn load_art(
             Some(UVec2::splat(1)),
         )),
     };
+    let wreck = Sheet {
+        image: assets.load("wreck.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(wreck::SIZE),
+            WIND_FRAMES as u32,
+            wreck::ROWS as u32,
+            Some(UVec2::splat(2)),
+            Some(UVec2::splat(1)),
+        )),
+    };
     let icicle = Sheet {
         image: assets.load("icicle.png"),
         layout: layouts.add(TextureAtlasLayout::from_grid(
@@ -899,6 +911,7 @@ pub fn load_art(
         grounds,
         tufts,
         corals,
+        wreck,
         tops,
         block_tops,
         platform_tops,
@@ -1086,6 +1099,7 @@ mod tests {
                 18 * (Theme::DIMENSIONS.len() + 2),
             ),
             ("corals", 34 * coral::COLUMNS, 34 * coral::KINDS),
+            ("wreck", 34 * WIND_FRAMES, 34 * wreck::ROWS),
             ("blocks", 18 * LOOP, 18 * block::ROWS),
             ("platforms", 18 * LOOP, 18 * platform::ROWS),
             (

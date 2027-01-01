@@ -131,6 +131,7 @@ mod water;
 mod weather;
 mod wolf;
 mod workshop;
+mod wreck;
 
 use bevy::prelude::*;
 

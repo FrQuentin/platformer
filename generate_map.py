@@ -783,49 +783,90 @@ def live_island(img, d, x, y, t):
     d.point([(cx - 5, y + 7), (cx + 5, y + 7), (cx - 4, y + 13), (cx + 4, y + 13)], fill=full("f0583c"))
 
 def live_galleon(img, d, x, y, t):
+    """Une epave qui flotte encore, comme dans son niveau : voir generate_wreck.py."""
     y -= 16 - swing(t, 2)
     x += 0
-    def sail(sx, top, half, tall):
+    def weed(wx, top, long, phase):
+        """Une algue qui pend, et qui ondule."""
+        for k in range(long):
+            px = round(wx + swing(t, 1.3 * k / 8, 1, phase - k * 0.05))
+            d.point((px, top + k), fill=full("a8dc70" if k == long - 1 else "4a9c44"))
+            d.point((px + 1, top + k), fill=full("245c38"))
+    def sail(sx, top, half, tall, *tears):
         swell = 2 + swing(t, 1.6, 2, sx / 60)
-        for v in range(tall):
+        for v in range(tall + 1):
             bow = swell * math.sin(math.pi * v / tall)
             wide = half * (0.86 + 0.14 * v / tall)
-            d.line([sx - wide + bow, top + v, sx + wide + bow, top + v], fill=full("f6ecd2"))
-            d.line([sx + wide * 0.4 + bow, top + v, sx + wide + bow, top + v], fill=full("dcc9a4"))
-            d.point([(sx - wide + bow - 1, top + v), (sx + wide + bow + 1, top + v)], fill=INK)
+            left, right = round(sx - wide + bow), round(sx + wide + bow)
+            for px in range(left - 1, right + 2):
+                # Les dechirures suivent la toile : leur place, et leurs rayons.
+                u = px - sx - bow
+                far = min((math.hypot((u - a) / w, (v - b) / h) + 0.14 * math.sin(px * 2.1 + v) for a, b, w, h in tears), default=9)
+                if far < 0.8:
+                    continue
+                color = "c0b890" if u > wide * 0.4 else "dcd6b6"
+                if v > tall * 0.7 and (px + v) % 3:  # le bas a verdi
+                    color = "94a070" if u > wide * 0.4 else "b4bc8c"
+                edge = px in (left - 1, right + 1) or v == tall or far < 1.15
+                d.point((px, top + v), fill=INK if edge else full(color))
         d.line([sx - half, top - 1, sx + half, top - 1], fill=full("6e4630"), width=2)
-        d.line([sx - half, top + tall, sx + half, top + tall], fill=INK)
     for dx, top in ((-28, 84), (2, 100), (31, 80)):
         d.rectangle([x + dx - 1, y - top, x + dx + 1, y - 22], fill=full("8a5a38"), outline=None)
         d.line([x + dx + 1, y - top, x + dx + 1, y - 22], fill=full("5a3828"))
-    sail(x - 28, y - 80, 12, 18)
-    sail(x - 28, y - 58, 14, 22)
-    sail(x + 31, y - 76, 12, 17)
-    sail(x + 31, y - 55, 14, 20)
-    sail(x + 2, y - 95, 13, 17)
-    sail(x + 2, y - 74, 18, 34)
+    sail(x - 28, y - 80, 12, 18, (5, 11, 3, 4))
+    sail(x - 28, y - 58, 14, 22, (-7, 22, 4, 9), (5, 8, 2.5, 3))
+    sail(x + 31, y - 76, 12, 17, (6, 17, 4, 8))
+    sail(x + 31, y - 55, 14, 20, (-3, 9, 3, 4), (10, 20, 4, 7))
+    sail(x + 2, y - 95, 13, 17, (-6, 9, 3, 3.5))
+    sail(x + 2, y - 74, 18, 34, (-12, 34, 4, 9), (13, 30, 3, 4), (-12, 8, 2.5, 3))
     ball(img, x + 4, y - 60, 6.4, "2f2438", None)
     d.rectangle([x + 1, y - 56, x + 7, y - 51], fill=full("2f2438"))
-    d.rectangle([x, y - 61, x + 2, y - 59], fill=full("f6ecd2"))
-    d.rectangle([x + 6, y - 61, x + 8, y - 59], fill=full("f6ecd2"))
+    d.rectangle([x, y - 61, x + 2, y - 59], fill=full("dcd6b6"))
+    d.rectangle([x + 6, y - 61, x + 8, y - 59], fill=full("dcd6b6"))
+    for wx, top, long, phase in ((-39, 80, 7, 0), (-36, 80, 11, 0.2), (-17, 58, 8, 0.5), (-14, 74, 12, 0.1), (-11, 74, 7, 0.4),
+                                 (14, 74, 9, 0.7), (17, 74, 14, 0.9), (41, 76, 9, 0.3), (19, 55, 7, 0.6), (43, 55, 10, 0.8)):
+        weed(x + wx, y - top, long, phase)
     # La coque.
     for v in range(30):
         part = v / 30
         left, right = x - 56 + 16 * part ** 1.5, x + 58 - 20 * part ** 1.3
         lift = 0
-        color = "c08048" if v < 4 else "9a5c34" if v % 6 else "7a4628"
+        color = "987048" if v < 4 else "7c5236" if v % 6 else "5c3a26"
         d.line([left, y - 34 + v + lift, right, y - 34 + v + lift], fill=full(color))
         d.line([right - (right - left) * 0.25, y - 34 + v, right, y - 34 + v], fill=shade(color, -1) + (255,))
         d.point([(left - 1, y - 34 + v), (right + 1, y - 34 + v)], fill=INK)
-    d.rectangle([x - 58, y - 46, x - 34, y - 33], fill=full("a8683a"), outline=INK)
-    d.line([x - 57, y - 45, x - 35, y - 45], fill=full("e0a060"))
+    d.rectangle([x - 58, y - 46, x - 34, y - 33], fill=full("88603c"), outline=INK)
+    d.line([x - 57, y - 45, x - 35, y - 45], fill=full("b48c58"))
     d.rectangle([x - 53, y - 41, x - 49, y - 37], fill=full("ffe070"), outline=INK)
     d.rectangle([x - 44, y - 41, x - 40, y - 37], fill=full("ffe070"), outline=INK)
-    d.rectangle([x + 40, y - 42, x + 57, y - 33], fill=full("a8683a"), outline=INK)
+    d.rectangle([x + 40, y - 42, x + 57, y - 33], fill=full("88603c"), outline=INK)
     d.line([x + 57, y - 38, x + 71, y - 48], fill=full("8a5a38"), width=3)
     for dx in range(-32, 40, 12):
         d.rectangle([x + dx, y - 24, x + dx + 5, y - 19], fill=INK)
         d.line([x + dx + 1, y - 21, x + dx + 4, y - 21], fill=full("6a6a78"))
+    for hx, hy, half in ((-26, 30, 5), (18, 15, 6), (30, 29, 3)):  # des planches ont cede
+        for v in range(4):
+            jag = (v * 5 + hx) % 3
+            d.line([x + hx - half - jag, y - hy + v, x + hx + half + (v + hx) % 3, y - hy + v], fill=INK)
+        d.line([x + hx - half, y - hy + 4, x + hx + half - 1, y - hy + 4], fill=full("b48c58"))
+    d.line([x - 14, y - 12, x + 2, y - 15], fill=full("3c2618"), width=4)  # une planche clouee
+    d.line([x - 14, y - 12, x + 2, y - 15], fill=full("a87c50"), width=2)
+    for px, py in ((-36, 12), (-33, 14), (-35, 15), (6, 9), (9, 11), (34, 14), (36, 12)):  # des bernacles
+        d.rectangle([x + px, y - py, x + px + 1, y - py + 1], fill=full("d8d4c8"))
+    # Les algues echouees sur le bord, et la vase a la ligne d'eau.
+    for left, right, longs in ((-34, -22, (6, 10, 7)), (-8, 8, (7, 12, 9, 5)), (24, 38, (9, 6, 11))):
+        for k, long in enumerate(longs):
+            weed(x + left + 2 + k * (right - left - 4) // (len(longs) - 1), y - 34, long, k * 0.3 + left)
+        d.rectangle([x + left, y - 36, x + right, y - 33], fill=full("245c38"))
+        d.rectangle([x + left + 1, y - 36, x + right - 1, y - 34], fill=full("3a8444"))
+        d.line([x + left + 2, y - 37, x + right - 2, y - 37], fill=full("7cc458"))
+    weed(x - 56, y - 33, 7, 0.1)
+    weed(x - 38, y - 33, 5, 0.6)
+    weed(x + 62, y - 43, 11, 0.5)
+    for px in range(-42, 42):
+        high = round(2.5 + 1.6 * math.sin(px * 0.33) + 0.9 * math.sin(px * 0.9 + 1))
+        d.line([x + px, y - 5 - high, x + px, y - 5], fill=full("2c6c3c"))
+        d.point((x + px, y - 5 - high), fill=full("62b04a"))
     flag(d, x + 2, y - 106, 16, 9, "2f2438", t)
     for k in range(-44, 44, 6):  # l'eau autour
         foam = y - 5 + swing(t, 1.2, 2, k / 24)
