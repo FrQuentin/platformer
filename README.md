@@ -45,6 +45,10 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **44 succès**, des chronos à battre et un carnet de statistiques.
 - **Le carnet de souvenirs de Kitsu**, dans le menu principal et en pause : une page illustrée par monde fini, où
   il raconte son voyage à sa façon, selon tes exploits. Et quelques pages secrètes…
+- **Un castor bûcheron**, dans les collines : du haut de sa pente, il pousse vers toi un tronc géant. Saute
+  par-dessus, ou brise-le d'un dash !
+- **Une boule de neige géante** au sommet du pic gelé : dès que tu la dépasses, elle dévale la pente derrière toi
+  et grossit, grossit…
 - **Des ennemis qui ont leur vie** : tant qu'ils ne t'ont pas vu, ils font la sieste, se disputent ou
   jouent au ballon.
 - **Des ennemis qui prennent peur** : bats-en deux coup sur coup, et ceux qui te voient reculent ou
@@ -59,7 +63,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   nuages ont chacun leur bruit.
 - **Le son à gauche ou à droite** : au casque, on entend de quel côté arrive un canon, un ennemi ou un boss.
 - **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.
-- **Des petites phrases** : de temps en temps, Kitsu et les 39 familles d'ennemis disent un mot dans
+- **Des petites phrases** : de temps en temps, Kitsu et les 41 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **3 difficultés**, à changer quand tu veux.
 - **Une petite leçon** au premier lancement : Kitsu t'apprend chaque mouvement. Elle se refait

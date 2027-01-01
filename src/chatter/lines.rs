@@ -103,6 +103,8 @@ pub enum Animal {
     Badger,
     Mole,
     Chameleon,
+    Beaver,
+    Snowman,
 }
 
 impl Animal {
@@ -151,6 +153,8 @@ impl Animal {
             (Kind::Bomber, _) => Self::Badger,
             (Kind::Mole, _) => Self::Mole,
             (Kind::Chameleon, _) => Self::Chameleon,
+            (Kind::Beaver, _) => Self::Beaver,
+            (Kind::Snowball, _) => Self::Snowman,
         }
     }
 
@@ -177,7 +181,7 @@ const fn voice(animal: Animal, meet: Line, greet: [Line; 3]) -> Voice {
 }
 
 /// Dans l'ordre d'`Animal`.
-pub const VOICES: [Voice; 42] = [
+pub const VOICES: [Voice; 44] = [
     voice(
         Animal::Jelly,
         duo(
@@ -874,6 +878,36 @@ pub const VOICES: [Voice; 42] = [
             duo(
                 ("C'était à toi ? Ah bon ?", "Was that yours? Really?"),
                 ("Oui, à moi !", "Yes, mine!"),
+            ),
+        ],
+    ),
+    voice(
+        Animal::Beaver,
+        say(
+            "Ce tronc ne va quand même pas… si !",
+            "That log isn't going to… yes, it is!",
+        ),
+        [
+            say("Attention, ça rouuule !", "Look out, it's rolliiing!"),
+            say("C'est MA colline.", "This is MY hill."),
+            duo(
+                ("Tu m'aides à pousser ?", "Want to help me push?"),
+                ("Pas dans ce sens !", "Not that way!"),
+            ),
+        ],
+    ),
+    voice(
+        Animal::Snowman,
+        say(
+            "Cette boule de neige a… un nez ?",
+            "Does that snowball have… a nose?",
+        ),
+        [
+            say("J'ai la tête qui tourne…", "My head is spinning…"),
+            say("Ne me pousse pas, hein ?", "Don't push me, okay?"),
+            duo(
+                ("Tu n'as pas vu mes jambes ?", "Have you seen my legs?"),
+                ("Tu en avais ?", "You had legs?"),
             ),
         ],
     ),

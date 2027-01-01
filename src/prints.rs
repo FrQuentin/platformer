@@ -71,7 +71,7 @@ impl Beast {
         let shore = matches!(theme, Theme::Ocean | Theme::Island);
         let sand = shore || theme == Theme::Desert;
         Some(match enemy.kind {
-            Kind::Flyer | Kind::Bat | Kind::Shark | Kind::Spitter => return None,
+            Kind::Flyer | Kind::Bat | Kind::Shark | Kind::Spitter | Kind::Snowball => return None,
             Kind::Turtle if enemy.is_held() => return None,
             Kind::Mole if enemy.is_buried() => return None,
             Kind::Chameleon if enemy.is_camouflaged() => return None,
@@ -95,7 +95,8 @@ impl Beast {
             | Kind::Turtle
             | Kind::Bomber
             | Kind::Mole
-            | Kind::Chameleon => Self::Small,
+            | Kind::Chameleon
+            | Kind::Beaver => Self::Small,
         })
     }
 

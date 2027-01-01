@@ -5,7 +5,10 @@ use bevy::{prelude::*, sprite::Anchor};
 use crate::{
     access::{Notice, What},
     achievements::Feat,
-    art::{Animated, Art, bomber, chameleon, foe, golem, mole, night, rover, turtle},
+    art::{Animated, Art, beaver, bomber, chameleon, foe, golem, mole, night, rover, turtle},
+    beaver::{
+        BEAVER, HEAVE, HOP_OVER, LOG_GAP, LOG_SPEED, PUSH, RELOAD, SIGHT as BEAVER_SIGHT, TOO_NEAR,
+    },
     bits::{Remains, cloud},
     bomb::{BOMBER, Bomb},
     breath::Lungs,
@@ -13,16 +16,17 @@ use crate::{
     dark::eyes,
     dirt::Dirt,
     game::{Game, Status},
-    golem::{Boulder, End},
+    golem::{Boulder, End, LOG_SIZE},
     hazard::Trap,
     item::{Item, spawn_item},
     level::{BOTTOM, Level, LevelEntity, Theme},
     mole::MOLE,
     pan::Heard,
-    physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps, step},
+    physics::{GRAVITY, MAX_FALL, TILE, is_stuck, move_and_collide, overlaps, step},
     player::{PLAYER_SIZE, Player},
     prints::Walk,
     smash::{Debris, Knocked},
+    snowball::{self, SNOWBALL},
     sound::Sfx,
     tanuki::Tanuki,
 };
@@ -181,6 +185,11 @@ const CROSS: Mood = Mood {
     end: 1.8,
 };
 
+/// Le castor (voir beaver.rs).
+const BEAVER_SIZE: Vec2 = Vec2::new(32.0, 40.0);
+/// Une image de beaver.png, a l'ecran.
+const BEAVER_IMAGE: Vec2 = Vec2::splat(64.0);
+
 /// La taupe attend sous sa motte. Le heros approche : la terre tremble, elle
 /// jaillit, puis lui court apres (voir mole.rs).
 const MOLE_IMAGE: Vec2 = Vec2::splat(56.0);
@@ -251,6 +260,10 @@ pub enum Kind {
     Mole,
     /// Camoufle, il vole une piece ou un pouvoir, et s'enfuit avec.
     Chameleon,
+    /// Il pousse un tronc geant vers le heros (voir beaver.rs).
+    Beaver,
+    /// Elle devale la pente derriere le heros (voir snowball.rs).
+    Snowball,
 }
 
 impl Kind {
@@ -272,6 +285,8 @@ impl Kind {
             BOMBER => Self::Bomber,
             MOLE => Self::Mole,
             CHAMELEON => Self::Chameleon,
+            BEAVER => Self::Beaver,
+            SNOWBALL => Self::Snowball,
             _ => return None,
         })
     }
@@ -284,6 +299,8 @@ impl Kind {
             Self::Shark => SHARK_SIZE,
             Self::Golem => GOLEM_SIZE,
             Self::Bomber => BOMBER_SIZE,
+            Self::Beaver => BEAVER_SIZE,
+            Self::Snowball => Vec2::splat(snowball::SMALLEST),
             _ => ENEMY_SIZE,
         }
     }
@@ -328,6 +345,16 @@ impl Kind {
                 custom_size: Some(BOMBER_IMAGE),
                 ..art.bomber.sprite(first)
             }
+        } else if self == Self::Snowball {
+            Sprite {
+                custom_size: Some(snowball::IMAGE),
+                ..art.snowball.sprite(first)
+            }
+        } else if self == Self::Beaver {
+            Sprite {
+                custom_size: Some(BEAVER_IMAGE),
+                ..art.beaver.sprite(first)
+            }
         } else if self == Self::Mole {
             // Sortie de terre : dans l'editeur, on la reconnait.
             Sprite {
@@ -352,7 +379,14 @@ impl Kind {
     fn first_image(self, theme: Theme) -> usize {
         if matches!(
             self,
-            Self::Rover | Self::Shark | Self::Turtle | Self::Golem | Self::Bomber | Self::Mole
+            Self::Rover
+                | Self::Shark
+                | Self::Turtle
+                | Self::Golem
+                | Self::Bomber
+                | Self::Mole
+                | Self::Beaver
+                | Self::Snowball
         ) {
             return 0;
         }
@@ -448,7 +482,7 @@ pub struct Enemy {
     clock: f32,
     /// Une graine, ou un laser.
     pub seed: Option<Seed>,
-    /// Golem : sa pierre, et les cases du mur ou elle vient de se briser.
+    /// Golem, castor : sa pierre ou son tronc, et les cases du mur ou elle vient de se briser.
     pub boulder: Option<Boulder>,
     pub crash: Vec<IVec2>,
     /// Blaireau : la bombe qu'il a lancee, meme dans les pattes du heros.
@@ -459,6 +493,11 @@ pub struct Enemy {
     /// regarde, puis ou va sa langue ; `from`, le pied du mur qu'il grimpe.
     ruse: Ruse,
     loaded: bool,
+    /// Boule de neige : le chemin qu'elle a roule, et combien de tours. Elle roule
+    /// quand elle est `out`, et `loaded` dit qu'elle s'est brisee. `dive` garde le
+    /// cote d'ou le heros est venu.
+    rolled: f32,
+    spun: f32,
     /// Rover, golem, blaireau : deja abime, et encore sonne pour ce temps.
     hurt: bool,
     stun: f32,
@@ -489,7 +528,7 @@ pub enum Contact {
     Kick,
     Body,
     Seed,
-    /// La pierre d'un golem.
+    /// La pierre d'un golem, ou le tronc d'un castor.
     Boulder,
     /// Une bombe qui explose.
     Blast,
@@ -526,6 +565,8 @@ impl Enemy {
             out: false,
             ruse: Ruse::Hidden,
             loaded: false,
+            rolled: 0.0,
+            spun: 0.0,
             hurt: false,
             stun: 0.0,
             dive: Vec2::ZERO,
@@ -550,7 +591,19 @@ impl Enemy {
     }
 
     pub fn size(&self) -> Vec2 {
+        if self.kind == Kind::Snowball {
+            return Vec2::splat(snowball::width(self.rolled));
+        }
         self.kind.size()
+    }
+
+    /// La boule de neige est partie.
+    pub fn avalanches(&self) -> bool {
+        self.kind == Kind::Snowball && self.out
+    }
+
+    pub fn is_broken(&self) -> bool {
+        self.kind == Kind::Snowball && self.loaded
     }
 
     /// Le heros, a cette place, lui a saute dessus : est-il battu ?
@@ -596,7 +649,9 @@ impl Enemy {
             Kind::Turtle if self.shell != Shell::Out => return None,
             Kind::Mole if self.is_buried() => return None,
             Kind::Chameleon if self.is_camouflaged() => return None,
-            Kind::Spitter | Kind::Rover | Kind::Golem | Kind::Shark => return None,
+            Kind::Spitter | Kind::Rover | Kind::Golem | Kind::Shark | Kind::Snowball => {
+                return None;
+            }
             // La chauve-souris dort.
             Kind::Bat if self.is_dozing() => return None,
             Kind::Walker | Kind::Turtle => (26.0, 16.0),
@@ -610,6 +665,7 @@ impl Enemy {
             Kind::Snake => (35.0, 12.0),
             Kind::Stag => (32.0, 38.0),
             Kind::Bomber => (20.0, 28.0),
+            Kind::Beaver => (22.0, 20.0),
             Kind::Mole => (22.0, 12.0),
             Kind::Chameleon => (28.0, 16.0),
         };
@@ -825,6 +881,8 @@ impl Enemy {
     pub fn can_fear(&self) -> bool {
         match self.kind {
             Kind::Rover | Kind::Golem | Kind::Shark | Kind::Bat | Kind::Chameleon => false,
+            // Il ne lache pas son tronc.
+            Kind::Beaver | Kind::Snowball => false,
             Kind::Charger | Kind::Snake | Kind::Stag => !self.is_charging(),
             Kind::Turtle => self.shell == Shell::Out,
             Kind::Mole => self.out && self.stun <= 0.0,
@@ -865,6 +923,10 @@ impl Enemy {
 
     /// De combien son image se decale quand il tremble.
     fn shiver(&self) -> f32 {
+        if self.kind == Kind::Snowball && !self.out && self.clock > 0.0 {
+            let side = (self.clock * SHIVERS).fract() < 0.5;
+            return if side { 2.0 } else { -2.0 };
+        }
         if !self.is_afraid() {
             return 0.0;
         }
@@ -882,7 +944,13 @@ impl Enemy {
         if self.bomb.as_mut().is_some_and(|bomb| !bomb.act(level, dt)) {
             self.bomb = None;
         }
-        if gap.x.abs() > SLEEP {
+        match self.boulder.as_mut().and_then(|stone| stone.act(level, dt)) {
+            Some(End::Wall(cells)) => (self.boulder, self.crash) = (None, cells),
+            Some(End::Gone) => self.boulder = None,
+            None => {}
+        }
+        // Partie, elle ne s'arrete plus, meme loin de lui.
+        if gap.x.abs() > SLEEP && !self.avalanches() {
             return;
         }
         let busy = self.cower(gap, level, dt) || self.idle(level, dt);
@@ -907,6 +975,8 @@ impl Enemy {
             Kind::Mole => self.tunnel(gap, level, dt),
             Kind::Chameleon => self.pilfer(gap, level, dt),
             Kind::Golem | Kind::Bomber => self.lob(gap, level, dt),
+            Kind::Beaver => self.log(gap, level, dt),
+            Kind::Snowball => self.tumble(gap, level, dt),
             Kind::Flyer => {
                 self.clock += dt;
                 self.position = self.flight(self.clock);
@@ -957,7 +1027,10 @@ impl Enemy {
     /// Avance, tombe, et repond vrai contre un mur.
     fn fall(&mut self, level: &Level, dt: f32) -> bool {
         self.velocity.y = (self.velocity.y - GRAVITY * dt).max(-MAX_FALL);
-        let size = self.size();
+        let mut size = self.size();
+        if self.kind == Kind::Snowball {
+            size.x = size.x.min(snowball::CORE);
+        }
         let hits = move_and_collide(&mut self.position, &mut self.velocity, size, level, dt);
         self.grounded = hits.ground;
         hits.wall
@@ -1086,11 +1159,6 @@ impl Enemy {
 
     /// Le golem lance sa pierre, le blaireau sa bombe.
     fn lob(&mut self, gap: Vec2, level: &Level, dt: f32) {
-        match self.boulder.as_mut().and_then(|stone| stone.act(level, dt)) {
-            Some(End::Wall(cells)) => (self.boulder, self.crash) = (None, cells),
-            Some(End::Gone) => self.boulder = None,
-            None => {}
-        }
         if self.stun > 0.0 {
             self.stun -= dt;
             self.velocity.x = 0.0;
@@ -1142,6 +1210,152 @@ impl Enemy {
         }
         if self.clock > mood.end {
             self.clock = 0.0;
+        }
+    }
+
+    /// Le castor garde son tronc, le pousse vers le heros, puis en abat un autre.
+    /// Son horloge : sous zero, il ronge ; a zero, il guette ; ensuite, il pousse.
+    fn log(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        self.fall(level, dt);
+        if !self.grounded {
+            return; // il passe par-dessus son tronc
+        }
+        self.velocity.x = 0.0;
+        let toward = if gap.x < 0.0 { -1.0 } else { 1.0 };
+        let reach = self.size().x / 2.0 + LOG_GAP + LOG_SIZE.x / 2.0;
+        if self.clock < 0.0 {
+            self.clock = (self.clock + dt).min(0.0);
+            return;
+        }
+        let Some(log) = &mut self.boulder else {
+            if self.clock == 0.0 {
+                let lift = (LOG_SIZE.y - self.size().y) / 2.0 + 1.0;
+                let place = self.position + Vec2::new(self.direction * reach, lift);
+                // Dos a un mur ou au bord d'un trou : de l'autre cote.
+                let free = !is_stuck(place, LOG_SIZE, level)
+                    && self.ground_at(self.direction * reach, level);
+                if free {
+                    self.boulder = Some(Boulder::felled(place));
+                } else {
+                    self.direction = -self.direction;
+                }
+            } else {
+                self.clock = -RELOAD; // il s'est brise pendant la poussee
+            }
+            return;
+        };
+        if self.clock == 0.0 {
+            if !log.waits() {
+                return; // un seul tronc a la fois
+            }
+            let near = gap.x.abs() < BEAVER_SIGHT.x && gap.y.abs() < BEAVER_SIGHT.y;
+            let close = gap.x.abs() < TOO_NEAR;
+            if !near || close || !(self.sees(gap, level) || self.overlooks(gap, level)) {
+                return;
+            }
+            if toward == self.direction {
+                self.clock = dt;
+            } else if self.ground_at(2.0 * self.direction * reach, level) {
+                // Le heros est derriere lui : il saute de l'autre cote.
+                let air = 2.0 * HOP_OVER / GRAVITY;
+                self.velocity = Vec2::new(self.direction * 2.0 * reach / air, HOP_OVER);
+                self.direction = toward;
+            }
+            return;
+        }
+        let before = self.clock;
+        self.clock += dt;
+        if before < PUSH && self.clock >= PUSH && log.waits() {
+            log.push(self.direction * LOG_SPEED);
+        }
+        if self.clock > PUSH + HEAVE {
+            self.clock = -RELOAD;
+        }
+    }
+
+    /// La boule attend que le heros la depasse, tremble, puis roule apres lui.
+    fn tumble(&mut self, gap: Vec2, level: &Level, dt: f32) {
+        if self.loaded {
+            return;
+        }
+        let side = if gap.x < 0.0 { -1.0 } else { 1.0 };
+        if !self.out {
+            self.velocity.x = 0.0;
+            self.fall(level, dt);
+            if self.clock > 0.0 {
+                self.clock += dt;
+                if self.clock >= snowball::TREMBLE {
+                    (self.out, self.clock) = (true, 0.0);
+                    self.velocity.x = self.direction * snowball::START;
+                }
+            } else if gap.y.abs() < snowball::NEAR.y {
+                let far = gap.x.abs();
+                if far > snowball::NEAR.x {
+                    self.dive.x = 0.0;
+                } else if self.dive.x == 0.0 {
+                    self.dive.x = side;
+                }
+                if self.dive.x == -side && far > snowball::PASSED {
+                    (self.direction, self.clock) = (side, dt);
+                }
+            }
+            return;
+        }
+        self.clock += dt;
+        let feet = self.position - Vec2::Y * self.size().y / 2.0;
+        let slope = level.slope(feet);
+        let down = slope.is_some_and(|slope| {
+            slope.downhill == self.direction && feet.y - slope.top < TILE / 2.0
+        });
+        let change = if down {
+            snowball::GAIN
+        } else {
+            -snowball::LOSS
+        };
+        let speed = self.velocity.x.abs() + change * dt;
+        let speed = speed.clamp(snowball::START, snowball::FASTEST);
+        self.velocity.x = self.direction * speed;
+        let before = self.position.x;
+        let wall = self.fall(level, dt);
+        let moved = (self.position.x - before).abs();
+        let old = self.size().y;
+        self.spun += moved / (std::f32::consts::PI * old);
+        if self.grounded {
+            self.rolled += moved;
+            // Elle grossit vers le haut.
+            self.position.y += (self.size().y - old) / 2.0;
+        }
+        let drowned = level.swims(self.position) || self.position.y < BOTTOM;
+        self.loaded = wall || drowned || self.clock > snowball::LIFE;
+    }
+
+    /// Le heros contre une boule : pas de coins, et un peu d'indulgence.
+    fn rolls_over(&self, body: (Vec2, Vec2)) -> bool {
+        let gap = (body.0 - self.position).abs() - body.1 / 2.0;
+        self.out && !self.loaded && gap.max(Vec2::ZERO).length() < self.size().x / 2.0 - 5.0
+    }
+
+    fn snowball_look(&self) -> (usize, usize, f32) {
+        let turn = (self.spun * snowball::TURNS as f32) as usize % snowball::TURNS;
+        let first = snowball::rank(self.rolled) * snowball::TURNS;
+        (first + turn, 1, 1.0)
+    }
+
+    fn beaver_look(&self) -> (usize, usize, f32) {
+        if !self.grounded {
+            (beaver::HOP, 1, 1.0)
+        } else if self.clock < 0.0 {
+            (beaver::GNAW, 2, 9.0)
+        } else if self.clock == 0.0 {
+            (0, beaver::RESTS, 4.0)
+        } else if self.clock < PUSH {
+            (beaver::PUSH, 2, 14.0)
+        } else {
+            (
+                beaver::SHOVE + usize::from(self.clock > PUSH + 0.18),
+                1,
+                1.0,
+            )
         }
     }
 
@@ -1350,7 +1564,9 @@ impl Enemy {
                 return starts.then_some(Sfx::Golem);
             }
             Kind::Bomber => return starts.then_some(Sfx::Fuse),
+            Kind::Beaver => return self.has_pushed(before).then_some(Sfx::Log),
             Kind::Mole => return (starts && self.stirs()).then_some(Sfx::Dig),
+            Kind::Snowball => return (starts && !self.out).then_some(Sfx::Snowball),
             Kind::Chameleon => {
                 let licks = self.tongue().is_some() && before.tongue().is_none();
                 return licks.then_some(Sfx::Slurp);
@@ -1367,6 +1583,12 @@ impl Enemy {
         starts.then_some(Sfx::Beep)
     }
 
+    /// Le tronc vient de partir.
+    fn has_pushed(&self, before: &Self) -> bool {
+        let rolls = |enemy: &Self| enemy.boulder.as_ref().is_some_and(|log| !log.waits());
+        self.kind == Kind::Beaver && rolls(self) && !rolls(before)
+    }
+
     /// Une graine, ou un laser, vient de partir.
     fn has_shot(&self, before: &Self) -> bool {
         let age = |enemy: &Self| enemy.seed.map_or(f32::MAX, |seed| seed.age);
@@ -1376,7 +1598,9 @@ impl Enemy {
     /// Ce qu'il vient de tenter contre le heros, compare a l'image d'avant (voir
     /// access/subtitles.rs). Meme ceux qui ne font pas de bruit.
     fn threat(&self, before: &Self) -> Option<What> {
-        let lobs = (self.boulder.is_some() && before.boulder.is_none())
+        let lifts = self.boulder.is_some() && before.boulder.is_none();
+        let lobs = (lifts && self.kind == Kind::Golem)
+            || self.has_pushed(before)
             || (self.bomb.is_some() && before.bomb.is_none());
         if self.has_shot(before) || lobs {
             return Some(What::Shoots);
@@ -1391,6 +1615,8 @@ impl Enemy {
                 | Kind::Rover
                 | Kind::Golem
                 | Kind::Bomber
+                | Kind::Beaver
+                | Kind::Snowball
         );
         if self.kind == Kind::Chameleon {
             let aims = self.ruse == Ruse::Aiming && before.ruse != Ruse::Aiming;
@@ -1672,6 +1898,9 @@ impl Enemy {
         if self.is_buried() {
             return None;
         }
+        if self.kind == Kind::Snowball {
+            return self.rolls_over(body).then_some(Contact::Body);
+        }
         if !self.is_held() && overlaps(body.0, body.1, self.position, self.size()) {
             let above = hero_velocity.y < 0.0 && hero.y > self.position.y + 8.0;
             let turtle = self.kind == Kind::Turtle;
@@ -1702,8 +1931,8 @@ impl Enemy {
         if self.bomb.as_ref().is_some_and(|bomb| bomb.hurts(hero)) {
             return Some(Contact::Blast);
         }
-        let stone = self.boulder.as_ref()?;
-        touches(stone.area()).then_some(Contact::Boulder)
+        let stone = self.boulder.as_ref()?.area()?;
+        touches(stone).then_some(Contact::Boulder)
     }
 }
 
@@ -1733,7 +1962,7 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
         };
         let anchor = ROVER_SIZE.y / 2.0 / ROVER_IMAGE.y - 0.5;
         (image(first), image(rover::LASER), anchor)
-    } else if enemy.kind == Kind::Shark {
+    } else if matches!(enemy.kind, Kind::Shark | Kind::Snowball) {
         let image = enemy.kind.sprite(art, theme);
         (image.clone(), image, 0.0)
     } else if enemy.kind.night_row().is_some() {
@@ -1777,6 +2006,10 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
                         golem::FLAT
                     } else if enemy.kind == Kind::Bomber {
                         bomber::FLAT
+                    } else if enemy.kind == Kind::Snowball {
+                        snowball::FLAT
+                    } else if enemy.kind == Kind::Beaver {
+                        beaver::FLAT
                     } else if enemy.kind == Kind::Mole {
                         mole::FLAT
                     } else if enemy.kind == Kind::Shark || enemy.kind.night_row().is_some() {
@@ -2041,6 +2274,8 @@ pub fn enemy_look(
             Kind::Rover => enemy.rover_look(),
             Kind::Golem => enemy.golem_look(),
             Kind::Bomber => enemy.bomber_look(),
+            Kind::Beaver => enemy.beaver_look(),
+            Kind::Snowball => enemy.snowball_look(),
             Kind::Mole => enemy.mole_look(),
             Kind::Chameleon => enemy.chameleon_look(look.first),
             Kind::Turtle => match enemy.shell {

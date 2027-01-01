@@ -251,6 +251,8 @@ impl Remains {
             Kind::Bomber => (Bit::Fur, 0x707490),
             Kind::Mole => (Bit::Fur, 0x5c689e),
             Kind::Chameleon => (Bit::Shard, 0x4abe78),
+            Kind::Beaver => (Bit::Fur, 0xb06c3e),
+            Kind::Snowball => (Bit::Shard, 0xc6def8),
             foe => FOES[theme as usize][foe as usize],
         };
         let second = match (bit, kind) {

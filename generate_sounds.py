@@ -749,6 +749,45 @@ def thud(duration=0.38):
 
 save("golem", scrape())
 
+# Le castor pousse son tronc (voir beaver.rs) : un gros coup de bois creux, puis
+# il part en roulant, de plus en plus vite.
+def timber(duration=0.9):
+    dice = random.Random(31)
+    n, low, out = int(RATE * duration), 0.0, []
+    knocks = [(0.0, 1.0), (0.2, 0.5), (0.37, 0.6), (0.51, 0.5), (0.63, 0.42), (0.73, 0.32)]
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.05
+        v = 1.5 * low * min(1.0, t / 0.25)
+        for start, part in knocks:
+            if t >= start:
+                s = t - start
+                v += part * (0.8 * math.sin(2 * math.pi * 118 * s) * math.exp(-s * 20)
+                             + 0.4 * math.sin(2 * math.pi * 287 * s) * math.exp(-s * 34)
+                             + 0.2 * math.sin(2 * math.pi * 610 * s) * math.exp(-s * 60))
+        out.append(max(-1, min(1, v * 0.6)) * min(1.0, i / 40, (n - i) / (RATE * 0.25)))
+    return out
+
+save("log", timber())
+
+# La boule de neige geante (voir snowball.rs) : la neige craque, puis un
+# grondement d'avalanche qui enfle et s'eloigne.
+def avalanche(duration=1.9):
+    dice = random.Random(37)
+    n, low, deep, crisp, out = int(RATE * duration), 0.0, 0.0, 0.0, []
+    for i in range(n):
+        t, noise = i / RATE, dice.uniform(-1, 1)
+        low += (noise - low) * 0.06
+        deep += (low - deep) * 0.03
+        crisp = 1.0 if dice.random() < (60 if t < 0.7 else 14) / RATE else crisp * 0.995
+        swell = min(1.0, (t / 0.9) ** 2)
+        turn = 0.7 + 0.3 * math.sin(2 * math.pi * (3 * t + 1.6 * t * t))
+        v = (2.2 * low + 5 * deep) * swell * turn + 0.5 * math.sin(2 * math.pi * 46 * t) * swell + 0.35 * noise * crisp
+        out.append(max(-1, min(1, v * 0.6)) * min(1.0, i / 200, (n - i) / (RATE * 0.6)))
+    return out
+
+save("snowball", avalanche())
+
 # Le blaireau allume une bombe (voir bomb.rs) : l'allumette, puis la meche.
 def fizz(duration=0.7):
     dice = random.Random(13)

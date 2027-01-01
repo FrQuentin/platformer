@@ -351,9 +351,15 @@ impl DirtArt {
             Who::Pet => (&self.pets, band(pet::FRAMES * PETS), PET),
             // Leurs mondes ne salissent pas. Le blaireau et la taupe, eux,
             // sont deja pleins de suie ou de terre.
-            Who::Enemy(Kind::Rover | Kind::Shark | Kind::Bomber | Kind::Mole | Kind::Chameleon) => {
-                return None;
-            }
+            Who::Enemy(
+                Kind::Rover
+                | Kind::Shark
+                | Kind::Bomber
+                | Kind::Mole
+                | Kind::Chameleon
+                | Kind::Beaver
+                | Kind::Snowball,
+            ) => return None,
             Who::Enemy(Kind::Bat | Kind::Snake | Kind::Stag) => {
                 (&self.night, band(night::COLUMNS * night::ROWS), NIGHT)
             }

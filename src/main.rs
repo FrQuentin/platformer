@@ -13,6 +13,7 @@ mod areas;
 mod art;
 mod backdrop;
 mod background;
+mod beaver;
 mod bits;
 mod bomb;
 mod boost;
@@ -108,6 +109,7 @@ mod shock;
 mod shop;
 mod single;
 mod smash;
+mod snowball;
 mod solver;
 mod sound;
 mod splash;
@@ -222,6 +224,7 @@ use crate::{
     shop::{ShopPlugin, update_head},
     single::SinglePlugin,
     smash::{Knocked, adjust_debris, bump_blocks, move_debris},
+    snowball::roll_snowballs,
     sound::SoundPlugin,
     splash::SplashPlugin,
     stats::StatsPlugin,
@@ -397,6 +400,7 @@ fn main() {
                         enemy_movement,
                         roll_shells,
                         roll_boulders,
+                        roll_snowballs,
                         hit_with_bombs,
                         throw_soil,
                     )

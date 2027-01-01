@@ -25,6 +25,7 @@ use crate::{
     areas::{self, CAPTAIN, JELLY, KRAKEN, KURO, QUEEN, RAZE, SCARAB, TOWER, is_area},
     art::Art,
     background::scroll_background,
+    beaver::BEAVER,
     bomb::BOMBER,
     boss::BossArt,
     boxes::{self, BOX},
@@ -55,6 +56,7 @@ use crate::{
     pulley::{self, PULLEY},
     rope,
     settings::Settings,
+    snowball::SNOWBALL,
     solver::{Search, Skill, Verdict},
     sound::Sfx,
     switch::{PLATE, SUMMONED},
@@ -251,6 +253,16 @@ const TABS: [Tab; 13] = [
                 CHAMELEON,
                 "Caméléon : contre un mur, il vole ; rattrape-le",
                 "Chameleon: on a wall, it steals; catch it",
+            ),
+            (
+                BEAVER,
+                "Castor : il pousse un tronc géant, à poser en haut d'une pente",
+                "Beaver: it pushes a giant log; place it at the top of a slope",
+            ),
+            (
+                SNOWBALL,
+                "Boule de neige : dépasse-la, elle te poursuit dans la pente",
+                "Snowball: walk past it and it chases you down the slope",
             ),
             (
                 'G',
@@ -578,7 +590,8 @@ pub fn world_name(theme: Theme) -> &'static str {
 
 /// Ce qui vit dans le niveau, plantes et poissons compris.
 pub fn is_foe(symbol: char) -> bool {
-    [BOMBER, MOLE, CHAMELEON].contains(&symbol) || "EHRNKV-j`u,xyz".contains(symbol)
+    [BOMBER, MOLE, CHAMELEON, BEAVER, SNOWBALL].contains(&symbol)
+        || "EHRNKV-j`u,xyz".contains(symbol)
 }
 
 /// Ce qui se pose sur un tuyau : les passages secrets et les plantes.
@@ -2622,7 +2635,7 @@ fn add_icon(
     let size = sprite.custom_size.unwrap_or(Vec2::splat(TILE));
     let mut size = size * ((ICON - 4.0) / size.max_element()).min(1.35);
     // Leur image a de la place autour.
-    if matches!(symbol, '`' | 'P' | BOMBER) {
+    if matches!(symbol, '`' | 'P' | BOMBER | BEAVER) {
         size *= 1.5;
     }
     let mut margin = UiRect::ZERO;

@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::{
     art::{Art, block},
+    beaver::BEAVER,
     bomb::BOMBER,
     boxes::BOX,
     chameleon::CHAMELEON,
@@ -18,6 +19,7 @@ use crate::{
     player::{PLAYER_SIZE, Player},
     pulley::PULLEY,
     smash::{Debris, spawn},
+    snowball::SNOWBALL,
     sound::Sfx,
     switch::{PLATE, SUMMONED},
     veil::VEIL,
@@ -30,7 +32,7 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 18] = [
+const WRITTEN: [(char, char); 20] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
@@ -49,6 +51,8 @@ const WRITTEN: [(char, char); 18] = [
     (BOMBER, '¢'),
     (MOLE, '£'),
     (CHAMELEON, '¶'),
+    (BEAVER, '¡'),
+    (SNOWBALL, '®'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

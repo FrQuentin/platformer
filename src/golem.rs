@@ -1,8 +1,9 @@
 //! La pierre du golem : elle tombe devant lui, puis roule vers le heros. Elle
 //! ecrase les autres ennemis, et se brise contre les murs, avec leurs briques.
-//! Le golem lui-meme est dans enemy.rs. Ses images : generate_golem.py.
+//! Le golem lui-meme est dans enemy.rs. Ses images : generate_golem.py. Le tronc
+//! du castor roule pareil, en plus gros (voir beaver.rs).
 
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     access::{Notice, What},
@@ -30,8 +31,25 @@ const LIFE: f32 = 5.0;
 /// Son petit rebond en touchant le sol.
 const HOP: f32 = 150.0;
 
+/// Le tronc du castor : plus gros, et il prend de la vitesse dans une descente.
+pub const LOG_SIZE: Vec2 = Vec2::splat(40.0);
+const LOG_HARM: Vec2 = Vec2::splat(32.0);
+const LOG_IMAGE: Vec2 = Vec2::new(56.0, 76.0);
+/// Le bout du tronc est en bas de son image : le reste part derriere.
+const LOG_ANCHOR: Anchor = Anchor(Vec2::new(0.0, 28.0 / 76.0 - 0.5));
+const LOG_LIFE: f32 = 7.0;
+const LOG_FASTEST: f32 = 235.0;
+const LOG_GAIN: f32 = 90.0;
+/// Pose, il grossit en arrivant : le castor vient de l'abattre.
+const LOG_GROWS: f32 = 0.25;
+
 #[derive(Clone)]
 pub struct Boulder {
+    /// Un tronc, et s'il attend encore qu'on le pousse : il ne blesse pas.
+    log: bool,
+    waits: bool,
+    /// La vitesse de sa poussee : il y revient sur le plat.
+    push: f32,
     pub position: Vec2,
     velocity: Vec2,
     /// Sa vitesse, negative vers la gauche.
@@ -53,6 +71,9 @@ pub enum End {
 impl Boulder {
     pub fn thrown(position: Vec2, speed: f32) -> Self {
         Self {
+            log: false,
+            waits: false,
+            push: speed,
             position,
             velocity: Vec2::new(speed, 60.0),
             speed,
@@ -62,18 +83,56 @@ impl Boulder {
         }
     }
 
-    pub fn area(&self) -> (Vec2, Vec2) {
-        (self.position, HARM)
+    /// Un tronc pose la, que le castor va pousser.
+    pub fn felled(position: Vec2) -> Self {
+        Self {
+            log: true,
+            waits: true,
+            velocity: Vec2::ZERO,
+            ..Self::thrown(position, 0.0)
+        }
+    }
+
+    pub fn push(&mut self, speed: f32) {
+        (self.waits, self.age) = (false, 0.0);
+        (self.speed, self.push) = (speed, speed);
+    }
+
+    pub fn waits(&self) -> bool {
+        self.waits
+    }
+
+    /// Ce qui blesse : rien, tant qu'il attend.
+    pub fn area(&self) -> Option<(Vec2, Vec2)> {
+        (!self.waits).then_some((self.position, self.harm()))
+    }
+
+    fn size(&self) -> Vec2 {
+        if self.log { LOG_SIZE } else { SIZE }
+    }
+
+    fn harm(&self) -> Vec2 {
+        if self.log { LOG_HARM } else { HARM }
     }
 
     /// Un pas de temps, comme pour les ennemis : le solveur a les memes.
     pub fn act(&mut self, level: &Level, dt: f32) -> Option<End> {
         self.age += dt;
+        let size = self.size();
+        if self.log && self.rolling {
+            // Il devale la pente, puis ralentit sur le plat.
+            let feet = self.position - Vec2::Y * size.y / 2.0;
+            let slope = level.slope(feet).filter(|slope| feet.y - slope.top < 4.0);
+            let down = slope.is_some_and(|slope| slope.downhill == self.speed.signum());
+            let change = if down { LOG_GAIN } else { -LOG_GAIN } * dt;
+            let fast = (self.speed.abs() + change).clamp(self.push.abs(), LOG_FASTEST);
+            self.speed = fast * self.push.signum();
+        }
         self.velocity.x = self.speed;
         self.velocity.y = (self.velocity.y - GRAVITY * dt).max(-MAX_FALL);
-        let hits = move_and_collide(&mut self.position, &mut self.velocity, SIZE, level, dt);
+        let hits = move_and_collide(&mut self.position, &mut self.velocity, size, level, dt);
         if hits.wall {
-            let half = SIZE / 2.0;
+            let half = size / 2.0;
             let side = self.position.x + self.speed.signum() * (half.x + 4.0);
             let cell = |y: f32| (Vec2::new(side, y) / TILE).floor().as_ivec2();
             let ends = [1.0, -1.0].map(|end| cell(self.position.y + end * (half.y - 2.0)));
@@ -84,13 +143,15 @@ impl Boulder {
         self.rolling = hits.ground;
         if hits.ground && !self.landed {
             self.landed = true;
-            self.velocity.y = HOP;
+            self.velocity.y = if self.log { 0.0 } else { HOP };
         }
-        let place = self.position;
+        let (place, harm) = (self.position, self.harm());
         let melts = level.hazards.iter().any(|hazard| {
-            hazard.trap == Trap::Lava && overlaps(place, HARM, hazard.home, Vec2::splat(TILE))
+            hazard.trap == Trap::Lava && overlaps(place, harm, hazard.home, Vec2::splat(TILE))
         });
-        let gone = self.age > LIFE || place.y < BOTTOM || melts || level.swims(place);
+        let life = if self.log { LOG_LIFE } else { LIFE };
+        let old = self.age > life && !self.waits;
+        let gone = old || place.y < BOTTOM || melts || level.swims(place);
         gone.then_some(End::Gone)
     }
 }
@@ -100,6 +161,7 @@ impl Boulder {
 pub struct Rolling {
     owner: Entity,
     dust: f32,
+    log: bool,
 }
 
 /// Juste apres les mouvements des ennemis.
@@ -131,17 +193,30 @@ pub fn roll_boulders(
         let Some(boulder) = &enemy.boulder else {
             continue;
         };
-        areas.push(boulder.area());
+        areas.extend(boulder.area());
         if stones.iter().all(|(_, stone, ..)| stone.owner != entity) {
             commands.spawn((
                 LevelEntity,
                 Rolling {
                     owner: entity,
                     dust: boulder.position.x,
+                    log: boulder.log,
                 },
-                Sprite {
-                    custom_size: Some(IMAGE),
-                    ..art.boulder.sprite(0)
+                if boulder.log {
+                    Sprite {
+                        custom_size: Some(LOG_IMAGE),
+                        ..art.log.sprite(0)
+                    }
+                } else {
+                    Sprite {
+                        custom_size: Some(IMAGE),
+                        ..art.boulder.sprite(0)
+                    }
+                },
+                if boulder.log {
+                    LOG_ANCHOR
+                } else {
+                    Anchor::CENTER
                 },
                 Transform::from_translation(boulder.position.extend(2.2)),
             ));
@@ -153,14 +228,28 @@ pub fn roll_boulders(
         let Some(boulder) = owner.and_then(|(_, enemy, ..)| enemy.boulder.as_ref()) else {
             // Elle s'est brisee, ou son golem est battu.
             commands.entity(entity).despawn();
-            crumble(&mut commands, transform.translation.truncate());
-            heard.write(Heard(Sfx::Boulder, transform.translation.truncate()));
+            let place = transform.translation.truncate();
+            if stone.log {
+                splinter(&mut commands, place);
+            } else {
+                crumble(&mut commands, place);
+            }
+            let crash = if stone.log { Sfx::Smash } else { Sfx::Boulder };
+            heard.write(Heard(crash, place));
             continue;
         };
         transform.translation.x = boulder.position.x;
         transform.translation.y = boulder.position.y;
+        if boulder.waits {
+            let grown = (boulder.age / LOG_GROWS).clamp(0.1, 1.0);
+            sprite.custom_size = Some(LOG_IMAGE * grown);
+        } else if boulder.log {
+            sprite.custom_size = Some(LOG_IMAGE);
+        }
         if let Some(atlas) = &mut sprite.texture_atlas {
-            let turn = (boulder.position.x / TURN).floor() as i32;
+            // Plus gros, il tourne moins vite.
+            let step = TURN * boulder.size().x / SIZE.x;
+            let turn = (boulder.position.x / step).floor() as i32;
             atlas.index = turn.rem_euclid(TURNS as i32) as usize;
         }
         // Un peu de poussiere derriere elle.
@@ -173,7 +262,7 @@ pub fn roll_boulders(
                     gravity: 60.0,
                     life: 0.35,
                 };
-                let place = boulder.position + Vec2::new(back * 10.0, 6.0 - SIZE.y / 2.0);
+                let place = boulder.position + Vec2::new(back * 10.0, 6.0 - boulder.size().y / 2.0);
                 throw(&mut commands, place, Bit::Dust, Color::WHITE, toss);
             }
         }
@@ -182,7 +271,8 @@ pub fn roll_boulders(
     for (victim, enemy, look, mut sprite) in &mut enemies {
         let hit =
             |&(place, size): &(Vec2, Vec2)| overlaps(place, size, enemy.position, enemy.size());
-        if enemy.kind != Kind::Golem && !enemy.is_buried() && areas.iter().any(hit) {
+        let spared = matches!(enemy.kind, Kind::Golem | Kind::Beaver);
+        if !spared && !enemy.is_buried() && areas.iter().any(hit) {
             squash(&mut commands, victim, look, &mut sprite);
             notices.write(Notice::at(What::Beaten, enemy.position));
             sfx.write(Sfx::Stomp);
@@ -203,6 +293,25 @@ fn crumble(commands: &mut Commands, place: Vec2) {
         throw(commands, place, Bit::Shard, stone, toss);
     }
     cloud(commands, place, Color::srgb(0.8, 0.72, 0.7));
+}
+
+/// Un tronc qui se brise : des eclats de bois et quelques feuilles.
+fn splinter(commands: &mut Commands, place: Vec2) {
+    for i in 0..12 {
+        let angle = std::f32::consts::PI * (i as f32 + 0.5) / 12.0;
+        let toss = Toss {
+            velocity: Vec2::from_angle(angle) * Vec2::new(210.0, 260.0 + 30.0 * (i % 3) as f32),
+            gravity: GRAVITY / 2.0,
+            life: 0.7,
+        };
+        let (bit, color) = match i % 4 {
+            0 => (Bit::Leaf, Color::srgb_u8(112, 168, 70)),
+            1 => (Bit::Shard, Color::srgb_u8(122, 80, 54)),
+            _ => (Bit::Shard, Color::srgb_u8(232, 186, 122)),
+        };
+        throw(commands, place, bit, color, toss);
+    }
+    cloud(commands, place, Color::srgb(0.86, 0.74, 0.58));
 }
 
 #[cfg(test)]

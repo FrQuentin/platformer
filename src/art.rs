@@ -14,7 +14,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, prints, shop, tanuki, tops, wolf, wreck,
+    plant, prints, shop, snowball, tanuki, tops, wolf, wreck,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -169,6 +169,11 @@ pub struct Art {
     /// Voir `chameleon`.
     pub chameleon: Sheet,
     pub boulder: Sheet,
+    /// Voir `beaver`, et son tronc.
+    pub beaver: Sheet,
+    pub log: Sheet,
+    /// Voir snowball.rs.
+    pub snowball: Sheet,
     pub night_eyes: Sheet,
     /// Voir tanuki.rs.
     pub tanuki: Sheet,
@@ -533,6 +538,17 @@ pub mod bomber {
     pub const COUNT: usize = 25;
 }
 
+/// beaver.png, dans l'ordre de generate_beaver.py. Deux images par geste.
+pub mod beaver {
+    pub const RESTS: usize = 4;
+    pub const PUSH: usize = 4;
+    pub const SHOVE: usize = 6;
+    pub const GNAW: usize = 8;
+    pub const HOP: usize = 10; // une seule
+    pub const FLAT: usize = 11;
+    pub const COUNT: usize = 12;
+}
+
 /// mole.png, dans l'ordre de generate_mole.py. D'abord sa motte, avec ou sans
 /// son museau.
 pub mod mole {
@@ -847,6 +863,9 @@ pub fn load_art(
     let mole = strip("mole.png", UVec2::splat(28), mole::COUNT);
     let bomb = strip("bomb.png", UVec2::splat(18), 2 * SPARKS);
     let boulder = strip("boulder.png", UVec2::splat(18), TURNS);
+    let beaver = strip("beaver.png", UVec2::splat(32), beaver::COUNT);
+    let log = strip("log.png", UVec2::new(28, 38), TURNS);
+    let snowball = strip("snowball.png", UVec2::splat(56), snowball::COUNT);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
@@ -976,6 +995,9 @@ pub fn load_art(
         chameleon,
         tanuki,
         boulder,
+        beaver,
+        log,
+        snowball,
         night_eyes,
         night_lights,
         door,
@@ -1067,6 +1089,9 @@ mod tests {
             ("chameleon", 38 * chameleon::COUNT, 32),
             ("boost", 74 * boost::HALO_FRAMES, 74),
             ("boulder", 20 * TURNS, 20),
+            ("beaver", 34 * beaver::COUNT, 34),
+            ("log", 30 * TURNS, 40),
+            ("snowball", 58 * snowball::COUNT, 58),
             ("tanuki", 50 * tanuki::image::COUNT, 48 * tanuki::COATS),
             (
                 "icicle",

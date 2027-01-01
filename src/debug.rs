@@ -1207,7 +1207,7 @@ fn draw_hitboxes(
     }
     for foe in &foes {
         draw((foe.position, foe.size()), red);
-        let stone = foe.boulder.as_ref().map(|boulder| boulder.area());
+        let stone = foe.boulder.as_ref().and_then(|boulder| boulder.area());
         let bomb = foe.bomb.as_ref().map(|bomb| (bomb.position, bomb::SIZE));
         for area in foe.seed_area().into_iter().chain(stone).chain(bomb) {
             draw(area, red);

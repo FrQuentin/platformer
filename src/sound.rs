@@ -103,6 +103,10 @@ pub enum Sfx {
     /// Le golem arrache sa pierre, puis elle tombe ou se brise.
     Golem,
     Boulder,
+    /// Le castor pousse son tronc (voir beaver.rs).
+    Log,
+    /// La boule de neige geante s'ebranle (voir snowball.rs).
+    Snowball,
     /// Le blaireau allume une bombe (voir bomb.rs).
     Fuse,
     /// Une taupe creuse, puis jaillit (voir mole.rs).
@@ -151,7 +155,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 93] = [
+    const ALL: [(Self, &str); 95] = [
         (Self::Jump, "jump"),
         (Self::Step(Floor::Grass, false), "step_grass"),
         (Self::Step(Floor::Stone, false), "step_stone"),
@@ -207,6 +211,8 @@ impl Sfx {
         (Self::Shell, "shell"),
         (Self::Golem, "golem"),
         (Self::Boulder, "boulder"),
+        (Self::Log, "log"),
+        (Self::Snowball, "snowball"),
         (Self::Fuse, "fuse"),
         (Self::Dig, "dig"),
         (Self::Slurp, "slurp"),
@@ -291,6 +297,7 @@ impl Sfx {
             | Self::Crate
             | Self::Shell
             | Self::Boulder
+            | Self::Log
             | Self::Dig
             | Self::Slurp
             | Self::Laser

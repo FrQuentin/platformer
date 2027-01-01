@@ -347,7 +347,7 @@ impl What {
         match self {
             Shoots | BossShoots => Bearing::Coming,
             // Il ne bouge pas : sa pierre, elle, viendra.
-            Attacks(Kind::Golem | Kind::Bomber | Kind::Mole) => Bearing::At,
+            Attacks(Kind::Golem | Kind::Bomber | Kind::Mole | Kind::Beaver) => Bearing::At,
             Attacks(_) | GhostWakes | BossPrepares(_) => Bearing::From,
             PlantRises | BossEnters | BossStunned | Fireball | Meteor | Laser | Crusher
             | Cannon | IceCannon | Piranha | Icicle | Plate | Gift | Explosion | Alarm | Geyser => {
@@ -373,7 +373,8 @@ impl What {
             Self::Attacks(Kind::Bomber) => &["fuse"],
             Self::Attacks(Kind::Mole) => &["dig"],
             Self::Attacks(Kind::Chameleon) => &["slurp"],
-            Self::Shoots => &["laser", "spit"],
+            Self::Attacks(Kind::Snowball) => &["snowball"],
+            Self::Shoots => &["laser", "spit", "log"],
             Self::BossShoots => &["cannon"],
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
             Self::BossOmen(trick) => std::slice::from_ref(omen(trick)),
@@ -425,6 +426,11 @@ impl What {
                     "Un caméléon vise tes poches",
                     "A chameleon eyes your pockets",
                 ),
+                Kind::Snowball => tr(
+                    "Une boule de neige géante dévale la pente",
+                    "A giant snowball rolls downhill",
+                ),
+                Kind::Beaver => tr("Un castor pousse un tronc", "A beaver pushes a log"),
                 Kind::Mole => tr("Une taupe va jaillir du sol", "A mole is about to pop out"),
                 _ => tr("Un ennemi charge", "An enemy charges"),
             },
@@ -657,6 +663,8 @@ fn caption(sound: &str) -> Option<&'static str> {
         "dig" => tr("Ça creuse sous terre", "Digging underground"),
         "fuse" => tr("Une mèche crépite", "A fuse crackles"),
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
+        "snowball" => tr("Une avalanche gronde", "An avalanche rumbles"),
+        "log" => tr("Un tronc roule", "A log is rolling"),
         "boulder" => tr("Un rocher tombe", "A boulder lands"),
         "boo" => tr("Un fantôme ouvre les yeux", "A ghost opens its eyes"),
         "squeak" => tr("Petit cri aigu", "High-pitched squeak"),
@@ -1175,6 +1183,7 @@ mod tests {
             Kind::Bomber,
             Kind::Mole,
             Kind::Chameleon,
+            Kind::Snowball,
         ];
         let mut all = vec![
             What::Dies,
