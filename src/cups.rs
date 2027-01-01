@@ -131,7 +131,9 @@ struct Run {
 /// Suit la traversee. Vrai quand il entre dans le tuyau du bout : il faut etre
 /// venu par l'autre, pas par celui-la.
 fn follow(run: &mut Option<Run>, level: &Level, x: f32, player: &Player) -> bool {
-    if let Some((from, to)) = player.trip.map(|trip| trip.ends()) {
+    // Une porte du niveau cache n'y change rien.
+    let pipe = player.trip.filter(|trip| !trip.is_door());
+    if let Some((from, to)) = pipe.map(|trip| trip.ends()) {
         let came = level.hidden_at(from.x).is_some();
         let goes = level.hidden_at(to.x).is_some();
         let mut inside = level.pipes.iter().map(|(_, inside)| *inside);

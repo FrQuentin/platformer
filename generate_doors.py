@@ -1,5 +1,6 @@
-"""Dessine assets/door.png : la porte de chaque monde, eteinte puis allumee, dans
-l'ordre de `Theme::row` (src/level.rs). Chaque image fait 28x36.
+"""Dessine assets/door.png : la porte de chaque monde, eteinte, allumee, puis de
+plus en plus ouverte, dans l'ordre de `Theme::row` (src/level.rs). Chaque image
+fait 28x36.
 Pour regenerer : python3 generate_doors.py (necessite pillow)"""
 import math
 from PIL import Image, ImageDraw
@@ -454,9 +455,122 @@ def pirate(lit):
     d.rectangle((18, 26, 19, 27), fill=rgb("ffcd28"))
     return outline(img)
 
+# Ce qui bouge dans chaque porte : la forme du battant, puis sa facon de s'ouvrir.
+# "swing" : il tourne sur ses gonds, a gauche. "double" : deux battants.
+# "slide" : deux panneaux rentrent dans les murs.
+def rounded(box):
+    return lambda d: arch(d, box, 255)
+
+def square(box):
+    return lambda d: d.rectangle(box, fill=255)
+
+def cut(*corners):
+    return lambda d: d.polygon(corners, fill=255)
+
+LEAVES = {
+    meadow: (rounded((6, 8, 21, 34)), "swing"),
+    cave: (cut((6, 34), (6, 15), (10, 9), (17, 9), (21, 15), (21, 34)), "swing"),
+    desert: (square((8, 13, 19, 34)), "slide"),
+    ice: (rounded((6, 9, 21, 34)), "swing"),
+    haunted: (rounded((6, 6, 21, 34)), "swing"),
+    clouds: (rounded((7, 8, 20, 34)), "double"),
+    factory: (square((6, 12, 21, 34)), "slide"),
+    space: (cut((5, 34), (5, 11), (9, 6), (18, 6), (22, 11), (22, 34)), "slide"),
+    candy: (rounded((6, 8, 21, 34)), "swing"),
+    ocean: (square((6, 14, 21, 34)), "swing"),
+    neon: (square((7, 9, 20, 34)), "slide"),
+    castle: (rounded((7, 11, 20, 34)), "double"),
+    island: (square((7, 14, 20, 34)), "swing"),
+    pirate: (square((6, 6, 21, 34)), "swing"),
+}
+
+# Ce qui depasse devant le battant ne bouge pas avec lui : des rectangles, et
+# les couleurs qui en font partie.
+FRONT = {
+    cave: (((5, 29, 7, 34), (20, 30, 22, 34)), ("e6ffff", "50e6f0", "231928")),
+    ice: (((6, 9, 21, 13),), ("ffffff", "c8e6fa", "e6faff")),
+    clouds: (((7, 26, 10, 34), (18, 26, 20, 34)), ("ffffff", "cdbef0")),
+    candy: (((6, 8, 21, 11),), ("ffffff", "ffc83c", "5ad2e6", "ff5a8c", "78dc64")),
+    meadow: (((6, 8, 9, 11), (18, 8, 21, 11)), ("3c8c3a", "6cc850")),
+    ocean: (((9, 14, 18, 14),), ("a04660", "ffffff", "e6dcf0")),
+}
+
+# La part du battant encore visible, a chaque image.
+TURNS = (0.8, 0.5, 0.28, 0.16)
+SLIDES = (0.75, 0.45, 0.2, 0.08)
+
+def leaf_mask(door, img):
+    mask = Image.new("L", CELL)
+    shape, _ = LEAVES[door]
+    shape(ImageDraw.Draw(mask))
+    boxes, colors = FRONT.get(door, ((), ()))
+    colors = [rgb(color) for color in colors]
+    for left, top, right, bottom in boxes:
+        for y in range(top, bottom + 1):
+            for x in range(left, right + 1):
+                if img.getpixel((x, y)) in colors:
+                    mask.putpixel((x, y), 0)
+    return mask
+
+def shade(color, by):
+    return tuple(int(c * by) for c in color[:3]) + (255,)
+
+def opened(door, step):
+    """La porte ouverte un peu plus a chaque etape."""
+    img = door(True)
+    mask = leaf_mask(door, img)
+    _, way = LEAVES[door]
+    left, _, right, bottom = mask.getbbox()
+    right, bottom = right - 1, bottom - 1
+    out = img.copy()
+    # Derriere, il fait noir, avec un peu de lumiere sur le sol.
+    for y in range(CELL[1]):
+        for x in range(CELL[0]):
+            if mask.getpixel((x, y)):
+                near = max(0, y - bottom + 5)
+                out.putpixel((x, y), rgb(("0e0a16", "0e0a16", "15101f", "1e172b", "2b2139", "3a2d49")[near]))
+
+    def put(x, y, color):
+        if mask.getpixel((x, y)):
+            out.putpixel((x, y), color)
+
+    def turn(hinge, free, part, by):
+        """Un battant qui tourne : ses colonnes se serrent contre les gonds."""
+        side = 1 if free > hinge else -1
+        width = abs(free - hinge) + 1
+        shown = max(2, round(width * part))
+        for i in range(shown):
+            source = hinge + side * min(width - 1, int((i + 0.5) * width / shown))
+            # Le bord libre vient vers nous : on voit sa tranche.
+            edge = i == shown - 1
+            rows = [y for y in range(CELL[1]) if mask.getpixel((source, y))]
+            for y in rows:
+                color = img.getpixel((source, y))
+                put(hinge + side * i, y, INK if edge else shade(color, by))
+
+    if way == "swing":
+        turn(left, right, TURNS[step], 1 - 0.1 * (step + 1))
+    elif way == "double":
+        middle = (left + right) // 2
+        turn(left, middle, TURNS[step], 1 - 0.1 * (step + 1))
+        turn(right, middle + 1, TURNS[step], 1 - 0.1 * (step + 1))
+    else:
+        middle = (left + right) // 2
+        gone = round((middle - left + 1) * (1 - SLIDES[step]))
+        for y in range(CELL[1]):
+            for x in range(left, middle - gone + 1):
+                if mask.getpixel((x + gone, y)):
+                    put(x, y, INK if x == middle - gone else img.getpixel((x + gone, y)))
+            for x in range(middle + 1 + gone, right + 1):
+                if mask.getpixel((x - gone, y)):
+                    put(x, y, INK if x == middle + 1 + gone else img.getpixel((x - gone, y)))
+    return out
+
 # L'ordre de `Theme::row`.
 DOORS = [meadow, cave, desert, ice, haunted, clouds, factory, space, candy, ocean, neon, castle, island, pirate]
 
 if __name__ == "__main__":
-    row = [door(lit) for door in DOORS for lit in (False, True)]
+    row = []
+    for door in DOORS:
+        row += [door(False), door(True)] + [opened(door, step) for step in range(len(TURNS))]
     sheet([row], CELL).save("assets/door.png")

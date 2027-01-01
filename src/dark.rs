@@ -5,10 +5,11 @@
 use bevy::prelude::*;
 
 use crate::{
-    art::{Animated, Art, light},
+    art::{Animated, Art, DOOR_LOOKS, DOOR_STEPS, light},
     gleam::{self, Gleam},
     level::{Level, LevelEntity, Theme},
-    physics::TILE,
+    physics::{TILE, step},
+    pipe::DOOR_OPENS,
     player::Player,
     title::OnTitle,
 };
@@ -196,9 +197,55 @@ pub fn fade_glows(
 /// La taille de la porte.
 const DOOR: Vec2 = Vec2::new(56.0, 72.0);
 
-/// Chaque monde a la sienne, eteinte puis allumee.
+/// Elle se referme derriere lui, un peu plus doucement.
+const DOOR_CLOSES: f32 = 0.3;
+/// Fermee, sa lumiere clignote.
+const DOOR_BLINKS: f32 = 2.0;
+
+/// Une porte : sa place dans le niveau, et sa part ouverte, de 0 a 1.
+#[derive(Component)]
+pub struct Door {
+    place: Vec2,
+    first: usize,
+    open: f32,
+}
+
+/// Chaque monde a la sienne, eteinte, allumee, puis de plus en plus ouverte.
 fn first_image(theme: Theme) -> usize {
-    2 * theme.row()
+    DOOR_LOOKS * theme.row()
+}
+
+/// L'image d'une porte, parmi celles de son monde.
+fn door_look(open: f32, clock: f32) -> usize {
+    if open > 0.0 {
+        2 + ((open * DOOR_STEPS as f32) as usize).min(DOOR_STEPS - 1)
+    } else {
+        (clock * DOOR_BLINKS) as usize % 2
+    }
+}
+
+/// Les deux bouts s'ouvrent quand il passe, et se referment derriere lui.
+pub fn swing_doors(
+    time: Res<Time>,
+    hero: Single<&Player>,
+    mut doors: Query<(&mut Door, &mut Sprite)>,
+) {
+    let dt = step(&time);
+    for (mut door, mut sprite) in &mut doors {
+        let opens = hero.trip.is_some_and(|trip| trip.opens(door.place));
+        let change = if opens {
+            dt / DOOR_OPENS
+        } else {
+            -dt / DOOR_CLOSES
+        };
+        door.open = (door.open + change).clamp(0.0, 1.0);
+        let image = door.first + door_look(door.open, time.elapsed_secs());
+        if let Some(atlas) = &mut sprite.texture_atlas
+            && atlas.index != image
+        {
+            atlas.index = image;
+        }
+    }
 }
 
 pub fn door_sprite(art: &Art, theme: Theme) -> Sprite {
@@ -214,10 +261,10 @@ pub fn spawn_door(commands: &mut Commands, art: &Art, theme: Theme, place: Vec2)
         LevelEntity,
         door_sprite(art, theme),
         Transform::from_translation((place + Vec2::Y * (DOOR.y - TILE) / 2.0).extend(0.4)),
-        Animated {
+        Door {
+            place,
             first,
-            frames: 2,
-            fps: 2.0,
+            open: 0.0,
         },
     ));
 }
@@ -259,12 +306,24 @@ mod tests {
         themes.extend(Theme::DIMENSIONS.map(|(theme, _)| theme));
         let mut images: Vec<_> = themes.into_iter().map(first_image).collect();
         images.sort();
-        let wanted: Vec<_> = (0..DOOR_IMAGES).step_by(2).collect();
+        let wanted: Vec<_> = (0..DOOR_IMAGES).step_by(DOOR_LOOKS).collect();
         assert_eq!(images, wanted);
         // La largeur est ecrite dans l'entete du PNG.
         let png = std::fs::read("assets/door.png").unwrap();
         let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
         assert_eq!(width as usize, 30 * DOOR_IMAGES);
+    }
+
+    /// Fermee, elle clignote ; puis chaque image de l'ouverture, dans l'ordre.
+    #[test]
+    fn a_door_opens_step_by_step() {
+        assert_eq!([0.0, 0.6].map(|clock| door_look(0.0, clock)), [0, 1]);
+        let mut looks: Vec<_> = (1..=100)
+            .map(|part| door_look(part as f32 / 100.0, 0.0))
+            .collect();
+        assert!(looks.is_sorted());
+        looks.dedup();
+        assert_eq!(looks, (2..DOOR_LOOKS).collect::<Vec<_>>());
     }
 
     /// Dans la cale, l'ecran attend le heros et le capitaine dort.

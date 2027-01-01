@@ -152,7 +152,7 @@ use crate::{
     cuddle::cuddle,
     cups::CupsPlugin,
     current::{CurrentPlugin, current_movement},
-    dark::{fade_glows, spawn_darkness, twinkle, update_darkness, update_eyes},
+    dark::{fade_glows, spawn_darkness, swing_doors, twinkle, update_darkness, update_eyes},
     debug::{DebugPlugin, foes_move, is_on_foot, time_flows},
     defeat::DefeatPlugin,
     difficulty::GatesPlugin,
@@ -471,7 +471,7 @@ fn main() {
                         show_rescued,
                     ),
                     (animate_springs, bump_blocks),
-                    (animate, sway, checkpoint::wave, glint_pipes),
+                    (animate, sway, swing_doors, checkpoint::wave, glint_pipes),
                 )
                     .chain()
                     .run_if(

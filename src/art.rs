@@ -578,9 +578,11 @@ pub mod light {
     pub const COUNT: usize = 5;
 }
 
-/// door.png : la porte de chaque monde, eteinte puis allumee, dans l'ordre de
-/// `Theme::row`.
-pub const DOOR_IMAGES: usize = 28;
+/// door.png : la porte de chaque monde, eteinte, allumee, puis de plus en plus
+/// ouverte, dans l'ordre de `Theme::row`.
+pub const DOOR_IMAGES: usize = 14 * DOOR_LOOKS;
+pub const DOOR_LOOKS: usize = 2 + DOOR_STEPS;
+pub const DOOR_STEPS: usize = 4;
 
 /// Le grand drapeau : une image, en pixels, et leur nombre.
 pub const FLAG_SIZE: UVec2 = UVec2::new(28, 22);

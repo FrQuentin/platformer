@@ -1259,6 +1259,11 @@ impl Level {
 
     /// S'il est devant une porte : l'endroit ou elle mene.
     pub fn door_at(&self, hero: Vec2) -> Option<Vec2> {
+        self.door_ends(hero).map(|(_, exit)| exit)
+    }
+
+    /// S'il est devant une porte : sa place, et l'endroit ou elle mene.
+    pub fn door_ends(&self, hero: Vec2) -> Option<(Vec2, Vec2)> {
         let doors = || self.portals.iter().filter(|_| self.has_doors()).copied();
         // Celle par ou il est entre dans le noir s'ouvre aussi dans l'autre sens.
         let back = doors()
@@ -1269,7 +1274,6 @@ impl Level {
             .chain(back)
             .chain(both)
             .find(|(door, _)| overlaps(hero, PLAYER_SIZE, *door, DOOR_REACH))
-            .map(|(_, exit)| exit)
     }
 
     /// Les bords de ce que la camera peut montrer d'ici.

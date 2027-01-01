@@ -592,7 +592,7 @@ pub fn update_help_tag(
     mut icon: Single<&mut PadIcon, With<HelpKey>>,
 ) {
     let (player, place) = player.into_inner();
-    let door = level.door_at(place.translation.truncate()).is_some();
+    let door = player.trip.is_none() && level.door_at(place.translation.truncate()).is_some();
     let pipe = player.grounded
         && player.trip.is_none()
         && !player.carries

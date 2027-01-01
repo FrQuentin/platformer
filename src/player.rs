@@ -250,7 +250,7 @@ pub struct Player {
     /// Il est sur le dos du tanuki, qui gonfle son ventre (voir tanuki.rs).
     pub mount: bool,
     pub floating: bool,
-    /// Il passe dans un tuyau secret (voir pipe.rs).
+    /// Il passe dans un tuyau secret, ou par une porte (voir pipe.rs).
     pub trip: Option<Trip>,
     /// Il vient d'etre touche (voir hero.rs).
     pub death: Option<Death>,
@@ -586,9 +586,9 @@ pub struct Moved {
     pub dashed: bool,
     /// Il commence a glisser dans une pente.
     pub glided: bool,
-    /// Il vient de passer un portail.
+    /// Il vient de passer un portail, un tuyau ou une porte.
     pub teleported: bool,
-    /// C'etait une porte.
+    /// Il ouvre une porte : il passera de l'autre cote un peu apres.
     pub opened: bool,
     /// Il entre dans un tuyau, ou passe de l'autre cote.
     pub piped: bool,
@@ -679,7 +679,7 @@ fn go(
         *velocity = Vec2::ZERO;
         *position = place;
         moved.teleported = crossed;
-        moved.piped |= crossed;
+        moved.piped |= crossed && !trip.is_door();
         if trip.is_over() {
             player.trip = None;
         }
@@ -1123,12 +1123,16 @@ fn go(
         moved.bounced = Some((below / TILE).floor().as_ivec2());
     }
 
-    let door = level.door_at(*position).filter(|_| input.enter_pressed);
-    if let Some(exit) = door {
-        *position = exit;
-        player.riding = None;
-        moved.teleported = true;
+    let door = level.door_ends(*position).filter(|_| input.enter_pressed);
+    if let Some((from, to)) = door {
+        player.trip = Some(Trip::door(*position, from, to));
+        (player.dash, player.impact, player.jump_buffer) = (0.0, 0.0, 0.0);
+        (player.riding, player.gliding, player.pound) = (None, false, None);
+        // Meme ouverte en plein saut, il y entre en marchant.
+        (player.sliding, player.grounded) = (false, true);
+        *velocity = Vec2::ZERO;
         moved.opened = true;
+        return moved;
     }
     // Les portails, eux, l'emportent des qu'il les touche.
     for (entrance, exit) in level.portals.iter().filter(|_| !level.has_doors()) {
@@ -1292,7 +1296,7 @@ pub fn player_movement(
     }
     transform.translation.x = position.x;
     transform.translation.y = position.y;
-    transform.translation.z = if player.trip.is_some() {
+    transform.translation.z = if player.trip.is_some_and(|trip| !trip.is_door()) {
         pipe::BEHIND
     } else {
         DEPTH
@@ -1347,16 +1351,17 @@ pub fn player_movement(
     if let Some(&spring) = moved.bounced.and_then(|cell| level.blocks.get(&cell)) {
         commands.entity(spring).insert(Spring::default());
     }
+    if moved.opened {
+        sfx.write(if level.theme.has_airlocks() {
+            Sfx::Airlock
+        } else {
+            Sfx::Door
+        });
+        notices.write(Notice::new(What::Door));
+    }
     if moved.teleported {
-        let sound = match moved.opened {
-            true if level.theme.has_airlocks() => Sfx::Airlock,
-            true => Sfx::Door,
-            false => Sfx::Portal,
-        };
-        sfx.write_batch((!moved.piped).then_some(sound));
-        if moved.opened && !moved.piped {
-            notices.write(Notice::new(What::Door));
-        }
+        // Un tuyau et une porte ont deja fait leur bruit.
+        sfx.write_batch(player.trip.is_none().then_some(Sfx::Portal));
         if level.has_doors() && !level.is_dark(position.x) {
             // Le succes est pour la porte du fond, pas pour un demi-tour.
             let crossed = level.portals.iter().any(|(_, exit)| *exit == position);
@@ -1695,23 +1700,37 @@ mod tests {
             let level = Level::new(levels.get(number).unwrap());
             for &(entrance, exit) in &level.portals {
                 let enter = |from: Vec2, enter_pressed| {
+                    let mut player = Player::default();
                     let mut position = from;
                     let mut velocity = Vec2::ZERO;
-                    let input = Input {
+                    let mut input = Input {
                         enter_pressed,
                         ..default()
                     };
-                    advance(
-                        &mut Player::default(),
-                        &mut position,
-                        &mut velocity,
-                        input,
-                        &level,
-                        &mut level.touched.clone(),
-                        0.0,
-                        1.0 / 60.0,
-                    )
-                    .teleported
+                    let mut teleported = false;
+                    // Une porte met un moment a s'ouvrir.
+                    for frame in 0.. {
+                        assert!(frame < 60, "niveau {number}");
+                        let moved = advance(
+                            &mut player,
+                            &mut position,
+                            &mut velocity,
+                            input,
+                            &level,
+                            &mut level.touched.clone(),
+                            0.0,
+                            1.0 / 60.0,
+                        );
+                        teleported |= moved.teleported;
+                        if moved.opened {
+                            assert!(!moved.teleported && waits, "niveau {number}");
+                        }
+                        input.enter_pressed = false;
+                        if player.trip.is_none() {
+                            break;
+                        }
+                    }
+                    teleported
                 };
                 assert_eq!(enter(entrance, false), !waits, "niveau {number}");
                 assert!(enter(entrance, true), "niveau {number}");

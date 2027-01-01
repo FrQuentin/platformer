@@ -45,12 +45,20 @@ pub const BEHIND: f32 = -0.95;
 /// Un eclat sort de chaque tuyau secret, de temps en temps.
 const GLINT_EVERY: f32 = 0.7;
 
-/// Un passage en cours.
+/// Une porte : le temps qu'elle s'ouvre, puis qu'il y entre, puis qu'il sorte de
+/// l'autre cote.
+pub const DOOR_OPENS: f32 = 0.22;
+const DOOR_IN: f32 = 0.16;
+const DOOR_OUT: f32 = 0.16;
+
+/// Un passage en cours, dans un tuyau ou par une porte.
 #[derive(Clone, Copy)]
 pub struct Trip {
     from: Vec2,
     to: Vec2,
     clock: f32,
+    /// Par une porte : d'ou il etait quand il l'a ouverte.
+    door: Option<Vec2>,
 }
 
 impl Trip {
@@ -59,6 +67,33 @@ impl Trip {
             from,
             to,
             clock: 0.0,
+            door: None,
+        }
+    }
+
+    /// Par une porte. `hero` : sa place quand il l'ouvre.
+    pub fn door(hero: Vec2, from: Vec2, to: Vec2) -> Self {
+        Self {
+            door: Some(hero),
+            ..Self::new(from, to)
+        }
+    }
+
+    pub fn is_door(&self) -> bool {
+        self.door.is_some()
+    }
+
+    /// Cette porte est-elle ouverte pour lui ? A un bout ou a l'autre.
+    pub fn opens(&self, door: Vec2) -> bool {
+        self.is_door() && (door == self.from || door == self.to)
+    }
+
+    /// Quand il passe de l'autre cote.
+    fn half(&self) -> f32 {
+        if self.is_door() {
+            DOOR_OPENS + DOOR_IN
+        } else {
+            SINK
         }
     }
 
@@ -71,35 +106,61 @@ impl Trip {
     pub fn advance(&mut self, dt: f32) -> (Vec2, bool) {
         let before = self.clock;
         self.clock += dt;
-        let crossed = before < SINK && self.clock >= SINK;
+        let crossed = before < self.half() && self.clock >= self.half();
+        if let Some(hero) = self.door {
+            // Il se met devant pendant qu'elle s'ouvre.
+            let place = if self.is_rising() {
+                self.to
+            } else {
+                hero.lerp(self.from, (self.clock / DOOR_OPENS).min(1.0))
+            };
+            return (place, crossed);
+        }
         (self.end() - Vec2::Y * DEPTH * self.depth(), crossed)
     }
 
     /// Il est passe de l'autre cote, et remonte.
     pub fn is_rising(&self) -> bool {
-        self.clock >= SINK
+        self.clock >= self.half()
     }
 
-    /// Debout sur le tuyau de ce cote.
+    /// Debout sur le tuyau, ou devant la porte, de ce cote.
     pub fn end(&self) -> Vec2 {
         if self.is_rising() { self.to } else { self.from }
     }
 
     pub fn is_over(&self) -> bool {
-        self.clock >= 2.0 * SINK
+        let out = if self.is_door() { DOOR_OUT } else { SINK };
+        self.clock >= self.half() + out
     }
 
     /// De 0, dehors, a 1, tout au fond.
     fn depth(&self) -> f32 {
+        if self.is_door() {
+            let part = if self.is_rising() {
+                1.0 - (self.clock - self.half()) / DOOR_OUT
+            } else {
+                (self.clock - DOOR_OPENS) / DOOR_IN
+            };
+            return part.clamp(0.0, 1.0);
+        }
         ((self.inward() - SQUEEZE) / (SINK - SQUEEZE)).clamp(0.0, 1.0)
     }
 
     /// De 0, sa largeur normale, a 1, assez mince pour le tuyau.
     pub fn squeeze(&self) -> f32 {
+        if self.is_door() {
+            return 0.0;
+        }
         (self.inward() / SQUEEZE).clamp(0.0, 1.0)
     }
 
-    /// Le temps depuis le depart, ou avant l'arrivee.
+    /// De 0, devant la porte, a 1, tout au fond : il a l'air plus loin.
+    pub fn away(&self) -> f32 {
+        if self.is_door() { self.depth() } else { 0.0 }
+    }
+
+    /// Le temps depuis le depart, ou avant l'arrivee. Seulement d'un tuyau.
     fn inward(&self) -> f32 {
         SINK - (self.clock - SINK).abs()
     }

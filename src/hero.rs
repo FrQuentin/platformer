@@ -628,6 +628,7 @@ pub fn animate_hero(
 
     let mut shown = None;
     // Dans un tuyau, la place qu'il a est celle du bord.
+    let away = player.trip.map_or(0.0, |trip| trip.away());
     let position = match player.trip {
         Some(trip) => trip.end(),
         None => transform.translation.truncate(),
@@ -692,6 +693,8 @@ pub fn animate_hero(
         } else {
             (pose::FALL, 2, 10.0)
         }
+    } else if away > 0.0 {
+        (pose::RUN, pose::RUN_FRAMES, 14.0) // il passe une porte
     } else if acting.landing > 0.0 {
         (pose::LAND, 2, 2.0 / LAND_TIME)
     } else if braking {
@@ -805,7 +808,8 @@ pub fn animate_hero(
         (false, true) => Vec2::new(pipe::INSIDE / WIDE, 1.0),
         (false, false) => Vec2::new(pipe::INSIDE / TAIL, 1.0),
     };
-    let thin = Vec2::ONE.lerp(thin, squeeze);
+    let far = if is_wolf { 0.5 } else { 0.65 };
+    let thin = Vec2::ONE.lerp(thin, squeeze) * (1.0 + (far - 1.0) * away);
     transform.scale = thin.extend(1.0);
     anchor.0.y = FEET / (size.y * thin.y) - 0.5;
 

@@ -24,6 +24,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   une salle au trésor sous le sol…
 - **Des dalles anciennes** qui font apparaître des plateformes pour quelques secondes. Parfois,
   l'une mène à la suivante, et l'ordre compte.
+- **Des portes qui s'ouvrent vraiment** : battant, double battant ou panneaux qui coulissent, selon le
+  monde. Kitsu y entre, et elles se referment derrière lui.
 - **Des murs qui n'en sont pas** : une étincelle, une pièce qui mène droit dans la pierre… Aucun
   n'est noté sur la carte.
 - **5 niveaux cachés** au bout de certains tuyaux, dans le même monde que leur niveau, avec
