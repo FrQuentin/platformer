@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::{
+    chatter::Snail,
     difficulty::Difficulty,
     game::{Game, Status},
     gamepad::{PadIcon, ShownWithPad, icon_index, pad_icon},
@@ -583,7 +584,7 @@ pub fn update_help_tag(
     mut fed: Local<bool>,
     // Il porte une carapace ; il en a deja lance une.
     mut throws: Local<(bool, bool)>,
-    tanukis: Query<&Tanuki>,
+    (tanukis, snails): (Query<&Tanuki>, Query<&Snail>),
     // Depuis quand il est sur le tanuki ; il a deja plane, il en est descendu.
     mut rode: Local<(f32, bool, bool)>,
     mut tag: Single<&mut Node, With<HelpTag>>,
@@ -629,7 +630,9 @@ pub fn update_help_tag(
     } else {
         *left - step(&time)
     };
+    let talks = !door && snails.iter().any(Snail::listens);
     let useful = door
+        || talks
         || pipe
         || climb
         || float
@@ -651,6 +654,8 @@ pub fn update_help_tag(
     let (name, button, help) = if door {
         let help = tr("Prendre la porte", "Use the door");
         (GameKey::Enter, settings.pad.enter, help)
+    } else if talks {
+        (GameKey::Enter, settings.pad.enter, tr("Parler", "Talk"))
     } else if pipe {
         let help = tr("Entrer dans le tuyau", "Go down the pipe");
         (GameKey::Pound, settings.pad.pound, help)

@@ -1,6 +1,6 @@
 """Dessine les bulles des petites phrases dans assets/talk.png (pip install
-pillow) : Kitsu, un ennemi, un cri, un murmure et une perle, puis leurs pointes
-dessous. Meme ordre que `Tone` (src/chatter/lines.rs). Un pixel transparent
+pillow) : Kitsu, un ennemi, un cri, un murmure, une perle et un ami, puis leurs
+pointes dessous. Meme ordre que `Tone` (src/chatter/lines.rs). Un pixel transparent
 entoure chaque image, et les 4 pixels du bord ne s'etirent pas."""
 from PIL import Image, ImageDraw
 
@@ -12,6 +12,7 @@ STYLES = [
     ("5a1020", "f0484c", "fff0d8", "ffd2a8"),  # un cri
     ("5a6cae", "b4c8f4", "eaf2ff", "cddcf8"),  # un murmure
     ("5c3408", "ffc828", "fff6c8", "ffe07c"),  # une perle
+    ("22382c", "6cbc70", "f8fff0", "d4ecc8"),  # un ami : vert
 ]
 
 def rgb(text):

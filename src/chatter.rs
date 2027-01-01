@@ -41,7 +41,9 @@ use crate::{
 };
 
 mod lines;
+mod snail;
 use lines::{Animal, Event, Line, RARE_FOE, RARE_FOX, Tone, Words, lines};
+pub use snail::{Snail, spawn_snail};
 
 const FILE: &str = "talk.json";
 
@@ -163,6 +165,8 @@ struct Memory {
     met: BTreeSet<String>,
     /// Combien de fois chaque phrase a servi, par son texte francais.
     heard: BTreeMap<String, u32>,
+    /// Combien de discussions avec l'escargot, par niveau (voir snail.rs).
+    snail: BTreeMap<usize, u32>,
 }
 
 impl Memory {
@@ -302,7 +306,7 @@ pub fn random() -> f32 {
     (RandomState::new().hash_one(0) % 10_000) as f32 / 10_000.0
 }
 
-/// Les cinq bulles de talk.png, puis leurs pointes.
+/// Les six bulles de talk.png, puis leurs pointes.
 #[derive(Resource)]
 struct TalkArt(Handle<Image>);
 
@@ -318,12 +322,13 @@ impl Plugin for ChatterPlugin {
             })
             .add_systems(
                 Update,
-                (listen, move_bubble)
+                (snail::talk, listen, move_bubble)
                     .chain()
                     .after(camera_follow)
                     .run_if(in_state(AppState::Playing))
                     .run_if(time_flows),
             )
+            .add_plugins(snail::SnailPlugin)
             .add_systems(OnExit(AppState::Playing), |mut chatter: ResMut<Chatter>| {
                 if chatter.changed {
                     chatter.store();
@@ -632,6 +637,9 @@ struct Bubble {
     life: f32,
     /// La ou etait sa tete, s'il disparait.
     from: Option<Vec2>,
+    /// Dans une discussion que le joueur a voulue : elle s'ouvre meme sans les
+    /// petites phrases.
+    wanted: bool,
 }
 #[derive(Component)]
 struct Paper;
@@ -645,7 +653,11 @@ struct Unwritten;
 
 impl Bubble {
     fn new(who: Who, words: Words) -> Self {
-        let text = wrap(tr(words.0, words.1));
+        Self::of(who, tr(words.0, words.1))
+    }
+
+    fn of(who: Who, text: &str) -> Self {
+        let text = wrap(text);
         let letters = text.chars().count() as f32;
         let time = 0.7 + letters * (1.0 / WRITING + READING);
         Self {
@@ -654,6 +666,7 @@ impl Bubble {
             age: 0.0,
             life: time.clamp(SHORTEST, LONGEST),
             from: None,
+            wanted: false,
         }
     }
 }
@@ -702,7 +715,7 @@ fn open_bubble(commands: &mut Commands, art: &TalkArt, bubble: Bubble, tone: Ton
         Tone::Shout => Color::srgb_u8(170, 28, 40),
         Tone::Whisper => Color::srgb_u8(70, 88, 150),
         Tone::Gold => Color::srgb_u8(140, 84, 8),
-        Tone::Fox | Tone::Foe => Color::srgb_u8(50, 32, 52),
+        Tone::Fox | Tone::Foe | Tone::Friend => Color::srgb_u8(50, 32, 52),
     };
     let rest = bubble.text.clone();
     commands.spawn((
@@ -773,7 +786,10 @@ fn move_bubble(
     mut bubbles: Query<(Entity, &mut Bubble, &mut Transform, &Children)>,
     speakers: Query<
         (&Transform, &Sprite, &Anchor),
-        (Or<(With<Enemy>, With<Tanuki>)>, Without<Bubble>),
+        (
+            Or<(With<Enemy>, With<Tanuki>, With<Snail>)>,
+            Without<Bubble>,
+        ),
     >,
     hero: Single<(&Transform, &Player, &Acting), Without<Bubble>>,
     camera: Single<(&Transform, &Projection), (With<GameCamera>, Without<Bubble>)>,
@@ -784,6 +800,7 @@ fn move_bubble(
             Without<Bubble>,
             Without<Enemy>,
             Without<Tanuki>,
+            Without<Snail>,
             Without<Player>,
             Without<GameCamera>,
         ),
@@ -797,6 +814,7 @@ fn move_bubble(
             Without<Tail>,
             Without<Enemy>,
             Without<Tanuki>,
+            Without<Snail>,
             Without<Player>,
             Without<GameCamera>,
         ),
@@ -827,7 +845,8 @@ fn move_bubble(
         let gone = head.is_none_or(|head| (head.x - view.x).abs() > half.x);
         // Touche, il a autre chose a dire.
         let hurt = bubble.who.is_none() && hero.1.death.is_some();
-        if gone || hurt || !settings.chatter || game.status != Status::Playing {
+        let silenced = !settings.chatter && !bubble.wanted;
+        if gone || hurt || silenced || game.status != Status::Playing {
             bubble.life = bubble.life.min(bubble.age);
         }
         bubble.from = head.or(bubble.from);
@@ -1088,7 +1107,7 @@ mod tests {
         assert_eq!(swell(2.0 + CLOSE, 2.0), 0.0);
         let png = include_bytes!("../assets/talk.png");
         let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
-        let wanted = [(CELL as u32 + 2) * 5, (CELL + TAIL.y) as u32 + 4];
+        let wanted = [(CELL as u32 + 2) * 6, (CELL + TAIL.y) as u32 + 4];
         assert_eq!([side(16), side(20)], wanted);
     }
 }

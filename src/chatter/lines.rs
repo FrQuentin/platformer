@@ -18,6 +18,8 @@ pub enum Tone {
     Whisper,
     /// Une replique rare.
     Gold,
+    /// Un ami parle (voir snail.rs).
+    Friend,
 }
 
 pub struct Line {

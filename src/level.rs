@@ -18,6 +18,7 @@ use crate::{
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     boxes::{self, BOX, Crate, spawn_boxes},
     butterfly::spawn_butterflies,
+    chatter::spawn_snail,
     checkpoint,
     climber::{self, CLIMBER, spawn_climbers},
     coral::{coral_at, is_wet, spawn_corals},
@@ -1519,6 +1520,8 @@ pub fn spawn_level(
             .collect();
         spawn_boss(&mut commands, &boss_art, boss.kind, &gates);
     }
+
+    spawn_snail(&mut commands, &assets, &level, game.level);
 
     let notes = file.cells().filter(|(_, symbol)| *symbol == NOTE);
     let mut notes = note::keys(notes.map(|(cell, _)| cell));

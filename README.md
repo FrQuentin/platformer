@@ -71,6 +71,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.
 - **Des petites phrases** : de temps en temps, Kitsu et les 42 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
+- **Barnabé, l'escargot voyageur** : le plus lent des animaux, et toujours arrivé avant toi. Il se souvient de
+  vos rencontres, et a son avis sur tes exploits. Près de sa lanterne, personne ne peut te blesser.
 - **3 difficultés**, à changer quand tu veux.
 - **Une petite leçon** au premier lancement : Kitsu t'apprend chaque mouvement. Elle se refait
   depuis **Nouvelle partie**, avec **Apprendre à jouer**.

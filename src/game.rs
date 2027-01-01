@@ -8,6 +8,7 @@ use crate::{
     art::Art,
     bits::Remains,
     chameleon::Loot,
+    chatter::Snail,
     checkpoint::Banner,
     debug::Debug,
     difficulty::Difficulty,
@@ -248,6 +249,7 @@ pub fn interactions(
     art: Res<Art>,
     mut tanukis: Query<&mut Tanuki>,
     mut notices: MessageWriter<Notice>,
+    snails: Query<&Snail>,
 ) {
     if game.status != Status::Playing {
         return;
@@ -500,6 +502,9 @@ pub fn interactions(
             sfx.write(Sfx::Stomp);
         }
     }
+
+    // Les coups seulement : la lave et les trous restent ce qu'ils sont.
+    hurt &= !snails.iter().any(|snail| snail.shelters(position));
 
     // L'aide compte comme un coup recu : il n'a pas fini sans etre touche.
     game.unhurt &= !settings.shield;

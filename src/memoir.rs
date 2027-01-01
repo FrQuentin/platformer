@@ -116,6 +116,11 @@ impl Memoir {
         self.started = true;
     }
 
+    /// Combien de mondes finis sans perdre une vie ?
+    pub fn unhurt_worlds(&self) -> usize {
+        self.deeds.values().filter(|deeds| deeds.unhurt).count()
+    }
+
     fn has(&self, page: &Page) -> bool {
         self.pages.contains(page.id)
     }
