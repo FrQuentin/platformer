@@ -179,6 +179,21 @@ mod tests {
         }
     }
 
+    /// L'eclair du pic gele est juste sous elle : il ne la casse pas avant qu'elle
+    /// roule. Ensuite, un pouvoir peut l'arreter.
+    #[test]
+    fn powers_spare_it_until_it_rolls() {
+        let (level, mut ball) = scene(&[]);
+        let start = ball.position;
+        assert!(ball.is_untouchable());
+        (0..5).for_each(|_| ball.act(start - Vec2::X * 2.0 * TILE, &level, DT));
+        let hero = start + Vec2::X * 5.0 * TILE;
+        ball.act(hero, &level, DT);
+        assert!(ball.is_untouchable(), "elle tremble");
+        (0..60).for_each(|_| ball.act(hero, &level, DT));
+        assert!(ball.avalanches() && !ball.is_untouchable());
+    }
+
     /// Celui qui la regarde de loin ne risque rien.
     #[test]
     fn it_ignores_who_stays_away() {

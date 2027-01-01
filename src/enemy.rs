@@ -633,9 +633,12 @@ impl Enemy {
         self.tree.mood == treant::Mood::Hunts
     }
 
-    /// Rien ne peut le battre : ni un pouvoir, ni une carapace.
+    /// Rien ne peut le battre : ni un pouvoir, ni une carapace. La boule de neige
+    /// non plus avant de rouler : un eclair pris plus bas la casserait sans qu'on
+    /// l'ait vue.
     pub fn is_untouchable(&self) -> bool {
-        self.kind == Kind::Treant || self.is_buried()
+        let asleep = self.kind == Kind::Snowball && !self.out;
+        self.kind == Kind::Treant || asleep || self.is_buried()
     }
 
     /// La boule de neige est partie.
