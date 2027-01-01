@@ -105,6 +105,7 @@ pub enum Animal {
     Chameleon,
     Beaver,
     Snowman,
+    Treant,
 }
 
 impl Animal {
@@ -155,6 +156,7 @@ impl Animal {
             (Kind::Chameleon, _) => Self::Chameleon,
             (Kind::Beaver, _) => Self::Beaver,
             (Kind::Snowball, _) => Self::Snowman,
+            (Kind::Treant, _) => Self::Treant,
         }
     }
 
@@ -181,7 +183,7 @@ const fn voice(animal: Animal, meet: Line, greet: [Line; 3]) -> Voice {
 }
 
 /// Dans l'ordre d'`Animal`.
-pub const VOICES: [Voice; 44] = [
+pub const VOICES: [Voice; 45] = [
     voice(
         Animal::Jelly,
         duo(
@@ -911,6 +913,18 @@ pub const VOICES: [Voice; 44] = [
             ),
         ],
     ),
+    voice(
+        Animal::Treant,
+        say("Cet arbre… il RONFLE ?", "Is that tree… SNORING?"),
+        [
+            say("Mes racines… aïe aïe aïe…", "My roots… ow ow ow…"),
+            say("Trop… vieux… pour courir…", "Too… old… for running…"),
+            duo(
+                ("Reviens… pfff… demain…", "Come back… phew… tomorrow…"),
+                ("Sans façon !", "No thanks!"),
+            ),
+        ],
+    ),
 ];
 
 /// Ce qui se passe, en dehors des premieres rencontres et des bonjours.
@@ -937,11 +951,16 @@ pub enum Event {
     /// La boule de neige le poursuit (voir snowball.rs), puis elle n'est plus la.
     Chased,
     Phew,
+    /// L'arbre geant le poursuit (voir treant.rs), puis abandonne.
+    Hunted,
+    Escapes,
     // Les ennemis.
     Charge,
     /// Le castor pousse son tronc, et le bonhomme de neige roule dans sa boule.
     Timber,
     Tumbles,
+    /// L'arbre geant se reveille.
+    Uproots,
     Dream,
     Witness,
     Gloat,
@@ -1185,6 +1204,43 @@ pub fn lines(event: Event) -> &'static [Line] {
                         "Plus jamais de bataille de neige.",
                         "No more snowball fights. Ever.",
                     ),
+                ]
+            }
+        }
+        Event::Hunted => {
+            const {
+                &[
+                    shout("L'ARBRE ! L'ARBRE COURT !", "THE TREE! IT'S RUNNING!"),
+                    shout("J'AI RIEN FAIT !", "I DIDN'T DO ANYTHING!"),
+                    shout(
+                        "Les arbres, ça RESTE PLANTÉ !",
+                        "Trees are supposed to STAY PUT!",
+                    ),
+                    shout("PARDON ! PARDON ! PARDON !", "SORRY! SORRY! SORRY!"),
+                ]
+            }
+        }
+        Event::Escapes => {
+            const {
+                &[
+                    say(
+                        "Trop large. Ha ! Merci, petite porte.",
+                        "Too wide. Ha! Thanks, little door.",
+                    ),
+                    say(
+                        "Plus jamais de sieste sous un arbre.",
+                        "No more naps under trees.",
+                    ),
+                    say("Mes pattes… Il est parti ?", "My paws… Is it gone?"),
+                ]
+            }
+        }
+        Event::Uproots => {
+            const {
+                &[
+                    shout("QUI… ME… RÉVEILLE ?!", "WHO… WOKE… ME?!"),
+                    shout("MES FEUILLES ! VOLEUR !", "MY LEAVES! THIEF!"),
+                    shout("DEUX CENTS ANS QUE JE DORS !", "I SLEPT TWO HUNDRED YEARS!"),
                 ]
             }
         }

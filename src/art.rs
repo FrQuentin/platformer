@@ -14,7 +14,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, prints, shop, snowball, tanuki, tops, wolf, wreck,
+    plant, prints, shop, snowball, tanuki, tops, treant, wolf, wreck,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -174,6 +174,9 @@ pub struct Art {
     pub log: Sheet,
     /// Voir snowball.rs.
     pub snowball: Sheet,
+    /// Voir treant.rs, et ses racines.
+    pub treant: Sheet,
+    pub root: Sheet,
     pub night_eyes: Sheet,
     /// Voir tanuki.rs.
     pub tanuki: Sheet,
@@ -866,6 +869,8 @@ pub fn load_art(
     let beaver = strip("beaver.png", UVec2::splat(32), beaver::COUNT);
     let log = strip("log.png", UVec2::new(28, 38), TURNS);
     let snowball = strip("snowball.png", UVec2::splat(56), snowball::COUNT);
+    let treant = strip("treant.png", UVec2::splat(128), treant::image::COUNT);
+    let root = strip("root.png", UVec2::new(28, 44), treant::image::ROOTS);
     let shark = strip("shark.png", UVec2::new(44, 26), night::COLUMNS);
     let saw = strip("saw.png", UVec2::splat(22), SAW_FRAMES);
     let mine = strip("mine.png", UVec2::splat(22), mine::LOOKS);
@@ -998,6 +1003,8 @@ pub fn load_art(
         beaver,
         log,
         snowball,
+        treant,
+        root,
         night_eyes,
         night_lights,
         door,
@@ -1092,6 +1099,8 @@ mod tests {
             ("beaver", 34 * beaver::COUNT, 34),
             ("log", 30 * TURNS, 40),
             ("snowball", 58 * snowball::COUNT, 58),
+            ("treant", 130 * treant::image::COUNT, 130),
+            ("root", 30 * treant::image::ROOTS, 46),
             ("tanuki", 50 * tanuki::image::COUNT, 48 * tanuki::COATS),
             (
                 "icicle",

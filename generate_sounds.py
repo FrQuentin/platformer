@@ -788,6 +788,36 @@ def avalanche(duration=1.9):
 
 save("snowball", avalanche())
 
+# L'arbre geant se reveille (voir treant.rs) : le bois craque, puis un
+# rugissement creux. Et chacun de ses pas, un coup sourd plein de terre.
+def uproot(duration=1.5):
+    dice = random.Random(41)
+    n, low, snap, phase, out = int(RATE * duration), 0.0, 0.0, 0.0, []
+    for i in range(n):
+        t, noise = i / RATE, dice.uniform(-1, 1)
+        low += (noise - low) * 0.12
+        snap = 1.0 if dice.random() < (38 if t < 0.5 else 9) / RATE else snap * 0.99
+        roar = min(1.0, max(0.0, (t - 0.3) / 0.25))
+        pitch = 74 + 26 * math.sin(math.pi * min(1, max(0, t - 0.3) / 1.2)) + 5 * math.sin(2 * math.pi * 23 * t)
+        phase += 2 * math.pi * pitch / RATE
+        voice = sum(math.sin(k * phase) / k for k in range(1, 7)) * (0.75 + 0.25 * math.sin(2 * math.pi * 31 * t))
+        v = roar * (0.75 * voice + 1.3 * low) + 0.9 * snap * (0.6 * noise + 0.5 * math.sin(2 * math.pi * 340 * t))
+        out.append(max(-1, min(1, math.tanh(v) * 0.8)) * min(1.0, i / 60, (n - i) / (RATE * 0.45)))
+    return out
+
+def stride(duration=0.3):
+    dice = random.Random(43)
+    n, low, out = int(RATE * duration), 0.0, []
+    for i in range(n):
+        t = i / RATE
+        low += (dice.uniform(-1, 1) - low) * 0.1
+        v = 0.9 * math.sin(2 * math.pi * (58 * t + 2.2 * (1 - math.exp(-t * 30)))) * math.exp(-t * 15) + 1.4 * low * math.exp(-t * 18)
+        out.append(max(-1, min(1, v * 0.6)) * min(1.0, i / 60, (n - i) / (RATE * 0.08)))
+    return out
+
+save("treant", uproot())
+save("stride", stride())
+
 # Le blaireau allume une bombe (voir bomb.rs) : l'allumette, puis la meche.
 def fizz(duration=0.7):
     dice = random.Random(13)

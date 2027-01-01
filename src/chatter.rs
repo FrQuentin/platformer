@@ -38,6 +38,7 @@ use crate::{
     sound::Sfx,
     tanuki::Tanuki,
     times::LevelTime,
+    treant::Mood,
     ui::LARGE,
 };
 
@@ -109,8 +110,9 @@ impl Subject {
                 Event::LastLife => (1.0, 60.0),
                 Event::Asleep => (1.0, 60.0),
                 Event::Again => (0.45, 40.0),
-                Event::LogComes | Event::Chased => (1.0, 60.0),
-                Event::Phew => (0.8, 60.0),
+                Event::LogComes | Event::Chased | Event::Hunted => (1.0, 60.0),
+                Event::Phew | Event::Escapes => (0.8, 60.0),
+                Event::Uproots => (1.0, 20.0),
                 Event::Timber | Event::Tumbles => (0.6, 45.0),
                 Event::Bored | Event::Giant | Event::Hidden | Event::Dark => (0.8, 120.0),
                 Event::Combo | Event::Wolf | Event::Star => (0.7, 60.0),
@@ -133,6 +135,7 @@ impl Subject {
                 Event::Charge
                     | Event::Timber
                     | Event::Tumbles
+                    | Event::Uproots
                     | Event::Dream
                     | Event::Witness
                     | Event::Gloat
@@ -240,6 +243,7 @@ impl Chatter {
             Subject::Meet(_) | Subject::Event(Event::LastLife) => true,
             // Il vient souvent de parler de la boule : il n'attend pas.
             Subject::Event(Event::LogComes | Event::Chased | Event::Phew) => true,
+            Subject::Event(Event::Hunted | Event::Escapes | Event::Uproots) => true,
             // La premiere fois dans ce monde.
             Subject::Event(Event::World(_)) => new,
             _ => false,
@@ -337,6 +341,7 @@ struct Before {
     hidden: bool,
     dark: bool,
     chased: bool,
+    hunted: bool,
 }
 
 /// Regarde ce qui se passe, et choisit peut-etre une phrase.
@@ -393,6 +398,7 @@ fn listen(
         chased: foes
             .iter()
             .any(|(_, foe, _)| foe.avalanches() && !foe.is_broken()),
+        hunted: foes.iter().any(|(_, foe, _)| foe.hunts()),
     };
     if started {
         // Un nouveau niveau commence par une page blanche.
@@ -476,6 +482,8 @@ fn listen(
             (Event::Combo, stomps >= 3 && last.stomps < 3),
             (Event::Chased, before.chased && place.x != last.place.x),
             (Event::Phew, alive && last.chased && !before.chased),
+            (Event::Hunted, before.hunted && place.x != last.place.x),
+            (Event::Escapes, alive && last.hunted && !before.hunted),
         ] {
             if happens && !started {
                 tell(event, None);
@@ -502,6 +510,7 @@ fn listen(
             (Event::Charge, first(&Enemy::is_about_to_charge)),
             (Event::Timber, hauler(&Enemy::is_heaving)),
             (Event::Tumbles, hauler(&Enemy::avalanches)),
+            (Event::Uproots, hauler(&|foe| foe.tree.mood == Mood::Wakes)),
             (Event::Dazzled, watcher.filter(|_| player.star > 1.0)),
             (Event::SeesWolf, watcher.filter(|_| player.wolf)),
             (Event::Witness, watcher.filter(|_| !fallen.is_empty())),
@@ -536,8 +545,15 @@ fn listen(
                 if !foe.notices(place, &level) {
                     continue;
                 }
+                // L'arbre : ce n'est pas le moment de bavarder.
+                if matches!(foe.tree.mood, Mood::Wakes | Mood::Hunts) {
+                    continue;
+                }
                 // Il le remarque avant d'etre dessus : c'est le moment d'en rire.
-                subjects.insert(0, (Subject::Meet(animal(foe)), Some(*entity)));
+                // L'arbre, lui, ne ronfle plus une fois reveille.
+                if foe.tree.mood == Mood::Asleep {
+                    subjects.insert(0, (Subject::Meet(animal(foe)), Some(*entity)));
+                }
                 if !spoken && !foe.is_dozing() {
                     subjects.push((Subject::Greet(animal(foe)), Some(*entity)));
                 }
@@ -881,6 +897,9 @@ mod tests {
             Event::LogComes,
             Event::Chased,
             Event::Phew,
+            Event::Hunted,
+            Event::Escapes,
+            Event::Uproots,
             Event::Charge,
             Event::Timber,
             Event::Tumbles,

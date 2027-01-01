@@ -374,6 +374,7 @@ impl What {
             Self::Attacks(Kind::Mole) => &["dig"],
             Self::Attacks(Kind::Chameleon) => &["slurp"],
             Self::Attacks(Kind::Snowball) => &["snowball"],
+            Self::Attacks(Kind::Treant) => &["treant"],
             Self::Shoots => &["laser", "spit", "log"],
             Self::BossShoots => &["cannon"],
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
@@ -430,6 +431,7 @@ impl What {
                     "Une boule de neige géante dévale la pente",
                     "A giant snowball rolls downhill",
                 ),
+                Kind::Treant => tr("Un arbre géant se réveille", "A giant tree wakes up"),
                 Kind::Beaver => tr("Un castor pousse un tronc", "A beaver pushes a log"),
                 Kind::Mole => tr("Une taupe va jaillir du sol", "A mole is about to pop out"),
                 _ => tr("Un ennemi charge", "An enemy charges"),
@@ -664,6 +666,8 @@ fn caption(sound: &str) -> Option<&'static str> {
         "fuse" => tr("Une mèche crépite", "A fuse crackles"),
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
         "snowball" => tr("Une avalanche gronde", "An avalanche rumbles"),
+        "treant" => tr("Un arbre géant rugit", "A giant tree roars"),
+        "stride" => tr("Des pas énormes", "Huge footsteps"),
         "log" => tr("Un tronc roule", "A log is rolling"),
         "boulder" => tr("Un rocher tombe", "A boulder lands"),
         "boo" => tr("Un fantôme ouvre les yeux", "A ghost opens its eyes"),
@@ -1184,6 +1188,7 @@ mod tests {
             Kind::Mole,
             Kind::Chameleon,
             Kind::Snowball,
+            Kind::Treant,
         ];
         let mut all = vec![
             What::Dies,

@@ -107,6 +107,9 @@ pub enum Sfx {
     Log,
     /// La boule de neige geante s'ebranle (voir snowball.rs).
     Snowball,
+    /// L'arbre geant se reveille, puis chacun de ses pas (voir treant.rs).
+    Treant,
+    Stride,
     /// Le blaireau allume une bombe (voir bomb.rs).
     Fuse,
     /// Une taupe creuse, puis jaillit (voir mole.rs).
@@ -155,7 +158,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 95] = [
+    const ALL: [(Self, &str); 97] = [
         (Self::Jump, "jump"),
         (Self::Step(Floor::Grass, false), "step_grass"),
         (Self::Step(Floor::Stone, false), "step_stone"),
@@ -213,6 +216,8 @@ impl Sfx {
         (Self::Boulder, "boulder"),
         (Self::Log, "log"),
         (Self::Snowball, "snowball"),
+        (Self::Treant, "treant"),
+        (Self::Stride, "stride"),
         (Self::Fuse, "fuse"),
         (Self::Dig, "dig"),
         (Self::Slurp, "slurp"),

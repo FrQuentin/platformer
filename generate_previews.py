@@ -212,6 +212,8 @@ def preview(number):
             return load("bomber").crop((1, 13, 33, 45)).resize((26, 26), Image.NEAREST)
         if c == "®":
             return load("snowball").crop((1, 1, 57, 57)).crop((8, 8, 48, 44))
+        if c == "¿":
+            return load("treant").crop((1, 1, 129, 129))
         if c == "¡":
             return load("beaver").crop((1, 1, 33, 33))
         if c in "EHRNKV":

@@ -272,7 +272,7 @@ pub fn roll_boulders(
         let hit =
             |&(place, size): &(Vec2, Vec2)| overlaps(place, size, enemy.position, enemy.size());
         let spared = matches!(enemy.kind, Kind::Golem | Kind::Beaver);
-        if !spared && !enemy.is_buried() && areas.iter().any(hit) {
+        if !spared && !enemy.is_untouchable() && areas.iter().any(hit) {
             squash(&mut commands, victim, look, &mut sprite);
             notices.write(Notice::at(What::Beaten, enemy.position));
             sfx.write(Sfx::Stomp);

@@ -148,7 +148,7 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
@@ -183,6 +183,7 @@ const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]
 /// £ taupe cachee sous terre, a poser sur le sol,
 /// ¶ cameleon voleur, a poser contre un mur, ¡ castor qui pousse un tronc, a
 /// poser en haut d'une pente, ® boule de neige geante, pareil ;
+/// ¿ arbre geant qui poursuit le heros, sous un ciel degage ;
 /// dans le noir : g chauve-souris pendue au plafond, k serpent, p cerf ;
 /// dans l'eau : u requin, et , piranha qui bondit hors de la mer (a poser juste
 /// sous la surface)

@@ -193,7 +193,7 @@ pub fn ram_with_shell(
         .iter()
         .filter(|(id, enemy, ..)| {
             // Une autre carapace au sol ne fait de mal a personne.
-            let harmless = *id == shell || enemy.is_buried() || enemy.is_still();
+            let harmless = *id == shell || enemy.is_untouchable() || enemy.is_still();
             !harmless && overlaps(place, size, enemy.position, enemy.size())
         })
         .map(|(id, enemy, ..)| (id, enemy.position))
@@ -275,7 +275,7 @@ pub fn roll_shells(
     for (victim, enemy, look, mut sprite) in &mut enemies {
         let shell = shells.iter().find(|(entity, place, size)| {
             *entity != victim
-                && !enemy.is_buried()
+                && !enemy.is_untouchable()
                 && overlaps(*place, *size, enemy.position, enemy.size())
         });
         let Some(&(shell, ..)) = shell.filter(|_| !enemy.is_lost(hero)) else {

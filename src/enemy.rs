@@ -29,6 +29,7 @@ use crate::{
     snowball::{self, SNOWBALL},
     sound::Sfx,
     tanuki::Tanuki,
+    treant::{self, TREANT, Tree},
 };
 
 /// Au-dela de cette distance du heros, ils attendent.
@@ -264,6 +265,8 @@ pub enum Kind {
     Beaver,
     /// Elle devale la pente derriere le heros (voir snowball.rs).
     Snowball,
+    /// Il se reveille et poursuit le heros. Rien ne le bat (voir treant.rs).
+    Treant,
 }
 
 impl Kind {
@@ -287,6 +290,7 @@ impl Kind {
             CHAMELEON => Self::Chameleon,
             BEAVER => Self::Beaver,
             SNOWBALL => Self::Snowball,
+            TREANT => Self::Treant,
             _ => return None,
         })
     }
@@ -301,6 +305,7 @@ impl Kind {
             Self::Bomber => BOMBER_SIZE,
             Self::Beaver => BEAVER_SIZE,
             Self::Snowball => Vec2::splat(snowball::SMALLEST),
+            Self::Treant => treant::SIZE,
             _ => ENEMY_SIZE,
         }
     }
@@ -350,6 +355,11 @@ impl Kind {
                 custom_size: Some(snowball::IMAGE),
                 ..art.snowball.sprite(first)
             }
+        } else if self == Self::Treant {
+            Sprite {
+                custom_size: Some(treant::IMAGE),
+                ..art.treant.sprite(first)
+            }
         } else if self == Self::Beaver {
             Sprite {
                 custom_size: Some(BEAVER_IMAGE),
@@ -387,6 +397,7 @@ impl Kind {
                 | Self::Mole
                 | Self::Beaver
                 | Self::Snowball
+                | Self::Treant
         ) {
             return 0;
         }
@@ -517,6 +528,8 @@ pub struct Enemy {
     backs: bool,
     /// Son occupation, tant qu'il n'a pas vu le heros.
     pub stance: Option<Stance>,
+    /// L'arbre geant : son humeur, et ses racines.
+    pub tree: Tree,
 }
 
 /// Comment le heros touche un ennemi.
@@ -534,6 +547,8 @@ pub enum Contact {
     Blast,
     /// La langue du cameleon.
     Tongue,
+    /// L'arbre geant, ou une de ses racines : meme un dash n'y peut rien.
+    Grip,
     /// Il attrape le cameleon, qui ne blesse jamais.
     Catch,
 }
@@ -541,7 +556,8 @@ pub enum Contact {
 impl Kind {
     /// Revient-il quand le heros repart d'un point de passage ?
     fn returns(self) -> bool {
-        matches!(self, Self::Flyer | Self::Turtle)
+        // L'arbre se rendort a sa place : la poursuite recommence.
+        matches!(self, Self::Flyer | Self::Turtle | Self::Treant)
     }
 }
 
@@ -578,6 +594,7 @@ impl Enemy {
             fear: 0.0,
             backs: false,
             stance: None,
+            tree: Tree::default(),
         }
     }
 
@@ -609,6 +626,16 @@ impl Enemy {
             .as_ref()
             .filter(|_| self.kind == Kind::Beaver)?;
         log.area().map(|(place, _)| place)
+    }
+
+    /// L'arbre geant poursuit le heros.
+    pub fn hunts(&self) -> bool {
+        self.tree.mood == treant::Mood::Hunts
+    }
+
+    /// Rien ne peut le battre : ni un pouvoir, ni une carapace.
+    pub fn is_untouchable(&self) -> bool {
+        self.kind == Kind::Treant || self.is_buried()
     }
 
     /// La boule de neige est partie.
@@ -663,9 +690,12 @@ impl Enemy {
             Kind::Turtle if self.shell != Shell::Out => return None,
             Kind::Mole if self.is_buried() => return None,
             Kind::Chameleon if self.is_camouflaged() => return None,
-            Kind::Spitter | Kind::Rover | Kind::Golem | Kind::Shark | Kind::Snowball => {
-                return None;
-            }
+            Kind::Spitter
+            | Kind::Rover
+            | Kind::Golem
+            | Kind::Shark
+            | Kind::Snowball
+            | Kind::Treant => return None,
             // La chauve-souris dort.
             Kind::Bat if self.is_dozing() => return None,
             Kind::Walker | Kind::Turtle => (26.0, 16.0),
@@ -776,6 +806,11 @@ impl Enemy {
             Kind::Turtle => self.is_still() && self.clock < SHELL_NAP - SHELL_WAKE,
             Kind::Mole => self.is_buried(),
             Kind::Chameleon => self.is_camouflaged(),
+            Kind::Treant => match self.tree.mood {
+                treant::Mood::Asleep => true,
+                treant::Mood::Tired => self.tree.clock > treant::PANTS,
+                _ => false,
+            },
             _ => self.naps(),
         }
     }
@@ -896,7 +931,7 @@ impl Enemy {
         match self.kind {
             Kind::Rover | Kind::Golem | Kind::Shark | Kind::Bat | Kind::Chameleon => false,
             // Il ne lache pas son tronc.
-            Kind::Beaver | Kind::Snowball => false,
+            Kind::Beaver | Kind::Snowball | Kind::Treant => false,
             Kind::Charger | Kind::Snake | Kind::Stag => !self.is_charging(),
             Kind::Turtle => self.shell == Shell::Out,
             Kind::Mole => self.out && self.stun <= 0.0,
@@ -964,7 +999,7 @@ impl Enemy {
             None => {}
         }
         // Partie, elle ne s'arrete plus, meme loin de lui.
-        if gap.x.abs() > SLEEP && !self.avalanches() {
+        if gap.x.abs() > SLEEP && !self.avalanches() && !self.hunts() {
             return;
         }
         let busy = self.cower(gap, level, dt) || self.idle(level, dt);
@@ -991,6 +1026,12 @@ impl Enemy {
             Kind::Golem | Kind::Bomber => self.lob(gap, level, dt),
             Kind::Beaver => self.log(gap, level, dt),
             Kind::Snowball => self.tumble(gap, level, dt),
+            Kind::Treant => {
+                let lift = Vec2::Y * treant::SIZE.y / 2.0;
+                let mut feet = self.position - lift;
+                self.direction = self.tree.act(&mut feet, self.direction, hero, level, dt);
+                self.position = feet + lift;
+            }
             Kind::Flyer => {
                 self.clock += dt;
                 self.position = self.flight(self.clock);
@@ -1581,6 +1622,11 @@ impl Enemy {
             Kind::Beaver => return self.has_pushed(before).then_some(Sfx::Log),
             Kind::Mole => return (starts && self.stirs()).then_some(Sfx::Dig),
             Kind::Snowball => return (starts && !self.out).then_some(Sfx::Snowball),
+            Kind::Treant if self.wakes(before) => return Some(Sfx::Treant),
+            Kind::Treant => {
+                let sprouts = self.tree.sprouts.iter().any(|root| root.age == 0.0);
+                return sprouts.then_some(Sfx::Dig);
+            }
             Kind::Chameleon => {
                 let licks = self.tongue().is_some() && before.tongue().is_none();
                 return licks.then_some(Sfx::Slurp);
@@ -1595,6 +1641,12 @@ impl Enemy {
             return Some(Sfx::Laser);
         }
         starts.then_some(Sfx::Beep)
+    }
+
+    /// L'arbre vient d'ouvrir les yeux.
+    fn wakes(&self, before: &Self) -> bool {
+        let wakes = |enemy: &Self| enemy.tree.mood == treant::Mood::Wakes;
+        wakes(self) && !wakes(before)
     }
 
     /// Le tronc vient de partir.
@@ -1639,6 +1691,9 @@ impl Enemy {
         if self.kind == Kind::Mole {
             let digs = self.stirs() && !before.stirs();
             return digs.then_some(What::Attacks(self.kind));
+        }
+        if self.kind == Kind::Treant {
+            return self.wakes(before).then_some(What::Attacks(self.kind));
         }
         // Pour eux tous, l'horloge ne tourne que pendant une attaque.
         let starts = before.clock <= 0.0 && self.clock > 0.0;
@@ -1912,6 +1967,15 @@ impl Enemy {
         if self.is_buried() {
             return None;
         }
+        if self.kind == Kind::Treant {
+            let trunk = self.hunts().then_some((self.position, self.size()));
+            let roots = self.tree.sprouts.iter().filter_map(treant::Sprout::area);
+            let caught = trunk.is_some_and(|(at, size)| overlaps(body.0, body.1, at, size))
+                || roots
+                    .into_iter()
+                    .any(|(at, size)| overlaps(hero, PLAYER_SIZE, at, size));
+            return caught.then_some(Contact::Grip);
+        }
         if self.kind == Kind::Snowball {
             return self.rolls_over(body).then_some(Contact::Body);
         }
@@ -2022,6 +2086,8 @@ pub fn spawn_enemy(commands: &mut Commands, art: &Art, enemy: &Enemy, theme: The
                         bomber::FLAT
                     } else if enemy.kind == Kind::Snowball {
                         snowball::FLAT
+                    } else if enemy.kind == Kind::Treant {
+                        0 // rien ne le bat
                     } else if enemy.kind == Kind::Beaver {
                         beaver::FLAT
                     } else if enemy.kind == Kind::Mole {
@@ -2290,6 +2356,7 @@ pub fn enemy_look(
             Kind::Bomber => enemy.bomber_look(),
             Kind::Beaver => enemy.beaver_look(),
             Kind::Snowball => enemy.snowball_look(),
+            Kind::Treant => enemy.tree.look(),
             Kind::Mole => enemy.mole_look(),
             Kind::Chameleon => enemy.chameleon_look(look.first),
             Kind::Turtle => match enemy.shell {

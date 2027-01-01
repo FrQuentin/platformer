@@ -61,6 +61,7 @@ use crate::{
     sound::Sfx,
     switch::{PLATE, SUMMONED},
     tanuki,
+    treant::TREANT,
     ui::{BAR_PADDING, BIG, MEDIUM, SMALL, UiArt, framed, label, pad_bar},
     veil::{self, VEIL},
     workshop::{Workshop, save_error},
@@ -263,6 +264,11 @@ const TABS: [Tab; 13] = [
                 SNOWBALL,
                 "Boule de neige : dépasse-la, elle te poursuit dans la pente",
                 "Snowball: walk past it and it chases you down the slope",
+            ),
+            (
+                TREANT,
+                "Arbre géant : il te poursuit ; laisse-lui 8 cases de haut",
+                "Giant tree: it chases you; leave it 8 tiles of height",
             ),
             (
                 'G',
@@ -590,7 +596,7 @@ pub fn world_name(theme: Theme) -> &'static str {
 
 /// Ce qui vit dans le niveau, plantes et poissons compris.
 pub fn is_foe(symbol: char) -> bool {
-    [BOMBER, MOLE, CHAMELEON, BEAVER, SNOWBALL].contains(&symbol)
+    [BOMBER, MOLE, CHAMELEON, BEAVER, SNOWBALL, TREANT].contains(&symbol)
         || "EHRNKV-j`u,xyz".contains(symbol)
 }
 

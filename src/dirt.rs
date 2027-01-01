@@ -358,7 +358,8 @@ impl DirtArt {
                 | Kind::Mole
                 | Kind::Chameleon
                 | Kind::Beaver
-                | Kind::Snowball,
+                | Kind::Snowball
+                | Kind::Treant,
             ) => return None,
             Who::Enemy(Kind::Bat | Kind::Snake | Kind::Stag) => {
                 (&self.night, band(night::COLUMNS * night::ROWS), NIGHT)

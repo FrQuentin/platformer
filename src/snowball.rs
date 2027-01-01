@@ -108,7 +108,7 @@ pub fn roll_snowballs(
         let hit = |&(ball, place, size): &(Entity, Vec2, Vec2)| {
             ball != victim && overlaps(place, size, enemy.position, enemy.size())
         };
-        if !enemy.is_buried() && areas.iter().any(hit) {
+        if !enemy.is_untouchable() && areas.iter().any(hit) {
             squash(&mut commands, victim, look, &mut sprite);
             notices.write(Notice::at(What::Beaten, enemy.position));
             heard.write(Heard(Sfx::Stomp, enemy.position));

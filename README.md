@@ -49,6 +49,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   par-dessus, ou brise-le d'un dash !
 - **Une boule de neige géante** au sommet du pic gelé : dès que tu la dépasses, elle dévale la pente derrière toi
   et grossit, grossit…
+- **Un arbre géant qui ronfle** dans le bois hanté : passe à côté, et il se réveille, te poursuit et fait jaillir
+  ses racines devant toi. Rien ne l'arrête… sauf un passage trop étroit.
 - **Des ennemis qui ont leur vie** : tant qu'ils ne t'ont pas vu, ils font la sieste, se disputent ou
   jouent au ballon.
 - **Des ennemis qui prennent peur** : bats-en deux coup sur coup, et ceux qui te voient reculent ou
@@ -63,7 +65,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
   nuages ont chacun leur bruit.
 - **Le son à gauche ou à droite** : au casque, on entend de quel côté arrive un canon, un ennemi ou un boss.
 - **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.
-- **Des petites phrases** : de temps en temps, Kitsu et les 41 familles d'ennemis disent un mot dans
+- **Des petites phrases** : de temps en temps, Kitsu et les 42 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **3 difficultés**, à changer quand tu veux.
 - **Une petite leçon** au premier lancement : Kitsu t'apprend chaque mouvement. Elle se refait

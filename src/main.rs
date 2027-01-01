@@ -126,6 +126,7 @@ mod title;
 mod tnt;
 mod tops;
 mod transition;
+mod treant;
 mod ui;
 mod veil;
 mod victory;
@@ -401,6 +402,7 @@ fn main() {
                         roll_shells,
                         roll_boulders,
                         roll_snowballs,
+                        treant::run_treants,
                         hit_with_bombs,
                         throw_soil,
                     )

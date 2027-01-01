@@ -118,7 +118,7 @@ impl Icicle {
             Some(Event::Crash(tip)) => Some((tip + Vec2::Y * CORE.y / 2.0, CORE)),
             _ => self.area().filter(|_| falling),
         };
-        !enemy.is_buried()
+        !enemy.is_untouchable()
             && zone
                 .is_some_and(|(center, size)| overlaps(enemy.position, enemy.size(), center, size))
     }

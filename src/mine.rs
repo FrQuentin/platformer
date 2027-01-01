@@ -260,7 +260,7 @@ pub fn mine_movement(
             shock(&mut commands, center);
             shake.0 = shake.0.max(1.3 * loud * SHAKE_TIME);
             for (entity, enemy, look, mut sprite) in &mut enemies {
-                if enemy.position.distance(center) < CATCH {
+                if !enemy.is_untouchable() && enemy.position.distance(center) < CATCH {
                     squash(&mut commands, entity, look, &mut sprite);
                     feats.write_batch([Feat::Enemy, Feat::Blast]);
                 }

@@ -22,6 +22,7 @@ use crate::{
     snowball::SNOWBALL,
     sound::Sfx,
     switch::{PLATE, SUMMONED},
+    treant::TREANT,
     veil::VEIL,
 };
 
@@ -32,7 +33,7 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 20] = [
+const WRITTEN: [(char, char); 21] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
@@ -53,6 +54,7 @@ const WRITTEN: [(char, char); 20] = [
     (CHAMELEON, '¶'),
     (BEAVER, '¡'),
     (SNOWBALL, '®'),
+    (TREANT, '¿'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

@@ -39,7 +39,8 @@ fn threat(enemy: &Enemy, hero: Vec2, level: &Level) -> u32 {
     if far || enemy.is_dozing() || enemy.is_afraid() || !enemy.notices(hero, level) {
         return 0;
     }
-    let fierce = enemy.is_tough() || enemy.is_charging() || enemy.is_about_to_charge();
+    let fierce =
+        enemy.hunts() || enemy.is_tough() || enemy.is_charging() || enemy.is_about_to_charge();
     if fierce { TENSE } else { 1 }
 }
 

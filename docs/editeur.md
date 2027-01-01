@@ -61,7 +61,7 @@ la liste des touches.
 | **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
 | **Plateformes** | Mobiles, à poulie, caisses à porter, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer, plantes à grimper |
 | **Ennemis** | Marcheurs, piquants, sauteurs, cracheurs, fonceurs, volants |
-| **Filous** | Tortues, rovers, golems, lanceurs de bombes, taupes, caméléons voleurs, castors et leur tronc, boules de neige géantes, fantômes |
+| **Filous** | Tortues, rovers, golems, lanceurs de bombes, taupes, caméléons voleurs, castors et leur tronc, boules de neige géantes, arbres géants, fantômes |
 | **Mer** | Requins, piranhas, méduses, oursins, mines, baleines |
 | **Pièges** | Lave, piques, scies, presses, lasers, canons, geysers… |
 | **Trésors** | Pièces, gemmes, grosses pièces (trois au maximum), blocs `?`. Le violet donne un bonus au hasard à chaque partie |
