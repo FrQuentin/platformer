@@ -14,6 +14,8 @@ opt-level = 3
 [features]
 # La version pour Steam (voir steam.rs) : cargo run --features steam
 steam = ["dep:steamworks"]
+# Le mode capture, pour les images de la page Steam (voir capture.rs).
+capture = ["dep:image"]
 
 [dependencies]
 # "serialize" permet d'enregistrer les touches (KeyCode) dans un fichier.
@@ -25,6 +27,8 @@ sys-locale = "0.3.2"
 # La version de Bevy : seulement pour l'icone de la fenetre.
 winit = { version = "0.30", default-features = false }
 steamworks = { version = "0.13.1", optional = true }
+# La version de Bevy : seulement pour le mode capture.
+image = { version = "0.25", default-features = false, optional = true }
 
 # La manette PS5 sous Windows (voir dualsense.rs).
 [target.'cfg(windows)'.dependencies]

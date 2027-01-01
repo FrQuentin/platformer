@@ -6,10 +6,7 @@
 //! ete dites, meme d'une partie a l'autre (talk.json). Les textes sont dans
 //! chatter/lines.rs, et les bulles viennent de generate_talk.py.
 
-use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, hash_map::RandomState},
-    hash::BuildHasher,
-};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bevy::{
     prelude::*,
@@ -293,8 +290,14 @@ impl Chatter {
     }
 }
 
+/// Les memes tirages a chaque prise.
+#[cfg(feature = "capture")]
+pub use crate::capture::random;
+
 /// Un nombre au hasard, de 0 a 1.
+#[cfg(not(feature = "capture"))]
 pub fn random() -> f32 {
+    use std::hash::{BuildHasher, RandomState};
     // Chaque `RandomState` a sa propre graine.
     (RandomState::new().hash_one(0) % 10_000) as f32 / 10_000.0
 }

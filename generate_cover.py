@@ -116,4 +116,5 @@ def main():
     cover.convert("RGB").save(COVER, optimize=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

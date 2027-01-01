@@ -22,6 +22,8 @@ mod boxes;
 mod breath;
 mod butterfly;
 mod camera;
+#[cfg(feature = "capture")]
+mod capture;
 mod chameleon;
 mod chatter;
 mod checkpoint;
@@ -260,6 +262,8 @@ impl Plugin for SystemPlugins {
         _app.add_plugins(dualsense::DualsensePlugin);
         #[cfg(feature = "steam")]
         _app.add_plugins(steam::SteamPlugin);
+        #[cfg(feature = "capture")]
+        _app.add_plugins(capture::CapturePlugin);
     }
 }
 

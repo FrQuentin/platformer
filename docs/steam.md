@@ -39,6 +39,25 @@ français et en anglais, et deux icônes par succès, obtenu ou non.
 - Ceux gagnés sans Steam sont envoyés au lancement suivant.
 - « Tout débloquer », dans le menu de debug, n'envoie rien.
 
+## Les images de la boutique
+
+Tout sort dans `target/steam/store`, en anglais. Il faut Python avec Pillow et NumPy, et `ffmpeg`
+(`brew install ffmpeg`).
+
+```
+python generate_store.py         # les capsules, le logo et les icônes
+python generate_screenshots.py   # les dix captures ; un nom (05_neon) : seulement celle-là
+python generate_trailer.py       # le trailer et sa miniature, environ 3 minutes
+python check_store.py            # contrôle la taille et le format de chaque fichier
+```
+
+`generate_trailer.py kuro` refilme un seul plan, et `generate_trailer.py montage` ne refait que le
+montage. Des fenêtres du jeu s'ouvrent pendant qu'il filme : il ne faut pas les réduire.
+
+Kitsu y joue pour de vrai, grâce au mode capture (`src/capture.rs`, `--features capture`, absent du
+jeu normal). Ses sauvegardes sont dans `target/steam/capture` : celles du joueur ne bougent pas.
+Chaque plan est une petite fiche, en haut des deux scripts : niveau, endroit, pouvoir, touches.
+
 ## Le Cloud
 
 Avec **Steam Auto-Cloud**, Steam copie les fichiers lui-même, au lancement et à la fermeture :

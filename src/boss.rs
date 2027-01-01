@@ -4,6 +4,8 @@
 //! automatique verifie que chaque combat peut etre gagne. Leurs attaques
 //! speciales sont dans boss/tricks.rs.
 
+#[cfg(any(test, feature = "capture"))]
+pub mod duel;
 mod tricks;
 
 use tricks::TRICKS;
@@ -2273,13 +2275,10 @@ fn show_bar(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        level::Levels,
-        player::{Input, advance},
-    };
+    use crate::level::Levels;
+    use duel::{Choice, Dice, Duel, HOLD, at, imagine};
 
     const DT: f32 = 1.0 / 60.0;
-    const HOLD: usize = 6;
 
     /// Un combat entier, sans coup recu puis a la moitie de sa vie : chaque boss
     /// annonce son entree, ses attaques, ses ruses et sa colere.
@@ -2328,89 +2327,7 @@ mod tests {
         }
     }
 
-    #[derive(Clone)]
-    struct Duel {
-        boss: Boss,
-        player: Player,
-        position: Vec2,
-        velocity: Vec2,
-        jump_held: bool,
-        time: f32,
-        /// Faux : il ne se sert jamais du dash.
-        dashes: bool,
-        /// Celle qui apparait dans l'arene, comme dans `boss_fight`.
-        flame: Option<Vec2>,
-    }
-
-    /// Direction, saut, dash, attaque vers le bas.
-    type Choice = (f32, bool, bool, bool);
-
-    impl Duel {
-        /// Une image. Faux si le heros est touche.
-        fn step(&mut self, level: &Level, (direction, jump, dash, pound): Choice) -> bool {
-            self.time += DT;
-            let input = Input {
-                direction,
-                jump_held: jump,
-                jump_pressed: jump && !self.jump_held,
-                dash_pressed: dash && self.dashes,
-                pound_pressed: pound,
-                grab_pressed: false,
-                enter_pressed: false,
-                down: false,
-                climb: 0.0,
-            };
-            self.jump_held = jump;
-            advance(
-                &mut self.player,
-                &mut self.position,
-                &mut self.velocity,
-                input,
-                level,
-                &mut level.touched.clone(),
-                self.time,
-                DT,
-            );
-            self.player.invincible -= DT;
-            self.boss.act(self.position, DT);
-            if self.player.dashes == 0 && self.flame.is_none() {
-                self.flame = self.boss.flame_place(self.position);
-            }
-            if let Some(flame) = self.flame
-                && overlaps(self.position, PLAYER_SIZE, flame, Item::Flame.size())
-            {
-                self.flame = None;
-                self.player.dashes += 1;
-            }
-            !self
-                .boss
-                .strike(self.position, &mut self.velocity, &mut self.player)
-        }
-    }
-
-    struct Dice(u64);
-
-    impl Dice {
-        fn roll(&mut self, sides: u64) -> u64 {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 7;
-            self.0 ^= self.0 << 17;
-            self.0 % sides
-        }
-
-        fn choice(&mut self) -> Choice {
-            let direction = [-1.0, 1.0, 0.0][self.roll(3) as usize];
-            (
-                direction,
-                self.roll(2) == 0,
-                self.roll(8) == 0,
-                self.roll(8) == 0,
-            )
-        }
-    }
-
-    /// Joue le combat en imaginant a chaque instant plusieurs suites au
-    /// hasard, et en gardant la meilleure. Donne sa duree.
+    /// Joue le combat (voir duel.rs). Donne sa duree.
     fn duel(
         number: usize,
         dashes: bool,
@@ -2443,52 +2360,10 @@ mod tests {
             if now.time > 150.0 {
                 return Err(format!("trop long, {} points de vie", now.boss.hp));
             }
-            let mut best = (f32::MIN, vec![(0.0, false, false, false)]);
-            for attempt in 0..70 {
-                let mut choices = if attempt == 0 {
-                    plan.clone()
-                } else {
-                    Vec::new()
-                };
-                while choices.len() < 15 {
-                    // Une decision est souvent gardee un moment.
-                    let choice = dice.choice();
-                    choices.push(choice);
-                    let held = (choice.0, choice.1, false, false);
-                    choices.extend(std::iter::repeat_n(held, dice.roll(4) as usize));
-                }
-                let mut duel = now.clone();
-                let mut score = 0.0;
-                'future: for (i, &choice) in choices.iter().enumerate() {
-                    for frame in 0..HOLD {
-                        let first = frame == 0;
-                        let choice = (choice.0, choice.1, choice.2 && first, choice.3 && first);
-                        if !duel.step(&level, choice) {
-                            score = -1e6 + i as f32;
-                            break 'future;
-                        }
-                    }
-                    let hits = now.boss.hp - duel.boss.hp;
-                    score += 1000.0 * hits as f32;
-                    if duel.boss.state == Mood::Stunned {
-                        let arm = duel.boss.stuck_arm();
-                        let target = arm.map_or(duel.boss.position, |(center, _)| center);
-                        score -= duel.position.distance(target) / 100.0;
-                    }
-                    if let Some(flame) = duel.flame {
-                        score -= duel.position.distance(flame) / 100.0;
-                    }
-                }
-                if score > best.0 {
-                    best = (score, choices);
-                }
-            }
-            plan = best.1;
+            plan = imagine(&now, &level, &mut dice, &plan);
             let choice = plan.remove(0);
             for frame in 0..HOLD {
-                let first = frame == 0;
-                let choice = (choice.0, choice.1, choice.2 && first, choice.3 && first);
-                if !now.step(&level, choice) {
+                if !now.step(&level, at(choice, frame)) {
                     return Err(format!(
                         "touche apres {:.0} s, {} points de vie",
                         now.time, now.boss.hp

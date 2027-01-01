@@ -720,11 +720,15 @@ pub fn base_path(file: &str) -> PathBuf {
         let folder = format!("kitsu_tests_{}", std::process::id());
         return env::temp_dir().join(folder).join(file);
     }
+    #[cfg(feature = "capture")]
+    return crate::capture::saves().join(file);
+    #[cfg(not(feature = "capture"))]
     data_folder(|name| env::var_os(name).map(PathBuf::from))
         .unwrap_or_default()
         .join(file)
 }
 
+#[cfg_attr(feature = "capture", allow(dead_code))]
 fn data_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     if cfg!(windows) {
         return Some(variable("APPDATA")?.join("Kitsu"));
@@ -736,6 +740,7 @@ fn data_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
 }
 
 /// La norme XDG : un chemin relatif ne compte pas.
+#[cfg_attr(feature = "capture", allow(dead_code))]
 fn linux_folder(variable: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     let chosen = variable("XDG_DATA_HOME").filter(|path| path.has_root());
     let root = chosen.or_else(|| Some(variable("HOME")?.join(".local/share")))?;

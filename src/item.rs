@@ -1,6 +1,7 @@
 //! Ce que le heros ramasse : pieces, bonus et points de passage.
 
-use std::hash::{BuildHasher, RandomState};
+#[cfg(not(feature = "capture"))]
+use std::hash::BuildHasher;
 
 use bevy::prelude::*;
 
@@ -98,8 +99,11 @@ pub fn medal_shift(is_solid: impl Fn(IVec2) -> bool) -> Vec2 {
 impl Item {
     /// Un des bonus des blocs surprise, au hasard.
     pub fn random() -> Self {
+        #[cfg(feature = "capture")]
+        let number = (crate::capture::random() * 1000.0) as usize;
+        #[cfg(not(feature = "capture"))]
         // Chaque `RandomState` a sa propre graine.
-        let number = RandomState::new().hash_one(0) as usize;
+        let number = std::hash::RandomState::new().hash_one(0) as usize;
         let (_, symbol) = GIFTS[number % GIFTS.len()];
         Self::from_symbol(symbol).unwrap_or(Self::Coin)
     }

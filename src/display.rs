@@ -50,7 +50,14 @@ impl Plugin for DisplayPlugin {
 pub fn window(settings: &Settings) -> Window {
     Window {
         title: "Kitsu".into(),
+        #[cfg(not(feature = "capture"))]
         resolution: settings.resolution.into(),
+        #[cfg(feature = "capture")]
+        resolution: crate::capture::resolution(),
+        #[cfg(feature = "capture")]
+        position: crate::capture::place(),
+        #[cfg(feature = "capture")]
+        window_level: bevy::window::WindowLevel::AlwaysOnTop,
         mode: settings.window_mode(),
         present_mode: settings.present_mode(),
         ..default()
