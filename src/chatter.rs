@@ -34,6 +34,7 @@ use crate::{
     players::player_path,
     results::overshoot,
     save::write_json,
+    scrap,
     settings::Settings,
     sound::Sfx,
     tanuki::Tanuki,
@@ -110,7 +111,11 @@ impl Subject {
                 Event::LastLife => (1.0, 60.0),
                 Event::Asleep => (1.0, 60.0),
                 Event::Again => (0.45, 40.0),
-                Event::LogComes | Event::Chased | Event::Hunted | Event::LavaRises => (1.0, 60.0),
+                Event::LogComes
+                | Event::Chased
+                | Event::Hunted
+                | Event::LavaRises
+                | Event::Dragged => (1.0, 60.0),
                 Event::Phew | Event::Escapes | Event::Cooler => (0.8, 60.0),
                 Event::Uproots => (1.0, 20.0),
                 Event::Timber | Event::Tumbles => (0.6, 45.0),
@@ -244,7 +249,7 @@ impl Chatter {
             // Il vient souvent de parler de la boule : il n'attend pas.
             Subject::Event(Event::LogComes | Event::Chased | Event::Phew) => true,
             Subject::Event(Event::Hunted | Event::Escapes | Event::Uproots) => true,
-            Subject::Event(Event::LavaRises | Event::Cooler) => true,
+            Subject::Event(Event::LavaRises | Event::Cooler | Event::Dragged) => true,
             // La premiere fois dans ce monde.
             Subject::Event(Event::World(_)) => new,
             _ => false,
@@ -345,6 +350,8 @@ struct Before {
     hunted: bool,
     /// La lave monte sous lui.
     melts: bool,
+    /// Un tapis l'emporte vers un broyeur.
+    dragged: bool,
 }
 
 /// Regarde ce qui se passe, et choisit peut-etre une phrase.
@@ -403,6 +410,7 @@ fn listen(
             .any(|(_, foe, _)| foe.avalanches() && !foe.is_broken()),
         hunted: foes.iter().any(|(_, foe, _)| foe.hunts()),
         melts: level.tides.iter().any(|tide| tide.chases(place)),
+        dragged: scrap::drags(&level, place),
     };
     if started {
         // Un nouveau niveau commence par une page blanche.
@@ -488,6 +496,7 @@ fn listen(
             (Event::Phew, alive && last.chased && !before.chased),
             (Event::Hunted, before.hunted && place.x != last.place.x),
             (Event::Escapes, alive && last.hunted && !before.hunted),
+            (Event::Dragged, alive && before.dragged),
             (Event::LavaRises, alive && before.melts),
             (Event::Cooler, alive && !died && last.melts && !before.melts),
         ] {
@@ -906,6 +915,7 @@ mod tests {
             Event::Hunted,
             Event::Escapes,
             Event::LavaRises,
+            Event::Dragged,
             Event::Cooler,
             Event::Uproots,
             Event::Charge,

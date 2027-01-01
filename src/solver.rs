@@ -1055,8 +1055,11 @@ fn every_item_can_be_taken() {
                         .unwrap_or(0);
                     let from = &states[rank];
                     // Dans une tour, la route revient sur ses pas : on y va
-                    // aussi depuis les etapes suivantes.
-                    let after = states[rank + 1..].iter().take(3);
+                    // aussi depuis les etapes suivantes ; et depuis celles
+                    // d'avant, quand la lave ne l'a pas encore noye.
+                    let drowns = level.tides.iter().any(|tide| tide.holds(place.x));
+                    let before = states[..rank].iter().rev().filter(|_| drowns);
+                    let after = states[rank + 1..].iter().take(3).chain(before);
                     // Le niveau cache se traverse a part (voir pipe.rs).
                     let mut pipes = level.pipes.iter();
                     let arrival = pipes.find(|(_, inside)| level.hidden_at(inside.x).is_some());

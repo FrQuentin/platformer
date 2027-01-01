@@ -50,6 +50,7 @@ use crate::{
     player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
     pulley::{self, PULLEY, Pulley, spawn_pulleys},
     rope::{Rope, spawn_ropes},
+    scrap::{self, CHUTE, GRINDER},
     scroll::Scroll,
     switch::{self, PLATE, SUMMONED, spawn_plates},
     tide::{self, TIDE, Tide},
@@ -149,13 +150,15 @@ const HIGHEST: usize = 100;
 /// Les pentes a 45 degres : montent vers la droite, vers la gauche.
 pub const SLOPES: &str = "/|";
 /// Tous les autres, sauf le vide.
-const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}";
+const OTHERS: &str = "gkpuPFEHRNKVoLf^vXCMGJlmw~12AaDd$hsWb*cZYO!%ixyzerntUj/|[]{}+@;,-`\"\\\t\u{2}\u{3}\u{4}\u{5}\u{6}\u{7}\u{8}\u{e}\u{f}\u{10}\u{11}\u{12}\u{13}\u{14}\u{15}\u{16}\u{17}\u{18}\u{19}\u{1a}\u{1b}";
 
 /// Un fichier assets/levels/N.json. Symboles de `tiles` :
 ///
 /// Blocs : # sol, B brique, ? bloc a piece, T tuyau, I glace, S ressort,
 /// < > tapis roulants, Q et q canons qui tirent vers la gauche et la droite
-/// (des blocs de glace dans le theme ice), _ acier que rien ne casse,
+/// (des blocs de glace dans le theme ice),
+/// × rouleaux d'un broyeur, et ø goulotte : sa ferraille suit le tapis du dessous
+/// (voir scrap.rs), _ acier que rien ne casse,
 /// ' TNT : une attaque vers le bas la fait sauter (voir tnt.rs),
 /// ♪ bloc de note : il s'enfonce un peu et joue une note (voir note.rs)
 ///
@@ -1020,6 +1023,13 @@ impl Level {
             '^' => trap(Trap::FloorSpikes),
             'v' => trap(Trap::CeilingSpikes),
             'X' => trap(Trap::Saw),
+            GRINDER => trap(Trap::Grinder),
+            CHUTE => {
+                let rides = scrap::rides(file, self, cell);
+                let scraps = rides.into_iter().map(Trap::Scrap);
+                self.hazards
+                    .extend(scraps.map(|trap| Hazard { trap, home }));
+            }
             'Y' => self.geysers.push(Geyser(home)),
             ';' => self.ropes.push(Rope::new(home)),
             CLIMBER => self.ropes.extend(climber::grow(file, cell)),
@@ -1993,6 +2003,8 @@ pub fn symbol_sprite(art: &Art, theme: Theme, symbol: char) -> Sprite {
         BOX => boxes::sprite(art),
         PLATE | SUMMONED => switch::sprite(art, symbol),
         TIDE => art.fireball.sprite(0),
+        GRINDER => scrap::roller_sprite(art),
+        CHUTE => scrap::chute_sprite(art),
         VEIL => Sprite {
             color: Color::srgba(1.0, 1.0, 1.0, 0.55),
             ..ground_sprite(art, theme, IVec2::ZERO, ground::TOP)
@@ -2166,11 +2178,21 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         }
         return;
     }
+    if hazard.trap == Trap::Grinder {
+        scrap::spawn_grinder(commands, art, file, home);
+        return;
+    }
+    if let Trap::Scrap(ride) = hazard.trap
+        && ride.turn == 0
+    {
+        scrap::spawn_chute(commands, art, hazard);
+    }
     let looped =
         |sheet: &Sheet, row, fps| (sheet.sprite(row * LOOP), Some(Animated::looped(row, fps)));
     let trap = |row, fps| (art.traps.looped(row), Some(Animated::looped(row, fps)));
     let (mut sprite, animation) = match hazard.trap {
-        Trap::Lava => return,
+        Trap::Lava | Trap::Grinder => return,
+        Trap::Scrap(ride) => (art.scrap.sprite(ride.turn % scrap::LOOKS), None),
         Trap::Cactus => looped(&art.cactus, 0, 5.0),
         Trap::FloorSpikes | Trap::CeilingSpikes => {
             let ceiling = hazard.trap == Trap::CeilingSpikes;
@@ -2211,6 +2233,9 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
         sprite.flip_x = (home.x / TILE) as i32 % 2 == 0;
         anchor = Anchor(Vec2::new(0.0, -0.25));
     }
+    if let Trap::Scrap(_) = hazard.trap {
+        sprite.custom_size = Some(scrap::SCRAP);
+    }
     if let Trap::Cannon { side, .. } = hazard.trap {
         // Sa fumee, ou son givre, reste derriere lui.
         sprite.flip_x = side > 0.0;
@@ -2218,6 +2243,8 @@ fn spawn_hazard(commands: &mut Commands, art: &Art, file: &LevelFile, hazard: &H
     let depth = match hazard.trap {
         // Il sort du tube.
         Trap::Cannon { ice: true, .. } => 0.2,
+        // Entre les rouleaux, et derriere sa goulotte.
+        Trap::Scrap(_) => 0.35,
         // Derriere la lave, pour en sortir.
         Trap::Fireball => -1.0,
         Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => 0.0,

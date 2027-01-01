@@ -90,7 +90,7 @@ impl Tide {
         false
     }
 
-    fn holds(&self, x: f32) -> bool {
+    pub fn holds(&self, x: f32) -> bool {
         (self.left..self.right).contains(&x)
     }
 

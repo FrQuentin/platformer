@@ -957,6 +957,8 @@ pub enum Event {
     /// La lave monte sous ses pattes (voir tide.rs), puis il en sort.
     LavaRises,
     Cooler,
+    /// Le tapis l'emporte vers le broyeur.
+    Dragged,
     // Les ennemis.
     Charge,
     /// Le castor pousse son tronc, et le bonhomme de neige roule dans sa boule.
@@ -1244,6 +1246,22 @@ pub fn lines(event: Event) -> &'static [Line] {
                     shout("QUI… ME… RÉVEILLE ?!", "WHO… WOKE… ME?!"),
                     shout("MES FEUILLES ! VOLEUR !", "MY LEAVES! THIEF!"),
                     shout("DEUX CENTS ANS QUE JE DORS !", "I SLEPT TWO HUNDRED YEARS!"),
+                ]
+            }
+        }
+        Event::Dragged => {
+            const {
+                &[
+                    shout("PAS PAR LÀ ! PAS PAR LÀ !", "WRONG WAY! WRONG WAY!"),
+                    shout("IL A DES DENTS, LE TAPIS !", "THIS BELT HAS TEETH!"),
+                    say(
+                        "Je ne suis pas de la ferraille, moi !",
+                        "Hey, I'm not scrap!",
+                    ),
+                    say(
+                        "Courir pour rester sur place, super.",
+                        "Running to stand still. Great.",
+                    ),
                 ]
             }
         }

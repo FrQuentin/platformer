@@ -155,7 +155,7 @@ struct Marked;
 /// loin, et n'ont pas de milieu a entourer.
 fn trap_mark(trap: Trap) -> Option<f32> {
     match trap {
-        Trap::Lava | Trap::Laser { .. } => None,
+        Trap::Lava | Trap::Laser { .. } | Trap::Grinder => None,
         Trap::Crusher { .. } => Some(4.4),
         _ => Some(2.7),
     }

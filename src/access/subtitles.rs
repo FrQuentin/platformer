@@ -238,6 +238,8 @@ pub enum What {
     Meteor,
     Laser,
     Crusher,
+    /// Le broyeur mache sa ferraille, ou le heros.
+    Grinder,
     Cannon,
     IceCannon,
     Piranha,
@@ -327,8 +329,8 @@ impl What {
             | Recovers => Topic::Enemies,
             BossEnters | BossPrepares(_) | BossOmen(_) | BossTrick | BossShoots | BossRages
             | BossRain | BossStunned | BossBeaten => Topic::Boss,
-            Lava | LavaRises | Fireball | Meteor | Laser | Crusher | Cannon | IceCannon
-            | Piranha | Icicle | Crumbles | RopeSnaps => Topic::Dangers,
+            Lava | LavaRises | Fireball | Meteor | Laser | Crusher | Grinder | Cannon
+            | IceCannon | Piranha | Icicle | Crumbles | RopeSnaps => Topic::Dangers,
             Secret | Door | Portal | Pipe | Plate | Gift | Finds(_) | Current(_) => Topic::World,
             Explosion | Alarm | Geyser => Topic::Sounds,
         }
@@ -352,9 +354,8 @@ impl What {
             Attacks(Kind::Golem | Kind::Bomber | Kind::Mole | Kind::Beaver) => Bearing::At,
             Attacks(_) | GhostWakes | BossPrepares(_) => Bearing::From,
             PlantRises | BossEnters | BossStunned | Fireball | Meteor | Laser | Crusher
-            | Cannon | IceCannon | Piranha | Icicle | Plate | Gift | Explosion | Alarm | Geyser => {
-                Bearing::At
-            }
+            | Grinder | Cannon | IceCannon | Piranha | Icicle | Plate | Gift | Explosion
+            | Alarm | Geyser => Bearing::At,
             _ => Bearing::Unsaid,
         }
     }
@@ -382,6 +383,7 @@ impl What {
             Self::BossEnters | Self::BossRages => &["bellow", "howl"],
             Self::BossOmen(trick) => std::slice::from_ref(omen(trick)),
             Self::Crusher => &["crusher"],
+            Self::Grinder => &["grinder"],
             Self::LavaRises => &["lava"],
             Self::Cannon => &["cannon"],
             Self::IceCannon => &["ice_shot"],
@@ -467,6 +469,7 @@ impl What {
             Self::Meteor => tr("Une météorite tombe", "A meteor is falling"),
             Self::Laser => tr("Un laser s'allume", "A laser turns on"),
             Self::Crusher => tr("Une presse s'écrase", "A crusher slams down"),
+            Self::Grinder => tr("Le broyeur mâche", "The grinder munches"),
             Self::Cannon => tr("Un canon tire", "A cannon fires"),
             Self::IceCannon => tr("Un canon à glace tire", "An ice cannon fires"),
             Self::Piranha => tr("Un piranha bondit", "A piranha leaps"),
@@ -671,6 +674,7 @@ fn caption(sound: &str) -> Option<&'static str> {
         "golem" => tr("Un golem arrache une pierre", "A golem rips out a rock"),
         "snowball" => tr("Une avalanche gronde", "An avalanche rumbles"),
         "treant" => tr("Un arbre géant rugit", "A giant tree roars"),
+        "grinder" => tr("Le broyeur mâche", "The grinder munches"),
         "lava" => tr("La lave gronde", "The lava rumbles"),
         "stride" => tr("Des pas énormes", "Huge footsteps"),
         "log" => tr("Un tronc roule", "A log is rolling"),
@@ -1206,6 +1210,7 @@ mod tests {
             What::BossShoots,
             What::BossOmen(Trick::Wave),
             What::Crusher,
+            What::Grinder,
             What::LavaRises,
             What::Cannon,
             What::IceCannon,

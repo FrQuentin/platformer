@@ -11,6 +11,7 @@ use crate::{
     ghost,
     level::{SEA_LEVEL, Theme},
     physics::TILE,
+    scrap::Ride,
     switch::is_summoned,
     times::LevelTime,
 };
@@ -51,6 +52,10 @@ pub enum Trap {
         range: f32,
         ice: bool,
     },
+    /// Les rouleaux du broyeur : voir scrap.rs.
+    Grinder,
+    /// La ferraille qu'un tapis lui apporte.
+    Scrap(Ride),
     /// S'allume par intermittence, sur `length` vers le bas.
     Laser {
         length: f32,
@@ -112,7 +117,7 @@ pub struct Pose {
 impl Hazard {
     /// Tue aussi pendant l'invincibilite. Seule l'etoile en protege.
     pub fn always(&self) -> bool {
-        self.trap == Trap::Lava
+        matches!(self.trap, Trap::Lava | Trap::Grinder)
     }
 
     /// Le renard prend feu, au lieu d'etre assomme.
@@ -124,7 +129,7 @@ impl Hazard {
     }
 
     /// Decalage selon la colonne : les pieges voisins alternent.
-    fn clock(&self, time: f32) -> f32 {
+    pub fn clock(&self, time: f32) -> f32 {
         time + self.home.x / TILE * 0.37
     }
 
@@ -135,6 +140,15 @@ impl Hazard {
         };
         let falls = |time| ((self.clock(time) - CRUSH_IMPACT) / CRUSH_CYCLE).floor();
         (falls(now) > falls(before)).then_some(self.home - Vec2::Y * (drop + TILE))
+    }
+
+    /// Ou ce morceau de ferraille vient d'etre broye, entre ces deux instants.
+    pub fn crunch(&self, before: f32, now: f32) -> Option<Vec2> {
+        let Trap::Scrap(ride) = self.trap else {
+            return None;
+        };
+        let place = ride.crunch(self.clock(before), self.clock(now))?;
+        Some(self.home + place)
     }
 
     /// La bouche d'un canon qui vient de tirer, entre ces deux instants.
@@ -234,6 +248,7 @@ impl Hazard {
     pub fn reach(&self) -> f32 {
         match self.trap {
             Trap::Cannon { range, .. } => range + 2.0 * TILE,
+            Trap::Scrap(ride) => ride.length + 2.0 * TILE,
             _ => 5.0 * TILE,
         }
     }
@@ -246,7 +261,18 @@ impl Hazard {
             deadly: true,
         };
         match self.trap {
-            Trap::Lava | Trap::FloorSpikes | Trap::Cactus | Trap::CeilingSpikes | Trap::Urchin => {}
+            Trap::Lava
+            | Trap::FloorSpikes
+            | Trap::Cactus
+            | Trap::CeilingSpikes
+            | Trap::Urchin
+            | Trap::Grinder => {}
+            Trap::Scrap(ride) => {
+                let place = ride.place(clock);
+                pose.center += place.unwrap_or(Vec2::ZERO);
+                pose.deadly = ride.is_deadly(clock);
+                pose.alpha = if place.is_some() { 1.0 } else { 0.0 };
+            }
             Trap::Fireball => {
                 // Une parabole, puis un repos sous la lave.
                 let t = (clock % FIREBALL_CYCLE / 1.3).min(1.0);
@@ -329,6 +355,8 @@ impl Hazard {
             Trap::Jelly => (0.0, Vec2::new(20.0, 22.0)),
             Trap::Piranha { .. } => (0.0, Vec2::new(24.0, 22.0)),
             Trap::Laser { length } => (0.0, Vec2::new(8.0, length)),
+            Trap::Grinder => (-2.0, Vec2::new(TILE, 24.0)),
+            Trap::Scrap(_) => (-3.0, Vec2::new(20.0, 22.0)),
         };
         pose.deadly
             .then_some((pose.center + Vec2::Y * offset, size))
@@ -383,7 +411,7 @@ pub fn settle_hazards(
             Trap::Fireball => (0.8 * TILE, 1.0),
             Trap::Laser { length } => (-(TILE + length) / 2.0, 0.3),
             // On voit deja le canon.
-            Trap::Cannon { .. } => (0.0, 0.0),
+            Trap::Cannon { .. } | Trap::Scrap(_) => (0.0, 0.0),
             // Un peu sortie, pour qu'on voie son verin.
             Trap::Crusher { drop } => (-PRESS_HANG - still_drop(drop), 1.0),
             _ => (0.0, 1.0),
@@ -468,6 +496,10 @@ pub fn paths(level: &crate::level::Level) -> impl Iterator<Item = (Vec2, Vec2)> 
             Trap::Saw => Vec2::X * SWAY,
             Trap::Jelly => Vec2::Y * SWAY,
             Trap::Piranha { reach } => Vec2::X * reach,
+            Trap::Scrap(ride) if ride.turn == 0 && ride.way != 0.0 => {
+                let middle = Vec2::new(ride.way * ride.length / 2.0, -ride.drop);
+                return Some((hazard.home + middle, Vec2::X * ride.length / 2.0));
+            }
             // Du plafond jusqu'ou ses dents tapent.
             Trap::Crusher { drop } => {
                 let reach = Vec2::Y * (PRESS.y + drop) / 2.0;

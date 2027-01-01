@@ -57,7 +57,7 @@ la liste des touches.
 
 | Famille | Ce qu'on y trouve |
 |---|---|
-| **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note |
+| **Terrain** | Sol, briques, acier incassable, TNT, glace, pentes, ressorts, blocs de note, lave qui monte, broyeurs et leur goulotte |
 | **Tuyaux** | Tuyaux, entrée et sortie secrètes, plantes |
 | **Plateformes** | Mobiles, à poulie, caisses à porter, fragiles ou clignotantes, nuages, tapis roulants, cordes où se balancer, plantes à grimper |
 | **Ennemis** | Marcheurs, piquants, sauteurs, cracheurs, fonceurs, volants |

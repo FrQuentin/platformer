@@ -14,7 +14,7 @@ use crate::{
     level::Level,
     menu::AppState,
     pan::{Loudest, placed, placed_volume, spot},
-    particles::{ice_shards, puff, smoke},
+    particles::{ice_shards, puff, scrap_bits, smoke},
     physics::TILE,
     player::Player,
     settings::Settings,
@@ -66,6 +66,10 @@ impl Plugin for AmbiencePlugin {
 #[derive(Resource)]
 pub struct Thud(Handle<AudioSource>);
 
+/// Le broyeur qui mache.
+#[derive(Resource)]
+pub struct Crunch(Handle<AudioSource>);
+
 /// Un coup de canon, celui d'un canon a glace, son bloc qui se brise, et un
 /// piranha qui bondit.
 #[derive(Resource)]
@@ -73,6 +77,7 @@ pub struct Blast([Handle<AudioSource>; 4]);
 
 fn spawn_ambience(mut commands: Commands, assets: Res<AssetServer>) {
     commands.insert_resource(Thud(assets.load("sounds/crusher.ogg")));
+    commands.insert_resource(Crunch(assets.load("sounds/grinder.ogg")));
     let shots = ["cannon", "ice_shot", "shatter", "splash"];
     commands.insert_resource(Blast(
         shots.map(|name| assets.load(format!("sounds/{name}.ogg"))),
@@ -194,6 +199,38 @@ pub fn crusher_impacts(
     commands.spawn(placed(&thud.0, volume, 1.0, near.gap));
     // Plus leger que l'attaque vers le bas.
     shake.0 = shake.0.max(0.8 * near.loud * SHAKE_TIME);
+}
+
+/// La ferraille broyee s'entend, et il en saute des morceaux.
+pub fn scrap_crunches(
+    mut commands: Commands,
+    mut before: Local<f32>,
+    time: Res<LevelTime>,
+    crunch: Res<Crunch>,
+    settings: Res<Settings>,
+    level: Res<Level>,
+    player: Single<&Transform, With<Player>>,
+    mut notices: MessageWriter<Notice>,
+) {
+    let now = time.seconds();
+    let place = player.translation.truncate();
+    let crunched = level.hazards.iter();
+    let near: Loudest = crunched
+        .filter_map(|hazard| hazard.crunch(*before, now))
+        .map(|teeth| {
+            let near = nearness(place.distance(teeth), 16.0);
+            if near > 0.0 {
+                scrap_bits(&mut commands, teeth);
+                notices.write(Notice::at(What::Grinder, teeth));
+            }
+            (near, teeth.x - place.x)
+        })
+        .collect();
+    *before = now;
+    if near.loud > 0.0 {
+        let volume = volume(&settings, settings.sfx) * Volume::Linear(near.loud);
+        commands.spawn(placed(&crunch.0, volume, 1.0, near.gap));
+    }
 }
 
 /// Un canon qui tire fume, et s'entend quand on est pres.

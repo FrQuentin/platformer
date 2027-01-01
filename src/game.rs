@@ -14,6 +14,7 @@ use crate::{
     enemy::{Contact, Enemy, Look, squash},
     finish::Finale,
     gift::Emerging,
+    hazard::Trap,
     hero::{Death, respawn},
     item::{GEM_VALUE, Item, STAR_TIME},
     lesson::Lesson,
@@ -425,7 +426,9 @@ pub fn interactions(
             }
             burning |= hazard.burns();
             if hazard.always() {
-                notices.write(Notice::new(What::Lava));
+                let grinds = hazard.trap == Trap::Grinder;
+                let what = if grinds { What::Grinder } else { What::Lava };
+                notices.write(Notice::new(what));
                 // Seule l'etoile laisse marcher dans la lave.
                 dead |= player.star <= 0.0;
             } else {

@@ -99,6 +99,7 @@ mod results;
 mod rope;
 mod save;
 mod scene;
+mod scrap;
 mod scroll;
 mod secret;
 mod select;
@@ -142,7 +143,7 @@ use bevy::prelude::*;
 use crate::{
     access::AccessPlugin,
     achievements::AchievementsPlugin,
-    ambience::{AmbiencePlugin, cannon_shots, crusher_impacts},
+    ambience::{AmbiencePlugin, cannon_shots, crusher_impacts, scrap_crunches},
     art::{animate, load_art, sway},
     backdrop::BackdropPlugin,
     background::{Stroll, breathe, scroll_background, spawn_background},
@@ -418,7 +419,7 @@ fn main() {
                             laser_movement,
                             trap_alarms,
                         ),
-                        crusher_impacts,
+                        (crusher_impacts, scrap_crunches, scrap::run_grinders),
                         cannon_shots,
                         geyser_eruptions,
                         icicle_movement,

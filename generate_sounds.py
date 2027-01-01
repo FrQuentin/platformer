@@ -836,6 +836,26 @@ def magma(duration=2.6):
     return out
 
 save("lava", magma())
+
+# Le broyeur mache (voir scrap.rs) : des craquements de tole, sur un moteur.
+def munch(duration=0.75):
+    dice = random.Random(61)
+    n, low, out = int(RATE * duration), 0.0, []
+    bites = [(0.03 + 0.11 * k + dice.uniform(0, 0.03), dice.uniform(320, 900)) for k in range(6)]
+    for i in range(n):
+        t = i / RATE
+        noise = dice.uniform(-1, 1)
+        low += (noise - low) * 0.12
+        v = 0.9 * low + 0.25 * math.sin(2 * math.pi * 62 * t) * (1 + math.sin(2 * math.pi * 15 * t)) / 2
+        for start, pitch in bites:
+            s = t - start
+            if 0 <= s < 0.12:
+                ring = math.sin(2 * math.pi * pitch * s) + 0.6 * math.sin(2 * math.pi * pitch * 1.51 * s)
+                v += (0.5 * ring + 0.5 * noise) * math.exp(-s * 38)
+        out.append(max(-1, min(1, math.tanh(v) * 0.6)) * min(1.0, t / 0.01, (n - i) / (RATE * 0.2)))
+    return out
+
+save("grinder", munch())
 save("stride", stride())
 
 # Le blaireau allume une bombe (voir bomb.rs) : l'allumette, puis la meche.

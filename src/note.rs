@@ -18,6 +18,7 @@ use crate::{
     pipe::WAYS,
     player::{PLAYER_SIZE, Player},
     pulley::PULLEY,
+    scrap::{CHUTE, GRINDER},
     smash::{Debris, spawn},
     snowball::SNOWBALL,
     sound::Sfx,
@@ -34,7 +35,7 @@ pub const NOTE: char = ' ';
 pub const EGG: char = '\t';
 /// Le bloc surprise qui cache cet oeuf, ecrit 'Œ'.
 pub const EGG_BLOCK: char = '\u{1}';
-const WRITTEN: [(char, char); 22] = [
+const WRITTEN: [(char, char); 24] = [
     (NOTE, '♪'),
     (EGG, 'œ'),
     (EGG_BLOCK, 'Œ'),
@@ -57,6 +58,8 @@ const WRITTEN: [(char, char); 22] = [
     (SNOWBALL, '®'),
     (TREANT, '¿'),
     (TIDE, '÷'),
+    (GRINDER, '×'),
+    (CHUTE, 'ø'),
 ];
 
 /// De combien il s'enfonce, et a quelle vitesse.

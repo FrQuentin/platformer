@@ -14,7 +14,7 @@ use crate::{
     level::Theme,
     mine, pet,
     physics::TILE,
-    plant, prints, shop, snowball, tanuki, tops, treant, wolf, wreck,
+    plant, prints, scrap, shop, snowball, tanuki, tops, treant, wolf, wreck,
 };
 
 /// Une bande d'images de 16x16 et son decoupage.
@@ -135,6 +135,12 @@ pub struct Art {
     /// Voir `whale_movement`, `Gun` et `Press` dans hazard.rs.
     pub whale: Sheet,
     pub crusher: Sheet,
+    /// Le broyeur : voir scrap.rs.
+    pub roller: Sheet,
+    pub grinder: Sheet,
+    pub grinder_face: Sheet,
+    pub chute: Sheet,
+    pub scrap: Sheet,
     pub cannon: Sheet,
     /// Le canon du pic gele.
     pub ice_cannon: Sheet,
@@ -887,6 +893,11 @@ pub fn load_art(
     let spit = strip("spit.png", UVec2::splat(16), 4);
     let cloud = strip("cloud.png", UVec2::new(16, 24), hazard::CLOUD_FRAMES);
     let crusher = strip("crusher.png", UVec2::splat(32), 2 * hazard::PRESS_LOOK);
+    let roller = strip("roller.png", UVec2::splat(24), LOOP);
+    let grinder = strip("grinder.png", UVec2::new(16, 24), 3);
+    let grinder_face = strip("grinder_face.png", UVec2::new(36, 13), scrap::FACES);
+    let chute = strip("chute.png", UVec2::new(32, 22), 2);
+    let scrap = strip("scrap.png", UVec2::splat(16), scrap::LOOKS);
     let night_lights = strip("night_lights.png", UVec2::splat(32), light::COUNT);
     let door = strip("door.png", UVec2::new(28, 36), DOOR_IMAGES);
     let dark = strip("dark.png", UVec2::splat(240), 3);
@@ -977,6 +988,11 @@ pub fn load_art(
         mast,
         whale,
         crusher,
+        roller,
+        grinder,
+        grinder_face,
+        chute,
+        scrap,
         cannon,
         ice_cannon,
         cloud,
@@ -1117,6 +1133,11 @@ mod tests {
             ("traps", 26 * LOOP, 26 * trap::ROWS),
             ("gadgets", 18 * LOOP, 18 * gadget::ROWS),
             ("crusher", 34 * 2 * hazard::PRESS_LOOK, 34),
+            ("roller", 26 * LOOP, 26),
+            ("grinder", 18 * 3, 26),
+            ("grinder_face", 38 * scrap::FACES, 15),
+            ("chute", 34 * 2, 24),
+            ("scrap", 18 * scrap::LOOKS, 18),
             ("liquids", 18 * LOOP, 18 * liquid::ROWS),
             ("spikes", 18 * LOOP, 18 * spike::ROWS),
             ("switches", 18 * switches::COLUMNS, 18),

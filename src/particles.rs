@@ -202,6 +202,16 @@ pub fn jelly_bits(commands: &mut Commands, place: Vec2) {
     shards(commands, place, Bit::Goo, colors);
 }
 
+/// Des eclats de ferraille, rouille et acier.
+pub fn scrap_bits(commands: &mut Commands, place: Vec2) {
+    let colors = [
+        Color::srgb_u8(176, 96, 56),
+        Color::srgb_u8(208, 216, 232),
+        Color::srgb_u8(255, 210, 74),
+    ];
+    shards(commands, place, Bit::Shard, colors);
+}
+
 /// Le feu de renard qui eclate.
 pub fn violet_bits(commands: &mut Commands, place: Vec2) {
     let colors = [
