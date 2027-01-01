@@ -6,29 +6,25 @@ use bevy::prelude::*;
 
 use crate::{
     achievements::Feat,
-    chatter::{Chatter, MEADOW, SNAIL, portrait},
+    chatter::{MEADOW, SNAIL, portrait},
     editor::{self, icon_image},
     game::{Game, Status},
-    gamepad::{Icon, STICK, ShownWithPad, spawn_entry, spawn_menu_bar},
-    hero::pose,
+    gamepad::{Icon, STICK, ShownWithPad, spawn_entry},
     hud::Hud,
     keycap::Cap,
     lang::tr,
-    level::{LESSON, Levels},
-    menu::{Action, AppState, Choice, Selection, add_choices},
+    level::LESSON,
+    menu::AppState,
     physics::TILE,
     player::Player,
-    results::{CREAM, Clock, GOLD, How, add_ribbon, at, enter, play, sized},
-    save::Save,
-    scene,
-    select::current_level,
+    results::{CREAM, GOLD},
     settings::{GameKey, PadKey, Settings},
-    shop::{Doll, OutfitArt, spawn_doll},
     smash::Knocked,
     sound::Sfx,
-    times::BestTimes,
-    ui::{BIG, MEDIUM, SMALL, UiArt, framed, label},
+    ui::{MEDIUM, SMALL, UiArt, framed, label},
 };
+
+mod welcome;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Step {
@@ -153,32 +149,22 @@ struct Card {
     shown: Option<(usize, bool)>,
 }
 
-/// Kitsu : il ecoute, puis il fait la fete.
-#[derive(Component)]
-struct Greeter {
-    finished: bool,
-}
-
 pub struct LessonPlugin;
 
 impl Plugin for LessonPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Lesson>()
+        app.add_plugins(welcome::WelcomePlugin)
+            .init_resource::<Lesson>()
             .add_systems(Startup, spawn_card)
-            .add_systems(OnEnter(AppState::Welcome), spawn_welcome)
-            .add_systems(OnExit(AppState::Welcome), remember_welcome)
             .add_systems(
                 Update,
-                (
-                    cheer.before(play).run_if(in_state(AppState::Welcome)),
-                    (
-                        (teach, graduate)
-                            .chain()
-                            .run_if(in_state(AppState::Playing)),
-                        update_card,
-                    )
-                        .chain(),
-                ),
+                ((
+                    (teach, graduate)
+                        .chain()
+                        .run_if(in_state(AppState::Playing)),
+                    update_card,
+                )
+                    .chain(),),
             );
     }
 }
@@ -347,150 +333,10 @@ fn cap(settings: &Settings, key: GameKey, step: Step) -> Cap {
     }
 }
 
-/// Le premier ecran du jeu, et celui de la fin de la lecon.
-#[allow(clippy::too_many_arguments)]
-fn spawn_welcome(
-    mut commands: Commands,
-    mut lesson: ResMut<Lesson>,
-    levels: Res<Levels>,
-    best: Res<BestTimes>,
-    assets: Res<AssetServer>,
-    (ui, outfits): (Res<UiArt>, Res<OutfitArt>),
-) {
-    let finished = std::mem::take(&mut lesson.finished);
-    // Pour ne rien choisir en sautant encore.
-    commands.insert_resource(Selection::after(if finished { 0.8 } else { 0.3 }));
-    let image = |name: &str| ImageNode::new(assets.load(format!("ui/{name}.png")));
-    let (title, hello, text) = if finished {
-        (
-            tr("Bravo !", "Well done!"),
-            tr("Tu sais tout faire !", "You can do it all!"),
-            tr(
-                "Kuro a volé la Flamme bleue. Va la chercher, petit ! Je te suis… à mon rythme.",
-                "Kuro stole the Blue Flame. Go and get it, little one! I'll follow... at my own pace.",
-            ),
-        )
-    } else {
-        (
-            tr("Bienvenue !", "Welcome!"),
-            tr("Bonjour, moi c'est Barnabé !", "Hello, I'm Barnaby!"),
-            tr(
-                "Tu dois être Kitsu. Je t'apprends à courir et à sauter ? Ça prend deux minutes. Enfin, pour toi.",
-                "You must be Kitsu. Shall I teach you to run and jump? It takes two minutes. Well, for you.",
-            ),
-        )
-    };
-    let choices: [Choice; 2] = if finished {
-        let start = if current_level(&levels, &best, Save::load(&levels).as_ref()).is_some() {
-            (
-                tr("Continuer l'aventure", "Continue"),
-                Action::Continue,
-                editor::PLAY,
-            )
-        } else {
-            (
-                tr("Partir à l'aventure", "Start the adventure"),
-                Action::NewGame,
-                editor::PLAY,
-            )
-        };
-        let home = tr("Menu principal", "Main menu");
-        [start, (home, Action::Home, editor::HOUSE)]
-    } else {
-        [
-            (tr("Montre-moi !", "Show me!"), Action::Learn, editor::PLAY),
-            (
-                tr("Je sais déjà jouer", "I already know"),
-                Action::Home,
-                editor::FAST,
-            ),
-        ]
-    };
-    let veil = (Color::srgba(0.04, 0.05, 0.14, 0.62), 0.2);
-    scene::open(&mut commands, AppState::Welcome, veil, |screen| {
-        add_ribbon(screen, image("ribbon"), title, 0.4);
-        screen
-            .spawn((
-                // Son rocher cache le petit Kitsu qui court derriere.
-                at(300.0, 632.0),
-                enter(0.3, How::Slide(Vec2::NEG_X * 560.0)),
-            ))
-            .with_children(|place| {
-                let size = Vec2::new(52.0, 30.0) * 5.0;
-                place.spawn((image("block"), sized(-size.x / 2.0, -size.y, size)));
-                // Kitsu, a cote de lui.
-                place
-                    .spawn((
-                        Greeter { finished },
-                        Doll::default(),
-                        at(-72.0, 14.0 - size.y),
-                    ))
-                    .with_children(|hero| spawn_doll(hero, &outfits, 5.0));
-                let snail = SNAIL * 5.0;
-                place.spawn((
-                    portrait(&assets, MEADOW, 3.5),
-                    sized(-22.0, 10.0 - size.y - snail.y, snail),
-                ));
-            });
-        let size = Vec2::new(620.0, 190.0);
-        screen
-            .spawn((at(490.0, 206.0), enter(0.7, How::Pop)))
-            .with_children(|place| {
-                place.spawn((framed(ui.panel.clone()), sized(0.0, 0.0, size)));
-                place
-                    .spawn(Node {
-                        width: Val::Px(size.x),
-                        height: Val::Px(size.y),
-                        flex_direction: FlexDirection::Column,
-                        align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        padding: UiRect::horizontal(Val::Px(34.0)),
-                        row_gap: Val::Px(12.0),
-                        ..default()
-                    })
-                    .with_children(|bubble| {
-                        bubble.spawn(label(hello, BIG, GOLD));
-                        bubble.spawn((
-                            label(text, MEDIUM, CREAM),
-                            TextLayout::justify(Justify::Center),
-                        ));
-                    });
-            });
-        screen
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
-                    ..at(490.0 + (size.x - 360.0) / 2.0, 424.0)
-                },
-                enter(0.9, How::Slide(Vec2::Y * 320.0)),
-            ))
-            .with_children(|column| add_choices(column, &ui, &choices));
-        spawn_menu_bar(screen, &ui, false);
-    });
-}
-
-/// On ne le montre qu'une fois, et Barnabe n'aura plus a se presenter.
-fn remember_welcome(mut settings: ResMut<Settings>, mut chatter: ResMut<Chatter>) {
-    if !settings.welcomed {
-        settings.welcomed = true;
-    }
-    chatter.meet_snail();
-}
-
-fn cheer(clock: Single<&Clock>, hero: Single<(&mut Doll, &Greeter)>) {
-    let (mut doll, greeter) = hero.into_inner();
-    doll.image = if greeter.finished {
-        pose::WIN + (clock.now * 7.0) as usize % 4
-    } else {
-        pose::SIT + (clock.now * 4.0) as usize % 4
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Level;
+    use crate::level::{Level, Levels};
 
     /// Ce qu'il faut pour chaque geste est bien a sa place dans le niveau.
     #[test]

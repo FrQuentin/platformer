@@ -1,5 +1,5 @@
-//! Ce que partagent les ecrans de defaite, de pause et de bienvenue : le voile sur le niveau,
-//! la barre qui montre ou il en est, et le conseil.
+//! Ce que partagent les ecrans de defaite et de pause : le voile sur le niveau, la
+//! barre qui montre ou il en est, et le conseil.
 
 use bevy::prelude::*;
 
@@ -52,9 +52,7 @@ pub struct ScenePlugin;
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
-        let shown = in_state(AppState::Lost)
-            .or_else(in_state(AppState::Paused))
-            .or_else(in_state(AppState::Welcome));
+        let shown = in_state(AppState::Lost).or_else(in_state(AppState::Paused));
         app.add_systems(Update, (advance, travel).chain().before(play).run_if(shown));
     }
 }
