@@ -597,6 +597,20 @@ impl Enemy {
         self.kind.size()
     }
 
+    /// Le castor s'arc-boute contre son tronc.
+    pub fn is_heaving(&self) -> bool {
+        self.kind == Kind::Beaver && self.clock > 0.0 && self.clock < PUSH
+    }
+
+    /// Ou est son tronc, s'il roule.
+    pub fn rolling_log(&self) -> Option<Vec2> {
+        let log = self
+            .boulder
+            .as_ref()
+            .filter(|_| self.kind == Kind::Beaver)?;
+        log.area().map(|(place, _)| place)
+    }
+
     /// La boule de neige est partie.
     pub fn avalanches(&self) -> bool {
         self.kind == Kind::Snowball && self.out

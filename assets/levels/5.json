@@ -2,8 +2,8 @@
   "name": "Le pic gelé",
   "name_en": "The Frozen Peak",
   "theme": "ice",
-  "hint": "Un pingouin qui rougit va glisser vers toi : l'anneau de flammes l'arrête net !",
-  "hint_en": "A penguin that turns red is about to slide at you: the ring of flames stops it cold!",
+  "hint": "Un pingouin rougit ? L'anneau de flammes l'arrête net ! Au sommet, si la boule de neige tremble derrière toi… cours !",
+  "hint_en": "A penguin turns red? The ring of flames stops it cold! At the top, if the snowball shakes behind you... run!",
   "hidden": {
     "x": 436,
     "name": "Le glacier secret",

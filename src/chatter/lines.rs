@@ -884,8 +884,8 @@ pub const VOICES: [Voice; 44] = [
     voice(
         Animal::Beaver,
         say(
-            "Ce tronc ne va quand même pas… si !",
-            "That log isn't going to… yes, it is!",
+            "C'est donc toi, les troncs !",
+            "So YOU'RE the one with the logs!",
         ),
         [
             say("Attention, ça rouuule !", "Look out, it's rolliiing!"),
@@ -932,8 +932,16 @@ pub enum Event {
     Ride,
     Hidden,
     Dark,
+    /// Un tronc arrive sur lui (voir beaver.rs).
+    LogComes,
+    /// La boule de neige le poursuit (voir snowball.rs), puis elle n'est plus la.
+    Chased,
+    Phew,
     // Les ennemis.
     Charge,
+    /// Le castor pousse son tronc, et le bonhomme de neige roule dans sa boule.
+    Timber,
+    Tumbles,
     Dream,
     Witness,
     Gloat,
@@ -1139,6 +1147,67 @@ pub fn lines(event: Event) -> &'static [Line] {
                         "Anybody there? …No? Good.",
                     ),
                     hush("Mes yeux brillent, au moins.", "At least my eyes glow."),
+                ]
+            }
+        }
+        Event::LogComes => {
+            const {
+                &[
+                    shout("Un tronc ! UN TRONC !", "A log! A LOG!"),
+                    shout("Saute, Kitsu, SAUTE !", "Jump, Kitsu, JUMP!"),
+                    say("Les arbres roulent, ici ?!", "Trees ROLL around here?!"),
+                    say("Encore un ? Sérieusement ?", "Another one? Seriously?"),
+                ]
+            }
+        }
+        Event::Chased => {
+            const {
+                &[
+                    shout("COURS, KITSU, COURS !", "RUN, KITSU, RUN!"),
+                    shout("ELLE GROSSIT ! ELLE GROSSIT !", "IT'S GETTING BIGGER!"),
+                    shout("Pourquoi MOI ?!", "Why ME?!"),
+                    say(
+                        "Ne pas regarder. Ne PAS regarder.",
+                        "Don't look back. DON'T look back.",
+                    ),
+                ]
+            }
+        }
+        Event::Phew => {
+            const {
+                &[
+                    say("Ouf. Pauvre bonhomme de neige.", "Phew. Poor snowman."),
+                    say(
+                        "J'ai gagné la course ! Je crois.",
+                        "I won the race! I think.",
+                    ),
+                    say(
+                        "Plus jamais de bataille de neige.",
+                        "No more snowball fights. Ever.",
+                    ),
+                ]
+            }
+        }
+        Event::Timber => {
+            const {
+                &[
+                    shout("ATTENTION DESSOUS !", "TIMBEEER!"),
+                    shout("HO ! HISSE !", "HEAVE! HO!"),
+                    say("Livraison de bois !", "Wood delivery!"),
+                    say(
+                        "Celui-là, je l'ai rongé moi-même.",
+                        "I chewed this one myself.",
+                    ),
+                ]
+            }
+        }
+        Event::Tumbles => {
+            const {
+                &[
+                    shout("JE NE CONTRÔLE RIEN !", "I CAN'T STEER!"),
+                    shout("POUSSE-TOI, RENARD !", "MOVE IT, FOX!"),
+                    say("Haut… bas… haut… beurk…", "Up… down… up… urgh…"),
+                    say("Attends ! Je veux un câlin !", "Wait! I want a hug!"),
                 ]
             }
         }

@@ -185,8 +185,8 @@ pub const PAGES: [Page; 22] = [
         date: Date::Day(3),
         moods: &[
             (
-                "Les collines montent, descendent, puis remontent. Mes pattes ont râlé toute la journée.",
-                "Hills go up, then down, then up again. My paws complained all day.",
+                "Les collines montent, descendent, et un castor y fait rouler des troncs. Mes pattes ont râlé.",
+                "Hills go up, then down, and a beaver rolls logs down them. My paws complained.",
             ),
             (
                 "J'ai dévalé toutes les collines sans un bobo. Les hérissons en sont restés bouche bée.",
@@ -318,8 +318,8 @@ pub const PAGES: [Page; 22] = [
         date: Date::Day(17),
         moods: &[
             (
-                "J'ai les moustaches gelées, et le cœur bien au chaud.",
-                "My whiskers are frozen, and my heart is nice and warm.",
+                "Une boule de neige avec un nez m'a poursuivi !",
+                "A snowball with a nose chased me!",
             ),
             (
                 "J'ai patiné jusqu'en haut sans tomber. J'ai même salué à la fin.",
@@ -355,7 +355,7 @@ pub const PAGES: [Page; 22] = [
             ),
         ],
         scribbles: &[],
-        corner: Some((Art::Snowman, ("Mon bonhomme de neige.", "My snowman."))),
+        corner: Some((Art::Snowman, ("Le mien est plus sage.", "Mine is calmer."))),
     },
     Page {
         id: "haunted",
@@ -1100,8 +1100,8 @@ pub const ECHOES: [[Words; 2]; WORLDS] = [
             "No hedgehog bothered. They thanked me.",
         ),
         (
-            "J'ai fait le ménage dans les collines !",
-            "I swept those hills clean!",
+            "Le castor lance des troncs ? J'ai lancé le castor.",
+            "The beaver throws logs? I threw the beaver.",
         ),
     ],
     [

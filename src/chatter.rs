@@ -59,6 +59,8 @@ const RARE: f32 = 1.0 / 25.0;
 /// On se parle d'assez pres pour se voir.
 const NEAR: Vec2 = Vec2::new(7.0 * TILE, 4.5 * TILE);
 const HUSH_NEAR: f32 = 4.5 * TILE;
+/// Il voit venir un tronc de cette distance.
+const LOG_SEEN: f32 = 10.0 * TILE;
 /// Il ne bouge plus depuis ce temps.
 const BORED: f32 = 5.0;
 /// Il baille, puis il dort (voir hero.rs).
@@ -107,6 +109,9 @@ impl Subject {
                 Event::LastLife => (1.0, 60.0),
                 Event::Asleep => (1.0, 60.0),
                 Event::Again => (0.45, 40.0),
+                Event::LogComes | Event::Chased => (1.0, 60.0),
+                Event::Phew => (0.8, 60.0),
+                Event::Timber | Event::Tumbles => (0.6, 45.0),
                 Event::Bored | Event::Giant | Event::Hidden | Event::Dark => (0.8, 120.0),
                 Event::Combo | Event::Wolf | Event::Star => (0.7, 60.0),
                 Event::Hush | Event::Medal | Event::Ride => (0.5, 70.0),
@@ -126,6 +131,8 @@ impl Subject {
             Self::Event(event) => !matches!(
                 event,
                 Event::Charge
+                    | Event::Timber
+                    | Event::Tumbles
                     | Event::Dream
                     | Event::Witness
                     | Event::Gloat
@@ -231,6 +238,8 @@ impl Chatter {
         let once = match subject {
             Subject::Meet(animal) if self.memory.has_met(animal) => return None,
             Subject::Meet(_) | Subject::Event(Event::LastLife) => true,
+            // Il vient souvent de parler de la boule : il n'attend pas.
+            Subject::Event(Event::LogComes | Event::Chased | Event::Phew) => true,
             // La premiere fois dans ce monde.
             Subject::Event(Event::World(_)) => new,
             _ => false,
@@ -327,6 +336,7 @@ struct Before {
     star: bool,
     hidden: bool,
     dark: bool,
+    chased: bool,
 }
 
 /// Regarde ce qui se passe, et choisit peut-etre une phrase.
@@ -380,6 +390,9 @@ fn listen(
         star: player.star > 0.0,
         hidden: level.hidden_at(place.x).is_some(),
         dark: level.is_dark(place.x),
+        chased: foes
+            .iter()
+            .any(|(_, foe, _)| foe.avalanches() && !foe.is_broken()),
     };
     if started {
         // Un nouveau niveau commence par une page blanche.
@@ -461,6 +474,8 @@ fn listen(
             (Event::Hidden, before.hidden && !last.hidden),
             (Event::Dark, before.dark && !last.dark),
             (Event::Combo, stomps >= 3 && last.stomps < 3),
+            (Event::Chased, before.chased && place.x != last.place.x),
+            (Event::Phew, alive && last.chased && !before.chased),
         ] {
             if happens && !started {
                 tell(event, None);
@@ -470,9 +485,23 @@ fn listen(
             let friend = tanukis.iter().find(|(_, tanuki)| tanuki.is_ridden());
             tell(Event::Ride, friend.map(|(entity, _)| entity));
         }
+        // Ils viennent de plus loin que les autres.
+        let hauler = |wanted: &dyn Fn(&Enemy) -> bool| {
+            let mut found = foes.iter().filter(|(_, foe, _)| {
+                let high = (foe.position.y - place.y).abs() < LOG_SEEN;
+                wanted(foe) && high && seen(foe.position)
+            });
+            found.next().map(|(entity, ..)| entity)
+        };
+        let log = foes.iter().find_map(|(_, foe, _)| foe.rolling_log());
+        if alive && log.is_some_and(|log| seen(log) && log.distance(place) < LOG_SEEN) {
+            tell(Event::LogComes, None);
+        }
         for (event, who) in [
             (Event::Gloat, watcher.filter(|_| !alive && !last.dying)),
             (Event::Charge, first(&Enemy::is_about_to_charge)),
+            (Event::Timber, hauler(&Enemy::is_heaving)),
+            (Event::Tumbles, hauler(&Enemy::avalanches)),
             (Event::Dazzled, watcher.filter(|_| player.star > 1.0)),
             (Event::SeesWolf, watcher.filter(|_| player.wolf)),
             (Event::Witness, watcher.filter(|_| !fallen.is_empty())),
@@ -849,7 +878,12 @@ mod tests {
             Event::Ride,
             Event::Hidden,
             Event::Dark,
+            Event::LogComes,
+            Event::Chased,
+            Event::Phew,
             Event::Charge,
+            Event::Timber,
+            Event::Tumbles,
             Event::Dream,
             Event::Witness,
             Event::Gloat,

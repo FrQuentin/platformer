@@ -1,8 +1,8 @@
 {
   "name": "Les collines",
   "name_en": "The Hills",
-  "hint": "Les hérissons piquent : ne leur saute pas dessus… sauf si une étoile te rend invincible !",
-  "hint_en": "Hedgehogs sting: don't jump on them... unless a star makes you invincible!",
+  "hint": "Les hérissons piquent, sauf sous une étoile. Un castor pousse un tronc ? Saute par-dessus, ou brise-le d'un dash !",
+  "hint_en": "Hedgehogs sting, unless you have a star. A beaver pushes a log? Jump over it, or smash it with a dash!",
   "hidden": {
     "x": 434,
     "name": "Le verger perdu",
