@@ -498,7 +498,11 @@ pub fn interactions(
         let bounce = velocity.0.y;
         hurt |= boss.strike(position, &mut velocity.0, &mut player);
         if velocity.0.y != bounce {
-            stop.hit();
+            if boss.is_dying() {
+                stop.last_blow();
+            } else {
+                stop.hit();
+            }
             sfx.write(Sfx::Stomp);
         }
     }

@@ -31,13 +31,17 @@ use crate::{
     lang::tr,
     level::{Level, LevelEntity},
     menu::AppState,
+    mine::FLASH_SIZE,
     pan::Heard,
     particles::smoke,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player, STOMP_BOUNCE},
+    shock::shock,
     smash::raise_dust,
     sound::Sfx,
+    times::HitStop,
     title::OnTitle,
+    tnt::flash,
     ui::{LARGE, MEDIUM, SMALL, UiArt, framed, label},
     water::blow_bubbles,
 };
@@ -121,6 +125,9 @@ enum Mood {
 const INTRO: f32 = 2.0;
 const HURT: f32 = 1.0;
 const DYING: f32 = 1.8;
+/// Le ralenti du dernier coup (voir `HitStop`, times.rs) dure moins que ca pour
+/// lui : il ne clignote qu'ensuite, sinon il resterait transparent tout ce temps.
+const STILL: f32 = 0.15;
 /// Duree de son recul apres un tir.
 const RECOIL: f32 = 0.3;
 const LEAP_TIME: f32 = 0.95;
@@ -392,6 +399,11 @@ impl Boss {
     /// Il a recu le dernier coup, et n'a pas encore disparu.
     pub fn is_dying(&self) -> bool {
         self.state == Mood::Dying
+    }
+
+    /// Il vient de le recevoir : tout est au ralenti.
+    pub fn is_struck_down(&self) -> bool {
+        self.is_dying() && self.clock < STILL
     }
 
     pub fn is_beaten(&self) -> bool {
@@ -1491,7 +1503,7 @@ pub fn boss_fight(
     items: Query<(&Transform, &Item)>,
     mut health: Local<u32>,
     mut tries: ResMut<Tries>,
-    mut shake: ResMut<Shake>,
+    (mut shake, mut stop): (ResMut<Shake>, ResMut<HitStop>),
     (mut sfx, mut heard): (MessageWriter<Sfx>, MessageWriter<Heard>),
     mut feats: MessageWriter<Feat>,
     mut embers: Local<f32>,
@@ -1528,6 +1540,12 @@ pub fn boss_fight(
         } else if boss.state != Mood::Intro {
             raise_dust(&mut commands, feet);
         }
+    }
+    if boss.is_dying() && stop.explodes() {
+        shake.0 = 3.0 * SHAKE_TIME;
+        heard.write(Heard(Sfx::Tnt, boss.position));
+        notices.write(Notice::at(What::Explosion, boss.position));
+        explode(&mut commands, &art, boss);
     }
     if !cue.bursts.is_empty() {
         shake.0 = SHAKE_TIME;
@@ -1631,6 +1649,24 @@ pub fn boss_fight(
         })
     {
         spawn_item(&mut commands, &art, Item::Flame, place);
+    }
+}
+
+/// Le silence est fini : il eclate de partout. Sous l'eau, pas de feu, mais une
+/// onde de choc et des bulles.
+fn explode(commands: &mut Commands, art: &crate::art::Art, boss: &Boss) {
+    let size = size(boss.kind);
+    if boss.kind == Kind::Kraken {
+        shock(commands, boss.position);
+        blow_bubbles(commands, boss.position, 14);
+    } else {
+        flash(commands, art, boss.position, 1.6 * FLASH_SIZE);
+        smoke(commands, boss.position);
+    }
+    // De trois cotes : voir `blow_up`.
+    for side in 0..3 {
+        let turn = side as f32 * std::f32::consts::TAU / 15.0;
+        blow_up(commands, boss.kind, boss.position, size, turn);
     }
 }
 
@@ -1820,6 +1856,7 @@ fn show_boss(
     sprite.flip(!boss.facing_left);
     sprite.color = match boss.state {
         Mood::Asleep => Color::srgb(0.65, 0.62, 0.75),
+        _ if boss.is_struck_down() => Color::WHITE,
         Mood::Warn if blink => Color::srgb(1.0, 0.5, 0.45),
         Mood::Hurt | Mood::Dying if blink => Color::srgba(1.0, 1.0, 1.0, 0.35),
         // La couleur de sa ruse : c'est autre chose qui se prepare.

@@ -4,6 +4,9 @@
 //!
 //! Elle baisse aussi un instant quand il prend un coup, ou trouve une grosse
 //! piece : on n'entend plus que ca.
+//!
+//! Et au dernier coup d'un boss, plus aucun son jusqu'a son explosion (voir
+//! `HitStop`, times.rs).
 
 use bevy::{audio::PlaybackMode, prelude::*};
 
@@ -16,6 +19,7 @@ use crate::{
     player::Player,
     settings::Settings,
     sound::{Sfx, volume},
+    times::HitStop,
 };
 
 /// Celle qui joue. Elle disparait avec la derniere note.
@@ -107,7 +111,9 @@ impl Plugin for FanfarePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Hush>()
             .add_systems(Startup, load_tunes)
-            .add_systems(Update, (celebrate, conduct, duck).chain());
+            .add_systems(Update, (celebrate, conduct, duck).chain())
+            // Apres Bevy, qui lance les sons dans PostUpdate.
+            .add_systems(Last, hold_breath);
     }
 }
 
@@ -181,6 +187,38 @@ fn conduct(
         hush.fanfare = 1.0;
     } else if !paused {
         hush.advance(falls || sounds, time.delta_secs());
+    }
+}
+
+/// Le dernier coup : tout se tait, meme ce qui commence pendant ce temps. Les
+/// boucles et la musique reprennent ensuite, pas la fin d'un vieux bruit.
+fn hold_breath(
+    state: Res<State<AppState>>,
+    stop: Res<HitStop>,
+    mut plain: Query<(&mut AudioSink, &PlaybackSettings)>,
+    mut placed: Query<(&mut SpatialAudioSink, &PlaybackSettings)>,
+    mut held: Local<bool>,
+) {
+    // En pause, les menus gardent leurs bruits.
+    let silent = *state.get() == AppState::Playing && stop.is_silent();
+    if !silent && !*held {
+        return;
+    }
+    *held = silent;
+    let back = |settings: &PlaybackSettings| !matches!(settings.mode, PlaybackMode::Despawn);
+    for (mut sink, settings) in &mut plain {
+        if silent {
+            sink.mute();
+        } else if back(settings) {
+            sink.unmute();
+        }
+    }
+    for (mut sink, settings) in &mut placed {
+        if silent {
+            sink.mute();
+        } else if back(settings) {
+            sink.unmute();
+        }
     }
 }
 

@@ -898,7 +898,9 @@ pub fn animate_hero(
         _ => acting.lean,
     };
     transform.rotation = Quat::from_rotation_z(tilt);
-    sprite.paint(tint(player, time.elapsed_secs()));
+    let boss = level.boss.as_ref();
+    let slow = boss.is_some_and(|boss| boss.is_struck_down());
+    sprite.paint(tint(player, time.elapsed_secs(), slow));
 
     let (mut image, mut place, mut visibility) = effect.into_inner();
     let Some((first, frames, fps)) = shown else {
@@ -967,7 +969,7 @@ pub fn dash_trail(
     }
 }
 
-fn tint(player: &Player, time: f32) -> Color {
+fn tint(player: &Player, time: f32, slow: bool) -> Color {
     if let Some(death) = player.death {
         // Il noircit peu a peu dans les flammes.
         let light = if death.burning {
@@ -988,8 +990,9 @@ fn tint(player: &Player, time: f32) -> Color {
     } else {
         Color::WHITE
     };
-    // Clignote tant qu'il est invincible.
-    let hurt = player.morph.is_none() && player.invincible > 0.0;
+    // Clignote tant qu'il est invincible. Pas au ralenti du dernier coup d'un
+    // boss : il resterait transparent.
+    let hurt = player.morph.is_none() && player.invincible > 0.0 && !slow;
     color.with_alpha(match hurt {
         // Sans flashs, il reste un peu transparent.
         true if calm => 0.55,

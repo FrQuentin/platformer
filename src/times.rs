@@ -52,11 +52,19 @@ const HIT_WAIT: f32 = 0.25;
 /// Pas tout a fait arrete : un saut demande pendant la pause compte.
 const HIT_SPEED: f32 = 0.05;
 
+/// Le dernier coup d'un boss : le choc, puis le ralenti, en vraies secondes. Le
+/// choc s'entend encore ; ensuite, plus aucun son (voir fanfare.rs).
+const IMPACT: f32 = 0.12;
+const LAST_BLOW: f32 = 0.7;
+const SLOW_SPEED: f32 = 0.15;
+
 /// Le jeu se fige un instant quand un coup porte.
 #[derive(Resource, Default)]
 pub struct HitStop {
     left: f32,
     wait: f32,
+    /// Depuis quand le dernier coup est parti ; rien une fois le boss explose.
+    last_blow: Option<f32>,
 }
 
 impl HitStop {
@@ -66,20 +74,56 @@ impl HitStop {
         }
     }
 
+    /// Le boss n'a plus de vie.
+    pub fn last_blow(&mut self) {
+        self.last_blow = Some(0.0);
+    }
+
+    /// Entre le choc et l'explosion, on n'entend rien.
+    pub fn is_silent(&self) -> bool {
+        self.last_blow
+            .is_some_and(|since| (IMPACT..LAST_BLOW).contains(&since))
+    }
+
+    /// Le ralenti est fini : le boss explose. Vrai une seule fois.
+    pub fn explodes(&mut self) -> bool {
+        self.last_blow
+            .take_if(|since| *since >= LAST_BLOW)
+            .is_some()
+    }
+
     /// `dt` : de vraies secondes.
     fn tick(&mut self, dt: f32) {
         self.left -= dt;
         self.wait -= dt;
+        if let Some(since) = &mut self.last_blow {
+            *since += dt;
+        }
     }
 
     /// La vitesse du jeu.
     fn pace(&self) -> f32 {
-        if self.left > 0.0 { HIT_SPEED } else { 1.0 }
+        match self.last_blow {
+            Some(since) if since < IMPACT => HIT_SPEED,
+            Some(since) if since < LAST_BLOW => SLOW_SPEED,
+            _ if self.left > 0.0 => HIT_SPEED,
+            _ => 1.0,
+        }
     }
 }
 
 /// Avant la logique du jeu, qui peut donner un nouveau coup.
-pub fn tick_hit_stop(time: Res<Time<Real>>, mut stop: ResMut<HitStop>) {
+pub fn tick_hit_stop(
+    time: Res<Time<Real>>,
+    state: Res<State<AppState>>,
+    mut stop: ResMut<HitStop>,
+) {
+    match state.get() {
+        // Le dernier coup attend la fin de la pause.
+        AppState::Paused => return,
+        AppState::Playing => {}
+        _ => stop.last_blow = None,
+    }
     stop.tick(time.delta_secs());
 }
 
@@ -179,6 +223,10 @@ impl BestTimes {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        boss::{Boss, Kind},
+        difficulty::Difficulty,
+    };
 
     #[test]
     fn times_are_readable() {
@@ -217,6 +265,65 @@ mod tests {
         (0..4).for_each(|_| stop.tick(1.0 / 60.0));
         stop.hit();
         assert!(stop.pace() < 1.0);
+    }
+
+    /// Le choc, le silence au ralenti, puis une seule explosion.
+    #[test]
+    fn the_last_blow_slows_then_explodes_once() {
+        let mut stop = HitStop::default();
+        assert!(!stop.explodes());
+        stop.last_blow();
+        assert!(stop.pace() == HIT_SPEED && !stop.is_silent());
+        let (mut silent, mut frames) = (0, 0);
+        while !stop.explodes() {
+            assert!(stop.pace() < 1.0);
+            silent += u32::from(stop.is_silent());
+            frames += 1;
+            stop.tick(1.0 / 60.0);
+        }
+        assert!((40..=44).contains(&frames), "{frames}");
+        assert!((32..=36).contains(&silent), "{silent}");
+        assert!(stop.pace() == 1.0 && !stop.is_silent() && !stop.explodes());
+    }
+
+    /// Un boss ne vit presque rien du ralenti, meme le plus rapide : il reste
+    /// net jusqu'a l'explosion.
+    #[test]
+    fn the_slow_motion_is_short_for_the_boss() {
+        let mut boss = Boss::new(Kind::Kuro, 0.0, 800.0, 64.0, 400.0);
+        boss.adapt(Difficulty::Hard);
+        boss.act(Vec2::new(100.0, 80.0), 1.0 / 60.0);
+        boss.give_up();
+        let mut stop = HitStop::default();
+        stop.last_blow();
+        while !stop.explodes() {
+            assert!(boss.is_struck_down());
+            boss.act(Vec2::new(100.0, 80.0), stop.pace() / 60.0);
+            stop.tick(1.0 / 60.0);
+        }
+        (0..10).for_each(|_| _ = boss.act(Vec2::new(100.0, 80.0), 1.0 / 60.0));
+        assert!(boss.is_dying() && !boss.is_struck_down());
+    }
+
+    /// La pause le retient, et quitter le niveau l'annule.
+    #[test]
+    fn a_pause_holds_the_last_blow() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        let mut time = Time::<Real>::default();
+        time.advance_by(std::time::Duration::from_secs_f32(0.3));
+        world.insert_resource(time);
+        world.init_resource::<HitStop>();
+        world.resource_mut::<HitStop>().last_blow();
+        for (state, since) in [
+            (AppState::Playing, Some(0.3)),
+            (AppState::Paused, Some(0.3)),
+            (AppState::MainMenu, None),
+        ] {
+            world.insert_resource(State::new(state));
+            world.run_system_once(tick_hit_stop).unwrap();
+            assert_eq!(world.resource::<HitStop>().last_blow, since);
+        }
     }
 
     #[test]
