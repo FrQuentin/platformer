@@ -649,7 +649,7 @@ const HUD: f32 = 64.0;
 const ABOVE: f32 = 2.0;
 
 #[derive(Component)]
-struct Bubble {
+pub struct Bubble {
     who: Who,
     text: String,
     age: f32,

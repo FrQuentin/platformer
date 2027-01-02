@@ -14,6 +14,7 @@ use crate::{
     dirt::Dirt,
     fear::Streak,
     finish::Finale,
+    flurry::Flurry,
     game::{Game, Status},
     gamepad::Pad,
     gaze::Watch,
@@ -146,7 +147,7 @@ fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
 }
 
 #[derive(Component, Clone)]
-#[require(Walk, Lungs, Watch, Dirt, Cuddle, Streak)]
+#[require(Walk, Lungs, Watch, Dirt, Cuddle, Flurry, Streak)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,

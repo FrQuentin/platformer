@@ -10,6 +10,7 @@ use crate::{
     cuddle::Cuddle,
     dirt::Dirt,
     finish::Stage,
+    flurry::Flurry,
     game::{Game, Status},
     gaze::Watch,
     level::{Level, LevelEntity, SEA_LEVEL},
@@ -29,7 +30,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 112;
+    pub const COUNT: usize = 129;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -64,6 +65,9 @@ pub mod pose {
     pub const SURGE: usize = 98; // 6 images
     pub const SINK: usize = 104; // 4 images
     pub const FLIP: usize = 108; // 4 images
+    pub const BRACE: usize = 112; // 4 images, face au vent de sable
+    pub const BRACE_RUN: usize = 116; // RUN_FRAMES images, les memes pas que RUN
+    pub const TASTE: usize = 124; // 5 images, avec un flocon
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -534,6 +538,7 @@ pub fn animate_hero(
             &Watch,
             &mut Dirt,
             &Cuddle,
+            &Flurry,
         ),
         Without<Effect>,
     >,
@@ -550,6 +555,7 @@ pub fn animate_hero(
         watch,
         mut dirt,
         cuddle,
+        flurry,
     ) = hero.into_inner();
     let velocity = velocity.0;
     let dt = step(&time);
@@ -714,12 +720,19 @@ pub fn animate_hero(
         (pose::TEETER, 4, 16.0)
     } else if acting.shake > 0.0 {
         (pose::SHAKE, 4, 20.0)
+    } else if let Some(image) = flurry.image() {
+        (image, 1, 1.0)
     } else {
         if acting.idle > SLEEP_AFTER {
             shown = Some(effect::SNORE);
         }
         let back = watch.behind(sprite.flip_x);
-        curious(resting(acting.idle), acting.idle, back)
+        let rest = match resting(acting.idle) {
+            // Assis, il ne s'en soucie plus.
+            _ if flurry.squints() && acting.idle < SIT_AFTER => (pose::BRACE, 4, 9.0),
+            rest => rest,
+        };
+        curious(rest, acting.idle, back)
     };
     let free = if is_wolf && player.death.is_none() && player.finale.is_none() {
         wolf::headroom(&level, position, wolf::SIDES)
@@ -750,6 +763,7 @@ pub fn animate_hero(
         _ => match acting.play(first, frames, fps, dt) {
             // En courant aussi, sans perdre le pas.
             step if first == pose::RUN && acting.shake > 0.0 => step - pose::RUN + pose::SHAKE_RUN,
+            step if first == pose::RUN && flurry.squints() => step - pose::RUN + pose::BRACE_RUN,
             image => image,
         },
     };

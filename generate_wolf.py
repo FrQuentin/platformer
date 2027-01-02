@@ -160,10 +160,12 @@ EYES = {
     "mal": ["e..e", ".ee.", ".ee.", "e..e"],
     "joie": [".ee.", "e..e", "...."],
     "vitesse": ["sss.", ".eee", "...."],
+    "plisse": ["ssss", ".ege", "...."],
 }
 
-def head(picture, center, angle, eyes, jaw, ears, flip):
-    """`jaw` : la gueule ouverte, de 0 a 1 ; `ears` : couchees, de 0 a 1."""
+def head(picture, center, angle, eyes, jaw, ears, flip, tongue=0):
+    """`jaw` : la gueule ouverte, de 0 a 1 ; `ears` : couchees, de 0 a 1 ;
+    `tongue` : de combien sa langue depasse."""
     side = -1 if flip else 1
     def place(point):
         x, y = turn(point, angle)
@@ -217,6 +219,9 @@ def head(picture, center, angle, eyes, jaw, ears, flip):
             x, y = place((a, 4.4))
             picture.put(x, y, "f")
             picture.put(x, y + 0.8, "f")
+    if tongue:
+        root, bend, tip = (turn(p, drop * 0.7, hinge) for p in ((8.0, 4.9), (14.0, 4.9), (14.0 + tongue, 7.0)))
+        picture.add(blob([(*place(root), 1.1), (*place(bend), 1.1), (*place(tip), 1.2)]), "m", flat=True)
     x, y = place((4.8, 0.6))
     rows = EYES[eyes]
     for j, row in enumerate(rows):
@@ -230,7 +235,7 @@ def head(picture, center, angle, eyes, jaw, ears, flip):
         picture.put(round(x) - 1 + i, round(y), "p")
 
 def pose(feet, lift=0.0, pitch=0.0, look=(0, 0), nod=0.0, eyes="ouvert", jaw=0.0, ears=0.0,
-         wag=(0.35, 0.7), scarf=0.0, flow=0.0, flip=False, shift=0.0, squat=0.0):
+         wag=(0.35, 0.7), scarf=0.0, flow=0.0, flip=False, shift=0.0, squat=0.0, tongue=0):
     """`feet` : ou sont les pieds (devant pres, devant loin, derriere pres,
     derriere loin), par rapport a leur articulation : (avance, hauteur au-dessus
     du sol). `lift`, `pitch` : le corps monte, se cabre. `look`, `nod` : la tete
@@ -307,7 +312,7 @@ def build(p):
         band.append((neck[0] - uy * 7.8 * t - ux * sag, neck[1] + ux * 7.8 * t - uy * sag, 2.3))
     picture.add(blob(band), "t")
     picture.part = "head"
-    head(picture, skull, -p["nod"], p["eyes"], p["jaw"], p["ears"], p["flip"])
+    head(picture, skull, -p["nod"], p["eyes"], p["jaw"], p["ears"], p["flip"], p["tongue"])
     picture.outline()
     return picture, {"head": skull, "neck": neck, "knot": knot, "move": move}
 
@@ -435,6 +440,15 @@ ANIMATIONS = {
               pose([(4, 10), (6, 11), (7, 10), (9, 11)], 3, -0.2, (-3.5, -5), -0.8, "joie", 0, 0.85, (0.9, -1.4), 0.6, 1.5),
               pose([(9, 9), (11, 11), (-6, 7), (-3, 9)], 5, 0.08, (1, 0), 0.1, "joie", 0, 0.45, (0.6, 0.2), 0.8, 1.2)],
     "gratte": [sit(eyes="joie" if k % 2 else "ferme", nod=-0.12 - 0.08 * (k % 2), look=(-2, -1), ears=0.5 * (k % 2), scarf=k / 4) for k in range(4)],
+    # Le vent de sable : il baisse la tete, face au vent. Et un flocon.
+    "vent de sable": [pose(STAND, look=(1.0, -3.2 - 0.3 * (k % 2)), nod=-0.16, eyes="plisse", ears=0.8 + 0.2 * (k % 2),
+                           wag=(0.1 + 0.12 * (-1) ** k, 0.3), scarf=k / 4, flow=0.95) for k in range(4)],
+    "vent de sable en courant": [{**gallop(k), "eyes": "plisse", "ears": 1.0} for k in range(8)],
+    "flocon": [pose(STAND, look=(-1.5, 1.2), nod=0.5, ears=0.3, flow=0.1),
+               pose(STAND, look=(-1.5, 1.2), nod=0.5, jaw=0.5, ears=0.2, wag=(0.5, 0.6), flow=0.1, tongue=3),
+               pose(STAND, look=(-1.5, 1.2), nod=0.5, jaw=0.5, ears=0.35, wag=(0.25, 0.7), flow=0.1, scarf=0.4, tongue=3),
+               pose(STAND, look=(0, 0.5), nod=0.15, eyes="joie", wag=(0.6, 0.6), flow=0.1),
+               pose(STAND, look=(0, -0.3), nod=0.05, eyes="joie", ears=0.3, wag=(0.3, 0.7), flow=0.1, scarf=0.4)],
 }
 # La patte arriere qui gratte sous le menton.
 for k, image in enumerate(ANIMATIONS["gratte"]):

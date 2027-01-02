@@ -74,6 +74,11 @@ pub struct Watch {
 }
 
 impl Watch {
+    /// Regarde-t-il quelque chose ?
+    pub fn is_busy(&self) -> bool {
+        self.target.is_some()
+    }
+
     /// C'est derriere lui, s'il est tourne de ce cote. Rien s'il ne regarde rien.
     pub fn behind(&self, left: bool) -> Option<bool> {
         self.target?;

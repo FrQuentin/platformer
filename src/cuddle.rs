@@ -69,7 +69,7 @@ impl Cuddle {
 }
 
 /// Rien d'autre a faire : pose a plat, arrete, et les mains libres.
-fn is_free(player: &Player, speed: f32, level: &Level) -> bool {
+pub fn is_free(player: &Player, speed: f32, level: &Level) -> bool {
     player.grounded
         && speed.abs() < SLOW
         && player.downhill == 0.0

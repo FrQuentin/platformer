@@ -158,11 +158,12 @@ def chain(x, y, angle, curl, count, length):
 # --- Les poses ---
 def pose(**more):
     """`head` : le decalage de la tete, `body` : celui du corps, `fat` : sa
-    largeur et sa hauteur ; `near`, `far` : ses mains, depuis l'epaule ; `foot`,
+    largeur et sa hauteur ; `snout` : de combien son museau se leve ; `near`, `far` :
+    ses mains, depuis l'epaule ; `foot`,
     `other` : ses pieds, (avance, hauteur) ; `tail` : (angle, courbure) ; `flap` :
     pareil pour le bout de l'echarpe ; `kind` : debout, assis, couche, a plat (fonce,
     nage), en boule."""
-    base = dict(head=(0, 0), ears="up", eyes="open", turned=False, body=(0, 0), fat=(1, 1), near=(-0.4, 3),
+    base = dict(head=(0, 0), ears="up", eyes="open", snout=0, turned=False, body=(0, 0), fat=(1, 1), near=(-0.4, 3),
                 far=(1.2, 3.4), foot=(0, 0), other=(0, 0), tail=(195, -38), flap=(205, 25), kind="debout")
     return SimpleNamespace(**{**base, **more})
 
@@ -286,6 +287,26 @@ def stroke(i):
                 near=(8.4 + 1.1 * way, 0.4 - 0.9 * way), far=(2.6, 3), foot=(-1.4, 0), other=(1.4, 0),
                 tail=(176 + (0, 14, 0, -14)[i], -30), flap=(200 + 8 * way, 22))
 
+# Le vent lui jette du sable : il rentre la tete, l'echarpe a l'horizontale.
+def brace(i):
+    way = (0, 1, 0, -1)[i]
+    return pose(head=(0.6, 0.8 + 0.3 * (i % 2)), ears=("back", "swept")[i % 2], eyes="squint", body=(0.4, 0.4), fat=(1.02, 0.98),
+                near=(-0.8, 3), far=(0.8, 3.2), foot=(-0.8, 0), other=(0.8, 0),
+                tail=(176 + 6 * way, -16), flap=(180 + 9 * way, (12, -14, -8, 14)[i]))
+
+def squint_run(i):
+    p = run(i)
+    p.ears, p.eyes = "swept", "squint"
+    return p
+
+# Il leve le museau vers un flocon, tire la langue, puis le savoure.
+def taste(i):
+    if i == 0:
+        return pose(head=(-0.6, -0.4), ears="half", eyes="up", snout=2, tail=(188, -34), flap=(208, 22))
+    if i < 3:
+        return pose(head=(-0.6, -0.4), ears=("up", "twitch")[i - 1], eyes="tongue", snout=2, tail=((178, 196)[i - 1], -34), flap=((204, 212)[i - 1], 22))
+    return pose(head=(0, i - 3), ears=("up", "half")[i - 3], eyes="happy", tail=((170, 200)[i - 3], -36), flap=(206, 22))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -359,6 +380,10 @@ ANIMATIONS = [
              other=(4.4, 3.4), tail=(116, -22), flap=(118, -16)),
         pose(head=(1, 1), ears="half", eyes="happy", near=(-4, -2.6), far=(5, -2.4), foot=(-1.6, 1.4), other=(2.6, 1.8), tail=(150, -10),
              flap=(140, 16))]),
+    # La meteo : le vent de sable, a l'arret ou en courant, et un flocon.
+    ("vent de sable", [brace(i) for i in range(4)]),
+    ("vent de sable en courant", [squint_run(i) for i in range(8)]),
+    ("flocon", [taste(i) for i in range(5)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -395,10 +420,13 @@ def face(c, x, y, p):
     # Les joues, en pointes vers l'arriere, puis le museau.
     c.plate(at((-1, 1), (-5.2, 2.6), (-3, 3.2), (-3.4, 5), (3, 5), (5, 1.4)), "w", edge=False)
     c.ball(x + side * 1.8, y + 2.5, 4.4, 2.7, "w", edge=False)
-    c.limb(at((4, 2.2), (7, 2.4)), [2.3, 1.4], "w", edge=False)
-    c.limb(at((3, 0.4), (6.6, 1.3)), [1.6, 0.9], "o", edge=False)
+    up_to = lambda a, b: (a, b - p.snout)
+    c.limb(at((4, 2.2), up_to(7, 2.4)), [2.3, 1.4], "w", edge=False)
+    c.limb(at((3, 0.4), up_to(6.6, 1.3)), [1.6, 0.9], "o", edge=False)
     if p.eyes == "yawn":
         stamp(3, 3, ["kkkkk", "kmmmk", ".kmk."])
+    elif p.eyes == "tongue":
+        stamp(4, 2, ["..kkkk", "kkmmmm", ".kkk.."])
     elif p.eyes == "happy":
         stamp(4, 4, ["kkk", ".mm"])
     elif p.eyes == "scared":
@@ -409,10 +437,11 @@ def face(c, x, y, p):
         stamp(4, 4, ["kkkk", "ggg."])
     else:
         c.line(at((5, 4), (7, 3.6)), "w", -2)
-    stamp(7, 1, ["kk"])
+    stamp(7, 1 - p.snout, ["kk"])
     stamp(*{"open": (1, -1, ["eeg", "eee", "eee", ".e."]), "shut": (0, 1, ["e..e", ".ee."]), "happy": (0, 0, [".ee.", "e..e"]),
             "yawn": (0, 0, ["e..e", ".ee."]), "scared": (0, -2, ["gggg", "ggeg", "ggeg", ".gg."]),
-            "hit": (0, -1, ["e.e", ".e.", "e.e"]), "fierce": (0, -1, ["ee..", ".eeg", ".eee"])}[p.eyes])
+            "hit": (0, -1, ["e.e", ".e.", "e.e"]), "fierce": (0, -1, ["ee..", ".eeg", ".eee"]),
+            "squint": (0, 0, ["eeee", ".eg."]), "up": (1, -2, [".eg", "eee", "eee"]), "tongue": (1, -2, [".eg", "eee", "eee"])}[p.eyes])
     if p.eyes not in ("scared", "hit"):
         stamp(-1, 3, ["pp"])
 

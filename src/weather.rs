@@ -101,6 +101,17 @@ fn blown(clock: f32, gust: f32) -> f32 {
     clock + gust * (clock * GUSTS).sin() / GUSTS
 }
 
+/// L'heure du vent, la meme pour tout ce qu'il pousse.
+#[derive(Resource, Default)]
+pub struct Wind(f32);
+
+impl Wind {
+    /// 1 au plus fort d'une rafale, -1 entre deux.
+    pub fn strength(&self) -> f32 {
+        (self.0 * GUSTS).cos()
+    }
+}
+
 impl Drifting {
     fn swing(&self, clock: f32) -> f32 {
         (clock * 1.3 + self.seed.x * 40.0).sin()
@@ -469,21 +480,22 @@ pub fn drift(
     time: Res<Time>,
     settings: Res<Settings>,
     level: Res<Level>,
-    mut clock: Local<f32>,
+    mut wind: ResMut<Wind>,
     camera: Single<(&Transform, &Projection), With<GameCamera>>,
     mut drifting: Query<(&Drifting, &mut Transform, &mut Sprite), Without<GameCamera>>,
 ) {
-    *clock += step(&time);
+    wind.0 += step(&time);
+    let clock = wind.0;
     let (camera, projection) = camera.into_inner();
     let Projection::Orthographic(ortho) = projection else {
         return;
     };
     for (particle, mut transform, mut sprite) in &mut drifting {
-        let place = particle.place(*clock, camera.translation.truncate(), ortho.area.size());
+        let place = particle.place(clock, camera.translation.truncate(), ortho.area.size());
         // Sa profondeur ne change jamais : son halo garderait l'ancienne.
         transform.translation.x = place.x;
         transform.translation.y = place.y;
-        transform.rotation = Quat::from_rotation_z(particle.angle(*clock));
+        transform.rotation = Quat::from_rotation_z(particle.angle(clock));
         // Rien sous terre : les salles secretes sont fermees. Dans le noir, elles
         // passeraient devant le sol.
         let floor = if particle.dark == Some(true) {
@@ -498,7 +510,7 @@ pub fn drift(
         // Rien du ciel ne vole dans la mer.
         let soaked = level.is_sea(place.x) && place.y < SEA_LEVEL;
         let visible = wanted && home && !soaked && place.y > floor;
-        sprite.fade(if visible { particle.alpha(*clock) } else { 0.0 });
+        sprite.fade(if visible { particle.alpha(clock) } else { 0.0 });
     }
 }
 
@@ -527,6 +539,7 @@ pub struct WeatherPlugin;
 impl Plugin for WeatherPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(Material2dPlugin::<MistMaterial>::default())
+            .init_resource::<Wind>()
             .add_systems(PostUpdate, unroll.before(TransformSystems::Propagate));
     }
 }
@@ -608,6 +621,17 @@ mod tests {
         // Quand seule la camera bouge, le flocon ne la suit pas.
         let still = |x| FLAKE.place(1.0, Vec2::new(x, 240.0), view);
         assert!((still(500.0) - still(501.0)).length() < 0.01);
+    }
+
+    /// Le sable file au plus fort de la rafale, et traine entre deux.
+    #[test]
+    fn a_strong_wind_carries_further() {
+        let pace = |clock: f32| blown(clock + 0.1, 0.55) - blown(clock, 0.55);
+        for i in 0..90 {
+            let clock = i as f32 * 0.1;
+            let strength = Wind(clock).strength();
+            assert!(strength.abs() < 0.1 || (pace(clock) > 0.1) == (strength > 0.0));
+        }
     }
 
     /// La camera recule de 480 a 538 sur un Mac, et a 624 en 4:3.

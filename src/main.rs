@@ -54,6 +54,7 @@ mod fanfare;
 mod fear;
 mod finish;
 mod flower;
+mod flurry;
 mod gallery;
 mod game;
 mod gamepad;
@@ -184,6 +185,7 @@ use crate::{
     fanfare::FanfarePlugin,
     fear::spread_fear,
     finish::play_finale,
+    flurry::{drop_flake, feel_weather},
     gallery::GalleryPlugin,
     game::{Game, interactions, restart},
     gamepad::GamepadPlugin,
@@ -500,7 +502,9 @@ fn main() {
                     (
                         play_morph,
                         play_boost,
+                        feel_weather,
                         animate_hero,
+                        drop_flake,
                         tanuki_look,
                         update_auras,
                         update_glows,
