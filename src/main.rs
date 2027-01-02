@@ -145,6 +145,7 @@ mod veil;
 mod victory;
 mod water;
 mod weather;
+mod winded;
 mod wolf;
 mod workshop;
 mod wreck;
@@ -261,6 +262,7 @@ use crate::{
     veil::lift_veils,
     water::WaterPlugin,
     weather::{WeatherPlugin, drift, roll_mist},
+    winded::catch_breath,
     wolf::{bite, is_morphing, play_morph, swallow},
     workshop::WorkshopPlugin,
 };
@@ -502,6 +504,7 @@ fn main() {
                     (
                         play_morph,
                         play_boost,
+                        catch_breath,
                         feel_weather,
                         animate_hero,
                         drop_flake,

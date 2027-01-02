@@ -24,13 +24,14 @@ use crate::{
     tanuki,
     tide::Tide,
     times::LevelTime,
+    winded::Winded,
     wolf,
 };
 
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 129;
+    pub const COUNT: usize = 134;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -68,6 +69,7 @@ pub mod pose {
     pub const BRACE: usize = 112; // 4 images, face au vent de sable
     pub const BRACE_RUN: usize = 116; // RUN_FRAMES images, les memes pas que RUN
     pub const TASTE: usize = 124; // 5 images, avec un flocon
+    pub const PANT: usize = 129; // 4 images essouffle, et un soupir
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -539,6 +541,7 @@ pub fn animate_hero(
             &mut Dirt,
             &Cuddle,
             &Flurry,
+            &Winded,
         ),
         Without<Effect>,
     >,
@@ -556,6 +559,7 @@ pub fn animate_hero(
         mut dirt,
         cuddle,
         flurry,
+        winded,
     ) = hero.into_inner();
     let velocity = velocity.0;
     let dt = step(&time);
@@ -623,11 +627,12 @@ pub fn animate_hero(
             .ridden(&level.touched, player)
             .is_some_and(|index| level.creaks(&level.touched, index));
     // Un pouvoir le reveille, et la peur aussi.
-    acting.idle = if still && player.boost.is_none() && !panics && !cuddle.is_on() {
-        acting.idle + dt
-    } else {
-        0.0
-    };
+    acting.idle =
+        if still && player.boost.is_none() && !panics && !cuddle.is_on() && !winded.is_on() {
+            acting.idle + dt
+        } else {
+            0.0
+        };
     // Il ralentit : on freine, ou on repart dans l'autre sens.
     let braking = velocity.x.abs() > 60.0 && velocity.x.abs() < acting.velocity.x.abs() - 0.01;
     let pushes = velocity.y > 0.0 && velocity.y - acting.velocity.y > PUSH;
@@ -720,6 +725,9 @@ pub fn animate_hero(
         (pose::TEETER, 4, 16.0)
     } else if acting.shake > 0.0 {
         (pose::SHAKE, 4, 20.0)
+    } else if let Some(image) = winded.image() {
+        shown = winded.sweats().then_some(effect::SWEAT);
+        (image, 1, 1.0)
     } else if let Some(image) = flurry.image() {
         (image, 1, 1.0)
     } else {

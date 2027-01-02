@@ -449,6 +449,10 @@ ANIMATIONS = {
                pose(STAND, look=(-1.5, 1.2), nod=0.5, jaw=0.5, ears=0.35, wag=(0.25, 0.7), flow=0.1, scarf=0.4, tongue=3),
                pose(STAND, look=(0, 0.5), nod=0.15, eyes="joie", wag=(0.6, 0.6), flow=0.1),
                pose(STAND, look=(0, -0.3), nod=0.05, eyes="joie", ears=0.3, wag=(0.3, 0.7), flow=0.1, scarf=0.4)],
+    # Essouffle : la tete basse, la langue pendante, puis un bon soupir.
+    "essouffle": [pose(STAND, lift=-1.6 + 0.8 * full, look=(1.5, -6.5 + 1.2 * full), nod=-0.24 + 0.05 * full, eyes="ferme", jaw=0.55 - 0.15 * full, ears=0.5,
+                       wag=(-0.25, 0.5), scarf=k / 4, flow=0.05, tongue=1.5) for k, full in enumerate((0, 1, 1, 0))]
+                 + [pose(STAND, look=(-0.5, 0.8), nod=0.2, eyes="joie", ears=0.3, wag=(0.4, 0.6), flow=0.1)],
 }
 # La patte arriere qui gratte sous le menton.
 for k, image in enumerate(ANIMATIONS["gratte"]):

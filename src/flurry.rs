@@ -15,6 +15,7 @@ use crate::{
     physics::{TILE, Velocity, step},
     player::Player,
     weather::Wind,
+    winded::Winded,
 };
 
 /// Le vent de sable le gene au-dela de cette force, de -1 a 1.
@@ -147,6 +148,7 @@ pub fn feel_weather(
             &Acting,
             &Watch,
             &Cuddle,
+            &Winded,
             &mut Flurry,
         )>,
     >,
@@ -154,7 +156,7 @@ pub fn feel_weather(
     let Some(hero) = hero else {
         return;
     };
-    let (transform, velocity, player, sprite, acting, watch, cuddle, mut flurry) =
+    let (transform, velocity, player, sprite, acting, watch, cuddle, winded, mut flurry) =
         hero.into_inner();
     let place = transform.translation.truncate();
     // Le sable vient de la droite : il ne gene que celui qui lui fait face.
@@ -162,7 +164,7 @@ pub fn feel_weather(
         level.theme == Theme::Desert && !sprite.flip_x && place.y > 0.0 && wind.strength() > STRONG;
     let free = level.theme == Theme::Ice
         && is_free(player, velocity.0.x, &level)
-        && !cuddle.is_on()
+        && !(cuddle.is_on() || winded.is_on())
         // Quelque chose l'intrigue, ou l'inquiete.
         && !watch.is_busy()
         && !level.swims(place)
@@ -233,7 +235,7 @@ mod tests {
         assert!(
             images
                 .iter()
-                .all(|i| (pose::TASTE..pose::COUNT).contains(i))
+                .all(|i| (pose::TASTE..pose::TASTE + 5).contains(i))
         );
         assert!(*images.last().unwrap() >= pose::TASTE + 3);
         // Il repart, et s'arrete encore.

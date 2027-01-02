@@ -79,6 +79,14 @@ impl Watch {
         self.target.is_some()
     }
 
+    /// Un ennemi tout pres, ou un boss.
+    pub fn fears(&self) -> bool {
+        match self.target.map(|target| target.what) {
+            Some(What::Foe(_)) => self.gap.length() < DANGER,
+            what => what == Some(What::Boss),
+        }
+    }
+
     /// C'est derriere lui, s'il est tourne de ce cote. Rien s'il ne regarde rien.
     pub fn behind(&self, left: bool) -> Option<bool> {
         self.target?;

@@ -307,6 +307,16 @@ def taste(i):
         return pose(head=(-0.6, -0.4), ears=("up", "twitch")[i - 1], eyes="tongue", snout=2, tail=((178, 196)[i - 1], -34), flap=((204, 212)[i - 1], 22))
     return pose(head=(0, i - 3), ears=("up", "half")[i - 3], eyes="happy", tail=((170, 200)[i - 3], -36), flap=(206, 22))
 
+# Apres une longue course : plie en deux, les mains sur les genoux, la langue
+# pendante. Puis il se redresse, et souffle un bon coup.
+def pant(i):
+    if i == 4:
+        return pose(head=(-0.6, -0.4), ears="half", eyes="happy", snout=1, near=(-0.8, 3.2), far=(1, 3.4), tail=(200, -34), flap=(212, 20))
+    full = (0, 1, 1, 0)[i]  # ses poumons sont pleins
+    return pose(head=(5, 2.6 - 1.2 * full), ears=("half", "half", "back", "back")[i], eyes=("pant", "puff")[full], body=(-1.6, 0.2 - 0.5 * full),
+                fat=(1 + 0.08 * full, 0.94 + 0.1 * full), near=(6.6, 4.4 + 0.3 * full), far=(5.6, 3.8 + 0.3 * full), foot=(1.6, 0), other=(4.2, 0),
+                tail=(206 + 5 * full, -24), flap=(190, 14))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -384,6 +394,7 @@ ANIMATIONS = [
     ("vent de sable", [brace(i) for i in range(4)]),
     ("vent de sable en courant", [squint_run(i) for i in range(8)]),
     ("flocon", [taste(i) for i in range(5)]),
+    ("essouffle", [pant(i) for i in range(5)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -427,6 +438,10 @@ def face(c, x, y, p):
         stamp(3, 3, ["kkkkk", "kmmmk", ".kmk."])
     elif p.eyes == "tongue":
         stamp(4, 2, ["..kkkk", "kkmmmm", ".kkk.."])
+    elif p.eyes == "pant":
+        stamp(3, 3, ["kkkkk", "kmmk.", ".mm..", ".mm.."])
+    elif p.eyes == "puff":
+        stamp(4, 3, ["kkkk", ".mmk", ".mm."])
     elif p.eyes == "happy":
         stamp(4, 4, ["kkk", ".mm"])
     elif p.eyes == "scared":
@@ -441,6 +456,7 @@ def face(c, x, y, p):
     stamp(*{"open": (1, -1, ["eeg", "eee", "eee", ".e."]), "shut": (0, 1, ["e..e", ".ee."]), "happy": (0, 0, [".ee.", "e..e"]),
             "yawn": (0, 0, ["e..e", ".ee."]), "scared": (0, -2, ["gggg", "ggeg", "ggeg", ".gg."]),
             "hit": (0, -1, ["e.e", ".e.", "e.e"]), "fierce": (0, -1, ["ee..", ".eeg", ".eee"]),
+            "pant": (0, 0, [".ee.", "e..e"]), "puff": (0, 0, ["e..e", ".ee."]),
             "squint": (0, 0, ["eeee", ".eg."]), "up": (1, -2, [".eg", "eee", "eee"]), "tongue": (1, -2, [".eg", "eee", "eee"])}[p.eyes])
     if p.eyes not in ("scared", "hit"):
         stamp(-1, 3, ["pp"])

@@ -42,6 +42,7 @@ use crate::{
     times::LevelTime,
     tnt,
     water::{blow_bubbles, splash},
+    winded::Winded,
     wolf::{self, Bite, Morph, spawn_moon},
 };
 
@@ -147,7 +148,7 @@ fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
 }
 
 #[derive(Component, Clone)]
-#[require(Walk, Lungs, Watch, Dirt, Cuddle, Flurry, Streak)]
+#[require(Walk, Lungs, Watch, Dirt, Cuddle, Flurry, Winded, Streak)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,
