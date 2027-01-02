@@ -14,6 +14,7 @@ use crate::{
     chatter::Chatter,
     cups::Cups,
     disk,
+    flower::Flowers,
     lang::tr,
     medal::Medals,
     memoir::Memoir,
@@ -34,7 +35,7 @@ pub const COUNT: usize = 3;
 const NAME_LENGTH: usize = 12;
 
 /// Tout ce qui est a un joueur. times.json : voir times.rs.
-const FILES: [&str; 13] = [
+const FILES: [&str; 14] = [
     "save.json",
     "records.json",
     "times.json",
@@ -46,6 +47,7 @@ const FILES: [&str; 13] = [
     "stats.json",
     "memoir.json",
     "talk.json",
+    "flowers.json",
     "map.json",
     "my_medals.json",
 ];
@@ -125,6 +127,7 @@ fn reload(world: &mut World) {
     *world.resource_mut::<Cups>() = Cups::load();
     *world.resource_mut::<Stats>() = Stats::load();
     *world.resource_mut::<Memoir>() = Memoir::load();
+    *world.resource_mut::<Flowers>() = Flowers::load();
     *world.resource_mut::<Journey>() = Journey::default();
     world.resource_mut::<Chatter>().reload();
     world.resource_mut::<Workshop>().reload();

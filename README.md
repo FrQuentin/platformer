@@ -72,6 +72,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **Des petites phrases** : de temps en temps, Kitsu et les 42 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
 - **Le feu et les explosions** noircissent le sol : une braise s'y éteint, puis la suie s'efface.
+- **Une petite fleur** pousse là où Kitsu meurt souvent ; à force, c'est tout un bouquet.
 - **Des avis de recherche** signés Kuro : Kitsu y porte sa tenue du moment, et la prime monte de monde en monde.
 - **Barnabé, l'escargot voyageur** : le plus lent des animaux, et toujours arrivé avant toi. Il se souvient de
   vos rencontres, et a son avis sur tes exploits. Près de sa lanterne, personne ne peut te blesser.

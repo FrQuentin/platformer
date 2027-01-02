@@ -29,6 +29,7 @@ use crate::{
     difficulty::Difficulty,
     enemy::{self, Enemy, spawn_enemy},
     finish::{FLAG_TOP, Flag, POLE, POLE_SIZE},
+    flower::{Flowers, spawn_flowers},
     game::Game,
     geyser::{self, Geyser, spawn_geysers},
     ghost::{Ghost, spawn_ghosts},
@@ -1500,6 +1501,7 @@ pub fn spawn_level(
     game: Res<Game>,
     medals: Res<Medals>,
     assets: Res<AssetServer>,
+    flowers: Res<Flowers>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
     commands.insert_resource(Loading(game.level, Instant::now()));
@@ -1526,6 +1528,7 @@ pub fn spawn_level(
 
     spawn_snail(&mut commands, &assets, &level, game.level);
     spawn_poster(&mut commands, &level, game.level);
+    spawn_flowers(&mut commands, &assets, &flowers, &level, game.level);
 
     let notes = file.cells().filter(|(_, symbol)| *symbol == NOTE);
     let mut notes = note::keys(notes.map(|(cell, _)| cell));

@@ -53,6 +53,7 @@ mod fade;
 mod fanfare;
 mod fear;
 mod finish;
+mod flower;
 mod gallery;
 mod game;
 mod gamepad;
@@ -389,6 +390,7 @@ fn main() {
                     DirtPlugin,
                     PrintsPlugin,
                     ScorchPlugin,
+                    flower::FlowerPlugin,
                     TopsPlugin,
                     RacePlugin,
                 ),

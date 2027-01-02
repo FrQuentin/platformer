@@ -1,10 +1,10 @@
 //! L'herbe et les fleurs se couchent sous les pas de Kitsu, de son compagnon et
-//! des ennemis, puis se relevent en se balancant. Rien n'est solide ici. Leurs
-//! images viennent de generate_grounds.py.
+//! des ennemis, puis se relevent en se balancant. Rien n'est solide ici. Les
+//! fleurs de flower.rs aussi. Leurs images viennent de generate_grounds.py.
 
 use std::f32::consts::TAU;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, sprite::Anchor};
 
 use crate::{
     art::tuft,
@@ -94,13 +94,23 @@ impl Plugin for GrassPlugin {
     }
 }
 
-fn bend_grass(time: Res<Time>, walkers: Query<&Walk>, mut tufts: Query<(&Transform, &mut Supple)>) {
+fn bend_grass(
+    time: Res<Time>,
+    walkers: Query<&Walk>,
+    mut tufts: Query<(&Transform, &Anchor, &mut Supple)>,
+) {
     let dt = step(&time);
     if dt == 0.0 {
         return;
     }
-    for (transform, mut supple) in &mut tufts {
-        let foot = transform.translation.truncate() - Vec2::Y * TILE / 2.0;
+    for (transform, anchor, mut supple) in &mut tufts {
+        // Les fleurs de flower.rs sont deja posees par leur pied.
+        let low = if *anchor == Anchor::BOTTOM_CENTER {
+            0.0
+        } else {
+            TILE / 2.0
+        };
+        let foot = transform.translation.truncate() - Vec2::Y * low;
         // Le plus fort l'emporte.
         let push = walkers
             .iter()
