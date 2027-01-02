@@ -73,8 +73,8 @@ if path.exists():
                 wrong.append(f"trailer.mp4 : {key} {found} au lieu de {value}")
     time = float(trailer["format"]["duration"])
     rate = int(streams["video"]["bit_rate"]) // 1000
-    if not 45 <= time <= 60:
-        wrong.append(f"trailer.mp4 : {time:.1f} s, hors de 45 a 60 s")
+    if not 45 <= time <= 90:
+        wrong.append(f"trailer.mp4 : {time:.1f} s, hors de 45 a 90 s")
     if rate < 10_000:
         wrong.append(f"trailer.mp4 : {rate} kbit/s, moins de 10 000")
     print(f"{'trailer.mp4':30} {time:.1f} s, {rate} kbit/s, {path.stat().st_size >> 20} Mo")

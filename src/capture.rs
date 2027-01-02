@@ -10,7 +10,10 @@ use std::{
     io::Write,
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
     time::Duration,
 };
 
@@ -55,7 +58,8 @@ const SHEET: &str = "KITSU_CAPTURE";
 /// Combien de fenetres sont deja ouvertes.
 const SLOT: &str = "KITSU_CAPTURE_SLOT";
 const DASH: KeyCode = KeyCode::KeyE;
-const SIZE: [u32; 2] = [1920, 1080];
+/// La taille de l'image : celle des reglages de la fiche. En hauteur pour TikTok.
+static SIZE: OnceLock<[u32; 2]> = OnceLock::new();
 const RATE: u32 = 60;
 /// Le temps que les images du jeu soient chargees.
 const WAIT: u32 = 200;
@@ -88,8 +92,9 @@ pub fn random() -> f32 {
 }
 
 /// Exactement cette taille en vrais pixels, meme sur un ecran Retina.
-pub fn resolution() -> WindowResolution {
-    WindowResolution::new(SIZE[0], SIZE[1]).with_scale_factor_override(1.0)
+pub fn resolution(wanted: [u32; 2]) -> WindowResolution {
+    let [width, height] = *SIZE.get_or_init(|| wanted);
+    WindowResolution::new(width, height).with_scale_factor_override(1.0)
 }
 
 /// Les temps sont en secondes depuis le debut du niveau, les places en cases.
@@ -97,7 +102,7 @@ pub fn resolution() -> WindowResolution {
 #[serde(default, deny_unknown_fields)]
 struct Sheet {
     level: usize,
-    /// "map" ou "editor" ; sinon, on joue.
+    /// "map", "shop", "achievements", "podium", "stats", "memoir" ou "editor" ; sinon, on joue.
     screen: String,
     at: Option<[f32; 2]>,
     gifts: Vec<String>,
@@ -193,6 +198,16 @@ fn begin(
             commands.run_system_cached(save::unlock_everything);
             journey.wait_at(sheet.level);
             next.set(AppState::LevelSelect);
+        }
+        "shop" => next.set(AppState::Shop),
+        screen @ ("achievements" | "podium" | "stats" | "memoir") => {
+            commands.run_system_cached(save::unlock_everything);
+            next.set(match screen {
+                "podium" => AppState::Podium,
+                "stats" => AppState::Stats,
+                "memoir" => AppState::Memoir,
+                _ => AppState::Achievements,
+            });
         }
         "editor" => next.set(AppState::MyLevels),
         _ => {
@@ -352,16 +367,22 @@ fn play(
     for key in &wanted {
         keys.press(*key);
     }
-    // L'editeur, lui, lit les messages du clavier.
-    if keys.just_pressed(KeyCode::Tab) {
-        typed.write(KeyboardInput {
-            key_code: KeyCode::Tab,
-            logical_key: Key::Tab,
-            state: ButtonState::Pressed,
-            text: None,
-            repeat: false,
-            window: window.0,
-        });
+    // L'editeur, lui, lit les messages du clavier : l'essai, et l'outil ennemi.
+    let heard = [
+        (KeyCode::Tab, Key::Tab),
+        (KeyCode::Digit5, Key::Character("5".into())),
+    ];
+    for (key_code, logical_key) in heard {
+        if keys.just_pressed(key_code) {
+            typed.write(KeyboardInput {
+                key_code,
+                logical_key,
+                state: ButtonState::Pressed,
+                text: None,
+                repeat: false,
+                window: window.0,
+            });
+        }
     }
     reel.held = wanted;
     point(&sheet, now, &mut mouse, &mut motion, &mut window.1);
@@ -426,12 +447,7 @@ fn is_blocked(level: &Level, hero: Vec2, now: f32, mut foes: impl Iterator<Item 
 }
 
 /// Demande les images de cet instant, puis s'arrete quand tout est arrive.
-fn shoot(
-    mut commands: Commands,
-    sheet: Res<Sheet>,
-    mut reel: ResMut<Reel>,
-    mut exit: MessageWriter<AppExit>,
-) {
+fn shoot(mut commands: Commands, sheet: Res<Sheet>, mut reel: ResMut<Reel>) {
     if reel.step == 0 {
         return;
     }
@@ -474,14 +490,19 @@ fn shoot(
             drop(camera.stdin.take());
             assert!(camera.wait().expect("ffmpeg").success(), "ffmpeg a echoue");
         }
-        exit.write(AppExit::Success);
+        // Tout est ecrit. Une fermeture normale reste parfois bloquee.
+        std::process::exit(0);
     }
 }
 
 fn picture(image: &Image) -> image::RgbImage {
     let picture = image.clone().try_into_dynamic().expect("format inconnu");
     let picture = picture.to_rgb8();
-    assert_eq!([picture.width(), picture.height()], SIZE, "mauvaise taille");
+    assert_eq!(
+        Some(&[picture.width(), picture.height()]),
+        SIZE.get(),
+        "mauvaise taille"
+    );
     // macOS ne dessine plus une fenetre entierement cachee.
     assert!(picture.iter().any(|light| *light > 0), "image noire");
     picture
@@ -489,7 +510,8 @@ fn picture(image: &Image) -> image::RgbImage {
 
 /// Une video sans aucune perte : le montage la compressera.
 fn camera(path: &str) -> Child {
-    let size = format!("{}x{}", SIZE[0], SIZE[1]);
+    let [width, height] = SIZE.get().expect("fenetre pas encore ouverte");
+    let size = format!("{width}x{height}");
     let rate = RATE.to_string();
     Command::new("ffmpeg")
         .args([

@@ -53,7 +53,7 @@ pub fn window(settings: &Settings) -> Window {
         #[cfg(not(feature = "capture"))]
         resolution: settings.resolution.into(),
         #[cfg(feature = "capture")]
-        resolution: crate::capture::resolution(),
+        resolution: crate::capture::resolution(settings.resolution),
         #[cfg(feature = "capture")]
         position: crate::capture::place(),
         #[cfg(feature = "capture")]

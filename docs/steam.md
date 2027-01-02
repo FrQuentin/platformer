@@ -52,8 +52,9 @@ python generate_about.py         # les bandeaux et les GIF du texte, après le t
 python check_store.py            # contrôle la taille et le format de chaque fichier
 ```
 
-`generate_trailer.py kuro` refilme un seul plan, et `generate_trailer.py montage` ne refait que le
-montage. Des fenêtres du jeu s'ouvrent pendant qu'il filme : il ne faut pas les réduire.
+`generate_trailer.py kuro` refilme un seul plan, `generate_trailer.py montage` ne refait que le
+montage, et `generate_trailer.py miniature` que la miniature. Les chapitres du trailer (titre, musique, plans)
+sont en haut du script. Des fenêtres du jeu s'ouvrent pendant qu'il filme : il ne faut pas les réduire.
 
 Les textes de la page sont au même endroit : `store_page.md` dit quoi mettre où. Ils ne se refont pas tout
 seuls. `trailer.mp4` est trop lourd pour GitHub (100 Mo au plus) : Git l'ignore.
@@ -61,6 +62,13 @@ seuls. `trailer.mp4` est trop lourd pour GitHub (100 Mo au plus) : Git l'ignore.
 Kitsu y joue pour de vrai, grâce au mode capture (`src/capture.rs`, `--features capture`, absent du
 jeu normal). Ses sauvegardes sont dans `target/steam/capture` : celles du joueur ne bougent pas.
 Chaque plan est une petite fiche, en haut des deux scripts : niveau, endroit, pouvoir, touches.
+
+## Les vidéos TikTok
+
+`python generate_tiktok.py` filme et monte dix vidéos verticales (1080x1920, en anglais) dans `tiktok`, avec la
+même méthode que le trailer. `generate_tiktok.py film wolf` refilme un plan, et
+`generate_tiktok.py montage 03_giant_wolf` ne remonte que cette vidéo. Les textes à coller sont dans
+`tiktok/captions.md`. Git ignore les `.mp4`.
 
 ## Le Cloud
 
