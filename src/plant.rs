@@ -14,6 +14,7 @@ use crate::{
     particles::rustle,
     physics::{TILE, step},
     player::{PLAYER_SIZE, Player},
+    scorch::{Burn, scorch},
     settings::Settings,
     sound::volume,
 };
@@ -368,7 +369,12 @@ pub fn plant_movement(
     let mut near = [Loudest::default(); 2];
     let mut plants = std::mem::take(&mut level.plants);
     for plant in &mut plants {
-        let (sound, what) = match plant.act(place, &level, step(&time)) {
+        let flying = plant.fire;
+        let event = plant.act(place, &level, step(&time));
+        if let Some(fire) = flying.filter(|_| plant.fire.is_none() && spit_burns(level.theme)) {
+            scorch(&mut commands, fire.position, Burn::Flame);
+        }
+        let (sound, what) = match event {
             Some(Event::Rise) => (0, What::PlantRises),
             Some(Event::Spit) => (1, What::Shoots),
             Some(Event::Warn) => {

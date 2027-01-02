@@ -23,6 +23,7 @@ use crate::{
     particles::{float_gain, ice_shards, jelly_bits, leaves, violet_bits},
     physics::{TILE, overlaps, step},
     player::Player,
+    scorch::{Burn, scorch},
     settings::{GameKey, Settings},
     sound::Sfx,
     times::LevelTime,
@@ -454,6 +455,9 @@ pub fn use_powers(
             violet_bits(&mut prey.commands, position);
             prey.commands.entity(entity).despawn();
             continue;
+        }
+        if fire.velocity.y == BOUNCE {
+            scorch(&mut prey.commands, position - Vec2::Y * RADIUS, Burn::Flame);
         }
         transform.translation.x = position.x;
         transform.translation.y = position.y;

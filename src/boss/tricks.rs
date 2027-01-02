@@ -682,6 +682,17 @@ impl Boss {
                 _ => {}
             }
         }
+        for shot in &self.shots {
+            let burn = match shot.kind {
+                ShotKind::Fire => Burn::Flame,
+                ShotKind::Shell => Burn::Bomb,
+                _ => continue,
+            };
+            let place = shot.position;
+            if shot.wait <= 0.0 && place.y <= floor + 4.0 && (left..right).contains(&place.x) {
+                cue.burns.push((place.with_y(floor), burn));
+            }
+        }
         self.shots.retain(|shot| match shot.kind {
             _ if shot.wait > 0.0 => true,
             ShotKind::Blast => shot.age < BLAST,

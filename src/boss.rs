@@ -36,6 +36,7 @@ use crate::{
     particles::smoke,
     physics::{TILE, overlaps, step},
     player::{PLAYER_SIZE, Player, STOMP_BOUNCE},
+    scorch::{Burn, scorch},
     shock::shock,
     smash::raise_dust,
     sound::Sfx,
@@ -276,6 +277,8 @@ pub struct Cue {
     smoke: Vec<Vec2>,
     ink: Vec<Vec2>,
     blasts: Vec<Vec2>,
+    /// Une flamme ou un boulet touche le sol.
+    burns: Vec<(Vec2, Burn)>,
     /// Il hurle.
     roar: bool,
     /// Il annonce cette ruse.
@@ -1605,6 +1608,10 @@ pub fn boss_fight(
         shake.0 = SHAKE_TIME;
         heard.write(Heard(Sfx::Tnt, place));
         smoke(&mut commands, place);
+        scorch(&mut commands, place, Burn::Tnt);
+    }
+    for &(place, burn) in &cue.burns {
+        scorch(&mut commands, place, burn);
     }
     // En colere, des flammes montent de lui.
     *embers -= step(&time);
@@ -1675,6 +1682,7 @@ fn explode(commands: &mut Commands, art: &crate::art::Art, boss: &Boss) {
     } else {
         flash(commands, art, boss.position, 1.6 * FLASH_SIZE);
         smoke(commands, boss.position);
+        scorch(commands, boss.feet().with_y(boss.floor), Burn::Boss);
     }
     // De trois cotes : voir `blow_up`.
     for side in 0..3 {

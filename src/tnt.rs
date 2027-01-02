@@ -15,6 +15,7 @@ use crate::{
     pan::Heard,
     physics::{TILE, step},
     power::Prey,
+    scorch::{Burn, scorch},
     smash::{Knocked, shatter},
     sound::Sfx,
 };
@@ -139,6 +140,7 @@ pub fn blow_tnt(
         notices.write(Notice::at(What::Explosion, place));
         burst(&mut commands, &art, &mut prey, &mut knocked, cell);
         flash(&mut commands, &art, place, FLASH_SIZE);
+        scorch(&mut commands, place, Burn::Tnt);
     }
     if !zones.is_empty() {
         prey.strike(&zones, false);

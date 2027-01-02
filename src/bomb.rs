@@ -18,6 +18,7 @@ use crate::{
     physics::{GRAVITY, MAX_FALL, TILE, move_and_collide, overlaps},
     player::Player,
     power::Prey,
+    scorch::{Burn, scorch},
     smash::Knocked,
     sound::Sfx,
     tnt::{burst, flash},
@@ -265,6 +266,7 @@ pub fn blow_bombs(
     for boom in booms.read() {
         let place = boom.place;
         flash(&mut commands, &art, place, FLASH);
+        scorch(&mut commands, place, Burn::Bomb);
         if hero.translation.truncate().distance(place) < EARSHOT {
             sfx.write(Heard(Sfx::Tnt, place));
             notices.write(Notice::at(What::Explosion, place));

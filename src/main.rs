@@ -107,6 +107,7 @@ mod results;
 mod rope;
 mod save;
 mod scene;
+mod scorch;
 mod scrap;
 mod scroll;
 mod secret;
@@ -230,6 +231,7 @@ use crate::{
     race::{RacePlugin, run_race},
     rope::rope_movement,
     scene::ScenePlugin,
+    scorch::ScorchPlugin,
     scroll::measure_view,
     select::SelectPlugin,
     settings::{Settings, SettingsPlugin},
@@ -386,6 +388,7 @@ fn main() {
                     GazePlugin,
                     DirtPlugin,
                     PrintsPlugin,
+                    ScorchPlugin,
                     TopsPlugin,
                     RacePlugin,
                 ),

@@ -273,10 +273,13 @@ pub struct PrintsPlugin;
 impl Plugin for PrintsPlugin {
     fn build(&self, app: &mut App) {
         let playing = in_state(AppState::Playing);
-        app.add_systems(
-            PostUpdate,
-            (fade_prints, leave_prints.in_set(PrintSystems)).run_if(playing),
-        );
+        // L'une dans Update : Bevy prepare les images dans PostUpdate, et plante
+        // si l'une d'elles disparait au meme moment.
+        app.add_systems(Update, fade_prints.run_if(playing.clone()))
+            .add_systems(
+                PostUpdate,
+                leave_prints.in_set(PrintSystems).run_if(playing),
+            );
     }
 }
 
