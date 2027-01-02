@@ -204,7 +204,7 @@ joins ce fichier à ton message. Il est dans :
 | `docs/` | Le guide de l'éditeur, celui de Steam et les captures |
 
 - **Tout est généré par du code** : images, musiques et bruitages sortent de scripts
-  Python. Pour les refaire : `pip install pillow numpy`, et `ffmpeg` pour les sons.
+  Python. Pour les refaire : `pip install pillow numpy soundfile`.
 - **Un robot joue aux niveaux** : `cargo test` vérifie que chacun peut être fini, et que
   toutes ses pièces peuvent être ramassées, et qu'on ne reste coincé dans aucune cachette. Il
   traverse aussi les niveaux cachés.

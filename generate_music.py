@@ -1,6 +1,6 @@
 """Compose les musiques des niveaux, de la carte et de l'histoire dans assets/sounds/levels/,
 et celle de l'accueil, "music", dans assets/sounds/ (voir `lounge`), avec les fanfares
-(pip install numpy, et ffmpeg : brew install ffmpeg).
+(pip install numpy soundfile).
 
 Chaque musique a un theme A et un theme B de 4 mesures, joues A A B A. Celles
 des niveaux et des boss ont aussi un theme C : voir FORMS.
@@ -14,8 +14,10 @@ python3 generate_music.py layers, puis les numeros voulus, ou rien pour toutes.
 Leurs melodies sont aussi dans assets/sounds/tunes.json : Kitsu les fredonne (voir
 src/hum.rs). Pour ne refaire que ce fichier : python3 generate_music.py tunes.
 """
-import json, os, subprocess, sys, tempfile, wave
+import json, os, sys
 import numpy as np
+
+import ogg
 
 RATE = 44100
 OUT = "assets/sounds/levels"
@@ -613,15 +615,7 @@ def folder_of(number):
     return "assets/sounds" if number == "music" or number in FANFARES else OUT
 
 def save(number, song, quality=3):
-    with tempfile.TemporaryDirectory() as folder:
-        path = os.path.join(folder, "s.wav")
-        with wave.open(path, "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(RATE)
-            f.writeframes((song * 32767).astype("<i2").tobytes())
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
-                        "-c:a", "libvorbis", "-q:a", str(quality), f"{folder_of(number)}/{number}.ogg"], check=True)
+    ogg.write(f"{folder_of(number)}/{number}.ogg", song, RATE, quality)
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)

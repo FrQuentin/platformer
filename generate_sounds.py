@@ -1,9 +1,11 @@
-"""Genere les sons dans assets/sounds/ (pip install numpy, et ffmpeg : brew install ffmpeg).
+"""Genere les sons dans assets/sounds/ (pip install numpy soundfile).
 
 Tous sont mis au meme niveau, a l'oreille : voir LOUDNESS."""
-import math, os, random, struct, subprocess, tempfile, wave
+import math, os, random
 
 import numpy as np
+
+import ogg
 
 RATE = 44100
 os.makedirs("assets/sounds/ambience", exist_ok=True)
@@ -120,18 +122,7 @@ def level(name, samples):
     return out.tolist()
 
 def save(name, samples):
-    samples = level(name, samples)
-    with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "s.wav")
-        with wave.open(path, "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(RATE)
-            f.writeframes(b"".join(
-                struct.pack("<h", int(max(-1, min(1, s)) * 32767)) for s in samples))
-        # Bevy lit l'OGG Vorbis sans option supplementaire.
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", path,
-                        "-c:a", "libvorbis", f"assets/sounds/{name}.ogg"], check=True)
+    ogg.write(f"assets/sounds/{name}.ogg", level(name, samples), RATE)
 
 save("jump", tone(260, 620, 0.16))
 save("coin", notes([83], 0.07) + notes([88], 0.22))
