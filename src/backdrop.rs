@@ -8,6 +8,7 @@ use bevy::{
 };
 
 use crate::{
+    fanfare::Hush,
     game::{Game, Status},
     level::{Level, Theme},
     menu::AppState,
@@ -95,6 +96,7 @@ fn update_backdrops(
     state: Res<State<AppState>>,
     game: Res<Game>,
     settings: Res<Settings>,
+    hush: Res<Hush>,
     level: Option<Res<Level>>,
     hero: Option<Single<&Transform, With<Player>>>,
     mut sounds: Query<(&Backdrop, &mut Presence, &mut AudioSink)>,
@@ -112,8 +114,10 @@ fn update_backdrops(
     for (backdrop, mut presence, mut sink) in &mut sounds {
         let target = f32::from(u8::from(heard == Some(*backdrop)));
         presence.0 += (target - presence.0).clamp(-change, change);
-        if presence.0 > 0.0 {
-            sink.set_volume(volume(&settings, settings.sfx) * Volume::Linear(presence.0));
+        // Les oiseaux se taisent aussi devant un boss.
+        let loud = presence.0 * hush.world();
+        if loud > 0.0 {
+            sink.set_volume(volume(&settings, settings.sfx) * Volume::Linear(loud));
             sink.play();
         } else {
             sink.pause();

@@ -128,6 +128,9 @@ const DYING: f32 = 1.8;
 /// Le ralenti du dernier coup (voir `HitStop`, times.rs) dure moins que ca pour
 /// lui : il ne clignote qu'ensuite, sinon il resterait transparent tout ce temps.
 const STILL: f32 = 0.15;
+/// Devant sa grille : d'ici a la, les sons baissent ; plus pres, le silence.
+const QUIETER: f32 = 22.0 * TILE;
+const SILENT: f32 = 8.0 * TILE;
 /// Duree de son recul apres un tir.
 const RECOIL: f32 = 0.3;
 const LEAP_TIME: f32 = 0.95;
@@ -422,6 +425,16 @@ impl Boss {
     /// Devant la grille d'entree (voir debug.rs).
     pub fn doorstep(&self) -> Vec2 {
         Vec2::new(self.left - 3.0 * TILE, self.floor + PLAYER_SIZE.y / 2.0)
+    }
+
+    /// Il attend, et le heros approche : ce qu'on entend encore du monde, de 1
+    /// a 0. Le combat casse le silence.
+    pub fn calm_before(&self, hero: f32) -> f32 {
+        let gap = self.entrance() - hero;
+        if self.state != Mood::Asleep || hero > self.right {
+            return 1.0;
+        }
+        ((gap - SILENT) / (QUIETER - SILENT)).clamp(0.0, 1.0)
     }
 
     /// Battu d'un coup. S'il dort, il disparait sans combattre.

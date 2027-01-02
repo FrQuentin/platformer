@@ -5,6 +5,9 @@
 //! Elle baisse aussi un instant quand il prend un coup, ou trouve une grosse
 //! piece : on n'entend plus que ca.
 //!
+//! Quelques pas avant l'arene d'un boss, elle se tait, et les bruits du monde
+//! avec elle (voir backdrop.rs) : on n'entend plus que ses propres pas.
+//!
 //! Et au dernier coup d'un boss, plus aucun son jusqu'a son explosion (voir
 //! `HitStop`, times.rs).
 
@@ -35,6 +38,8 @@ pub struct Hush {
     dip: f32,
     /// Ce creux dure encore ce temps-la.
     held: f32,
+    /// Ce qu'on entend encore du monde devant un boss, de 0 a 1.
+    eve: f32,
 }
 
 impl Default for Hush {
@@ -43,6 +48,7 @@ impl Default for Hush {
             fanfare: 1.0,
             dip: 1.0,
             held: 0.0,
+            eve: 1.0,
         }
     }
 }
@@ -66,11 +72,24 @@ fn dip_of(sfx: Sfx) -> Option<f32> {
 /// Le temps que met la musique a s'effacer, puis a revenir, en secondes.
 const FALL: f32 = 0.4;
 const RISE: f32 = 2.0;
+/// Apparu tout pres d'un boss, ou reparti d'un coup : jamais plus vite que ca.
+const HUSH: f32 = 0.8;
 
 impl Hush {
     /// La force de la musique, de 0 a 1.
     pub fn level(&self) -> f32 {
-        self.fanfare * self.dip
+        self.fanfare * self.dip * self.eve
+    }
+
+    /// Celle des bruits du monde.
+    pub fn world(&self) -> f32 {
+        self.eve
+    }
+
+    /// Glisse vers ce qu'on doit entendre du monde.
+    fn approach(&mut self, wanted: f32, dt: f32) {
+        let change = dt / HUSH;
+        self.eve += (wanted - self.eve).clamp(-change, change);
     }
 
     fn advance(&mut self, quiet: bool, dt: f32) {
@@ -190,6 +209,38 @@ fn conduct(
     }
 }
 
+/// Le calme avant un boss. Lance par sound.rs, avant le choix de la musique.
+pub fn hold_still(
+    time: Res<Time<Real>>,
+    state: Res<State<AppState>>,
+    level: Option<Res<Level>>,
+    hero: Option<Single<(&Transform, &Player)>>,
+    mut hush: ResMut<Hush>,
+) {
+    if *state.get() == AppState::Paused {
+        return;
+    }
+    let (Some(level), Some(hero), AppState::Playing) = (level, hero, state.get()) else {
+        hush.eve = 1.0;
+        return;
+    };
+    let (place, player) = *hero;
+    // Touche, il traverse le decor en tombant.
+    if player.death.is_some() {
+        return;
+    }
+    let place = place.translation.truncate();
+    match &level.boss {
+        // Le combat eclate d'un coup.
+        Some(boss) if boss.is_fighting() => hush.eve = 1.0,
+        // Un souterrain qui passe sous ses pieds garde ses bruits.
+        Some(boss) if !level.in_cellar(place, false) => {
+            hush.approach(boss.calm_before(place.x), time.delta_secs());
+        }
+        _ => hush.approach(1.0, time.delta_secs()),
+    }
+}
+
 /// Le dernier coup : tout se tait, meme ce qui commence pendant ce temps. Les
 /// boucles et la musique reprennent ensuite, pas la fin d'un vieux bruit.
 fn hold_breath(
@@ -245,7 +296,7 @@ fn duck(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Levels;
+    use crate::{level::Levels, physics::TILE, player::RUN_SPEED};
     use bevy::{audio::Decodable, ecs::system::RunSystemOnce};
 
     #[test]
@@ -285,6 +336,50 @@ mod tests {
         for sfx in [Sfx::Coin, Sfx::Jump, Sfx::Stomp, Sfx::Gem] {
             assert_eq!(dip_of(sfx), None, "{sfx:?}");
         }
+    }
+
+    /// Dans chaque niveau a boss : il court jusqu'a la grille. On entend tout,
+    /// puis de moins en moins, puis rien, et le combat rend le son.
+    #[test]
+    fn the_world_holds_its_breath_before_a_boss() {
+        let levels = Levels::load();
+        let mut bosses = 0;
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            let Some(boss) = &level.boss else { continue };
+            bosses += 1;
+            let (gate, floor) = (boss.entrance(), boss.doorstep().y);
+            let mut world = World::new();
+            let mut time = Time::<Real>::default();
+            time.advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+            world.insert_resource(time);
+            world.init_resource::<Hush>();
+            world.insert_resource(level);
+            world.insert_resource(State::new(AppState::Playing));
+            let hero = world.spawn((Player::default(), Transform::default())).id();
+            let mut heard = Vec::new();
+            for step in 0.. {
+                let x = gate - 30.0 * TILE + step as f32 * RUN_SPEED / 60.0;
+                if x > gate {
+                    break;
+                }
+                let place = Vec3::new(x, floor, 0.0);
+                world.get_mut::<Transform>(hero).unwrap().translation = place;
+                world.run_system_once(hold_still).unwrap();
+                heard.push(world.resource::<Hush>().level());
+            }
+            assert_eq!(heard[0], 1.0, "niveau {number}");
+            assert!(heard.windows(2).all(|pair| pair[1] <= pair[0]));
+            let silent = heard.iter().filter(|&&heard| heard == 0.0).count();
+            assert!((45..75).contains(&silent), "niveau {number} : {silent}");
+            // Il entre : le boss se reveille.
+            let inside = Vec2::new(gate + 3.0 * TILE, floor);
+            let mut level = world.resource_mut::<Level>();
+            _ = level.boss.as_mut().unwrap().act(inside, 1.0 / 60.0);
+            world.run_system_once(hold_still).unwrap();
+            assert_eq!(world.resource::<Hush>().level(), 1.0);
+        }
+        assert!(bosses >= 6, "{bosses}");
     }
 
     /// Dans le niveau, pas dans les menus.

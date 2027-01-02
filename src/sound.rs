@@ -13,7 +13,7 @@ use bevy::{
 use crate::{
     boss::{Kind, Trick},
     chatter::random,
-    fanfare::Hush,
+    fanfare::{Hush, hold_still},
     game::{Game, Status},
     item::Item,
     level::{Level, Levels, Theme},
@@ -404,7 +404,9 @@ impl Plugin for SoundPlugin {
                     watch_focus,
                     play_sfx,
                     play_clicks,
-                    (choose_music, update_music, muffle_music).chain(),
+                    // Le silence devant un boss finit une image apres l'arrivee
+                    // de sa musique : celle du niveau ne repart pas entre les deux.
+                    (hold_still, choose_music, update_music, muffle_music).chain(),
                 ),
             );
     }
