@@ -19,6 +19,7 @@ use crate::{
     physics::{TILE, step},
     player::Player,
     prints::{PrintSystems, Walk},
+    spots::{Spots, chance},
     water::scatter,
 };
 
@@ -100,14 +101,6 @@ impl Puddle {
     }
 }
 
-/// Un hasard de 0 a 1, toujours le meme pour ces nombres.
-fn chance(x: i32, salt: u32) -> f32 {
-    let dice = (x as u32)
-        .wrapping_mul(2_654_435_761)
-        .wrapping_add(salt.wrapping_mul(40_503));
-    ((dice ^ (dice >> 15)) % 1000) as f32 / 1000.0
-}
-
 /// Les gouttes qui giclent. Rien la ou il n'y a pas de flaques.
 fn drops(theme: Theme) -> Option<[Color; 2]> {
     match theme {
@@ -122,18 +115,7 @@ fn places(level: &Level) -> Vec<(Vec2, f32)> {
     if drops(level.theme).is_none() || level.water {
         return Vec::new();
     }
-    let mut busy = vec![level.spawn, level.flag];
-    busy.extend(level.hazards.iter().map(|hazard| hazard.home));
-    busy.extend(level.items.iter().map(|(_, place)| *place));
-    busy.extend(&level.plates);
-    for (one, other) in level.portals.iter().chain(&level.doors) {
-        busy.extend([one, other]);
-    }
-    let flat = |x: i32, y: i32| {
-        let cell = IVec2::new(x, y);
-        let top = (y as f32 + 1.0) * TILE;
-        level.solid(cell) == '#' && level.bare_top(cell) == Some((top, top))
-    };
+    let spots = Spots::new(level);
     let mut found = Vec::new();
     for y in -crate::level::DEPTH..level.height {
         let mut next = 0;
@@ -143,15 +125,7 @@ fn places(level: &Level) -> Vec<(Vec2, f32)> {
             }
             let half = HALVES[(chance(x, 1) * HALVES.len() as f32) as usize];
             let middle = Vec2::new(x as f32, y as f32 + 1.0) * TILE;
-            let (from, to) = (middle.x - half - 8.0, middle.x + half + 8.0);
-            let cells = (from / TILE).floor() as i32..=(to / TILE).floor() as i32;
-            let free = cells.into_iter().all(|x| flat(x, y))
-                && !level.is_dark(to)
-                && !busy.iter().any(|place| {
-                    (place.x - middle.x).abs() < half + ASIDE
-                        && (-TILE..2.0 * TILE).contains(&(place.y - middle.y))
-                });
-            if free {
+            if spots.is_free(middle, half + 8.0, ASIDE - 8.0) {
                 found.push((middle, half));
                 next = x + EVERY + (chance(x, 2) * 8.0) as i32;
             }

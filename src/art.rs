@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::{
     bits,
     bomb::SPARKS,
-    boost, butterfly, coral, geyser,
+    boost, butterfly, coral, critter, geyser,
     golem::TURNS,
     grass::Supple,
     hazard,
@@ -102,6 +102,8 @@ pub struct Art {
     pub prints: Sheet,
     /// Voir butterfly.rs.
     pub butterflies: Sheet,
+    /// Voir critter.rs.
+    pub critters: Sheet,
     /// Voir `trap` et `gadget`.
     pub traps: Sheet,
     pub gadgets: Sheet,
@@ -969,6 +971,16 @@ pub fn load_art(
                 butterfly::SIZE,
                 butterfly::FRAMES as u32,
                 butterfly::COLORS as u32,
+                Some(UVec2::splat(2)),
+                Some(UVec2::ONE),
+            )),
+        },
+        critters: Sheet {
+            image: assets.load("critters.png"),
+            layout: layouts.add(TextureAtlasLayout::from_grid(
+                critter::SIZE,
+                critter::FRAMES as u32,
+                (critter::KINDS * critter::LOOKS) as u32,
                 Some(UVec2::splat(2)),
                 Some(UVec2::ONE),
             )),

@@ -76,6 +76,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **La météo** : Kitsu plisse les yeux face au vent de sable, et attrape parfois un flocon sur sa langue.
 - **Le souffle** : après une longue course, Kitsu s'arrête les mains sur les genoux, la langue pendante.
 - **Les murs** : arrêté tout contre, il y pose une patte.
+- **Les petites bêtes** : des lézards dans le désert, des crabes minuscules sur l'île et des souris dans le château filent dans leur trou quand Kitsu arrive, puis passent la tête pour voir s'il est parti.
 - **Les flaques** : dans la grotte et la ville néon, le monde se reflète à l'envers, et les pas font des ronds dans l'eau.
 - **Il fredonne** : s'il attend, Kitsu chantonne la musique du niveau, et de petites notes s'envolent.
 - **Des avis de recherche** signés Kuro : Kitsu y porte sa tenue du moment, et la prime monte de monde en monde.

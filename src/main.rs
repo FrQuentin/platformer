@@ -31,6 +31,7 @@ mod climber;
 mod clip;
 mod coral;
 mod crash;
+mod critter;
 mod cuddle;
 mod cups;
 mod current;
@@ -127,6 +128,7 @@ mod snowball;
 mod solver;
 mod sound;
 mod splash;
+mod spots;
 mod stats;
 #[cfg(feature = "steam")]
 mod steam;
@@ -171,6 +173,7 @@ use crate::{
     chameleon::{return_loot, show_loot, show_tongues},
     climber::climber_movement,
     crash::CrashPlugin,
+    critter::CritterPlugin,
     cuddle::cuddle,
     cups::CupsPlugin,
     current::{CurrentPlugin, current_movement},
@@ -392,7 +395,7 @@ fn main() {
                     PlayersPlugin,
                     ScenePlugin,
                     GrassPlugin,
-                    ButterflyPlugin,
+                    (ButterflyPlugin, CritterPlugin),
                     BreathPlugin,
                     GazePlugin,
                     DirtPlugin,

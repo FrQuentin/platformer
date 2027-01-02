@@ -22,6 +22,7 @@ use crate::{
     checkpoint,
     climber::{self, CLIMBER, spawn_climbers},
     coral::{coral_at, is_wet, spawn_corals},
+    critter::spawn_critters,
     current::{self, Currents, spawn_currents},
     dark::{door_sprite, glint, spawn_door, spawn_light},
     den::spawn_den,
@@ -1602,6 +1603,7 @@ pub fn spawn_level(
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
     spawn_puddles(&mut commands, &level);
+    spawn_critters(&mut commands, &art, &level, file);
     spawn_corals(&mut commands, &art, file);
     spawn_wreck(&mut commands, &art, file);
     spawn_butterflies(&mut commands, &art, file);
