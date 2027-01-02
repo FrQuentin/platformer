@@ -1,0 +1,29 @@
+TITRE
+Je crée mon jeu de plateforme en Rust : voici Kitsu ! | Devlog #1
+
+DESCRIPTION
+Kitsu, c'est mon jeu de plateforme en pixel art : un petit renard part à l'aventure pour retrouver la flamme bleue qu'on lui a volée. Dans ce premier devlog, je vous montre les coulisses : le code en Rust, les graphismes et les sons faits en Python, les pouvoirs, les boss et l'éditeur de niveaux.
+
+🦊 La page Steam arrive bientôt ! Abonnez-vous pour ne pas la rater, et ajoutez Kitsu à votre liste de souhaits dès qu'elle sera en ligne : pour un petit jeu indépendant, ça change tout.
+
+💬 Quel pouvoir vous donne le plus envie : le feu, l'éclair, les ailes, la bulle, l'étoile ou le loup géant ?
+
+CHAPITRES
+0:00 Voici Kitsu
+0:40 Un jeu fait (presque) tout seul
+1:06 Une grosse optimisation
+2:19 Des graphismes en Python
+2:56 Une identité sonore unique
+4:03 Un gameplay varié
+4:56 Un éditeur de niveaux complet
+5:54 Un projet qui prend de l'ampleur
+6:30 La suite
+
+Fait avec Rust, Bevy et Python.
+Voix de synthèse : Kyutai TTS 1.6B, voix issue du jeu de données CML-TTS (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+#devlog #jeuindé #pixelart
+
+TAGS
+kitsu, devlog, devlog français, jeu indépendant, jeu indé, créer un jeu vidéo, développement jeu vidéo, rust, bevy, python, pixel art, jeu de plateforme, renard, éditeur de niveaux, steam

@@ -18,15 +18,20 @@ use std::{
 };
 
 use bevy::{
+    camera::NormalizedRenderTarget,
     input::{
         ButtonState, InputSystems,
         keyboard::{Key, KeyboardInput},
         mouse::AccumulatedMouseMotion,
     },
+    picking::{
+        PickingSystems,
+        pointer::{Location, PointerAction, PointerButton, PointerId, PointerInput},
+    },
     prelude::*,
     render::view::screenshot::{Screenshot, ScreenshotCaptured},
     time::TimeUpdateStrategy,
-    window::{PrimaryWindow, WindowResolution},
+    window::{PrimaryWindow, WindowRef, WindowResolution},
 };
 use serde::Deserialize;
 
@@ -102,7 +107,8 @@ pub fn resolution(wanted: [u32; 2]) -> WindowResolution {
 #[serde(default, deny_unknown_fields)]
 struct Sheet {
     level: usize,
-    /// "map", "shop", "achievements", "podium", "stats", "memoir" ou "editor" ; sinon, on joue.
+    /// "map", "shop", "achievements", "podium", "stats", "memoir", "levels" ou
+    /// "editor" ; sinon, on joue.
     screen: String,
     at: Option<[f32; 2]>,
     gifts: Vec<String>,
@@ -166,7 +172,11 @@ impl Plugin for CapturePlugin {
             .insert_resource(TimeUpdateStrategy::ManualDuration(step))
             .add_systems(
                 PreUpdate,
-                (begin, play).chain().after(InputSystems).after(read_pads),
+                (begin, play, touch)
+                    .chain()
+                    .after(InputSystems)
+                    .after(read_pads)
+                    .before(PickingSystems::ProcessInput),
             )
             .add_systems(Update, shoot)
             .add_systems(
@@ -209,7 +219,7 @@ fn begin(
                 _ => AppState::Achievements,
             });
         }
-        "editor" => next.set(AppState::MyLevels),
+        "editor" | "levels" => next.set(AppState::MyLevels),
         _ => {
             *game = Game::at_level(sheet.level, 0);
             fade::start_level(&mut commands, &mut next);
@@ -368,9 +378,12 @@ fn play(
         keys.press(*key);
     }
     // L'editeur, lui, lit les messages du clavier : l'essai, et l'outil ennemi.
+    // Le tableau de diagnostic aussi : Cmd + T.
+    let letter = |letter: &str| Key::Character(letter.into());
     let heard = [
         (KeyCode::Tab, Key::Tab),
-        (KeyCode::Digit5, Key::Character("5".into())),
+        (KeyCode::Digit5, letter("5")),
+        (KeyCode::KeyT, letter("t")),
     ];
     for (key_code, logical_key) in heard {
         if keys.just_pressed(key_code) {
@@ -426,6 +439,37 @@ fn point(
         mouse.press(MouseButton::Left);
     } else {
         mouse.release(MouseButton::Left);
+    }
+}
+
+/// Les boutons n'ecoutent pas la souris, mais ce qu'en dit Bevy.
+fn touch(
+    sheet: Res<Sheet>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    window: Single<(Entity, &Window), With<PrimaryWindow>>,
+    mut pointer: MessageWriter<PointerInput>,
+) {
+    let (entity, window) = *window;
+    let Some(position) = window.cursor_position().filter(|_| !sheet.mouse.is_empty()) else {
+        return;
+    };
+    let Some(target) = WindowRef::Primary.normalize(Some(entity)) else {
+        return;
+    };
+    let mut send = |action| {
+        let target = NormalizedRenderTarget::Window(target);
+        pointer.write(PointerInput::new(
+            PointerId::Mouse,
+            Location { target, position },
+            action,
+        ));
+    };
+    send(PointerAction::Move { delta: Vec2::ZERO });
+    if mouse.just_pressed(MouseButton::Left) {
+        send(PointerAction::Press(PointerButton::Primary));
+    }
+    if mouse.just_released(MouseButton::Left) {
+        send(PointerAction::Release(PointerButton::Primary));
     }
 }
 

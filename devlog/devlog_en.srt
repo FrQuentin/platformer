@@ -1,0 +1,522 @@
+1
+00:00:00,300 --> 00:00:01,106
+Hi everyone!
+
+2
+00:00:01,649 --> 00:00:04,642
+Today, I want to show you a project that
+means
+
+3
+00:00:04,642 --> 00:00:07,440
+a lot to me: Kitsu, my very own video game!
+
+4
+00:00:07,983 --> 00:00:11,477
+Making a video game has been a dream of mine
+since I was a
+
+5
+00:00:11,477 --> 00:00:15,272
+teenager. And today, I'm making it come
+true, little by little.
+
+6
+00:00:15,816 --> 00:00:21,299
+Kitsu is a pixel art platformer where you
+play as a little fox who sets out
+
+7
+00:00:21,299 --> 00:00:26,855
+on an adventure to recover a mysterious blue
+flame that was stolen from him.
+
+8
+00:00:27,399 --> 00:00:32,374
+But behind this little fox, there is a huge
+amount of work: gameplay,
+
+9
+00:00:32,374 --> 00:00:37,204
+graphics, music, effects, enemies, bosses,
+and even a level editor!
+
+10
+00:00:37,750 --> 00:00:40,350
+In this video, I'll show you everything I've
+made so
+
+11
+00:00:40,350 --> 00:00:42,901
+far, and take you behind the scenes of
+development.
+
+12
+00:00:44,899 --> 00:00:48,241
+Kitsu is written in Rust, with the Bevy
+engine.
+
+13
+00:00:48,783 --> 00:00:53,854
+I make a very large part of the project
+myself: the game mechanics, the enemies, the
+
+14
+00:00:53,854 --> 00:00:58,745
+levels, the animations, the visual effects,
+the development tools, and much more.
+
+15
+00:00:59,299 --> 00:01:03,295
+It's quite an ambitious project, and I'm
+always trying to improve
+
+16
+00:01:03,295 --> 00:01:07,291
+the game, both on the technical side and in
+how it feels to play.
+
+17
+00:01:09,283 --> 00:01:13,741
+Recently, I also did a big optimization pass
+on how Kitsu works.
+
+18
+00:01:14,300 --> 00:01:17,236
+For example, I reworked the Bevy
+configuration
+
+19
+00:01:17,236 --> 00:01:20,300
+to keep only the features the game really
+needs.
+
+20
+00:01:20,850 --> 00:01:24,073
+Since Kitsu is a two D game, I don't need
+all the features
+
+21
+00:01:24,073 --> 00:01:27,019
+meant for three D. So I turned off some of
+the ones I
+
+22
+00:01:27,019 --> 00:01:30,242
+don't use, which makes the project's
+dependencies lighter.
+
+23
+00:01:30,800 --> 00:01:33,995
+I also improved how images are handled.
+
+24
+00:01:34,550 --> 00:01:38,446
+Some of the images used in the menus and
+screens can be quite large.
+
+25
+00:01:38,446 --> 00:01:42,629
+Instead of keeping all their data in memory
+for nothing, I built a system
+
+26
+00:01:42,629 --> 00:01:46,755
+that frees part of that data once it has
+been sent to the graphics side.
+
+27
+00:01:47,300 --> 00:01:50,437
+And when the image is needed again, it can
+be reloaded.
+
+28
+00:01:50,983 --> 00:01:54,554
+I also optimized how components are handled,
+so they are not
+
+29
+00:01:54,554 --> 00:01:58,125
+modified when their value hasn't really
+changed. It may seem
+
+30
+00:01:58,125 --> 00:02:01,874
+like a small detail, but it saves the engine
+some useless work.
+
+31
+00:02:02,416 --> 00:02:06,486
+Finally, I made a diagnostic panel that lets
+me keep an eye on many
+
+32
+00:02:06,486 --> 00:02:10,556
+things: the frame rate, the render time, the
+processor, the memory,
+
+33
+00:02:10,556 --> 00:02:14,322
+the entities, and even the most expensive
+systems in the game.
+
+34
+00:02:14,866 --> 00:02:18,506
+The goal is to spot problems more easily,
+and to keep improving performance.
+
+35
+00:02:20,500 --> 00:02:24,517
+Another unusual thing about Kitsu is that I
+make my graphics with Python.
+
+36
+00:02:25,066 --> 00:02:30,064
+I use scripts to create and generate the
+visual elements of the game: the
+
+37
+00:02:30,064 --> 00:02:35,130
+sprites, the backgrounds, the animations,
+and some of the graphic effects.
+
+38
+00:02:35,683 --> 00:02:39,523
+It lets me automate a lot of things, and
+keep a consistent look.
+
+39
+00:02:40,066 --> 00:02:43,340
+I can also quickly change a few settings,
+and generate
+
+40
+00:02:43,340 --> 00:02:46,250
+everything again without redoing it all by
+hand.
+
+41
+00:02:46,800 --> 00:02:50,530
+I really enjoy working this way, because I
+can
+
+42
+00:02:50,530 --> 00:02:54,260
+build Kitsu's visual identity in my own
+style.
+
+43
+00:02:56,266 --> 00:02:58,464
+For the sounds, I use Python too.
+
+44
+00:03:06,516 --> 00:03:09,613
+I want Kitsu to have a real sound identity,
+with
+
+45
+00:03:09,613 --> 00:03:12,710
+recognizable sound effects and music of its
+own.
+
+46
+00:03:13,266 --> 00:03:17,753
+A bit like in the Mario games, where some
+sounds are instantly
+
+47
+00:03:17,753 --> 00:03:22,095
+recognizable, I'd love players to be able to
+recognize Kitsu
+
+48
+00:03:22,095 --> 00:03:25,786
+just by hearing a few notes or a few sound
+effects.
+
+49
+00:03:26,333 --> 00:03:30,189
+I'm also working on a dynamic music system.
+For example, the
+
+50
+00:03:30,189 --> 00:03:34,046
+music can change with the situation: an
+extra layer of sound
+
+51
+00:03:34,046 --> 00:03:37,967
+can come in when danger is near, or when the
+action heats up.
+
+52
+00:03:38,516 --> 00:03:43,004
+And underwater, the sound is filtered, so
+you really feel immersed.
+
+53
+00:03:57,050 --> 00:03:59,595
+The goal is for the sound to truly support
+the
+
+54
+00:03:59,595 --> 00:04:01,974
+gameplay, and to be part of the atmosphere.
+
+55
+00:04:03,966 --> 00:04:08,659
+On the gameplay side, Kitsu already has
+quite a few moves and mechanics.
+
+56
+00:04:09,216 --> 00:04:13,905
+There's the dash, the wall jump, the slide,
+and the downward smash.
+
+57
+00:04:14,450 --> 00:04:16,534
+But that's not all!
+
+58
+00:04:17,083 --> 00:04:19,732
+You can also use different powers, like
+fire,
+
+59
+00:04:19,732 --> 00:04:22,087
+lightning, wings, bubbles, and the star.
+
+60
+00:04:22,633 --> 00:04:24,863
+And you can even turn into a giant wolf!
+
+61
+00:04:25,416 --> 00:04:29,538
+I want each power to bring something
+different, and
+
+62
+00:04:29,538 --> 00:04:33,336
+to open up new ways to move through the
+levels.
+
+63
+00:04:33,883 --> 00:04:36,203
+There are also several types of enemies.
+
+64
+00:04:36,750 --> 00:04:39,107
+For example, the bomber badger throws bombs,
+
+65
+00:04:39,107 --> 00:04:41,411
+which you can pick up and throw right back.
+
+66
+00:04:41,966 --> 00:04:44,315
+There's also a little mole that hides
+
+67
+00:04:44,315 --> 00:04:47,362
+underground, before bursting out to chase
+Kitsu.
+
+68
+00:04:47,916 --> 00:04:50,784
+And of course, there are several bosses,
+each with
+
+69
+00:04:50,784 --> 00:04:53,364
+their own mechanics and their own
+challenges.
+
+70
+00:04:55,366 --> 00:04:57,620
+One of the features I'm most proud of is the
+
+71
+00:04:57,620 --> 00:04:59,668
+level editor, built right into the game.
+
+72
+00:05:00,216 --> 00:05:04,435
+I didn't want to make just a small tool for
+placing a few blocks.
+
+73
+00:05:04,983 --> 00:05:08,374
+I wanted to build a real editor, with
+different
+
+74
+00:05:08,374 --> 00:05:12,053
+tools: brush, rectangle, fill, selection,
+and more.
+
+75
+00:05:12,599 --> 00:05:15,877
+You can place blocks, enemies, mechanisms,
+secret
+
+76
+00:05:15,877 --> 00:05:19,422
+doors, pipes, crates, pulleys, and many
+other things.
+
+77
+00:05:19,966 --> 00:05:22,370
+You can also create hidden passages, fake
+
+78
+00:05:22,370 --> 00:05:24,891
+walls, obstacles, and interactive elements.
+
+79
+00:05:25,433 --> 00:05:29,671
+And best of all, you can test your level
+right from the editor.
+
+80
+00:05:30,216 --> 00:05:34,383
+I also built a checking system, which makes
+sure that the items
+
+81
+00:05:34,383 --> 00:05:38,352
+can be reached, and that the level can
+actually be finished.
+
+82
+00:05:38,899 --> 00:05:43,248
+The idea, in the long run, is also to let
+players create their own levels,
+
+83
+00:05:43,248 --> 00:05:47,244
+and share them with other people, thanks to
+a dedicated file format.
+
+84
+00:05:49,250 --> 00:05:52,410
+Over the course of development, Kitsu has
+grown enormously.
+
+85
+00:05:52,966 --> 00:05:57,198
+The game is planned to have around fifteen
+worlds, several bosses,
+
+86
+00:05:57,198 --> 00:06:01,686
+lots of big coins to collect, secret
+passages, and even hidden levels.
+
+87
+00:06:02,233 --> 00:06:05,622
+There's also a cosmetics shop, companions,
+lots of visual effects,
+
+88
+00:06:05,622 --> 00:06:08,548
+and different environments, each with its
+own atmosphere.
+
+89
+00:06:09,099 --> 00:06:12,513
+I've also worked on many effects: the
+weather, the particles,
+
+90
+00:06:12,513 --> 00:06:15,479
+the lighting, the animations, and the camera
+effects.
+
+91
+00:06:16,033 --> 00:06:19,579
+I really try to give each world its own
+personality,
+
+92
+00:06:19,579 --> 00:06:22,716
+so that there is always something to
+discover.
+
+93
+00:06:24,016 --> 00:06:26,510
+Of course, all of this is a huge amount of
+work.
+
+94
+00:06:27,066 --> 00:06:30,388
+There are bugs, technical problems, features
+to start over,
+
+95
+00:06:30,388 --> 00:06:33,880
+and sometimes things that don't work at all
+the way I planned.
+
+96
+00:06:34,433 --> 00:06:37,614
+But that's what making a video game is all
+about.
+
+97
+00:06:38,166 --> 00:06:42,811
+I'm really happy to see how far this project
+has come since I started.
+
+98
+00:06:43,366 --> 00:06:47,208
+What began as a wish to make my own game has
+become a more and more
+
+99
+00:06:47,208 --> 00:06:51,221
+ambitious project, into which I put a huge
+amount of time and passion.
+
+100
+00:06:51,766 --> 00:06:55,359
+Kitsu is still in development, and there is
+a lot left to do.
+
+101
+00:06:55,359 --> 00:06:58,775
+But I sincerely hope that one day, you will
+all be able to
+
+102
+00:06:58,775 --> 00:07:02,486
+discover the game, and go on an adventure
+with this little fox.
+
+103
+00:07:03,033 --> 00:07:07,786
+And if you really want to help me, add Kitsu
+to your wishlist on Steam, as
+
+104
+00:07:07,786 --> 00:07:12,540
+soon as the page is online. For a small
+indie game, it changes everything!
+
+105
+00:07:13,083 --> 00:07:17,723
+If you like the project, feel free to
+subscribe and follow its progress,
+
+106
+00:07:17,723 --> 00:07:22,105
+because I plan to share news and behind the
+scenes videos regularly!
+
+107
+00:07:22,649 --> 00:07:25,115
+Thanks for watching, and see you very soon!
+
+108
+00:07:25,666 --> 00:07:31,858
+This is not just a game I'm developing. It's
+a dream I'm building, little by little.

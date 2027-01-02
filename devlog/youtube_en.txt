@@ -1,0 +1,29 @@
+TITLE
+I'm Making a Pixel Art Platformer in Rust: Meet Kitsu! | Devlog #1
+
+DESCRIPTION
+Kitsu is my pixel art platformer: a little fox sets out to recover the blue flame that was stolen from him. In this first devlog, I take you behind the scenes: the Rust code, the graphics and sounds made with Python, the powers, the bosses and the level editor.
+
+🦊 The Steam page is coming soon! Subscribe so you don't miss it, and add Kitsu to your wishlist as soon as it's online. For a small indie game, it changes everything.
+
+💬 Which power would you try first: fire, lightning, wings, bubble, star or the giant wolf?
+
+CHAPTERS
+0:00 Meet Kitsu
+0:43 Made (almost) all by myself
+1:08 A big optimization
+2:19 Graphics made in Python
+2:55 A unique sound
+4:02 Varied gameplay
+4:54 A full level editor
+5:48 A project that keeps growing
+6:23 What's next
+
+Made with Rust, Bevy and Python.
+AI voice: Kyutai TTS 1.6B, voice from the CML-TTS dataset (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+#devlog #indiegame #pixelart
+
+TAGS
+kitsu, devlog, indie game, indie game devlog, game development, gamedev, rust, rust gamedev, bevy, bevy engine, python, pixel art, platformer, 2d platformer, fox game, level editor, steam

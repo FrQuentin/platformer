@@ -1,0 +1,590 @@
+1
+00:00:00,300 --> 00:00:01,198
+Salut tout le monde !
+
+2
+00:00:01,750 --> 00:00:05,176
+Aujourd’hui, j’ai envie de vous présenter un
+projet qui me tient énormément à cœur :
+
+3
+00:00:05,176 --> 00:00:06,358
+Kitsu, mon propre jeu vidéo !
+
+4
+00:00:06,916 --> 00:00:10,020
+Créer un jeu vidéo, c’est un rêve que j’ai
+depuis que je suis adolescent. Et
+
+5
+00:00:10,020 --> 00:00:12,593
+aujourd’hui, je suis en train de le
+concrétiser, petit à petit.
+
+6
+00:00:13,150 --> 00:00:16,502
+Kitsu, c’est un jeu de plateforme en pixel
+art, dans lequel on incarne un petit
+
+7
+00:00:16,502 --> 00:00:19,981
+renard qui part à l’aventure pour retrouver
+une mystérieuse flamme bleue qui lui a
+
+8
+00:00:19,981 --> 00:00:20,405
+été volée.
+
+9
+00:00:20,949 --> 00:00:24,723
+Mais derrière ce petit renard se cache
+énormément de travail : du gameplay, des
+
+10
+00:00:24,723 --> 00:00:28,687
+graphismes, de la musique, des effets, des
+ennemis, des boss… et même un éditeur de
+
+11
+00:00:28,687 --> 00:00:29,117
+niveaux !
+
+12
+00:00:29,666 --> 00:00:32,702
+Dans cette vidéo, je vais vous montrer tout
+ce que j’ai déjà créé, et vous emmener
+
+13
+00:00:32,702 --> 00:00:34,035
+dans les coulisses du développement.
+
+14
+00:00:36,033 --> 00:00:38,215
+Kitsu est développé en Rust, avec le moteur
+Bevy.
+
+15
+00:00:38,766 --> 00:00:42,152
+Je réalise moi-même une très grande partie
+du projet : les mécaniques de jeu, les
+
+16
+00:00:42,152 --> 00:00:45,119
+ennemis, les niveaux, les animations, les
+effets visuels, les outils de
+
+17
+00:00:45,119 --> 00:00:46,749
+développement, et bien d’autres choses.
+
+18
+00:00:47,299 --> 00:00:50,822
+C’est un projet assez ambitieux, et je
+cherche constamment à améliorer le jeu,
+aussi
+
+19
+00:00:50,822 --> 00:00:53,381
+bien au niveau technique qu’au niveau de
+l’expérience de jeu.
+
+20
+00:00:55,383 --> 00:00:58,159
+Récemment, j’ai également réalisé une grosse
+passe d’optimisation sur le
+
+21
+00:00:58,159 --> 00:00:59,084
+fonctionnement de Kitsu.
+
+22
+00:00:59,633 --> 00:01:02,792
+Par exemple, j’ai retravaillé la
+configuration de Bevy pour ne conserver que
+les
+
+23
+00:01:02,792 --> 00:01:04,687
+fonctionnalités dont le jeu a réellement
+besoin.
+
+24
+00:01:05,233 --> 00:01:08,504
+Kitsu étant un jeu en deux D, je n’ai pas
+besoin de toutes les fonctionnalités
+
+25
+00:01:08,504 --> 00:01:11,943
+destinées à la trois D. J’ai donc désactivé
+certaines fonctionnalités inutiles, ce
+
+26
+00:01:11,943 --> 00:01:14,333
+qui permet notamment d’alléger les
+dépendances du projet.
+
+27
+00:01:14,883 --> 00:01:16,704
+J’ai aussi amélioré la gestion des images.
+
+28
+00:01:17,250 --> 00:01:20,973
+Certaines images utilisées dans les menus et
+les écrans du jeu peuvent être assez
+
+29
+00:01:20,973 --> 00:01:24,743
+volumineuses. Plutôt que de conserver
+inutilement toutes leurs données en mémoire,
+
+30
+00:01:24,743 --> 00:01:28,513
+j’ai mis en place un système qui permet de
+libérer une partie de ces données après
+
+31
+00:01:28,513 --> 00:01:30,306
+leur transfert vers le rendu graphique.
+
+32
+00:01:30,850 --> 00:01:33,931
+Et lorsque l’image est nécessaire à nouveau,
+elle peut être rechargée.
+
+33
+00:01:34,483 --> 00:01:37,944
+J’ai également optimisé la gestion des
+composants, pour éviter de les modifier
+
+34
+00:01:37,944 --> 00:01:41,672
+lorsque leur valeur n’a pas réellement
+changé. Ça peut sembler être un petit
+détail,
+
+35
+00:01:41,672 --> 00:01:43,669
+mais cela évite du travail inutile au
+moteur.
+
+36
+00:01:44,216 --> 00:01:47,707
+Enfin, j’ai créé un tableau de diagnostic
+qui me permet de surveiller beaucoup de
+
+37
+00:01:47,707 --> 00:01:51,326
+choses : les FPS, le temps de rendu, le
+processeur, la mémoire, les entités, et même
+
+38
+00:01:51,326 --> 00:01:52,921
+les systèmes les plus coûteux du jeu.
+
+39
+00:01:53,466 --> 00:01:57,425
+L’objectif, c’est de pouvoir identifier plus
+facilement les problèmes, et continuer
+
+40
+00:01:57,425 --> 00:01:58,808
+à améliorer les performances.
+
+41
+00:02:00,799 --> 00:02:03,496
+Un autre aspect assez particulier de Kitsu,
+c’est que je réalise mes assets
+
+42
+00:02:03,496 --> 00:02:04,322
+graphiques avec Python.
+
+43
+00:02:04,866 --> 00:02:09,100
+J’utilise des scripts pour créer et générer
+les différents éléments visuels du jeu :
+
+44
+00:02:09,100 --> 00:02:12,678
+les sprites, les décors, les animations, et
+certains effets graphiques.
+
+45
+00:02:13,233 --> 00:02:16,480
+Cela me permet d’automatiser beaucoup de
+choses, et de garder une certaine cohérence
+
+46
+00:02:16,480 --> 00:02:16,828
+visuelle.
+
+47
+00:02:17,383 --> 00:02:20,393
+Je peux aussi modifier rapidement certains
+paramètres, et régénérer les éléments
+
+48
+00:02:20,393 --> 00:02:21,823
+sans devoir tout refaire manuellement.
+
+49
+00:02:22,366 --> 00:02:24,934
+C’est une manière de travailler qui me plaît
+beaucoup, parce que je peux vraiment
+
+50
+00:02:24,934 --> 00:02:26,583
+construire l’identité graphique de Kitsu à
+ma façon.
+
+51
+00:02:28,583 --> 00:02:30,202
+Pour les sons, j’utilise également Python.
+
+52
+00:02:38,250 --> 00:02:41,108
+Je veux que Kitsu ait une véritable identité
+sonore, avec des bruitages
+
+53
+00:02:41,108 --> 00:02:43,564
+reconnaissables et une ambiance musicale qui
+lui soit propre.
+
+54
+00:02:44,116 --> 00:02:47,163
+Un peu comme dans les jeux Mario, où
+certains sons sont immédiatement
+
+55
+00:02:47,163 --> 00:02:50,829
+reconnaissables, j’aimerais que les joueurs
+puissent identifier Kitsu simplement en
+
+56
+00:02:50,829 --> 00:02:52,904
+entendant quelques notes ou certains
+bruitages.
+
+57
+00:02:53,450 --> 00:02:56,794
+Je travaille aussi sur un système de
+musiques dynamiques. Par exemple, la musique
+
+58
+00:02:56,794 --> 00:03:00,180
+peut changer selon la situation : une couche
+sonore supplémentaire peut apparaître
+
+59
+00:03:00,180 --> 00:03:02,657
+lorsqu’un danger approche, ou lorsque
+l’action s’intensifie.
+
+60
+00:03:03,200 --> 00:03:06,392
+Et sous l’eau, le son est filtré pour donner
+une véritable sensation d’immersion.
+
+61
+00:03:20,450 --> 00:03:23,869
+Le but, c’est que le son accompagne vraiment
+le gameplay, et participe à l’ambiance
+
+62
+00:03:23,869 --> 00:03:24,157
+du jeu.
+
+63
+00:03:26,150 --> 00:03:29,160
+Côté gameplay, Kitsu possède déjà pas mal de
+mouvements et de mécaniques.
+
+64
+00:03:29,716 --> 00:03:33,057
+On retrouve notamment le dash, le wall-jump,
+la glissade, ou encore les attaques
+
+65
+00:03:33,057 --> 00:03:33,559
+plongeantes.
+
+66
+00:03:34,116 --> 00:03:35,033
+Mais ce n’est pas tout !
+
+67
+00:03:35,583 --> 00:03:39,459
+Le joueur pourra aussi utiliser différents
+pouvoirs, comme le feu, les éclairs, les
+
+68
+00:03:39,459 --> 00:03:41,233
+ailes, les bulles, ou encore l’étoile.
+
+69
+00:03:41,783 --> 00:03:43,728
+Et il y a même une transformation en loup
+géant !
+
+70
+00:03:44,283 --> 00:03:47,030
+Je veux que chaque pouvoir apporte quelque
+chose de différent, et permette de
+
+71
+00:03:47,030 --> 00:03:49,207
+découvrir de nouvelles façons de progresser
+dans les niveaux.
+
+72
+00:03:49,750 --> 00:03:51,092
+Il y a également plusieurs types d’ennemis.
+
+73
+00:03:51,650 --> 00:03:54,935
+Par exemple, le blaireau artificier peut
+lancer des bombes, que le joueur peut
+
+74
+00:03:54,935 --> 00:03:56,030
+récupérer et lui renvoyer.
+
+75
+00:03:56,583 --> 00:03:59,645
+On retrouve aussi la Taupinouille, une
+petite taupe qui se cache sous terre avant
+de
+
+76
+00:03:59,645 --> 00:04:00,702
+surgir pour poursuivre Kitsu.
+
+77
+00:04:01,250 --> 00:04:03,861
+Et bien sûr, il y aura plusieurs boss, avec
+leurs propres mécaniques et leurs
+
+78
+00:04:03,861 --> 00:04:04,336
+propres défis.
+
+79
+00:04:06,333 --> 00:04:09,512
+L’une des fonctionnalités dont je suis
+particulièrement fier, c’est l’éditeur de
+
+80
+00:04:09,512 --> 00:04:10,903
+niveaux intégré directement au jeu.
+
+81
+00:04:11,450 --> 00:04:14,271
+Je ne voulais pas simplement créer un petit
+outil permettant de placer quelques
+
+82
+00:04:14,271 --> 00:04:14,486
+blocs.
+
+83
+00:04:15,033 --> 00:04:19,007
+J’ai voulu construire un véritable éditeur,
+avec différents outils : pinceau,
+
+84
+00:04:19,007 --> 00:04:20,762
+rectangle, remplissage, sélection…
+
+85
+00:04:21,316 --> 00:04:24,679
+On peut placer des blocs, des ennemis, des
+mécanismes, des portes secrètes, des
+
+86
+00:04:24,679 --> 00:04:27,234
+tuyaux, des caisses, des poulies, et bien
+d’autres éléments.
+
+87
+00:04:27,783 --> 00:04:31,175
+Il est également possible de créer des
+passages cachés, des faux murs, des
+obstacles
+
+88
+00:04:31,175 --> 00:04:32,306
+et des éléments interactifs.
+
+89
+00:04:32,849 --> 00:04:35,624
+Et surtout, on peut tester directement son
+niveau depuis l’éditeur.
+
+90
+00:04:36,166 --> 00:04:39,683
+J’ai aussi développé un système de
+vérification, qui permet notamment de
+contrôler
+
+91
+00:04:39,683 --> 00:04:43,114
+si les objets à récupérer sont accessibles,
+et si le niveau peut réellement être
+
+92
+00:04:43,114 --> 00:04:43,457
+terminé.
+
+93
+00:04:44,000 --> 00:04:47,195
+L’idée, à terme, c’est aussi de permettre
+aux joueurs de créer leurs propres
+
+94
+00:04:47,195 --> 00:04:50,601
+niveaux, et de les partager avec d’autres
+personnes, grâce à un format de fichier
+
+95
+00:04:50,601 --> 00:04:50,853
+dédié.
+
+96
+00:04:52,850 --> 00:04:55,258
+Au fil du développement, Kitsu a énormément
+grandi.
+
+97
+00:04:55,816 --> 00:04:59,718
+Le jeu prévoit environ quinze mondes,
+plusieurs boss, de nombreuses grosses pièces
+à
+
+98
+00:04:59,718 --> 00:05:02,692
+collectionner, des passages secrets, et même
+des niveaux cachés.
+
+99
+00:05:03,250 --> 00:05:06,595
+Il y a aussi une boutique de cosmétiques,
+des compagnons, beaucoup d’effets visuels,
+
+100
+00:05:06,595 --> 00:05:08,905
+et différents environnements avec leurs
+propres ambiances.
+
+101
+00:05:09,449 --> 00:05:12,890
+J’ai également travaillé sur de nombreux
+effets : la météo, les particules, les
+
+102
+00:05:12,890 --> 00:05:15,155
+éclairages, les animations, et les effets de
+caméra.
+
+103
+00:05:15,699 --> 00:05:18,700
+J’essaie vraiment de faire en sorte que
+chaque monde ait sa propre personnalité, et
+
+104
+00:05:18,700 --> 00:05:20,615
+que le joueur ait toujours quelque chose à
+découvrir.
+
+105
+00:05:21,916 --> 00:05:24,371
+Évidemment, tout ça représente énormément de
+travail.
+
+106
+00:05:24,916 --> 00:05:27,806
+Il y a des bugs, des problèmes techniques,
+des fonctionnalités à recommencer, et
+
+107
+00:05:27,806 --> 00:05:30,191
+parfois des choses qui ne fonctionnent
+absolument pas comme prévu.
+
+108
+00:05:30,733 --> 00:05:32,818
+Mais c’est aussi ça, le développement d’un
+jeu vidéo.
+
+109
+00:05:33,366 --> 00:05:36,994
+Je suis vraiment heureux de voir jusqu’où ce
+projet a pu évoluer depuis mes débuts.
+
+110
+00:05:37,549 --> 00:05:41,006
+Ce qui était au départ une envie de créer
+mon propre jeu est devenu un projet de
+
+111
+00:05:41,006 --> 00:05:44,506
+plus en plus ambitieux, dans lequel
+j’investis énormément de temps et de
+passion.
+
+112
+00:05:45,049 --> 00:05:48,679
+Kitsu est encore en développement, et il
+reste beaucoup de choses à faire. Mais
+
+113
+00:05:48,679 --> 00:05:52,354
+j’espère sincèrement qu’un jour, vous
+pourrez tous découvrir le jeu, et partir à
+
+114
+00:05:52,354 --> 00:05:53,825
+l’aventure avec ce petit renard.
+
+115
+00:05:54,383 --> 00:05:57,770
+Et si vous voulez vraiment m’aider, ajoutez
+Kitsu à votre liste de souhaits sur
+
+116
+00:05:57,770 --> 00:06:01,329
+Steam, dès que la page sera en ligne. Pour
+un petit jeu indépendant, ça change tout
+
+117
+00:06:01,329 --> 00:06:01,372
+!
+
+118
+00:06:01,916 --> 00:06:05,211
+Si le projet vous plaît, n’hésitez pas à
+vous abonner pour suivre son évolution,
+
+119
+00:06:05,211 --> 00:06:08,588
+parce que je compte vous partager
+régulièrement les nouveautés et les
+coulisses du
+
+120
+00:06:08,588 --> 00:06:09,206
+développement !
+
+121
+00:06:09,750 --> 00:06:11,912
+Merci d’avoir regardé cette vidéo, et à très
+bientôt !
+
+122
+00:06:12,466 --> 00:06:15,285
+Ce n’est pas juste un jeu que je suis en
+train de développer… c’est un rêve que je
+
+123
+00:06:15,285 --> 00:06:16,763
+suis en train de construire, petit à petit.
