@@ -123,6 +123,8 @@ pub enum Sfx {
     Pebbles,
     /// Une petite bete detale, sur le sable ou sur la pierre (voir critter.rs).
     Scurry(bool),
+    /// Une chaine se balance (voir chain.rs).
+    Clink,
     /// Il caresse son compagnon (voir cuddle.rs).
     Cuddle,
     /// Un fantome ouvre les yeux (voir ghost.rs).
@@ -163,7 +165,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 101] = [
+    const ALL: [(Self, &str); 102] = [
         (Self::Jump, "jump"),
         (Self::Step(Floor::Grass, false), "step_grass"),
         (Self::Step(Floor::Stone, false), "step_stone"),
@@ -231,6 +233,7 @@ impl Sfx {
         (Self::Pebbles, "pebbles"),
         (Self::Scurry(false), "scurry"),
         (Self::Scurry(true), "scamper"),
+        (Self::Clink, "clink"),
         (Self::Cuddle, "cuddle"),
         (Self::Boo, "boo"),
         (Self::Hatch, "hatch"),
@@ -293,7 +296,7 @@ impl Sfx {
     /// qui sonneraient faux, ni pour les signaux, qu'on doit reconnaitre.
     fn spread(self) -> f32 {
         match self {
-            Self::Step(..) | Self::Scurry(_) => 0.12,
+            Self::Step(..) | Self::Scurry(_) | Self::Clink => 0.12,
             Self::Climb(_) | Self::Stem(_) | Self::Pebbles | Self::Leaves => 0.08,
             Self::Jump
             | Self::Dash

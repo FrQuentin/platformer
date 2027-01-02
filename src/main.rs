@@ -24,6 +24,7 @@ mod butterfly;
 mod camera;
 #[cfg(feature = "capture")]
 mod capture;
+mod chain;
 mod chameleon;
 mod chatter;
 mod checkpoint;
@@ -170,6 +171,7 @@ use crate::{
     breath::BreathPlugin,
     butterfly::ButterflyPlugin,
     camera::{Shake, camera_follow, spawn_camera},
+    chain::ChainPlugin,
     chameleon::{return_loot, show_loot, show_tongues},
     climber::climber_movement,
     crash::CrashPlugin,
@@ -395,7 +397,7 @@ fn main() {
                     PlayersPlugin,
                     ScenePlugin,
                     GrassPlugin,
-                    (ButterflyPlugin, CritterPlugin),
+                    (ButterflyPlugin, CritterPlugin, ChainPlugin),
                     BreathPlugin,
                     GazePlugin,
                     DirtPlugin,

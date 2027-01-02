@@ -71,6 +71,8 @@ LOUDNESS = {
     **dict.fromkeys(["step_" + floor for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft")], -25),
     # Une toute petite bete.
     "scurry": -24, "scamper": -24,
+    # Une chaine, au passage d'un dash.
+    "clink": -23,
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
     # Ce que prepare un boss : par-dessus la musique du combat.
@@ -1261,6 +1263,20 @@ def patter(claws, seed):
         start += dice.uniform(0.027, 0.038)
     return out.tolist()
 
+def clink():
+    """Une chaine se balance (voir chain.rs) : ses maillons s'entrechoquent, de moins en moins."""
+    dice = np.random.default_rng(6)
+    out = np.zeros(int(RATE * 0.9))
+    for k, start in enumerate((0.0, 0.045, 0.11, 0.2, 0.33, 0.5)):
+        f, n = dice.uniform(1500, 2300), 0.35
+        # Du fer : des notes qui ne s'accordent pas.
+        hit = ring([(f, 0.5, 26), (f * 1.47, 0.35, 34), (f * 2.09, 0.25, 48), (f * 2.9, 0.12, 70)], n)
+        hit += 0.25 * rustle(dice, 2500, 8000, lambda t: np.exp(-t * 300), n)
+        at = int(RATE * start)
+        out[at:at + len(hit)] += hit * 0.72 ** k * np.minimum(1, np.arange(len(hit)) / 40)
+    return (out * np.minimum(1, (len(out) - np.arange(len(out))) / 2000)).tolist()
+
+save("clink", clink())
 save("scurry", patter(False, 4))
 save("scamper", patter(True, 4))
 

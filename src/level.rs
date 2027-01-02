@@ -18,6 +18,7 @@ use crate::{
     boss::{self, BOSS_GEMS, Boss, BossArt, spawn_boss},
     boxes::{self, BOX, Crate, spawn_boxes},
     butterfly::spawn_butterflies,
+    chain::spawn_chains,
     chatter::spawn_snail,
     checkpoint,
     climber::{self, CLIMBER, spawn_climbers},
@@ -1604,6 +1605,7 @@ pub fn spawn_level(
     spawn_tufts(&mut commands, &art, file);
     spawn_puddles(&mut commands, &level);
     spawn_critters(&mut commands, &art, &level, file);
+    spawn_chains(&mut commands, &art, &level, file);
     spawn_corals(&mut commands, &art, file);
     spawn_wreck(&mut commands, &art, file);
     spawn_butterflies(&mut commands, &art, file);
