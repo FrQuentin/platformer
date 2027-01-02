@@ -28,6 +28,7 @@ use crate::{
     menu::AppState,
     physics::TILE,
     player::Player,
+    puddle::UNSEEN,
     settings::Settings,
     times::LevelTime,
     tnt::Flash,
@@ -360,6 +361,7 @@ fn spawn_sheet(
     };
     commands.spawn((
         LightSheet,
+        bevy::camera::visibility::RenderLayers::layer(UNSEEN),
         Mesh2d(meshes.add(Rectangle::new(1.0, 1.0))),
         MeshMaterial2d(looks.add(look)),
         Transform::from_xyz(0.0, 0.0, DEPTH),
@@ -484,6 +486,23 @@ impl Plugin for LightingPlugin {
 mod tests {
     use super::*;
     use crate::level::LevelFile;
+
+    /// La camera depasse des bords : la ville neon plantait pres de son drapeau.
+    #[test]
+    fn every_level_is_lit_up_to_its_edges() {
+        let levels = crate::level::Levels::load();
+        for (number, _) in levels.all() {
+            let level = Level::new(levels.get(number).unwrap());
+            let size = Vec2::new(level.width as f32, level.height as f32) * TILE;
+            let seen = Rect::from_corners(Vec2::splat(-12.0 * TILE), size + 12.0 * TILE);
+            level_lamps(&level, seen, 1.0, &mut Vec::new());
+            for y in -12..level.height + 12 {
+                for x in [-2, -1, level.width, level.width + 1] {
+                    assert_eq!(level.bare_top(IVec2::new(x, y)), None, "{number}");
+                }
+            }
+        }
+    }
 
     /// Un sol, et un mur de trois cases colonne 20.
     fn scene(symbol: char) -> Level {

@@ -3,7 +3,7 @@
 //! ici : le heros se pose toujours sur le haut de sa case. Les images viennent de
 //! generate_depth.py.
 
-use bevy::prelude::*;
+use bevy::{camera::visibility::RenderLayers, prelude::*};
 
 use crate::{
     art::{Art, Retouch, ground},
@@ -11,6 +11,7 @@ use crate::{
     level::{Level, LevelEntity, LevelFile, SOLID, Theme},
     physics::TILE,
     player::{PLAYER_SIZE, Player},
+    puddle::UNSEEN,
     wreck,
 };
 
@@ -124,7 +125,7 @@ pub fn top_of(
 /// pas `still`, il change aussi d'image avec elle.
 pub fn crown(entity: &mut EntityCommands, top: Option<(Sprite, Transform)>, still: bool) {
     match top {
-        Some(top) if still => entity.with_child(top),
+        Some(top) if still => entity.with_child((top, RenderLayers::layer(UNSEEN))),
         Some(top) => entity.with_child((BlockTop, top)),
         None => entity,
     };

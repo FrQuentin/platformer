@@ -11,6 +11,7 @@ use crate::{
     menu::AppState,
     physics::{TILE, Velocity, step},
     player::{PLAYER_SIZE, Player},
+    puddle::Puddle,
     sound::Sfx,
 };
 
@@ -26,6 +27,8 @@ pub enum Floor {
     Wood,
     /// Un nuage, ou de la guimauve.
     Soft,
+    /// Une flaque.
+    Puddle,
 }
 
 impl Floor {
@@ -134,6 +137,7 @@ fn walk(
     game: Res<Game>,
     level: Res<Level>,
     hero: Single<(&Transform, &Velocity, &Player)>,
+    puddles: Query<&Puddle>,
     mut pace: Local<Pace>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -149,7 +153,12 @@ fn walk(
     let stride = if heavy { LONG_STRIDE } else { STRIDE };
     if pace.advance(player.grounded, speed, stride, step(&time)) {
         let feet = place.translation.truncate() - Vec2::Y * PLAYER_SIZE.y / 2.0;
-        sfx.write(Sfx::Step(floor(&level, feet, player.riding), heavy));
+        let floor = if puddles.iter().any(|puddle| puddle.holds(feet)) {
+            Floor::Puddle
+        } else {
+            floor(&level, feet, player.riding)
+        };
+        sfx.write(Sfx::Step(floor, heavy));
     }
 }
 

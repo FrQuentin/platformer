@@ -1,12 +1,16 @@
 //! Camera qui suit le joueur.
 
-use bevy::{camera::ScalingMode, prelude::*};
+use bevy::{
+    camera::{ScalingMode, visibility::RenderLayers},
+    prelude::*,
+};
 
 use crate::{
     level::{DEPTH, HEIGHT, Level},
     menu::AppState,
     physics::TILE,
     player::Player,
+    puddle::UNSEEN,
     settings::Settings,
     times::LevelTime,
     title::OnTitle,
@@ -115,6 +119,7 @@ pub fn spawn_camera(mut commands: Commands) {
             ..OrthographicProjection::default_2d()
         }),
         Transform::from_xyz(0.0, VIEW / 2.0, 0.0),
+        RenderLayers::from_layers(&[0, UNSEEN]),
     ));
 }
 

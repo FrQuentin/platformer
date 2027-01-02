@@ -104,6 +104,7 @@ mod players;
 mod poster;
 mod power;
 mod prints;
+mod puddle;
 mod pulley;
 mod race;
 mod results;
@@ -233,6 +234,7 @@ use crate::{
     players::PlayersPlugin,
     power::{spawn_power_tag, update_glows, update_power_tag, use_powers},
     prints::PrintsPlugin,
+    puddle::PuddlePlugin,
     pulley::pulley_movement,
     race::{RacePlugin, run_race},
     rope::rope_movement,
@@ -395,7 +397,7 @@ fn main() {
                     GazePlugin,
                     DirtPlugin,
                     PrintsPlugin,
-                    ScorchPlugin,
+                    (ScorchPlugin, PuddlePlugin),
                     flower::FlowerPlugin,
                     TopsPlugin,
                     RacePlugin,

@@ -1240,12 +1240,15 @@ def footstep(floor, seed=3):
         "wood": lambda: 0.3 * rustle(dice, 600, 2500, lambda t: np.exp(-t * 200))
             + tones([(205, 0.7, 48), (430, 0.4, 65), (770, 0.15, 90)]),
         "soft": lambda: 0.8 * rustle(dice, 180, 800, puff(0.13)) + tones([(140, 0.3, 40)]),
+        # Une flaque : ca gicle, puis les gouttes retombent.
+        "puddle": lambda: 0.7 * rustle(dice, 700, 4200, puff(0.07)) + 0.35 * rustle(dice, 1800, 5000, grains(dice, 6, 0.12, 110))
+            + tones([(150, 0.3, 45)]),
     }[floor]()
     n = len(sound)
     ends = np.minimum(1, np.minimum(np.arange(n) / 60, (n - np.arange(n)) / 1200))
     return (sound * ends).tolist()
 
-for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft"):
+for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft", "puddle"):
     save("step_" + floor, footstep(floor))
 
 # --- Le fond de chaque monde (voir backdrop.rs) ---
@@ -1449,7 +1452,7 @@ VERSIONS = {
     "shatter": [shatter(0.5), shatter(0.6), shatter(0.55)],
     "splash": [plunge(0.7), plunge(0.9), plunge(0.76)],
     **{"step_" + floor: [footstep(floor, seed) for seed in (11, 12, 13)]
-       for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft")},
+       for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft", "puddle")},
 }
 for name, versions in VERSIONS.items():
     for letter, sound in zip("bcd", versions):

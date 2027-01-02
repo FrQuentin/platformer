@@ -52,6 +52,7 @@ use crate::{
     plant::{self, Plant, Species, spawn_plants},
     player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
     poster::spawn_poster,
+    puddle::spawn_puddles,
     pulley::{self, PULLEY, Pulley, spawn_pulleys},
     rope::{Rope, spawn_ropes},
     scrap::{self, CHUTE, GRINDER},
@@ -1402,7 +1403,9 @@ impl Level {
     pub fn bare_top(&self, cell: IVec2) -> Option<(f32, f32)> {
         let veiled = |cell: IVec2| self.veils.iter().any(|veil| veil.contains(&cell));
         let above = cell + IVec2::Y;
-        let open = above.y < self.ceilings[usize::try_from(cell.x).ok()?]
+        // Au bord, la camera voit un peu plus loin que le niveau.
+        let ceiling = *self.ceilings.get(usize::try_from(cell.x).ok()?)?;
+        let open = above.y < ceiling
             // Les grilles d'un boss s'ouvrent.
             && matches!(self.solid(above), '.' | '(' | ')')
             && !self.slopes.contains_key(&above)
@@ -1598,6 +1601,7 @@ pub fn spawn_level(
     spawn_peaks(&mut commands, &art, file, &level);
     spawn_depths(&mut commands, &art, file, &level);
     spawn_tufts(&mut commands, &art, file);
+    spawn_puddles(&mut commands, &level);
     spawn_corals(&mut commands, &art, file);
     spawn_wreck(&mut commands, &art, file);
     spawn_butterflies(&mut commands, &art, file);

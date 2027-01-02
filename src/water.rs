@@ -253,7 +253,7 @@ struct Droplet {
 }
 
 /// Lance ces gouttes, chacune d'ou elle part et a sa vitesse.
-fn scatter(commands: &mut Commands, water: Vec<(Vec2, Vec2)>, colors: [Color; 2]) {
+pub fn scatter(commands: &mut Commands, water: Vec<(Vec2, Vec2)>, colors: [Color; 2]) {
     commands.queue(move |world: &mut World| {
         let (Some(art), Some(settings)) = (
             world.get_resource::<Art>(),

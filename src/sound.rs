@@ -161,7 +161,7 @@ pub enum Sfx {
 
 impl Sfx {
     /// Chacun et son fichier dans assets/sounds/.
-    const ALL: [(Self, &str); 98] = [
+    const ALL: [(Self, &str); 99] = [
         (Self::Jump, "jump"),
         (Self::Step(Floor::Grass, false), "step_grass"),
         (Self::Step(Floor::Stone, false), "step_stone"),
@@ -171,6 +171,7 @@ impl Sfx {
         (Self::Step(Floor::Metal, false), "step_metal"),
         (Self::Step(Floor::Wood, false), "step_wood"),
         (Self::Step(Floor::Soft, false), "step_soft"),
+        (Self::Step(Floor::Puddle, false), "step_puddle"),
         (Self::Dash, "dash"),
         (Self::Current, "current"),
         (Self::Cannon, "cannon"),
