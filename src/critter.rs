@@ -11,9 +11,11 @@ use crate::{
     bits::{Bit, Toss, throw},
     level::{DEPTH, Level, LevelEntity, LevelFile, Theme},
     menu::AppState,
+    pan::Heard,
     physics::{TILE, step},
     player::{Player, RUN_SPEED},
     prints::Walk,
+    sound::Sfx,
     spots::{Spots, chance},
 };
 
@@ -48,6 +50,9 @@ const CALM: f32 = 2.5;
 const PEEKS: f32 = 1.8;
 /// Le temps de plonger dans son trou, ou d'en sortir.
 const DIVES: f32 = 0.1;
+
+/// Plus loin que ca de Kitsu, on n'entend pas ses pattes.
+const EARSHOT: f32 = 9.0 * TILE;
 
 const SPRINT: f32 = 250.0;
 const STROLL: f32 = 34.0;
@@ -295,6 +300,7 @@ fn scurry(
     time: Res<Time>,
     level: Res<Level>,
     walkers: Query<(&Walk, Has<Player>)>,
+    mut heard: MessageWriter<Heard>,
     mut critters: Query<(&mut Critter, &mut Transform, &mut Sprite)>,
 ) {
     let (dt, Some((_, dust))) = (step(&time), kind(level.theme)) else {
@@ -317,6 +323,10 @@ fn scurry(
         let was = critter.mood;
         let bolts = critter.update(hero, brushed, dt);
         let dives = matches!((was, critter.mood), (Mood::Fleeing(_), Mood::Hidden(_)));
+        if bolts && hero.is_some_and(|(feet, _)| feet.distance(place) < EARSHOT) {
+            let stone = level.theme == Theme::Castle;
+            heard.write(Heard(Sfx::Scurry(stone), place));
+        }
         if bolts || dives {
             let back = if critter.left { 1.0 } else { -1.0 };
             let toss = Toss {

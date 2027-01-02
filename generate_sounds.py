@@ -69,6 +69,8 @@ LOUDNESS = {
     "tick": -24,
     # Ses pas : six par seconde quand il court.
     **dict.fromkeys(["step_" + floor for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft")], -25),
+    # Une toute petite bete.
+    "scurry": -24, "scamper": -24,
     # Quelques graviers, a chaque atterrissage au bord du vide.
     "pebbles": -21,
     # Ce que prepare un boss : par-dessus la musique du combat.
@@ -1241,6 +1243,26 @@ def footstep(floor, seed=3):
 
 for floor in ("grass", "stone", "sand", "snow", "ice", "metal", "wood", "soft", "puddle"):
     save("step_" + floor, footstep(floor))
+
+def patter(claws, seed):
+    """Une petite bete detale (voir critter.rs) : des pattes minuscules, tres vite, qui
+    s'eloignent. `claws` : ses griffes sur la pierre, sinon ses pas dans le sable."""
+    dice = np.random.default_rng(seed)
+    out, start = np.zeros(int(RATE * 0.5)), 0.0
+    for k in range(13):
+        force = (1 - k / 15) * dice.uniform(0.6, 1) * (1 if k % 2 else 0.75)
+        if claws:
+            f = dice.uniform(2300, 3100)
+            tap = ring([(f, 0.6, 190), (f * 1.58, 0.25, 260)], 0.03) + 0.4 * rustle(dice, 2000, 7000, lambda t: np.exp(-t * 320), 0.03)
+        else:
+            tap = rustle(dice, 1100, 4200, lambda t: np.sin(np.pi * np.clip(t / 0.022, 0, 1)) ** 2, 0.03)
+        at = int(RATE * start)
+        out[at:at + len(tap)] += tap * force * np.minimum(1, np.arange(len(tap)) / 25)
+        start += dice.uniform(0.027, 0.038)
+    return out.tolist()
+
+save("scurry", patter(False, 4))
+save("scamper", patter(True, 4))
 
 # --- Le fond de chaque monde (voir backdrop.rs) ---
 # Vingt secondes en boucle. Tout ce qui depasse la fin revient au debut, et le bruit
