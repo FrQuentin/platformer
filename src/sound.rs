@@ -15,6 +15,7 @@ use crate::{
     chatter::random,
     fanfare::{Hush, hold_still},
     game::{Game, Status},
+    hum::HumPlugin,
     item::Item,
     level::{Level, Levels, Theme},
     menu::{Action, AppState},
@@ -394,7 +395,7 @@ pub struct SoundPlugin;
 
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins(MufflePlugin)
+        app.add_plugins((MufflePlugin, HumPlugin))
             .add_message::<Sfx>()
             .add_systems(Startup, setup_sounds)
             .add_systems(OnEnter(AppState::Lost), play_lose)

@@ -42,6 +42,9 @@ pub enum Bit {
     Snooze,
     Grumble,
     Ball,
+    /// Il fredonne (voir hum.rs) : une croche, et deux.
+    Note,
+    Notes,
 }
 
 impl Bit {
@@ -54,7 +57,7 @@ impl Bit {
     }
 }
 
-pub const ROWS: u32 = Bit::Ball as u32 + 1;
+pub const ROWS: u32 = Bit::Notes as u32 + 1;
 pub const FRAMES: usize = 8;
 pub const SIDE: u32 = 32;
 /// Images par seconde de ce qui tournoie.

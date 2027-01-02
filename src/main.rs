@@ -72,6 +72,7 @@ mod hazard;
 mod hero;
 mod home;
 mod hud;
+mod hum;
 mod icicle;
 mod item;
 mod keycap;
@@ -208,6 +209,7 @@ use crate::{
         beat_last_heart, choose_hud, spawn_help_tag, spawn_hud, spawn_progress, spawn_timer,
         update_dashes, update_help_tag, update_hud, update_progress, update_timer,
     },
+    hum::hum as sing,
     icicle::{icicle_movement, load_cracks},
     item::update_auras,
     keycap::KeycapPlugin,
@@ -506,6 +508,7 @@ fn main() {
                         play_boost,
                         catch_breath,
                         feel_weather,
+                        sing,
                         animate_hero,
                         drop_flake,
                         tanuki_look,

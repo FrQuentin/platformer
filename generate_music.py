@@ -10,8 +10,11 @@ l'octave, "-" prolonge la note, "." est un silence. Un symbole = une croche.
 La musique d'un niveau ou d'un boss a aussi deux couches, que le jeu ajoute par-dessus
 (voir src/tension.rs) : N_danger.ogg et N_rush.ogg. Pour ne refaire qu'elles :
 python3 generate_music.py layers, puis les numeros voulus, ou rien pour toutes.
+
+Leurs melodies sont aussi dans assets/sounds/tunes.json : Kitsu les fredonne (voir
+src/hum.rs). Pour ne refaire que ce fichier : python3 generate_music.py tunes.
 """
-import os, subprocess, sys, tempfile, wave
+import json, os, subprocess, sys, tempfile, wave
 import numpy as np
 
 RATE = 44100
@@ -332,6 +335,8 @@ def compose(number):
 # Les couches. Celles qui n'en ont pas : aucun danger n'y guette.
 QUIET = ["map", "stars", "story", "credits"]
 LAYERS = ["danger", "rush"]
+# Le milieu de la voix de Kitsu, en MIDI.
+VOICE = 67
 # Leur force, a cote de la musique.
 LAYER_LOUDNESS = {"danger": 0.62, "rush": 0.5}
 # En croches. T un tambour, t un plus aigu ; X un accord de cuivres.
@@ -585,6 +590,25 @@ def fanfare(number):
     song *= 1.15 * LOUDNESS / loudness(song[:int(RATE * count * eighth)])
     return np.tanh(song * 1.1) / 1.1
 
+def tune(number):
+    """La melodie a fredonner : la duree d'une croche, puis chaque note (sa place et sa
+    longueur, en croches, et sa hauteur MIDI), ramenee dans la voix de Kitsu."""
+    tempo, root, scale, lead, bass, drums, *_ = SONGS[number]
+    beats = len(DRUMS[drums].split())
+    themes, parts = form_of(number)
+    notes = [[part * 4 * beats + i, length, note(scale, root, int(degree))]
+             for part, name in enumerate(parts)
+             for i, length, degree in events(themes[name[0]][1].replace("|", " "))]
+    middle = sum(pitch for *_, pitch in notes) / len(notes)
+    shift = 12 * round((VOICE - middle) / 12)
+    return {"eighth": 60 / tempo / 2, "length": len(parts) * 4 * beats,
+            "notes": [[i, length, pitch + shift] for i, length, pitch in notes]}
+
+def save_tunes():
+    tunes = {str(number): tune(number) for number in SONGS if number not in QUIET}
+    with open("assets/sounds/tunes.json", "w") as file:
+        json.dump(tunes, file, separators=(",", ":"))
+
 def folder_of(number):
     return "assets/sounds" if number == "music" or number in FANFARES else OUT
 
@@ -601,6 +625,9 @@ def save(number, song, quality=3):
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    save_tunes()
+    if "tunes" in sys.argv:
+        sys.exit()
     # Sans rien dire de plus : toutes. Sinon, seulement celles-la.
     everything = [*SONGS, "music", *FANFARES]
     wanted = [n for n in everything if str(n) in sys.argv[1:]] or everything

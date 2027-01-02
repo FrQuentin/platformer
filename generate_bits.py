@@ -231,6 +231,13 @@ def grumble():
     colors = {"k": INK, "r": (255, 74, 74, 255)}
     return [drawn(rows, colors) for rows in (SMALL_CROSS, CROSS, CROSS, SMALL_CROSS, CROSS, CROSS, SMALL_CROSS, SMALL_CROSS)]
 
+NOTE = ["...kkk..", "...kwkk.", "...kwwkk", "...kwkwk", "...kwkkk", ".kkkwk..", "kkwwwk..", "kwwwwk..", "kkwwkk..", ".kkkk..."]
+NOTES = [".kkkkkkkkk", ".kwwwwwwwk", ".kwkkkkkwk", ".kwk...kwk", ".kwk...kwk", "kkwk.kkkwk", "kwwk.kwwwk", "kwwk.kwwkk", "kkkk.kkkk."]
+
+def note(rows):
+    """Une note de musique, qui se balance en montant. Le jeu lui donne sa couleur."""
+    return [drawn(rows, {"k": INK, "w": WHITE}, (sway, 0)) for sway in (0, 1, 1, 0, -1, -1, 0, 1)]
+
 def ball():
     """Un ballon rouge et blanc, qui tourne."""
     frames = []
@@ -278,6 +285,8 @@ ROWS = [
     snooze(),
     grumble(),
     ball(),
+    note(NOTE),
+    note(NOTES),
 ]
 
 if __name__ == "__main__":

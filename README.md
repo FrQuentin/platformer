@@ -76,6 +76,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **La météo** : Kitsu plisse les yeux face au vent de sable, et attrape parfois un flocon sur sa langue.
 - **Le souffle** : après une longue course, Kitsu s'arrête les mains sur les genoux, la langue pendante.
 - **Les murs** : arrêté tout contre, il y pose une patte.
+- **Il fredonne** : s'il attend, Kitsu chantonne la musique du niveau, et de petites notes s'envolent.
 - **Des avis de recherche** signés Kuro : Kitsu y porte sa tenue du moment, et la prime monte de monde en monde.
 - **Barnabé, l'escargot voyageur** : le plus lent des animaux, et toujours arrivé avant toi. Il se souvient de
   vos rencontres, et a son avis sur tes exploits. Près de sa lanterne, personne ne peut te blesser.

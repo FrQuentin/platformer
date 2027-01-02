@@ -325,6 +325,11 @@ def prop(i):
                 fat=(1 + 0.03 * low, 1), near=(10.2, 2.4 - 0.4 * low), far=(0.6, 3.4), foot=(0.2, 0), other=(-1.2, 0),
                 tail=(192 + (0, 6, 0, -6)[i], -36), flap=(208 + (0, 8, 0, -8)[i], 22))
 
+# Assis, il fredonne en dodelinant de la tete.
+def hum(i):
+    way = (-1, 0, 1, 0)[i]
+    return sit(i, "happy" if i % 2 else "hum", ("half", "up", "up", "twitch")[i], head=(0.5 + 1.2 * way, 2 + i % 2))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -404,6 +409,7 @@ ANIMATIONS = [
     ("flocon", [taste(i) for i in range(5)]),
     ("essouffle", [pant(i) for i in range(5)]),
     ("contre un mur", [prop(i) for i in range(4)]),
+    ("fredonne", [hum(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
@@ -447,6 +453,8 @@ def face(c, x, y, p):
         stamp(3, 3, ["kkkkk", "kmmmk", ".kmk."])
     elif p.eyes == "tongue":
         stamp(4, 2, ["..kkkk", "kkmmmm", ".kkk.."])
+    elif p.eyes == "hum":
+        stamp(5, 3, ["kk.", "kmk", ".k."])
     elif p.eyes == "pant":
         stamp(3, 3, ["kkkkk", "kmmk.", ".mm..", ".mm.."])
     elif p.eyes == "puff":
@@ -465,7 +473,7 @@ def face(c, x, y, p):
     stamp(*{"open": (1, -1, ["eeg", "eee", "eee", ".e."]), "shut": (0, 1, ["e..e", ".ee."]), "happy": (0, 0, [".ee.", "e..e"]),
             "yawn": (0, 0, ["e..e", ".ee."]), "scared": (0, -2, ["gggg", "ggeg", "ggeg", ".gg."]),
             "hit": (0, -1, ["e.e", ".e.", "e.e"]), "fierce": (0, -1, ["ee..", ".eeg", ".eee"]),
-            "pant": (0, 0, [".ee.", "e..e"]), "puff": (0, 0, ["e..e", ".ee."]),
+            "hum": (0, 0, [".ee.", "e..e"]), "pant": (0, 0, [".ee.", "e..e"]), "puff": (0, 0, ["e..e", ".ee."]),
             "squint": (0, 0, ["eeee", ".eg."]), "up": (1, -2, [".eg", "eee", "eee"]), "tongue": (1, -2, [".eg", "eee", "eee"])}[p.eyes])
     if p.eyes not in ("scared", "hit"):
         stamp(-1, 3, ["pp"])

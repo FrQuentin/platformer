@@ -456,6 +456,9 @@ ANIMATIONS = {
     # Arrete contre un mur, une patte de devant posee dessus.
     "contre un mur": [pose([(15, 15), (4, 0), (-1, 0), (2.4, 0)], 1 - 0.5 * (k == 1), 0.2, (-5, 1.5 - 0.5 * (k == 1)), 0.1, "ferme" if k == 2 else "ouvert",
                            ears=(0, 0, 0.1, 0.3)[k], wag=(0.35 + 0.1 * (k == 1), 0.6), scarf=k / 4, flow=0.1, shift=6) for k in range(4)],
+    # Assis, il fredonne, la gueule a peine ouverte.
+    "fredonne": [sit(look=(-1 + 1.2 * way, 0.8 - 0.8 * (k % 2)), nod=0.16 + 0.08 * way, eyes="joie", jaw=0.0 if k % 2 else 0.18, ears=0.1 + 0.1 * (k % 2),
+                     wag=(0.05 + 0.12 * way, 0.5), scarf=k / 4) for k, way in enumerate((-1, 0, 1, 0))],
 }
 # La patte arriere qui gratte sous le menton.
 for k, image in enumerate(ANIMATIONS["gratte"]):

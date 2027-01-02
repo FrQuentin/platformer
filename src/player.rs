@@ -22,6 +22,7 @@ use crate::{
     gift::{self, spawn_gift},
     hazard::{Kind, Spring},
     hero::{self, Acting, Death, spawn_effect},
+    hum::Hum,
     item::Item,
     item::spawn_auras,
     level::{Level, LevelEntity, SEA_LEVEL, Theme, brick_sprite},
@@ -148,7 +149,7 @@ fn wall_beside(position: Vec2, direction: f32, level: &Level) -> Option<Wall> {
 }
 
 #[derive(Component, Clone)]
-#[require(Walk, Lungs, Watch, Dirt, Cuddle, Flurry, Winded, Streak)]
+#[require(Walk, Lungs, Watch, Dirt, Cuddle, Flurry, Winded, Hum, Streak)]
 pub struct Player {
     pub grounded: bool,
     coyote: f32,

@@ -1,9 +1,13 @@
 //! Sous l'eau, la musique s'etouffe : un filtre lui retire ses aigus. Et des
 //! instruments s'y ajoutent : ses couches, qui jouent toujours en meme temps
-//! qu'elle, mais muettes tant qu'on ne les demande pas (voir tension.rs).
+//! qu'elle, mais muettes tant qu'on ne les demande pas (voir tension.rs). La voix
+//! de Kitsu aussi, quand il fredonne (voir hum.rs).
 
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -12,6 +16,8 @@ use bevy::{
     audio::{AddAudioSource, ChannelCount, Decodable, Sample, SampleRate, Source},
     prelude::*,
 };
+
+use crate::hum::{self, Tune, Voice};
 
 /// Le heros a la tete sous l'eau. Le son se calcule hors de Bevy.
 static UNDER: AtomicBool = AtomicBool::new(false);
@@ -56,6 +62,11 @@ pub fn set_layer(layer: Layer, on: bool) {
     WANTED[layer as usize].store(on, Ordering::Relaxed);
 }
 
+/// La musique est tendue : il y a du danger.
+pub fn is_tense() -> bool {
+    WANTED[Layer::Danger as usize].load(Ordering::Relaxed)
+}
+
 /// Une couche entre vite, et s'en va doucement, en secondes.
 const ENTER: f32 = 0.25;
 const LEAVE: f32 = 1.2;
@@ -84,6 +95,8 @@ const PLUNGE: f32 = 0.12;
 pub struct Song {
     tune: AudioSource,
     layers: [Option<AudioSource>; LAYERS],
+    /// Son nom, pour retrouver sa melodie.
+    name: String,
 }
 
 #[derive(Default, TypePath)]
@@ -116,6 +129,7 @@ impl AssetLoader for SongLoader {
                 bytes: bytes.into(),
             },
             layers,
+            name: path,
         })
     }
 }
@@ -140,7 +154,8 @@ impl Decodable for Song {
             next: 0,
             form,
         };
-        Muffled::new(Box::new(stems.repeat_infinite()))
+        let voice = Tune::of(&self.name, form.1.get()).map(|tune| Voice::new(Arc::new(tune)));
+        Muffled::new(Box::new(stems.repeat_infinite()), voice)
     }
 }
 
@@ -197,6 +212,9 @@ impl Source for Stems {
 pub struct Muffled {
     /// Tressee avec ses couches (voir `Stems`).
     song: Track,
+    /// Celle de Kitsu, et ce qu'elle vient de donner.
+    voice: Option<Voice>,
+    sung: (f32, f32),
     /// La force de chaque couche, de 0 a 1.
     levels: [f32; LAYERS],
     enter: f32,
@@ -211,12 +229,14 @@ pub struct Muffled {
 }
 
 impl Muffled {
-    fn new(song: Track) -> Self {
+    fn new(song: Track, voice: Option<Voice>) -> Self {
         let channels = song.channels().get() as usize;
         let rate = song.sample_rate().get() as f32;
         let glide = |seconds: f32| 1.0 - (-1.0 / (seconds * rate * channels as f32)).exp();
         Self {
             song,
+            voice,
+            sung: (0.0, 0.0),
             levels: [0.0; LAYERS],
             enter: glide(ENTER),
             leave: glide(LEAVE),
@@ -269,7 +289,17 @@ impl Iterator for Muffled {
             *layer = self.song.next()?;
         }
         let wanted = WANTED.each_ref().map(|on| on.load(Ordering::Relaxed));
-        let sample = self.blend(tune, layers, wanted);
+        let mut sample = self.blend(tune, layers, wanted);
+        // La meme voix dans chaque canal.
+        if self.channel == 0
+            && let Some(voice) = &mut self.voice
+        {
+            self.sung = voice.sing();
+        }
+        let (voice, level) = self.sung;
+        if level > 0.0 {
+            sample = soften(sample * (1.0 - hum::ROOM * level) + voice);
+        }
         Some(self.pass(sample, UNDER.load(Ordering::Relaxed)))
     }
 }
@@ -308,7 +338,8 @@ mod tests {
     fn song() -> Muffled {
         let layers = Layer::ALL.map(|layer| Some(read(&layer.file("14.ogg"))));
         let tune = read("14.ogg");
-        Song { tune, layers }.decoder()
+        let name = "14.ogg".into();
+        Song { tune, layers, name }.decoder()
     }
 
     fn read(name: &str) -> AudioSource {
@@ -355,6 +386,16 @@ mod tests {
         };
         for sample in plain.iter().chain(&plain[..1000]) {
             assert_eq!(hear(), *sample);
+        }
+    }
+
+    /// Sa voix et la musique bouclent ensemble : leurs durees sont les memes.
+    #[test]
+    fn songs_last_as_long_as_their_tunes() {
+        for name in ["1.ogg", "6.ogg", "11.ogg", "cellar.ogg"] {
+            let song = read(name).decoder();
+            let tune = Tune::of(name, song.sample_rate().get()).unwrap();
+            assert_eq!((song.channels().get(), song.count()), (1, tune.length()));
         }
     }
 

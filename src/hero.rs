@@ -13,6 +13,7 @@ use crate::{
     flurry::Flurry,
     game::{Game, Status},
     gaze::Watch,
+    hum::Hum,
     level::{Level, LevelEntity, SEA_LEVEL},
     note::Dip,
     particles::{crumble, dust_off, shake_off},
@@ -31,7 +32,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 138;
+    pub const COUNT: usize = 142;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -71,6 +72,7 @@ pub mod pose {
     pub const TASTE: usize = 124; // 5 images, avec un flocon
     pub const PANT: usize = 129; // 4 images essouffle, et un soupir
     pub const PROP: usize = 134; // 4 images, une patte contre un mur
+    pub const HUM: usize = 138; // 4 images, il fredonne
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -211,6 +213,11 @@ pub struct Acting {
 }
 
 impl Acting {
+    /// Depuis quand il ne fait rien.
+    pub fn idle(&self) -> f32 {
+        self.idle
+    }
+
     /// Largeur et hauteur du dessin, 1 au repos. Les vetements suivent.
     pub fn shape(&self) -> Vec2 {
         Vec2::new(1.0 - 0.8 * self.stretch, 1.0 + self.stretch)
@@ -562,6 +569,7 @@ pub fn animate_hero(
             &Cuddle,
             &Flurry,
             &Winded,
+            &Hum,
         ),
         Without<Effect>,
     >,
@@ -580,6 +588,7 @@ pub fn animate_hero(
         cuddle,
         flurry,
         winded,
+        hum,
     ) = hero.into_inner();
     let velocity = velocity.0;
     let dt = step(&time);
@@ -649,7 +658,8 @@ pub fn animate_hero(
     // Un pouvoir le reveille, et la peur aussi.
     acting.idle =
         if still && player.boost.is_none() && !panics && !cuddle.is_on() && !winded.is_on() {
-            acting.idle + dt
+            // Il fredonne : sa sieste attend.
+            acting.idle + if hum.is_on() { 0.0 } else { dt }
         } else {
             0.0
         };
@@ -748,7 +758,7 @@ pub fn animate_hero(
     } else if let Some(image) = winded.image() {
         shown = winded.sweats().then_some(effect::SWEAT);
         (image, 1, 1.0)
-    } else if let Some(image) = flurry.image() {
+    } else if let Some(image) = flurry.image().or(hum.image()) {
         (image, 1, 1.0)
     } else {
         if acting.idle > SLEEP_AFTER {
