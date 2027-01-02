@@ -75,6 +75,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **Une petite fleur** pousse là où Kitsu meurt souvent ; à force, c'est tout un bouquet.
 - **La météo** : Kitsu plisse les yeux face au vent de sable, et attrape parfois un flocon sur sa langue.
 - **Le souffle** : après une longue course, Kitsu s'arrête les mains sur les genoux, la langue pendante.
+- **Les murs** : arrêté tout contre, il y pose une patte.
 - **Des avis de recherche** signés Kuro : Kitsu y porte sa tenue du moment, et la prime monte de monde en monde.
 - **Barnabé, l'escargot voyageur** : le plus lent des animaux, et toujours arrivé avant toi. Il se souvient de
   vos rencontres, et a son avis sur tes exploits. Près de sa lanterne, personne ne peut te blesser.

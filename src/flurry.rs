@@ -16,6 +16,7 @@ use crate::{
     player::Player,
     weather::Wind,
     winded::Winded,
+    wolf::wall_ahead,
 };
 
 /// Le vent de sable le gene au-dela de cette force, de -1 a 1.
@@ -34,6 +35,8 @@ const REST: f32 = 45.0;
 const MISSED: f32 = 8.0;
 /// Il lui faut autant de cases de ciel au-dessus de lui.
 const SKY: f32 = 8.0;
+/// Et autant de place devant lui.
+const ROOM: f32 = 2.5 * TILE;
 
 /// Du milieu de son corps au bout de sa langue : le renard, puis le loup.
 const TIP: Vec2 = Vec2::new(13.0, 13.0);
@@ -162,16 +165,19 @@ pub fn feel_weather(
     // Le sable vient de la droite : il ne gene que celui qui lui fait face.
     flurry.squints =
         level.theme == Theme::Desert && !sprite.flip_x && place.y > 0.0 && wind.strength() > STRONG;
+    let side = if sprite.flip_x { -1.0 } else { 1.0 };
     let free = level.theme == Theme::Ice
         && is_free(player, velocity.0.x, &level)
         && !(cuddle.is_on() || winded.is_on())
         // Quelque chose l'intrigue, ou l'inquiete.
         && !watch.is_busy()
         && !level.swims(place)
-        && under_the_sky(&level, place);
+        && under_the_sky(&level, place)
+        // Ni langue ni flocon dans un mur.
+        && wall_ahead(&level, place, side, false) > ROOM;
     if flurry.advance(free, !bubbles.is_empty(), step(&time)) {
         let mut tip = if player.looks_wolf() { WOLF_TIP } else { TIP };
-        tip.x *= if sprite.flip_x { -1.0 } else { 1.0 };
+        tip.x *= side;
         tip.x += acting.shift;
         let flake = Flake {
             tongue: place + tip,

@@ -31,7 +31,7 @@ use crate::{
 /// Les images de hero.png : la premiere de chaque animation, dans l'ordre de
 /// generate_hero.py (qui affiche ces nombres).
 pub mod pose {
-    pub const COUNT: usize = 134;
+    pub const COUNT: usize = 138;
     pub const IDLE: usize = 0; // IDLE_FRAMES images
     pub const IDLE_FRAMES: usize = 6;
     pub const BLINK: usize = 6;
@@ -70,6 +70,7 @@ pub mod pose {
     pub const BRACE_RUN: usize = 116; // RUN_FRAMES images, les memes pas que RUN
     pub const TASTE: usize = 124; // 5 images, avec un flocon
     pub const PANT: usize = 129; // 4 images essouffle, et un soupir
+    pub const PROP: usize = 134; // 4 images, une patte contre un mur
 }
 
 /// Une image de hero.png : plus large que lui, pour sa queue.
@@ -103,6 +104,11 @@ const SIT_AFTER: f32 = 4.5;
 const YAWN_AFTER: f32 = 7.0;
 const SLEEP_AFTER: f32 = 8.0;
 const LAND_TIME: f32 = 0.14;
+/// Arrete contre un mur, a si peu pres, il y pose une patte apres ce temps.
+const TOUCH: f32 = 3.0;
+const PROP_AFTER: f32 = 0.2;
+/// De chaque cote d'un tuyau, le vide entre sa colonne et le bord de la case.
+const STEM: f32 = 4.0;
 /// Arrete au bord du vide si peu de temps apres avoir atterri, il se rattrape.
 const CATCH_TIME: f32 = 0.35;
 const TEETER_TIME: f32 = 0.7;
@@ -391,6 +397,20 @@ fn curious(rest: (usize, usize, f32), idle: f32, behind: Option<bool>) -> (usize
         Some(false) if rest.0 == pose::LOOK => (pose::IDLE, pose::IDLE_FRAMES, 4.5),
         _ => rest,
     }
+}
+
+/// Y a-t-il un mur tout contre lui, de ce cote, a la hauteur de sa patte ? Le
+/// bord de l'ecran n'en est pas un. Le loup est plus grand : il lui en faut deux
+/// cases.
+fn has_wall(level: &Level, position: Vec2, side: f32, is_wolf: bool) -> bool {
+    let near = wolf::wall_ahead(level, position, side, false) < PLAYER_SIZE.x / 2.0 + TOUCH;
+    let base = (position / TILE).floor().as_ivec2() + IVec2::X * side as i32;
+    near && (0..=i32::from(is_wolf)).all(|up| level.solid(base + IVec2::Y * up) != '.')
+}
+
+/// Ce mur est-il un tuyau ?
+fn is_pipe(level: &Level, position: Vec2, side: f32) -> bool {
+    level.solid((position / TILE).floor().as_ivec2() + IVec2::X * side as i32) == 'T'
 }
 
 /// Le cote du vide (-1 ou 1) si ses pieds depassent du bord. Une marche, ou un
@@ -735,7 +755,14 @@ pub fn animate_hero(
             shown = Some(effect::SNORE);
         }
         let back = watch.behind(sprite.flip_x);
+        let side = if sprite.flip_x { -1.0 } else { 1.0 };
+        let props = (PROP_AFTER..SIT_AFTER).contains(&acting.idle)
+            && !player.carries
+            && player.lifts.is_none()
+            && has_wall(&level, position, side, is_wolf);
         let rest = match resting(acting.idle) {
+            // Le mur l'abrite aussi du vent.
+            _ if props => (pose::PROP, 4, 2.0),
             // Assis, il ne s'en soucie plus.
             _ if flurry.squints() && acting.idle < SIT_AFTER => (pose::BRACE, 4, 9.0),
             rest => rest,
@@ -844,10 +871,16 @@ pub fn animate_hero(
         sprite.flip(player.facing_left);
     } else if velocity.x.abs() > 1.0 {
         sprite.flip(velocity.x < 0.0);
+    } else if still {
+        // Colle a un mur, il n'avance pas, mais il se tourne vers lui.
+        let side = if player.facing_left { -1.0 } else { 1.0 };
+        if has_wall(&level, position, side, false) {
+            sprite.flip(player.facing_left);
+        }
     }
     let side = if sprite.flip_x { -1.0 } else { 1.0 };
     // Son museau n'entre pas dans les murs : son image recule.
-    let too_far = match player.finale.map(|finale| finale.stage) {
+    let mut too_far = match player.finale.map(|finale| finale.stage) {
         // Ni celui du tanuki : ils reculent ensemble.
         None if player.mount && !player.is_hanging() => {
             let gap = wolf::wall_ahead(&level, position, side, player.rampage);
@@ -869,6 +902,10 @@ pub fn animate_hero(
             (wolf::MUZZLE * acting.shrink - gap).max(0.0)
         }
     };
+    if first == pose::PROP && is_pipe(&level, position, side) {
+        // Un tuyau est plus mince que ses cases : sa patte va jusqu'a lui.
+        too_far -= STEM;
+    }
     acting.retreat(too_far, sprite.flip_x != flipped, dt);
     // Son corps est dessine un pixel derriere le milieu de l'image.
     let ahead = match is_wolf {
@@ -1026,6 +1063,29 @@ fn tint(player: &Player, time: f32, slow: bool) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une patte sur un vrai mur, des deux cotes ; pas sur le bord de l'ecran, ni
+    /// de loin, et le loup pas sur un muret.
+    #[test]
+    fn he_leans_on_walls_he_touches() {
+        let mut file = crate::level::LevelFile::blank("Essai".into());
+        for cell in [(10, 2), (20, 2), (20, 3)] {
+            file.paint(IVec2::from(cell), '#').unwrap();
+        }
+        let level = Level::new(&file);
+        let half = PLAYER_SIZE.x / 2.0;
+        let at = |x: f32| Vec2::new(x, 2.0 * TILE + PLAYER_SIZE.y / 2.0);
+        let (left, right) = (at(20.0 * TILE - half), at(21.0 * TILE + half));
+        for is_wolf in [false, true] {
+            assert!(has_wall(&level, left, 1.0, is_wolf));
+            assert!(has_wall(&level, right, -1.0, is_wolf));
+            assert!(!has_wall(&level, left, -1.0, is_wolf));
+            assert!(!has_wall(&level, left - Vec2::X * 10.0, 1.0, is_wolf));
+            assert!(!has_wall(&level, at(half), -1.0, is_wolf));
+            let low = at(10.0 * TILE - half);
+            assert_eq!(has_wall(&level, low, 1.0, is_wolf), !is_wolf);
+        }
+    }
 
     /// Il saute, retombe, et reprend sa forme.
     #[test]

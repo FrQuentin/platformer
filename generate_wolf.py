@@ -453,6 +453,9 @@ ANIMATIONS = {
     "essouffle": [pose(STAND, lift=-1.6 + 0.8 * full, look=(1.5, -6.5 + 1.2 * full), nod=-0.24 + 0.05 * full, eyes="ferme", jaw=0.55 - 0.15 * full, ears=0.5,
                        wag=(-0.25, 0.5), scarf=k / 4, flow=0.05, tongue=1.5) for k, full in enumerate((0, 1, 1, 0))]
                  + [pose(STAND, look=(-0.5, 0.8), nod=0.2, eyes="joie", ears=0.3, wag=(0.4, 0.6), flow=0.1)],
+    # Arrete contre un mur, une patte de devant posee dessus.
+    "contre un mur": [pose([(15, 15), (4, 0), (-1, 0), (2.4, 0)], 1 - 0.5 * (k == 1), 0.2, (-5, 1.5 - 0.5 * (k == 1)), 0.1, "ferme" if k == 2 else "ouvert",
+                           ears=(0, 0, 0.1, 0.3)[k], wag=(0.35 + 0.1 * (k == 1), 0.6), scarf=k / 4, flow=0.1, shift=6) for k in range(4)],
 }
 # La patte arriere qui gratte sous le menton.
 for k, image in enumerate(ANIMATIONS["gratte"]):

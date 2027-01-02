@@ -317,6 +317,14 @@ def pant(i):
                 fat=(1 + 0.08 * full, 0.94 + 0.1 * full), near=(6.6, 4.4 + 0.3 * full), far=(5.6, 3.8 + 0.3 * full), foot=(1.6, 0), other=(4.2, 0),
                 tail=(206 + 5 * full, -24), flap=(190, 14))
 
+# Arrete tout contre un mur : une patte posee dessus, a x = 25, et le poids sur
+# l'autre jambe.
+def prop(i):
+    low = i == 1
+    return pose(head=(-2.4, -0.6 + 0.6 * low), ears=("up", "up", "half", "twitch")[i], eyes="shut" if i == 2 else "open", body=(-1, 0.4 * low),
+                fat=(1 + 0.03 * low, 1), near=(10.2, 2.4 - 0.4 * low), far=(0.6, 3.4), foot=(0.2, 0), other=(-1.2, 0),
+                tail=(192 + (0, 6, 0, -6)[i], -36), flap=(208 + (0, 8, 0, -8)[i], 22))
+
 # Le nom et les images de chaque animation.
 ANIMATIONS = [
     ("repos", [pose(**idle(i)) for i in range(6)]),
@@ -395,6 +403,7 @@ ANIMATIONS = [
     ("vent de sable en courant", [squint_run(i) for i in range(8)]),
     ("flocon", [taste(i) for i in range(5)]),
     ("essouffle", [pant(i) for i in range(5)]),
+    ("contre un mur", [prop(i) for i in range(4)]),
 ]
 POSES = [image for _, images in ANIMATIONS for image in images]
 FIRST = {}
