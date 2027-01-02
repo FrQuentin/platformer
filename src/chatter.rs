@@ -29,6 +29,7 @@ use crate::{
     physics::{TILE, step},
     player::Player,
     players::player_path,
+    poster::Poster,
     results::overshoot,
     save::write_json,
     scrap,
@@ -119,6 +120,7 @@ impl Subject {
                 Event::Uproots => (1.0, 20.0),
                 Event::Timber | Event::Tumbles => (0.6, 45.0),
                 Event::Bored | Event::Giant | Event::Hidden | Event::Dark => (0.8, 120.0),
+                Event::Poster | Event::Torn => (0.6, 240.0),
                 Event::Combo | Event::Wolf | Event::Star => (0.7, 60.0),
                 Event::Hush | Event::Medal | Event::Ride => (0.5, 70.0),
                 Event::Dazzled | Event::SeesWolf => (0.5, 60.0),
@@ -257,8 +259,8 @@ impl Chatter {
             Subject::Event(Event::LogComes | Event::Chased | Event::Phew) => true,
             Subject::Event(Event::Hunted | Event::Escapes | Event::Uproots) => true,
             Subject::Event(Event::LavaRises | Event::Cooler | Event::Dragged) => true,
-            // La premiere fois dans ce monde.
-            Subject::Event(Event::World(_)) => new,
+            // La premiere fois dans ce monde, ou devant une affiche.
+            Subject::Event(Event::World(_) | Event::Poster | Event::Torn) => new,
             _ => false,
         };
         let wait = if once { self.breath } else { self.quiet };
@@ -382,7 +384,7 @@ fn listen(
     fallen: Query<&Transform, Added<Dying>>,
     tanukis: Query<(Entity, &Tanuki)>,
     camera: Single<(&Transform, &Projection), With<GameCamera>>,
-    bubbles: Query<(), With<Bubble>>,
+    (bubbles, posters): (Query<(), With<Bubble>>, Query<&Poster>),
     art: Res<TalkArt>,
     mut sfx: MessageWriter<Sfx>,
 ) {
@@ -521,6 +523,17 @@ fn listen(
         if feats.iter().any(|feat| matches!(feat, Feat::Ride(_))) {
             let friend = tanukis.iter().find(|(_, tanuki)| tanuki.is_ridden());
             tell(Event::Ride, friend.map(|(entity, _)| entity));
+        }
+        let poster = posters.iter().find(|poster| poster.is_behind(place));
+        if let Some(poster) = poster.filter(|_| alive && place.x > last.place.x) {
+            tell(
+                if poster.torn {
+                    Event::Torn
+                } else {
+                    Event::Poster
+                },
+                None,
+            );
         }
         // Ils viennent de plus loin que les autres.
         let hauler = |wanted: &dyn Fn(&Enemy) -> bool| {
@@ -937,6 +950,8 @@ mod tests {
             Event::Ride,
             Event::Hidden,
             Event::Dark,
+            Event::Poster,
+            Event::Torn,
             Event::LogComes,
             Event::Chased,
             Event::Phew,

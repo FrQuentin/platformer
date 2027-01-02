@@ -948,6 +948,9 @@ pub enum Event {
     Ride,
     Hidden,
     Dark,
+    /// Devant un avis de recherche (voir poster.rs), entier puis dechire.
+    Poster,
+    Torn,
     /// Un tronc arrive sur lui (voir beaver.rs).
     LogComes,
     /// La boule de neige le poursuit (voir snowball.rs), puis elle n'est plus la.
@@ -1173,6 +1176,37 @@ pub fn lines(event: Event) -> &'static [Line] {
                         "Anybody there? …No? Good.",
                     ),
                     hush("Mes yeux brillent, au moins.", "At least my eyes glow."),
+                ]
+            }
+        }
+        Event::Poster => {
+            const {
+                &[
+                    say("Recherché ? Moi ?!", "Wanted? Me?!"),
+                    say(
+                        "Ce n'est pas mon meilleur profil.",
+                        "That's not my best side.",
+                    ),
+                    say("Il dessine bien, ce Kuro.", "He draws well, that Kuro."),
+                    say("Je vaux tant que ça ?", "I'm worth that much?"),
+                    say(
+                        "Même ma tenue y est. Il m'espionne ?",
+                        "Even my outfit. Is he spying on me?",
+                    ),
+                ]
+            }
+        }
+        Event::Torn => {
+            const {
+                &[
+                    hush(
+                        "Il a arraché toutes ses affiches…",
+                        "He tore down all his posters…",
+                    ),
+                    say(
+                        "Dommage. Je gardais bien celle-là.",
+                        "Too bad. I'd have kept this one.",
+                    ),
                 ]
             }
         }

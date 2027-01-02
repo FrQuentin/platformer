@@ -194,6 +194,35 @@ impl OutfitArt {
     }
 }
 
+impl OutfitArt {
+    /// Kitsu debout, dans cette tenue, vu par cette fenetre de la case d'un
+    /// vetement. Du fond vers l'avant : l'image, son morceau, et sa place dans la
+    /// fenetre.
+    pub fn portrait(&self, wardrobe: &Wardrobe, window: Rect) -> Vec<(Handle<Image>, Rect, Rect)> {
+        // Il est au milieu du bas de la case : voir `CLOTH`.
+        let size = hero::SIZE.as_vec2();
+        let corner = (CLOTH.as_vec2() - size) * Vec2::new(0.5, 1.0);
+        let fox = Piece {
+            rect: Rect::from_corners(Vec2::ZERO, size),
+            corner,
+        };
+        LAYERS
+            .into_iter()
+            .filter_map(|slot| {
+                let (image, piece) = match slot {
+                    None => (&self.hero, &fox),
+                    Some(slot) => {
+                        let article = wardrobe.shown(slot)?;
+                        (&self.clothes, self.plan.piece(Body::Fox, article, 0)?)
+                    }
+                };
+                let (source, place) = piece.through(window, false)?;
+                Some((image.clone(), source, place))
+            })
+            .collect()
+    }
+}
+
 /// La case entiere d'un vetement du renard.
 pub(super) fn whole() -> Rect {
     Rect::from_corners(Vec2::ZERO, CLOTH.as_vec2())

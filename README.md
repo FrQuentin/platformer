@@ -71,6 +71,7 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **De l'écho** : dans la grotte, le château et les souterrains, chaque bruit résonne contre les murs.
 - **Des petites phrases** : de temps en temps, Kitsu et les 42 familles d'ennemis disent un mot dans
   une bulle, selon ce qui leur arrive. Ça se coupe dans les réglages.
+- **Des avis de recherche** signés Kuro : Kitsu y porte sa tenue du moment, et la prime monte de monde en monde.
 - **Barnabé, l'escargot voyageur** : le plus lent des animaux, et toujours arrivé avant toi. Il se souvient de
   vos rencontres, et a son avis sur tes exploits. Près de sa lanterne, personne ne peut te blesser.
   Une fois l'aventure finie, il s'installe près du feu de l'accueil.

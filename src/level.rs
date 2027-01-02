@@ -50,6 +50,7 @@ use crate::{
     pipe,
     plant::{self, Plant, Species, spawn_plants},
     player::{BELT_SPEED, PLAYER_SIZE, spawn_player},
+    poster::spawn_poster,
     pulley::{self, PULLEY, Pulley, spawn_pulleys},
     rope::{Rope, spawn_ropes},
     scrap::{self, CHUTE, GRINDER},
@@ -1524,6 +1525,7 @@ pub fn spawn_level(
     }
 
     spawn_snail(&mut commands, &assets, &level, game.level);
+    spawn_poster(&mut commands, &level, game.level);
 
     let notes = file.cells().filter(|(_, symbol)| *symbol == NOTE);
     let mut notes = note::keys(notes.map(|(cell, _)| cell));

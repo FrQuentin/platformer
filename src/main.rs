@@ -98,6 +98,7 @@ mod pipe;
 mod plant;
 mod player;
 mod players;
+mod poster;
 mod power;
 mod prints;
 mod pulley;
@@ -392,6 +393,7 @@ fn main() {
                 (
                     GatesPlugin,
                     den::DenPlugin,
+                    poster::PosterPlugin,
                     memoir::MemoirPlugin,
                     chatter::ChatterPlugin,
                 ),
