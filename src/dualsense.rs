@@ -1,7 +1,8 @@
 //! La manette PS5 sous Windows. Le systeme ne la montre pas toujours aux jeux :
 //! une mise a jour de Microsoft la cache (GameInput 4.0.306), et en Bluetooth
 //! elle se tait des que Steam lui a parle. On la lit donc directement, puis on
-//! la presente a Bevy comme les autres. Les vibrations passent par la aussi.
+//! la presente a Bevy comme les autres. Les vibrations passent par la aussi, et
+//! la lumiere (voir lightbar.rs).
 
 use std::{
     sync::{
@@ -23,7 +24,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-use crate::gamepad::SONY;
+use crate::{gamepad::SONY, lightbar::Light};
 
 /// La DualSense, et la DualSense Edge.
 const PRODUCTS: [u16; 2] = [0x0ce6, 0x0df2];
@@ -135,20 +136,35 @@ impl Rumble {
     }
 }
 
-/// Le message qui regle les deux moteurs, et rien d'autre. En Bluetooth il est
-/// numerote et signe, sinon la manette l'ignore.
-fn write(cable: bool, number: u8, [strong, weak]: [u8; 2]) -> Vec<u8> {
-    // Bits 0 et 1 : on s'occupe des moteurs.
-    let order = [0x03, 0, weak, strong];
+/// Ce qu'on demande a la manette : les deux moteurs et la lumiere, et rien
+/// d'autre. Les places sont celles du pilote de Linux (hid-playstation.c).
+fn order([strong, weak]: [u8; 2], light: Light) -> [u8; 47] {
+    let mut order = [0; 47];
+    // Bits 0 et 1 : on s'occupe des moteurs ; bit 2 du suivant : de la lumiere.
+    order[..4].copy_from_slice(&[0x03, 0x04, weak, strong]);
+    order[44..].copy_from_slice(&light);
+    order
+}
+
+/// Le tout premier message : la manette arrete son animation bleue, sinon elle
+/// ignore les couleurs en Bluetooth.
+fn wake() -> [u8; 47] {
+    let mut order = [0; 47];
+    (order[38], order[41]) = (0x02, 0x02);
+    order
+}
+
+/// Le message a envoyer. En Bluetooth il est numerote et signe, sinon la
+/// manette l'ignore.
+fn write(cable: bool, number: u8, order: [u8; 47]) -> Vec<u8> {
     if cable {
-        let mut report = vec![0; 48];
-        report[0] = 0x02;
-        report[1..5].copy_from_slice(&order);
+        let mut report = vec![0x02];
+        report.extend(order);
         return report;
     }
     let mut report = vec![0; 78];
     report[..3].copy_from_slice(&[0x31, number << 4, 0x10]);
-    report[3..7].copy_from_slice(&order);
+    report[3..50].copy_from_slice(&order);
     let sum = crc32([0xa2].iter().chain(&report[..74]));
     report[74..].copy_from_slice(&sum.to_le_bytes());
     report
@@ -223,7 +239,8 @@ fn listen(sender: &Sender<News>, buzzes: &Receiver<Buzz>) {
             let mut last = None;
             let mut report = [0; 1024];
             let mut rumble = Rumble::default();
-            let mut shaking = [0; 2];
+            // Ce qu'elle fait deja ; rien tant qu'on ne lui a rien demande.
+            let mut told = None;
             let mut number = 0;
             let mut cable = None;
             // Les vibrations demandees avant qu'elle soit la sont perimees.
@@ -237,13 +254,17 @@ fn listen(sender: &Sender<News>, buzzes: &Receiver<Buzz>) {
                 if size > 0 {
                     cable = Some(size == 64);
                 }
+                let wanted = (motors, crate::lightbar::light());
                 if let Some(cable) = cable
-                    && motors != shaking
+                    && told != Some(wanted)
                 {
-                    shaking = motors;
-                    // Si elle refuse, elle ne vibre pas, mais on joue quand meme.
-                    let _ = device.write(&write(cable, number, motors));
-                    number = (number + 1) % 16;
+                    let first = told.is_none().then(wake);
+                    told = Some(wanted);
+                    for order in first.into_iter().chain([order(wanted.0, wanted.1)]) {
+                        // Si elle refuse, elle ne vibre pas, mais on joue quand meme.
+                        let _ = device.write(&write(cable, number, order));
+                        number = (number + 1) % 16;
+                    }
                 }
                 let state = read(&report[..size]);
                 if state.is_some() && state != last {
@@ -554,18 +575,27 @@ mod tests {
     }
 
     #[test]
-    fn motors_are_set_by_cable_and_bluetooth() {
+    fn motors_and_light_are_set_by_cable_and_bluetooth() {
         assert_eq!(crc32(b"123456789".iter()), 0xcbf4_3926);
-        let cable = write(true, 3, [200, 100]);
+        let wanted = order([200, 100], [255, 130, 7]);
+        let cable = write(true, 3, wanted);
         assert_eq!(
             (cable.len(), &cable[..6]),
-            (48, &[2, 3, 0, 100, 200, 0][..])
+            (48, &[2, 3, 4, 100, 200, 0][..])
         );
-        let air = write(false, 3, [200, 100]);
+        assert_eq!(cable[45..], [255, 130, 7]);
+        // Tout le reste (volume, micro, gachettes...) reste comme il est.
+        assert!(cable[5..45].iter().all(|&byte| byte == 0));
+        let air = write(false, 3, wanted);
         assert_eq!(air.len(), 78);
-        assert_eq!(air[..8], [0x31, 0x30, 0x10, 3, 0, 100, 200, 0]);
+        assert_eq!(air[..8], [0x31, 0x30, 0x10, 3, 4, 100, 200, 0]);
+        assert_eq!(air[47..50], [255, 130, 7]);
+        let first = write(true, 0, wake());
+        assert_eq!((first[39], first[42]), (2, 2));
         // Signature comprise, la somme donne toujours ce reste.
-        assert_eq!(crc32([0xa2].iter().chain(&air)), 0x2144_df1c);
+        for report in [air, write(false, 4, wake())] {
+            assert_eq!(crc32([0xa2].iter().chain(&report)), 0x2144_df1c);
+        }
     }
 
     #[test]

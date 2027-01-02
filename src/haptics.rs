@@ -1,4 +1,4 @@
-//! Les vibrations sur Mac. La bibliotheque de manettes de Bevy (gilrs) ne les
+//! Les vibrations sur Mac, et la lumiere de la manette (voir lightbar.rs). La bibliotheque de manettes de Bevy (gilrs) ne les
 //! gere que sous Windows et Linux : ici, on passe les memes demandes a macOS.
 
 use std::{
@@ -14,7 +14,9 @@ use objc2_core_haptics::{
     CHHapticPatternPlayer,
 };
 use objc2_foundation::{NSArray, NSError};
-use objc2_game_controller::{GCController, GCHapticsLocalityDefault};
+use objc2_game_controller::{GCColor, GCController, GCHapticsLocalityDefault};
+
+use crate::lightbar::{Light, light};
 
 /// Temps entre deux recherches de manettes branchees ou debranchees.
 const SEARCH: f32 = 1.0;
@@ -29,6 +31,8 @@ struct Motor {
     engine: Option<Retained<CHHapticEngine>>,
     /// Les vibrations en cours, gardees jusqu'a leur fin.
     playing: Vec<(Player, Instant)>,
+    /// La derniere couleur demandee.
+    lit: Option<Light>,
 }
 
 thread_local! {
@@ -40,7 +44,7 @@ pub struct HapticsPlugin;
 
 impl Plugin for HapticsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(PostUpdate, (find_motors, play).chain());
+        app.add_systems(PostUpdate, (find_motors, play, shine).chain());
     }
 }
 
@@ -67,6 +71,7 @@ fn find_motors(time: Res<Time<Real>>, mut wait: Local<f32>, _main_thread: NonSen
                 controller,
                 engine,
                 playing: Vec::new(),
+                lit: None,
             });
         }
     });
@@ -116,6 +121,27 @@ fn play(mut requests: MessageReader<GamepadRumbleRequest>, _main_thread: NonSend
             match buzz(engine, strength, duration) {
                 Ok(player) => motor.playing.push((player, now + 2 * duration)),
                 Err(error) => warn!("La manette n'a pas vibre : {error}"),
+            }
+        }
+    });
+}
+
+/// Change la couleur des manettes qui ont une lumiere.
+fn shine(_main_thread: NonSendMarker) {
+    let wanted = light();
+    MOTORS.with_borrow_mut(|motors| {
+        for motor in motors {
+            if motor.lit.replace(wanted) == Some(wanted) {
+                continue;
+            }
+            let [red, green, blue] = wanted.map(|part| f32::from(part) / 255.0);
+            // SAFETY : sur le fil principal, avec des couleurs de 0 a 1.
+            unsafe {
+                if let Some(lamp) = motor.controller.light() {
+                    let color = GCColor::alloc();
+                    let color = GCColor::initWithRed_green_blue(color, red, green, blue);
+                    lamp.setColor(&color);
+                }
             }
         }
     });

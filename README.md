@@ -94,6 +94,8 @@ l'écharpe bleue, de sa prairie jusqu'au galion du capitaine pirate, pour la ram
 - **Clavier ou manette** Xbox et PlayStation, avec des touches réglables et des vibrations.
   Passe de l'un à l'autre quand tu veux : les aides à l'écran montrent les touches de celui que
   tu utilises.
+- **La lumière de la manette PS5** suit l'aventure, sur Mac et Windows : bleue d'habitude, rouge au dernier cœur,
+  dorée avec l'étoile.
 - **Des sous-titres d'action** pour les joueurs sourds et malentendants : attaques,
   projectiles, pièges et secrets s'écrivent à l'écran, avec leur direction.
 - **De vraies lumières** : la lave, les lasers, les néons et les flammes éclairent les murs, qui font

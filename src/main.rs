@@ -77,6 +77,8 @@ mod lang;
 mod lesson;
 mod lettering;
 mod level;
+#[cfg(any(target_os = "macos", windows, test))]
+mod lightbar;
 mod lighting;
 mod medal;
 mod memoir;
@@ -262,6 +264,8 @@ struct SystemPlugins;
 
 impl Plugin for SystemPlugins {
     fn build(&self, _app: &mut App) {
+        #[cfg(any(target_os = "macos", windows))]
+        _app.add_plugins(lightbar::LightbarPlugin);
         #[cfg(target_os = "macos")]
         _app.add_plugins(haptics::HapticsPlugin);
         #[cfg(windows)]
