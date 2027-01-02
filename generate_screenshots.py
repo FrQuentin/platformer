@@ -1,5 +1,5 @@
 """Joue dix moments du jeu, en anglais, et les photographie en 1920 x 1080 dans
-target/steam/store/screenshots (voir docs/steam.md).
+steam-page/screenshots (voir docs/steam.md).
 
 Kitsu joue pour de vrai (voir src/capture.rs) : pieces, coeurs et chrono sont
 ceux de la partie, depuis l'endroit ou il est pose."""
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import capture
 
-OUT = Path("target/steam/store/screenshots")
+OUT = Path("steam-page/screenshots")
 # Nom : quand prendre l'image, la fiche, et les fichiers a mettre en place.
 SHOTS = {
     "01_kuro": (11.88, {"level": 13, "at": [518, 2.5], "robot": 524, "fight": 7}, None),

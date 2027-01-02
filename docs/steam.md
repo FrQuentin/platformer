@@ -29,7 +29,7 @@ modèle « Generic Gamepad » dans les réglages **Steam Input** du site.
 
 ## Les succès
 
-`python generate_steam.py` prépare tout dans `target/steam` : `succes.csv` avec les textes en
+`python generate_steam.py` prépare tout dans `steam-page/achievements` : `succes.csv` avec les textes en
 français et en anglais, et deux icônes par succès, obtenu ou non.
 
 - **API Name** doit être exactement celui de la liste : c'est le nom que le jeu envoie.
@@ -41,18 +41,22 @@ français et en anglais, et deux icônes par succès, obtenu ou non.
 
 ## Les images de la boutique
 
-Tout sort dans `target/steam/store`, en anglais. Il faut Python avec Pillow et NumPy, et `ffmpeg`
+Tout sort dans `steam-page`, en anglais. Il faut Python avec Pillow et NumPy, et `ffmpeg`
 (`brew install ffmpeg`).
 
 ```
 python generate_store.py         # les capsules, le logo et les icônes
 python generate_screenshots.py   # les dix captures ; un nom (05_neon) : seulement celle-là
 python generate_trailer.py       # le trailer et sa miniature, environ 3 minutes
+python generate_about.py         # les bandeaux et les GIF du texte, après le trailer
 python check_store.py            # contrôle la taille et le format de chaque fichier
 ```
 
 `generate_trailer.py kuro` refilme un seul plan, et `generate_trailer.py montage` ne refait que le
 montage. Des fenêtres du jeu s'ouvrent pendant qu'il filme : il ne faut pas les réduire.
+
+Les textes de la page sont au même endroit : `store_page.md` dit quoi mettre où. Ils ne se refont pas tout
+seuls. `trailer.mp4` est trop lourd pour GitHub (100 Mo au plus) : Git l'ignore.
 
 Kitsu y joue pour de vrai, grâce au mode capture (`src/capture.rs`, `--features capture`, absent du
 jeu normal). Ses sauvegardes sont dans `target/steam/capture` : celles du joueur ne bougent pas.

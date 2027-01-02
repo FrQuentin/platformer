@@ -1,5 +1,5 @@
 """Filme et monte le trailer de la page Steam, en anglais, dans
-target/steam/store : trailer.mp4 et trailer_thumbnail.png (voir docs/steam.md).
+steam-page : trailer.mp4 et trailer_thumbnail.png (voir docs/steam.md).
 
     generate_trailer.py               filme tout, puis monte
     generate_trailer.py kuro tree     refilme ces plans, puis monte
@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image
 
 import capture
-from generate_store import HERO, KURO, OUT, add_logo, scenery, shine, stand
+from generate_store import OUT, add_logo, title_card
 
 CLIPS = capture.HOME / "clips"
 SHEETS = capture.HOME / "sheets"
@@ -115,14 +115,11 @@ def film(names):
 
 
 def title(count):
-    """Kitsu et Kuro, et le logo qui tombe en place. Chaque pas est un pixel
+    """La jaquette, et le logo qui tombe en place. Chaque pas est un pixel
     entier du logo."""
     scale = 9
     size = (1920, 1080)
-    back = scenery(size, 4, 920, orb=0.5)
-    stand(back, HERO, 16, 480, 930)
-    stand(back, KURO, 8, 1440, 930)
-    shine(back, 960, 760, 200, 8)
+    back = title_card()
     still = Image.new("RGBA", size)
     add_logo(still, scale, 90)
     for index in range(count):

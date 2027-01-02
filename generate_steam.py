@@ -1,4 +1,4 @@
-"""Prepare les succes pour le site de Steam (pip install pillow), dans target/steam :
+"""Prepare les succes pour le site de Steam (pip install pillow), dans steam-page/achievements :
 deux icones de 256x256 par succes, obtenu ou non, et succes.csv avec les textes.
 A lancer apres generate_achievements.py."""
 import csv
@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from PIL import Image
 
-OUT = Path("target/steam")
+OUT = Path("steam-page/achievements")
 SIZE = 256
 BACK, EDGE = (49, 38, 76, 255), (232, 146, 60, 255)
 

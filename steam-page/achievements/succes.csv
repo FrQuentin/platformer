@@ -1,0 +1,45 @@
+﻿API Name;Nom (fr);Name (en);Description (fr);Description (en);Hidden;Icone;Icone sans le succes
+first_level;Premiers pas;First steps;Finir un niveau;Finish a level;non;first_level.png;first_level_off.png
+scarab;Chasse au scarabée;Bug hunt;Battre le Roi Scarabée;Beat the Scarab King;non;scarab.png;scarab_off.png
+queen;Même pas piqué;Not even stung;Battre la Reine des abeilles;Beat the Queen Bee;non;queen.png;queen_off.png
+jelly;Dessert géant;Giant dessert;Battre le Géant de gelée;Beat the Jelly Giant;non;jelly.png;jelly_off.png
+kuro;Le plus rusé des deux;The slyer fox;Battre Kuro, le renard noir;Beat Kuro, the Black Fox;non;kuro.png;kuro_off.png
+captain;À l'abordage !;Boarding party;Battre le capitaine Croc-Salé;Beat Captain Saltfang;non;captain.png;captain_off.png
+kraken;Fruits de mer;Seafood platter;Battre Tentaclor, le calmar géant;Beat Tentaclor, the Giant Squid;non;kraken.png;kraken_off.png
+all_levels;Le tour des mondes;Around the worlds;Finir les 15 niveaux;Finish all 15 levels;non;all_levels.png;all_levels_off.png
+hard;Dur à cuire;Tough as nails;Finir les 15 niveaux en difficile;Finish all 15 levels on Hard;non;hard.png;hard_off.png
+unhurt;Sans une égratignure;Not a scratch;Finir un niveau sans perdre de vie;Finish a level without losing a life;non;unhurt.png;unhurt_off.png
+complete;Rien ne m'échappe;Nothing left behind;Prendre toutes les pièces d'un niveau;Take every coin in a level;non;complete.png;complete_off.png
+fast;Éclair bleu;Blue lightning;Finir le niveau 1 en 1:05 ou moins;Finish level 1 in 1:05 or less;non;fast.png;fast_off.png
+enemies;Saute-mouton;Leapfrog;Assommer 100 ennemis;Knock out 100 enemies;non;enemies.png;enemies_off.png
+bricks;Casse-briques;Brick breaker;Casser 50 briques;Break 50 bricks;non;bricks.png;bricks_off.png
+wall_jumps;Renard ninja;Ninja fox;Sauter 50 fois contre un mur;Jump off walls 50 times;non;wall_jumps.png;wall_jumps_off.png
+springs;Boing !;Boing!;Rebondir 30 fois sur un ressort;Bounce on springs 30 times;non;springs.png;springs_off.png
+secret;Petit curieux;Curious fox;Trouver une salle secrète;Find a secret room;non;secret.png;secret_off.png
+burn;Renard grillé;Roasted fox;Prendre feu;Catch fire;non;burn.png;burn_off.png
+coins;Riche comme un renard;Filthy rich;Gagner 1000 pièces;Earn 1000 coins;non;coins.png;coins_off.png
+outfit;Sur son 31;Dressed to impress;Porter une tenue complète;Wear a full outfit;non;outfit.png;outfit_off.png
+pet;Meilleurs amis;Best friends;Adopter un compagnon;Adopt a pet;non;pet.png;pet_off.png
+all_pets;L'arche de Kitsu;Kitsu's ark;Adopter les 8 compagnons;Adopt all 8 pets;non;all_pets.png;all_pets_off.png
+geysers;Haut vol;High flyer;S'envoler 20 fois sur un geyser;Ride a geyser 20 times;non;geysers.png;geysers_off.png
+blasts;Pêche à la dynamite;Dynamite fishing;Éliminer 10 animaux marins avec des mines;Blow up 10 sea creatures with mines;non;blasts.png;blasts_off.png
+powers;Super Kitsu;Super Kitsu;Éliminer 50 ennemis avec des pouvoirs;Defeat 50 enemies with power-ups;non;powers.png;powers_off.png
+rovers;Allô la Terre ?;Hello, Earth?;Détruire 3 rovers sur la lune;Destroy 3 rovers on the moon;non;rovers.png;rovers_off.png
+icicles;Attention à la tête !;Heads up!;Écraser 5 ennemis avec des stalactites;Crush 5 enemies with falling icicles;non;icicles.png;icicles_off.png
+strikes;Strike !;Strike!;Renverser 10 ennemis en glissant;Bowl over 10 enemies while sliding;non;strikes.png;strikes_off.png
+night;Même pas peur !;Not even scared!;Traverser la forêt sans lumière;Cross the forest without light;non;night.png;night_off.png
+hold;Passager clandestin;Stowaway;Traverser la cale du galion;Cross the galleon's hold;non;hold.png;hold_off.png
+medals;Chasseur de trésors;Treasure hunter;Trouver les 45 grosses pièces;Find all 45 big coins;non;medals.png;medals_off.png
+explorer;Explorateur;Explorer;Trouver les 5 niveaux cachés dans des tuyaux;Find all 5 levels hidden in pipes;non;explorer.png;explorer_off.png
+tanuki;À dos de tanuki;Tanuki rider;Écraser 10 hérissons sur le dos du tanuki;Squash 10 spiky foes while riding the tanuki;non;tanuki.png;tanuki_off.png
+coats;Toute la famille;The whole family;Monter sur les 6 couleurs de tanuki;Ride all 6 colors of tanuki;non;coats.png;coats_off.png
+moon_ropes;Singe de l'espace;Space monkey;Finir le niveau S1, les cordes de la lune;Finish level S1, Moon Ropes;non;moon_ropes.png;moon_ropes_off.png
+shell_race;Tortue express;Shell express;Finir le niveau S2, la course aux carapaces;Finish level S2, The Shell Race;non;shell_race.png;shell_race_off.png
+fading_sky;La tête dans les nuages;Head in the clouds;Finir le niveau S3, le ciel qui s'efface;Finish level S3, The Fading Sky;non;fading_sky.png;fading_sky_off.png
+kuro_trial;Digne de Kuro;Worthy of Kuro;Finir le niveau S4, l'épreuve de Kuro;Finish level S4, Kuro's Trial;non;kuro_trial.png;kuro_trial_off.png
+all_secrets;De l'autre côté;The other side;Finir les 4 niveaux secrets;Finish all 4 secret levels;non;all_secrets.png;all_secrets_off.png
+secret_medals;Trésor caché;Hidden treasure;Trouver les 12 grosses pièces du monde secret;Find all 12 big coins in the secret world;non;secret_medals.png;secret_medals_off.png
+secret_unhurt;Intouchable;Untouchable;Finir un niveau secret sans perdre de vie;Finish a secret level without losing a life;non;secret_unhurt.png;secret_unhurt_off.png
+secret_hard;Même pas mal !;Didn't hurt a bit!;Finir les 4 niveaux secrets en difficile;Finish all 4 secret levels on Hard;non;secret_hard.png;secret_hard_off.png
+den;Un vieil ami;An old friend;Trouver la tanière de Kuro;Find Kuro's den;oui;den.png;den_off.png
+legend;La légende de Kitsu;The Legend of Kitsu;Débloquer tous les autres succès;Unlock every other achievement;non;legend.png;legend_off.png

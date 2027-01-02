@@ -1,5 +1,5 @@
 """Controle la taille et le format de chaque fichier de la page Steam, dans
-target/steam/store (voir docs/steam.md)."""
+steam-page (voir docs/steam.md)."""
 import json
 import subprocess
 import sys
@@ -10,7 +10,7 @@ from PIL import Image
 import capture
 from generate_screenshots import SHOTS
 
-OUT = Path("target/steam/store")
+OUT = Path("steam-page")
 # Largeur, hauteur (None : libre), format, transparence.
 WANTED = {
     "header.png": (920, 430, "PNG", False),
